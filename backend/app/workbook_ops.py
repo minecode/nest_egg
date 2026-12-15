@@ -15,8 +15,8 @@ from __future__ import annotations
 
 import math
 import re
-import shutil
 import threading
+import zipfile
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -25,8 +25,9 @@ from .irs import IrsResult, withholding
 from .legacy_reader import PAYSLIP_LABELS, find_month_header
 from .parsing import (formula_items, irs_adjust_formula, join_income_note, month_number, normalize, parse_number,
                       split_income_note, split_irs_adjust, split_net_extras)
+from . import storage
 from .workbook_cache import Overlay, forget, store_grids, workbook_grids
-from .xlsx_writer import XlsxDoc, backup, cell_ref
+from .xlsx_writer import XlsxDoc, cell_ref
 
 GOALS_SHEET = "Objetivos"
 GOALS_HEADER = ["Nome", "Valor", "Data", "Métrica", "Nota", "Criado em"]
@@ -115,8 +116,10 @@ def _commit(path: Path, edit, make_backup: bool = True) -> dict:
             if hasattr(grids, "load_all"):
                 grids.load_all()
                 grids.close()
-        saved = backup(path) if make_backup else None
+        saved = storage.backup(path) if make_backup else None
         doc.save(path)
+        if saved:
+            storage.clear_redo(path)
         store_grids(path, new_values.flatten(), new_formulas.flatten())
         return {"recalculated": len(changes), "backup": saved.name if saved else None, **result}
 
@@ -135,30 +138,64 @@ def _commit_structural(path: Path, edit) -> dict:
             if hasattr(grids, "load_all"):
                 grids.load_all()
                 grids.close()
-        saved = backup(path)
-        doc.save(path)
-        forget(path)
+        saved = storage.backup(path)
         try:
+            doc.save(path)
+            forget(path)
             r = _commit(path, lambda d, c: {}, make_backup=False)
         except Exception:
-            shutil.copy2(saved, path)  # never leave a half-done structural change behind
+            storage.atomic_copy(saved, path)  # never leave a half-done structural change behind
             forget(path)
+            saved.unlink()
             raise
+        storage.clear_redo(path)
         return result | {"recalculated": r["recalculated"], "backup": saved.name}
 
 
+def _restore(path: Path, snapshot: Path, save_current) -> str:
+    """Swap `snapshot` in as the live file, first saving the current state with
+    save_current(path) so the step can be reversed. The snapshot is removed only after the
+    swap succeeded."""
+    if not zipfile.is_zipfile(snapshot):
+        raise OpError(f"A cópia {snapshot.name} está danificada; o ficheiro atual não foi alterado")
+    save_current(path)
+    storage.atomic_copy(snapshot, path)
+    forget(path)
+    snapshot.unlink()
+    return snapshot.name
+
+
 def undo(path: Path) -> str:
-    """Restore the most recent backup (the state before the last write)."""
+    """Restore the most recent backup (the state before the last write). The current state
+    goes to backups/redo/, so redo() can bring it back."""
     path = Path(path)
     with _lock(path):
-        backups = sorted((path.parent / "backups").glob(f"{path.stem}-*.xlsx"))
+        backups = storage.list_backups(path)
         if not backups:
             raise OpError("Não há alterações para desfazer")
-        last = backups[-1]
-        shutil.copy2(last, path)
+        return _restore(path, backups[-1], storage.push_redo)
+
+
+def redo(path: Path) -> str:
+    """Reapply the last undone write. Any new write clears the redo history."""
+    path = Path(path)
+    with _lock(path):
+        redos = storage.list_redo(path)
+        if not redos:
+            raise OpError("Não há alterações para refazer")
+        return _restore(path, redos[-1], storage.backup)
+
+
+def replace_file(path: Path, source: Path) -> str:
+    """Replace the workbook with `source` (already validated): backup, atomic swap, fresh
+    cache. Desfazer brings the previous file back."""
+    path = Path(path)
+    with _lock(path):
+        saved = storage.backup(path) if path.exists() else None
+        storage.atomic_copy(source, path)
         forget(path)
-        last.unlink()
-        return last.name
+        storage.clear_redo(path)
+        return saved.name if saved else None
 
 
 # ------------------------------------------------------------------ helpers

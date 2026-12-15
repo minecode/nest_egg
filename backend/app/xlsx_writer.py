@@ -10,7 +10,6 @@ from __future__ import annotations
 import math
 import os
 import re
-import shutil
 import tempfile
 import zipfile
 from datetime import datetime
@@ -324,10 +323,6 @@ def _value_xml(value) -> tuple[str, str]:
 
 
 def backup(path: Path, keep: int = 20) -> Path:
-    folder = path.parent / "backups"
-    folder.mkdir(exist_ok=True)
-    dest = folder / f"{path.stem}-{datetime.now():%Y%m%d-%H%M%S-%f}.xlsx"
-    shutil.copy2(path, dest)
-    for old in sorted(folder.glob(f"{path.stem}-*.xlsx"))[:-keep]:
-        old.unlink()
-    return dest
+    from .storage import backup as _backup
+
+    return _backup(path, keep)

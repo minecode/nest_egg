@@ -454,3 +454,14 @@ def test_renaming_an_account_keeps_transfer_pairs(client):
     assert client.delete(f"/api/w/{wid}/accounts/liquidations/{src['row']}").status_code == 200
     acc = client.get(f"/api/w/{wid}/accounts").json()
     assert not any(m["kind"] == "transferencia" for m in acc["movements"])
+
+
+def test_undo_redo_endpoints(client):
+    with XLSX.open("rb") as fh:
+        ws = client.post("/api/workspaces", data={"name": "Casa"}, files={"file": ("data.xlsx", fh)}).json()
+    base = f"/api/w/{ws['id']}"
+    assert client.post(f"{base}/redo").status_code == 400  # nothing undone yet
+    assert client.post(f"{base}/events", json={"year": 2026, "month": 12, "text": "Natal"}).status_code == 200
+    assert client.post(f"{base}/undo").status_code == 200
+    r = client.post(f"{base}/redo")
+    assert r.status_code == 200 and r.json()["restored"].endswith(".xlsx")

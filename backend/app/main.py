@@ -1044,6 +1044,11 @@ def undo(ws_id: str):
     return _done(ws_id, {"restored": ops.undo(store().file(ws_id))})
 
 
+@app.post("/api/w/{ws_id}/redo")
+def redo(ws_id: str):
+    return _done(ws_id, {"restored": ops.redo(store().file(ws_id))})
+
+
 # ------------------------------------------------------------------ IRS
 
 def _custom_periods(ws_id: str | None) -> dict:

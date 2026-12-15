@@ -18,6 +18,7 @@ from pathlib import Path
 
 from .legacy_reader import find_month_header, read_summary_tab, year_from_tab
 from .parsing import normalize
+from .storage import atomic_copy
 
 
 class WorkspaceError(ValueError):
@@ -108,7 +109,7 @@ class WorkspaceStore:
             ws_id = uuid.uuid4().hex[:10]
             folder = self.root / ws_id
             folder.mkdir(parents=True)
-            shutil.copy2(source, folder / "data.xlsx")
+            atomic_copy(source, folder / "data.xlsx")
             now = datetime.now().isoformat(timespec="seconds")
             ws = {"id": ws_id, "name": name, "created_at": now, "updated_at": now,
                   "original_filename": original_filename, "settings": {}}
@@ -133,7 +134,7 @@ class WorkspaceStore:
             return ws
 
     def replace_file(self, ws_id: str, source: Path, original_filename: str | None = None) -> dict:
-        from .xlsx_writer import backup
+        from . import workbook_ops
 
         info = validate_template(source)
         with self._lock:
@@ -141,10 +142,7 @@ class WorkspaceStore:
             ws = next((w for w in items if w["id"] == ws_id), None)
             if not ws:
                 raise WorkspaceError(f"Workspace '{ws_id}' não existe")
-            target = self.root / ws_id / "data.xlsx"
-            if target.exists():
-                backup(target)
-            shutil.copy2(source, target)
+            workbook_ops.replace_file(self.root / ws_id / "data.xlsx", source)
             ws["updated_at"] = datetime.now().isoformat(timespec="seconds")
             ws["original_filename"] = original_filename or ws.get("original_filename")
             self._save(items)
