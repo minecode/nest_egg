@@ -1,0 +1,36 @@
+// Runs the engine's pytest suite inside Pyodide (CPython compiled to WebAssembly), the runtime
+// the browser app will use (roadmap ADR-002). Usage: ./fetch_wheels.sh && npm test [-- pytest args]
+// The FastAPI harness tests (tests/test_api.py) are skipped: FastAPI does not ship to the browser.
+import { loadPyodide } from "pyodide";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const backend = path.resolve(here, "..");
+const wheels = path.join(here, "wheels");
+if (!fs.existsSync(wheels)) {
+  console.error("Missing ./wheels: run ./fetch_wheels.sh first.");
+  process.exit(2);
+}
+
+const t0 = performance.now();
+const py = await loadPyodide();
+for (const w of fs.readdirSync(wheels).filter((f) => f.endsWith(".whl"))) {
+  py.FS.writeFile(`/tmp/${w}`, fs.readFileSync(path.join(wheels, w)));
+  py.runPython(`import zipfile, site; zipfile.ZipFile('/tmp/${w}').extractall(site.getsitepackages()[0])`);
+}
+py.FS.mkdir("/backend");
+py.FS.mount(py.FS.filesystems.NODEFS, { root: backend }, "/backend");
+console.log(`Pyodide ${py.version} ready in ${Math.round(performance.now() - t0)} ms`);
+
+py.globals.set("ARGS", py.toPy(process.argv.slice(2)));
+const code = py.runPython(`
+import os, sys
+sys.dont_write_bytecode = True
+os.chdir("/backend")
+sys.path.insert(0, "/backend")
+import pytest
+int(pytest.main(["-q", "-rs", "-p", "no:cacheprovider", "--ignore=tests/test_api.py", "--ignore=pyodide", *ARGS]))
+`);
+process.exit(code);

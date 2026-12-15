@@ -26,6 +26,29 @@ jobs:
       # real data in the repo). -rs lists anything skipped.
       - run: python -m pytest -q -rs
 
+  # The same engine tests under Pyodide (WebAssembly), the runtime the browser app will use
+  # (roadmap ADR-002). Catches code that works in CPython but not in the browser.
+  backend-pyodide:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend/pyodide
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"   # only used to download the pinned wheels
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: backend/pyodide/package-lock.json
+      - run: npm ci
+      - run: ./fetch_wheels.sh
+        env:
+          PYTHON: python
+      - run: npm test
+
   frontend:
     runs-on: ubuntu-latest
     defaults:

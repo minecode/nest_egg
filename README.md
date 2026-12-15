@@ -18,6 +18,8 @@ cd frontend && npm install && npm run dev
 
 Testes: `cd backend && .venv/bin/python -m pytest`
 
+Os mesmos testes do motor dentro do Pyodide (WebAssembly, como no browser): `cd backend/pyodide && npm ci && ./fetch_wheels.sh && npm test`
+
 ### Com Docker (modo dev)
 
 ```bash

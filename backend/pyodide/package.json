@@ -1,0 +1,12 @@
+{
+  "name": "pe-de-meia-engine-pyodide",
+  "private": true,
+  "type": "module",
+  "description": "Runs the engine's test suite under Pyodide (WebAssembly), as the browser will run it (roadmap ADR-002).",
+  "scripts": {
+    "test": "node run_tests.mjs"
+  },
+  "dependencies": {
+    "pyodide": "314.0.8"
+  }
+}
