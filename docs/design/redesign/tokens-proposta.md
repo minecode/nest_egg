@@ -1,130 +1,207 @@
-# Tokens de design — proposta (Direção A — Sereno)
+# Tokens de design — Direção B (Aurora), escolhida
 
-> Para: frontend. Estado: **proposta**, depende da escolha da direção ([direcoes.md](direcoes.md)).
-> Cada linha corresponde 1:1 a uma propriedade CSS: o nome na tabela é o nome da variável (`--color-bg`, `--space-4`…). Os valores são os que estão em `direcao-a.html` e que passaram a verificação de contraste (§1.4).
-> Convenção: `--{categoria}-{papel}[-{variante}]`. Os componentes usam **só papéis** (nunca hex). Tema em `html[data-theme="light|dark"]`; movimento em `html[data-motion="full|reduced"]`.
+> Para: frontend. Estado: **final para implementação (M1)**. Decisão do dono do produto em 2026-12-15: **Direção B — Aurora**, com **Plus Jakarta Sans** em tudo (títulos e logótipo incluídos, sem serifa). O cartão de destaque foi suavizado para não parecer uma app de investimento ou de cripto (§1.4 e [direcoes.md](direcoes.md) §10).
+> Cada nome corresponde 1:1 a uma propriedade CSS (`--color-surface-raised`) e a um caminho em `tokens.json` (`color.surface-raised`; ver §9). Os valores são os de `direcao-b.html`: as tabelas de cor foram **geradas a partir do próprio protótipo** por script, para não haver diferenças.
+> Convenção: `--{categoria}-{papel}[-{variante}]`. Os componentes usam só papéis (nunca hex). Tema em `html[data-theme="light|dark"]`; movimento em `html[data-motion="full|reduced"]`; ambos são preferências **deste dispositivo** (Definições › Aparência neste computador), guardadas no navegador e não no ficheiro de dados. Por omissão: **Sistema**.
 
 ## 1. Cor
+
+Regras que valem para todos os tokens de cor:
+- Valores de despesa aparecem com `−` (U+2212) e na **cor de texto normal**, não a vermelho. O vermelho (`negative`) é para problemas; gastar não é um erro.
+- Nunca só cor: sinal `+`/`−`, ícone e texto acompanham sempre `positive`, `negative` e `warning`.
+- O gradiente saturado existe **só** no quadrado do logótipo (`brand-*`). Atrás de valores de dinheiro, o destaque é pastel (claro) ou escuro de baixa saturação (escuro).
 
 ### 1.1 Superfícies e texto
 
 | Token | Claro | Escuro | Uso |
 |---|---|---|---|
-| `--color-bg` | `#F6F2EA` | `#121815` | fundo da página (papel) |
-| `--color-surface` | `#FFFDF9` | `#1A221E` | cartões, tabelas, campos |
-| `--color-surface-raised` | `#FFFFFF` | `#212A25` | diálogo, popover |
-| `--color-surface-sunken` | `#EEE8DC` | `#263029` | hover de botões discretos, fundos de ícones |
-| `--color-text` | `#1E2622` | `#EDE9E0` | texto principal e números |
-| `--color-text-muted` | `#545E57` | `#A7B0A9` | texto secundário, rótulos, eixos |
-| `--color-border` | `#E3DCCF` | `#2E3833` | divisórias decorativas (não precisam de 3:1) |
-| `--color-border-strong` | `#7E857D` | `#76807A` | contorno de campos e botões secundários (**≥ 3:1**) |
-| `--color-scrim` | `rgb(30 38 34 / .45)` | `rgb(0 0 0 / .6)` | fundo do diálogo modal |
+| `--color-bg` | `#F4F5FB` | `#0D0E19` | fundo da página |
+| `--color-surface` | `#FFFFFF` | `#171828` | cartões, tabelas, campos |
+| `--color-surface-raised` | `#FFFFFF` | `#1E1F33` | diálogo, popover |
+| `--color-surface-sunken` | `#ECEDF7` | `#21223A` | fundos discretos, seletor segmentado, hover de botões secundários |
+| `--color-text` | `#15152B` | `#EDEDF8` | texto principal e números |
+| `--color-text-muted` | `#55576F` | `#A9ABC6` | texto secundário, rótulos, eixos |
+| `--color-border` | `#E4E5F0` | `#2A2B45` | divisórias decorativas (não precisam de 3:1) |
+| `--color-border-strong` | `#7D7F99` | `#6E7091` | contorno de campos e botões secundários (≥ 3:1) |
+| `--color-scrim` | `rgb(21 21 43 / .5)` | `rgb(0 0 0 / .62)` | fundo do diálogo modal |
 
 ### 1.2 Ação e marca
 
 | Token | Claro | Escuro | Uso |
 |---|---|---|---|
-| `--color-primary` | `#1F5E4A` | `#79C7A6` | botão principal, ligação, item ativo, linha do gráfico |
-| `--color-primary-hover` | `#184C3C` | `#8FD4B6` | hover do botão principal |
-| `--color-on-primary` | `#FFFFFF` | `#0D1F18` | texto/ícone sobre a primária |
-| `--color-primary-soft` | `#E3EEE8` | `#1E3A2F` | fundo do item de navegação ativo, cartão de destaque |
-| `--color-link` | `#1F5E4A` | `#79C7A6` | ligações em texto |
-| `--color-focus` | `#1F5E4A` | `#79C7A6` | anel de foco (2 px, afastado 3 px) |
-| `--color-focus-halo` | `rgb(31 94 74 / .22)` | `rgb(121 199 166 / .28)` | halo extra em campos (decorativo; o anel é que conta) |
-| `--color-accent` | `#9A5B13` | `#E2B266` | ocre: só realces e marcas |
-| `--color-accent-soft` | `#F5E6CC` | `#3A2E1A` | fundo da etiqueta "Extraordinária", iniciais da lista |
-| `--color-accent-text` | `#6E400C` | `#F0CC8E` | texto sobre `accent-soft` |
-| `--color-highlight` | `#F3E2BC` | `#4A3B1E` | realce temporário de "isto mudou" |
+| `--color-primary` | `#5135D6` | `#AB9CFF` | botão principal, ligação, pílula da navegação, linha do gráfico |
+| `--color-primary-hover` | `#4329BF` | `#BFB3FF` | hover do botão principal |
+| `--color-on-primary` | `#FFFFFF` | `#150E3D` | texto/ícone sobre a primária |
+| `--color-primary-soft` | `#ECE8FF` | `#2A2456` | fundos suaves (ícones, item ativo, botões "link") |
+| `--color-link` | `#5135D6` | `#AB9CFF` | ligações em texto |
+| `--color-focus` | `#5135D6` | `#AB9CFF` | anel de foco (3 px, afastado 2 px) |
+| `--color-focus-halo` | `rgb(81 53 214 / .22)` | `rgb(171 156 255 / .3)` | halo extra em campos (decorativo) |
+| `--color-accent` | `#0B7F60` | `#4FE0B5` | menta: marca secundária (pouco uso) |
+| `--color-accent-soft` | `#DDF5EC` | `#123A30` | fundo da etiqueta "Extraordinária" |
+| `--color-accent-text` | `#075C45` | `#7DEBCB` | texto sobre accent-soft |
+| `--color-highlight` | `#E3DCFF` | `#3A2F7A` | realce temporário "isto mudou" |
+| `--color-brand-start` | `#5135D6` | `#6A50F0` | marca (quadrado do logótipo): início |
+| `--color-brand-end` | `#1E5BCC` | `#2C6BDB` | marca: fim — **só** no logótipo |
 
 ### 1.3 Semântica (sempre com ícone e/ou sinal, nunca só cor)
 
 | Token | Claro | Escuro | Uso |
 |---|---|---|---|
-| `--color-positive` | `#2D6A35` | `#8ED6A0` | valores positivos (+), ícone "guardado" |
-| `--color-positive-strong` | `#2D6A35` | `#79C7A6` | fundo do botão "Adicionada" |
-| `--color-on-positive` | `#FFFFFF` | `#0D1F18` | texto sobre `positive-strong` |
-| `--color-positive-soft` | `#E2EFE1` | `#1F3326` | fundo do ícone "guardado" |
-| `--color-negative` | `#A8321F` | `#FF9A8A` | erros, campo inválido, estado "Erro ao guardar" |
-| `--color-negative-soft` | `#FBE9E5` | `#3A1F1B` | fundo de erro (banner, indicador em erro) |
-| `--color-warning` | `#8A5A00` | `#F0C060` | ícone/contorno de aviso (pasta por autorizar, modo limitado, alterado fora) |
-| `--color-warning-soft` | `#FBF0D9` | `#3A2F14` | fundo do ícone de aviso |
+| `--color-positive` | `#0B7F60` | `#4FE0B5` | valores positivos (+), ícone "guardado" |
+| `--color-positive-strong` | `#0B7F60` | `#4FE0B5` | fundo do botão "Adicionada" |
+| `--color-on-positive` | `#FFFFFF` | `#062A20` | texto sobre positive-strong |
+| `--color-positive-soft` | `#DDF5EC` | `#123A30` | fundo do ícone "guardado" |
+| `--color-negative` | `#C42A45` | `#FF8DA0` | erros, campo inválido, "Erro ao guardar" |
+| `--color-negative-soft` | `#FDE8EC` | `#3D1A24` | fundo de erro |
+| `--color-warning` | `#8F5B00` | `#FFC861` | ícone/contorno de aviso |
+| `--color-warning-soft` | `#FFF1D6` | `#3A2C10` | fundo do ícone de aviso |
 
-Regra: valores de despesa aparecem com `−` (U+2212) e na cor de texto normal — **não** a vermelho. O vermelho é para problemas, não para gastos (gastar não é um erro; reduz a ansiedade).
+### 1.4 Cartão de destaque (tom suavizado)
 
-### 1.4 Componentes específicos
+Antes (proposta): violeta `#4326C2` → azul `#1A4CB8` saturados, texto branco, brilho radial e sombra violeta. Agora: lavanda → céu muito claros com texto escuro (claro) e índigo → azul-noite pouco saturados (escuro); sem brilho, sem sombra colorida. Mantém o carácter de B (gradiente, cantos de 32 px, cartões de vidro), sem o ar de "cartão de investimento".
+
 
 | Token | Claro | Escuro | Uso |
 |---|---|---|---|
-| `--color-chart-line` | `#1F5E4A` | `#79C7A6` | série única do gráfico |
-| `--color-chart-area-top` | `#1F5E4A` | `#79C7A6` | topo do gradiente da área (com `--chart-area-opacity`) |
-| `--color-chart-grid` | `#E3DCCF` | `#2E3833` | linhas de grelha do gráfico (recessivas) |
-| `--color-meter-track` | `#E7E0D2` | `#2E3833` | trilho da barra "gastaste X de Y" |
-| `--color-grid-head` | `#F3EEE4` | `#1F2823` | cabeçalho e rodapé fixos da grelha |
-| `--color-row-hover` | `#FAF6EE` | `#1F2823` | linha da grelha em hover |
-| `--color-current-col` | `#FBF5E8` | `#1F231C` | coluna do mês atual (com a etiqueta "este mês") |
-| `--color-current-col-head` | `#F1E5CB` | `#2E2919` | cabeçalho da coluna do mês atual |
-| `--color-cell-hover` | `#EEE8DC` | `#29332D` | célula em hover |
-| `--color-toast-bg` | `#1E2622` | `#EDE9E0` | toast e tooltip (invertidos) |
-| `--color-toast-text` | `#F6F2EA` | `#1A221E` | |
-| `--color-toast-muted` | `#B9C0B9` | `#545E57` | |
-| `--color-toast-action` | `#9BD8BC` | `#1F5E4A` | botão "Desfazer", barra de tempo |
-| `--color-toast-icon` | `#9BD8BC` | `#1F5E4A` | |
-| `--color-toast-icon-error` | `#FF9A8A` | `#A8321F` | |
-| `--color-toast-focus` | `#F6F2EA` | `#1A221E` | anel de foco dentro do toast |
+| `--color-hero-start` | `#E9E4FF` | `#24204D` | cartão de destaque: início do gradiente (pastel) |
+| `--color-hero-end` | `#DCEAFF` | `#18284D` | cartão de destaque: fim do gradiente |
+| `--color-on-hero` | `#15152B` | `#EDEDF8` | texto no destaque |
+| `--color-on-hero-muted` | `#4A4C66` | `#C3C5E0` | texto secundário no destaque |
+| `--color-hero-glass` | `rgb(255 255 255 / .62)` | `rgb(255 255 255 / .06)` | cartões internos do destaque |
+| `--color-hero-track` | `rgb(21 21 43 / .14)` | `rgb(255 255 255 / .10)` | trilho da barra "gastaste X de Y" |
+| `--color-hero-meter` | `#5135D6` | `#AB9CFF` | barra "gastaste X de Y" |
 
-### 1.5 Contraste verificado (WCAG 2.2)
+### 1.5 Gráficos
 
-Pares calculados com a fórmula da WCAG sobre estes valores (35 pares por tema; todos passam):
+| Token | Claro | Escuro | Uso |
+|---|---|---|---|
+| `--color-chart-line` | `#5135D6` | `#AB9CFF` | série única (património) |
+| `--color-chart-area-top` | `#5135D6` | `#AB9CFF` | topo do gradiente da área (com chart-area-opacity) |
+| `--color-chart-grid` | `#E4E5F0` | `#2A2B45` | grelha do gráfico (recessiva) |
+| `--color-chart-series-1` | `#5135D6` | `#9784FA` | série 1 (violeta) |
+| `--color-chart-series-2` | `#D9601F` | `#E76624` | série 2 (laranja) |
+| `--color-chart-series-3` | `#00A3A3` | `#00A8A0` | série 3 (azul-petróleo) |
+| `--color-chart-series-4` | `#B88300` | `#D28E05` | série 4 (ocre) |
+| `--color-chart-series-5` | `#E0559A` | `#E24D8B` | série 5 (magenta) |
+| `--color-chart-series-6` | `#2C7BE5` | `#4A9BF0` | série 6 (azul) |
+
+### 1.6 Componentes
+
+| Token | Claro | Escuro | Uso |
+|---|---|---|---|
+| `--color-grid-head` | `#F7F7FD` | `#1B1C2E` | cabeçalho/rodapé fixos da grelha |
+| `--color-row-hover` | `#F7F6FF` | `#1D1E33` | linha em hover |
+| `--color-current-col` | `#F5F3FF` | `#1C1A33` | coluna do mês atual (com "este mês") |
+| `--color-current-col-head` | `#E8E3FF` | `#2A2456` | cabeçalho da coluna do mês atual |
+| `--color-cell-hover` | `#ECE8FF` | `#2A2456` | célula em hover |
+| `--color-toast-bg` | `#15152B` | `#EDEDF8` | toast e tooltip (invertidos) |
+| `--color-toast-text` | `#FFFFFF` | `#15152B` |  |
+| `--color-toast-muted` | `#B9BAD3` | `#55576F` |  |
+| `--color-toast-action` | `#B8AAFF` | `#5135D6` | botão "Desfazer", barra de tempo |
+| `--color-toast-icon` | `#4FE0B5` | `#0B7F60` |  |
+| `--color-toast-icon-error` | `#FF8DA0` | `#C42A45` |  |
+| `--color-toast-focus` | `#FFFFFF` | `#15152B` | anel de foco dentro do toast |
+| `--color-skeleton` | `#ECEDF7` | `#21223A` | esqueleto de carregamento |
+| `--color-skeleton-shine` | `#F7F7FD` | `#2A2B45` | brilho do esqueleto (não em reduzido) |
+
+### 1.7 Ilustrações
+
+| Token | Claro | Escuro | Uso |
+|---|---|---|---|
+| `--color-illu-line` | `#55576F` | `#A9ABC6` | traço das ilustrações |
+| `--color-illu-blob` | `#ECE8FF` | `#21223A` | mancha de fundo das ilustrações |
+| `--color-illu-paper` | `#FFFFFF` | `#171828` | objetos "em papel" (fundo) |
+| `--color-illu-primary` | `#5135D6` | `#AB9CFF` | detalhe principal |
+| `--color-illu-accent` | `#12A27C` | `#4FE0B5` | apontamento (1 por ilustração) |
+
+### 1.8 Contraste verificado (WCAG 2.2 — 1.4.3 e 1.4.11)
+
+Calculado com a fórmula de luminância relativa da WCAG sobre os valores do protótipo, incluindo **cores compostas** (cartões de vidro sobre o gradiente, trilho translúcido sobre o vidro), 49 pares por tema, **0 falhas**. Pior texto: 4,76 (claro) e 6,01 (escuro). Pior não-texto: 3,60 (claro) e 3,38 (escuro).
 
 | Par | Claro | Escuro | Mínimo |
 |---|---|---|---|
-| `text` / `bg` | 13,87 | 14,85 | 4,5 |
-| `text` / `surface` | 15,25 | 13,42 | 4,5 |
-| `text-muted` / `surface` | 6,63 | 7,30 | 4,5 |
-| `text-muted` / `surface-sunken` | 5,52 | 6,13 | 4,5 |
-| `text-muted` / `grid-head` | 5,83 | 6,80 | 4,5 |
-| `text` / `highlight` | 12,11 | 8,96 | 4,5 |
-| `primary` / `surface` (como texto) | 7,49 | 8,16 | 4,5 |
-| `primary` / `current-col-head` ("este mês") | 6,09 | 7,28 | 4,5 |
-| `on-primary` / `primary` | 7,61 | 8,59 | 4,5 |
-| `on-positive` / `positive-strong` | 6,51 | 8,59 | 4,5 |
-| `negative` / `surface` | 6,58 | 7,93 | 4,5 |
-| `negative` / `negative-soft` | 5,70 | 7,36 | 4,5 |
-| `accent-text` / `accent-soft` | 7,11 | 8,66 | 4,5 |
-| `toast-text` / `toast-bg` | 13,87 | 13,42 | 4,5 |
-| `toast-action` / `toast-bg` | 9,55 | 6,28 | 4,5 |
-| `border-strong` / `surface` | 3,73 | 3,98 | 3 |
-| `border-strong` / `bg` | 3,40 | 4,40 | 3 |
-| `focus` / `bg` | 6,82 | 9,02 | 3 |
-| `chart-line` / `surface` | 7,49 | 8,16 | 3 |
-| `primary` / `meter-track` | 5,80 | 6,09 | 3 |
-| `warning` / `surface` (ícone) | 5,83 | 9,61 | 3 |
+| texto / fundo | 16,44 | 16,52 | 4,5 |
+| texto / superfície | 17,89 | 15,09 | 4,5 |
+| texto / diálogo | 17,89 | 13,91 | 4,5 |
+| texto secundário / superfície | 7,05 | 7,79 | 4,5 |
+| texto secundário / fundo | 6,48 | 8,53 | 4,5 |
+| texto secundário / rebaixada (opções do seletor) | 6,05 | 6,89 | 4,5 |
+| cabeçalho da grelha | 6,61 | 7,45 | 4,5 |
+| texto / realce de alteração | 13,58 | 9,68 | 4,5 |
+| texto / coluna do mês atual | 16,31 | 14,51 | 4,5 |
+| texto / linha em hover | 16,68 | 14,05 | 4,5 |
+| texto / fundo suave primário | 14,95 | 12,17 | 4,5 |
+| texto / célula em hover | 14,95 | 12,17 | 4,5 |
+| primária como texto/ligação | 7,42 | 7,46 | 4,5 |
+| ícone/texto primário sobre suave | 6,20 | 6,01 | 4,5 |
+| "este mês" / cabeçalho | 5,96 | 6,01 | 4,5 |
+| texto do botão primário | 7,42 | 7,69 | 4,5 |
+| botão primário em hover | 9,10 | 9,56 | 4,5 |
+| botão "Adicionada" | 4,98 | 9,31 | 4,5 |
+| positivo / superfície | 4,98 | 10,57 | 4,5 |
+| negativo / superfície | 5,58 | 7,99 | 4,5 |
+| erro / fundo de erro | 4,76 | 6,98 | 4,5 |
+| texto / fundo de erro | 15,27 | 13,17 | 4,5 |
+| ícone de aviso | 5,73 | 11,43 | 3 |
+| ícone aviso / fundo | 5,13 | 8,84 | 3 |
+| ícone guardado / fundo | 4,35 | 7,57 | 3 |
+| etiqueta Extraordinária | 6,99 | 8,73 | 4,5 |
+| texto secundário / popover | 7,05 | 7,18 | 4,5 |
+| contorno de campos (1.4.11) | 3,91 | 3,66 | 3 |
+| contorno / fundo | 3,60 | 4,01 | 3 |
+| contorno / diálogo | 3,91 | 3,38 | 3 |
+| anel de foco / fundo | 6,82 | 8,16 | 3 |
+| anel de foco / superfície | 7,42 | 7,46 | 3 |
+| anel de foco / diálogo | 7,42 | 6,88 | 3 |
+| anel da opção escolhida / seletor | 6,37 | 6,59 | 3 |
+| linha do gráfico | 7,42 | 7,46 | 3 |
+| texto do toast/tooltip | 17,89 | 15,39 | 4,5 |
+| texto secundário do toast | 9,39 | 6,07 | 4,5 |
+| botão Desfazer | 8,72 | 6,38 | 4,5 |
+| ícone do toast | 10,78 | 4,28 | 3 |
+| ícone de erro do toast | 8,15 | 4,80 | 3 |
+| texto no destaque (início) | 14,49 | 13,01 | 4,5 |
+| texto no destaque (fim) | 14,70 | 12,47 | 4,5 |
+| texto secundário no destaque (início) | 6,76 | 8,92 | 4,5 |
+| texto secundário no destaque (fim) | 6,86 | 8,54 | 4,5 |
+| traço das ilustrações (recomendado) | 7,05 | 7,79 | 3 |
+| texto no cartão de vidro (sobre fim do destaque) | 16,63 | 10,43 | 4,5 |
+| texto secundário no cartão de vidro | 7,76 | 7,15 | 4,5 |
+| barra de progresso / trilho no cartão de vidro | 5,15 | 3,80 | 3 |
+| realce de alteração no destaque: texto | 13,58 | 9,68 | 4,5 |
 
-Sugestão: transformar esta tabela num teste automático no CI do frontend.
+Paleta de séries (`chart-series-1…6`), validada com o validador de paletas da skill de visualização de dados (OKLab, simulação de daltonismo):
+- **claro** (sobre `#FFFFFF`): banda de luminosidade, croma, separação para daltonismo (pior par adjacente ΔE 11,9), visão normal (pior ΔE 20,6) e contraste ≥ 3:1 — tudo **PASS**;
+- **escuro** (sobre `#171828`): tudo **PASS** (daltonismo ΔE 14,5; visão normal ΔE 22,0; contraste ≥ 3:1).
+Regras: cores por ordem fixa, nunca recicladas; uma série que desaparece num filtro não repinta as outras; mais de 6 séries → "Outras" ou pequenos múltiplos; legenda sempre que houver ≥ 2 séries; tabela equivalente a um clique. `chart-series-3` (azul-petróleo) é diferente de `positive` (verde-menta) e nunca representa "bom".
+
+Sugestão: este quadro é a base do teste automático de contraste do frontend (falha se algum par descer do mínimo).
 
 ## 2. Tipografia
 
 ```css
-@font-face { font-family: "Fraunces"; src: url("/fonts/fraunces-var-latin.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
-@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("/fonts/atkinson-hyperlegible-next-var-latin.woff2") format("woff2"); font-weight: 400 800; font-display: swap; }
+@font-face { font-family: "Plus Jakarta Sans"; src: url("/fonts/plus-jakarta-sans-var-latin.woff2") format("woff2"); font-weight: 400 800; font-style: normal; font-display: swap; }
 ```
-Licenças: ambas **SIL Open Font License 1.1** (podem ser auto-alojadas e subconjuntadas; manter o ficheiro de licença junto). Servidas da mesma origem da app (compatível com CSP `font-src 'self'`). Confirmar que a versão escolhida da Atkinson tem `tnum`; alternativa com `tnum` garantido: Source Sans 3 (OFL 1.1).
+- Licença: **SIL Open Font License 1.1** (autoalojar, subconjunto latino com `ç ã õ á é í ó ú â ê ô à €` e `−` U+2212; manter o `OFL.txt` junto). Servida da mesma origem (CSP `font-src 'self'`). Peso estimado ~45–60 KB WOFF2 (a medir).
+- **Números tabulares:** `font-variant-numeric: tabular-nums` em todos os valores. **Confirmar** na fonte autoalojada que o recurso `tnum` está presente (verificação a fazer no M1 com o ficheiro real; se faltar, os números alinham mal nas colunas).
+- **Sem serifa em lado nenhum**, logótipo incluído (decisão do dono do produto).
 
 | Token | Valor | Uso |
 |---|---|---|
-| `--font-display` | `"Fraunces", "Iowan Old Style", "Charter", Georgia, serif` | títulos h1/h2, marca — **nunca** números nem tabelas |
-| `--font-body` | `"Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif` | texto |
-| `--font-num` | `var(--font-body)` + `font-variant-numeric: tabular-nums` | todos os valores |
-| `--text-xs-size` | 13px / 1.4 | legendas, metadados (mínimo absoluto) |
+| `--font-display` | `"Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif` | títulos, logótipo |
+| `--font-body` | igual | texto |
+| `--font-num` | `var(--font-body)` + `tabular-nums` | valores |
+| `--text-xs-size` | 13px / 1.4 | legendas, horas, metadados (mínimo absoluto) |
 | `--text-sm-size` | 14px / 1.5 | rótulos, ajuda, toasts, tabelas |
 | `--text-body-size` | 16px / 1.5 | corpo |
-| `--text-h2-size` | 22px / 1.2, peso 600 (display) | títulos de cartão e diálogo |
-| `--text-h1-size` | 36px / 1.1, peso 600 (display), `letter-spacing: -.015em` | título da página |
-| `--text-kpi-size` | 30px / 1.15, peso 600 | números dos cartões |
-| `--text-display-size` | 56px / 1.05, peso 600 | número de destaque (Património) |
-| `--text-amount-input` | 30px | campo "Valor" do diálogo |
+| `--text-h2-size` | 19px / 1.2 | títulos de cartão e diálogo |
+| `--text-h2-weight` | 800 | |
+| `--text-h1-size` | 30px / 1.15, peso 800, `letter-spacing: -.025em` | título da página |
+| `--text-kpi-size` | 30px / 1.1, peso 700 | números dos cartões do destaque |
+| `--text-display-size` | 52px / 1.05, peso 700, `letter-spacing: -.025em` | Património (era 60/800 na proposta; reduzido para soar menos "app de investimento") |
+| `--text-amount-input` | 32px | campo "Valor" do diálogo |
 
-Regras: no máximo 2 pesos por ecrã além do normal; rótulos em frase (sem maiúsculas totais); números alinhados à direita em tabelas.
+Pesos: 500 (texto), 600 (rótulos de linha), 700 (botões, números), 800 (títulos). Nunca 800 em números.
 
 ## 3. Espaço, tamanho e layout
 
@@ -138,83 +215,192 @@ Regras: no máximo 2 pesos por ecrã além do normal; rótulos em frase (sem mai
 
 | Token | Valor | Uso |
 |---|---|---|
-| `--size-control` | 44px | altura mínima de botões e campos (alvo de toque/clique ≥ 24 px exigido; usamos 44) |
-| `--size-control-sm` | 36px | botões pequenos (toast, popover) |
-| `--size-cell` | 40px | altura de célula da grelha |
-| `--size-sidebar` | 272px | barra lateral |
-| `--size-content-max` | 1180px | largura máxima do conteúdo |
+| `--size-control` | 44px | altura mínima de botões e campos |
+| `--size-control-sm` | 36px | botões pequenos (toast, popover, linhas do histórico) |
+| `--size-nav-item` | 40px | itens da navegação em pílula |
+| `--size-cell` | 40px | célula da grelha |
+| `--size-icon` | 20px (grelha de 24) | ícones de interface |
+| `--size-illustration` | 160 × 120 px | estados vazios (§6.2) |
+| `--size-content-max` | 1240px | largura máxima do conteúdo |
 | `--gap-cards` | 20px | entre cartões |
-| `--pad-card` | 24px | interior dos cartões |
-| `--pad-page` | 32px 40px | margens da página |
+| `--pad-card` | 26px | interior dos cartões |
+| `--pad-hero` | 30px | interior do cartão de destaque |
+| `--pad-page-x` | 32px | margem lateral da página |
+| `--breakpoint-min` | 768px | abaixo: mensagem + demonstração (decisão de produto) |
+| `--breakpoint-compact` | 1100px | destaque em 2 colunas; navegação só com ícones (com `aria-label`); Definições numa coluna |
 
 ## 4. Raios
 
 | Token | Valor | Uso |
 |---|---|---|
-| `--radius-cell` | 8px | células, realces |
-| `--radius-control` | 12px | botões, campos, tooltips |
-| `--radius-badge` | 12px | iniciais da lista |
-| `--radius-storage` | 16px | indicador de estado |
-| `--radius-toast` | 16px | toasts |
-| `--radius-card` | 20px | cartões, popover |
-| `--radius-dialog` | 24px | diálogo |
-| `--radius-pill` | 999px | etiquetas, barra de progresso |
+| `--radius-cell` | 10px | células, realces |
+| `--radius-control` | 14px | campos, tooltips, botões quadrados |
+| `--radius-badge` | 14px | iniciais da lista, ícones do histórico (12 px no compacto) |
+| `--radius-toast` | 20px | toasts |
+| `--radius-card` | 28px | cartões, popover |
+| `--radius-hero` | 32px | cartão de destaque |
+| `--radius-dialog` | 32px | diálogos |
+| `--radius-pill` | 999px | botões principais, navegação, seletor segmentado, indicador da pasta |
+| `--radius-storage` | 999px | indicador da pasta |
+| `--radius-storage-icon` | 999px | ícone do indicador |
 
 ## 5. Elevação
 
 | Token | Claro | Escuro |
 |---|---|---|
-| `--shadow-1` | `0 1px 2px rgb(60 45 20 / .06), 0 1px 1px rgb(60 45 20 / .04)` | `0 0 0 1px #2E3833` (contorno em vez de sombra) |
-| `--shadow-2` | `0 8px 20px -8px rgb(60 45 20 / .18)` | `0 8px 20px -8px rgb(0 0 0 / .5)` |
-| `--shadow-3` | `0 28px 56px -18px rgb(40 30 15 / .32)` | `0 28px 56px -18px rgb(0 0 0 / .7)` |
+| `--shadow-1` | `0 1px 2px rgb(30 20 90 / .06), 0 4px 12px -4px rgb(30 20 90 / .08)` | `0 0 0 1px #2A2B45` (contorno em vez de sombra) |
+| `--shadow-2` | `0 12px 28px -12px rgb(21 21 43 / .16)` | `0 12px 28px -12px rgb(0 0 0 / .6)` |
+| `--shadow-3` | `0 32px 64px -20px rgb(30 20 90 / .38)` | `0 32px 64px -20px rgb(0 0 0 / .75)` |
 
-Uso: `1` cartões; `2` tooltip; `3` diálogo, popover, toast. As sombras **nunca** se animam.
+Uso: `1` cartões, navegação, indicador; `2` tooltip, chips; `3` diálogo, popover, toast. **Sem sombras coloridas** (a sombra violeta do botão principal e do destaque foi retirada: era parte do ar "fintech/cripto"). As sombras nunca se animam.
 
-## 6. Ícones e foco
+## 6. Ícones, foco e ilustrações
+
+### 6.1 Ícones e foco
 
 | Token | Valor |
 |---|---|
-| `--icon-size` | 20px (24 px de grelha) |
-| `--icon-stroke` | 1.6 |
+| `--icon-stroke` | 2 |
 | `--icon-cap` / `--icon-join` | round / round |
-| `--focus-width` | 2px |
-| `--focus-offset` | 3px |
+| `--focus-width` | 3px |
+| `--focus-offset` | 2px |
+| `--z-sticky` | 20 (barra de topo) |
+| `--z-toast` | 40 |
+| `--z-popover` / `--z-dialog` | camada superior nativa (`popover`, `<dialog>`): sem z-index |
+
+### 6.2 Ilustrações de estados vazios (feitas internamente)
+
+| Regra | Valor |
+|---|---|
+| Tela | `viewBox="0 0 160 120"`, mostrada a 160 × 120 px (nunca abaixo de 120 × 90) |
+| Traço | **2 px** a 1×, pontas e cantos redondos; sem preenchimentos nos objetos exceto `illu-paper` |
+| Paleta | só os 5 tokens `--color-illu-*`: traço (`line`), mancha de fundo (`blob`, uma forma orgânica), papel (`paper`), **um** detalhe principal (`primary`), **um** apontamento (`accent`: um `+` e/ou um ponto). Sem gradientes (reservados ao logótipo) |
+| O que mostrar | objetos da casa e do ficheiro: pasta, talão, caderno, calendário, chávena, chave, planta, a meia (o pé-de-meia) |
+| O que **nunca** mostrar | moedas a cair, pilhas de notas, setas a subir, foguetões, diamantes, gráficos de bolsa, cadeados, pessoas/rostos (evita estereótipos e o ar de investimento/"ficar rico") |
+| Composição | objeto principal centrado sobre a mancha; 1 apontamento em cima à direita, 1 ponto à esquerda; nada de texto dentro do desenho |
+| Tema escuro | os mesmos ficheiros: as cores vêm dos tokens (`var(--color-illu-*, fallback)`); os ficheiros soltos trazem também `@media (prefers-color-scheme: dark)` como recurso |
+| Acessibilidade | decorativas: `aria-hidden="true"`, `focusable="false"`; a mensagem está no texto ao lado |
+| Movimento | entra com o estado vazio (opacidade + 8 px); no máximo um detalhe mexe uma vez (ex.: ponteiro do relógio ¼ de volta, 900 ms); nada em ciclo; nada em reduzido |
+| Exemplos | [`ilustracoes/vazio-historico.svg`](ilustracoes/vazio-historico.svg) · [`vazio-despesas.svg`](ilustracoes/vazio-despesas.svg) · [`vazio-objetivos.svg`](ilustracoes/vazio-objetivos.svg) |
 
 ## 7. Movimento
 
+Personalidade B: rápido, com **mola curta só em elementos pequenos** (toast, visto, pílula da navegação, diálogo). Detalhe e catálogo em [movimento.md](movimento.md).
+
 | Token | Valor | | Token | Valor |
 |---|---|---|---|---|
-| `--motion-duration-press` | 100ms | | `--motion-duration-draw-short` | 380ms |
-| `--motion-duration-fade` | 150ms | | `--motion-duration-count` | 900ms |
-| `--motion-duration-exit` | 180ms | | `--motion-duration-draw` | 1200ms |
-| `--motion-duration-enter` | 280ms | | `--motion-duration-stagger` | 60ms |
-| `--motion-duration-page` | 320ms | | `--motion-duration-theme` | 280ms |
-| `--motion-duration-move` | 380ms | | `--motion-duration-toast` | 5000ms |
+| `--motion-duration-press` | 90ms | | `--motion-duration-draw-short` | 300ms |
+| `--motion-duration-fade` | 140ms | | `--motion-duration-count` | 650ms |
+| `--motion-duration-exit` | 160ms | | `--motion-duration-draw` | 900ms |
+| `--motion-duration-enter` | 260ms | | `--motion-duration-stagger` | 50ms |
+| `--motion-duration-page` | 300ms | | `--motion-duration-theme` | 240ms |
+| `--motion-duration-move` | 340ms | | `--motion-duration-toast` | 5000ms |
 | | | | `--motion-duration-toast-undo` | 10000ms |
 
 | Token | Valor |
 |---|---|
-| `--motion-easing-enter` | `cubic-bezier(.22,.61,.36,1)` |
+| `--motion-easing-enter` | `cubic-bezier(.2,.8,.2,1)` |
 | `--motion-easing-exit` | `cubic-bezier(.4,0,1,1)` |
-| `--motion-easing-move` | `cubic-bezier(.45,0,.2,1)` |
-| `--motion-easing-pop` | `cubic-bezier(.22,.61,.36,1)` |
-| `--motion-easing-draw` | `cubic-bezier(.65,0,.35,1)` |
-| `--motion-distance-enter` | 10px |
-| `--motion-scale-dialog` | .97 |
-| `--motion-scale-press` | .98 |
+| `--motion-easing-move` | `cubic-bezier(.5,0,.15,1)` |
+| `--motion-easing-pop` | `cubic-bezier(.34,1.45,.64,1)` (mola curta, ~6 % de ressalto) |
+| `--motion-easing-draw` | `cubic-bezier(.6,0,.2,1)` |
+| `--motion-distance-enter` | 14px |
+| `--motion-scale-dialog` | .92 |
+| `--motion-scale-press` | .95 |
+| `--chart-stroke` | 3 |
+| `--chart-area-opacity` | .18 |
 
-Em `html[data-motion="reduced"]` os tokens de duração **não** passam a 0 (isso partiria `transitionend` e esperas): os componentes trocam de variante (só opacidade, sem contagem, sem desenho), como descrito em [movimento.md](movimento.md) §5.
+Movimento reduzido (`html[data-motion="reduced"]`): os componentes trocam de variante (só opacidade ≤ 140 ms, sem contagem, sem desenho, sem mola). Se o frontend preferir pôr a 0 os tokens de deslocação, usar `0.01ms` em vez de `0`, para os eventos `transitionend`/`finished` continuarem a disparar; `fade` mantém-se.
 
 ## 8. Esqueleto CSS
 
 ```css
-:root { /* tokens independentes do tema: tipo, espaço, raios, movimento */ }
-html[data-theme="light"] { color-scheme: light; /* cores claras (§1) */ }
-html[data-theme="dark"]  { color-scheme: dark;  /* cores escuras (§1) */ }
-/* O tema inicial vem de prefers-color-scheme; a escolha nas Definições grava data-theme. */
-/* O movimento inicial vem de prefers-reduced-motion; a escolha nas Definições grava data-motion. */
+:root { /* tipo, espaço, raios, movimento, z-index (independentes do tema) */ }
+html[data-theme="light"] { color-scheme: light; /* §1, coluna Claro */ }
+html[data-theme="dark"]  { color-scheme: dark;  /* §1, coluna Escuro */ }
+/* Preferências por dispositivo (localStorage): pdm.theme = system|light|dark ; pdm.motion = system|reduced|full.
+   "system" resolve com prefers-color-scheme / prefers-reduced-motion e acompanha mudanças do sistema em direto. */
 @property --draw  { syntax: '<number>'; inherits: true; initial-value: 0; }
 @property --ratio { syntax: '<number>'; inherits: true; initial-value: 0; }
 ```
 
-Mapeamento para as outras direções: os **nomes** são os mesmos; só mudam os valores (ver os blocos `:root` e `html[data-theme]` de `direcao-b.html` e `direcao-c.html`). B acrescenta `--hero-a`, `--hero-b`, `--on-hero`, `--on-hero-muted`, `--hero-glass`, `--hero-track`; C acrescenta `--color-accent-decor` (amarelo só decorativo) e `--tile` (padrão de azulejo).
+## 9. Mapa para `tokens.json` (W3C DTCG)
+
+Conversão: `--color-surface-raised` ↔ `color.surface-raised`; `--motion-duration-enter` ↔ `motion.duration-enter` (o primeiro segmento é o grupo; o resto fica num só nome, para a conversão ser reversível sem ambiguidade). O tema escuro vai em `$extensions["pdm.theme"].dark`. Bloco gerado a partir do protótipo (cores e sombras); os restantes grupos seguem as tabelas acima.
+
+```json
+{
+  "color": {
+    "bg": {"$type":"color","$value":"#F4F5FB","$extensions":{"pdm.theme":{"dark":"#0D0E19"}}},
+    "surface": {"$type":"color","$value":"#FFFFFF","$extensions":{"pdm.theme":{"dark":"#171828"}}},
+    "surface-raised": {"$type":"color","$value":"#FFFFFF","$extensions":{"pdm.theme":{"dark":"#1E1F33"}}},
+    "surface-sunken": {"$type":"color","$value":"#ECEDF7","$extensions":{"pdm.theme":{"dark":"#21223A"}}},
+    "text": {"$type":"color","$value":"#15152B","$extensions":{"pdm.theme":{"dark":"#EDEDF8"}}},
+    "text-muted": {"$type":"color","$value":"#55576F","$extensions":{"pdm.theme":{"dark":"#A9ABC6"}}},
+    "border": {"$type":"color","$value":"#E4E5F0","$extensions":{"pdm.theme":{"dark":"#2A2B45"}}},
+    "border-strong": {"$type":"color","$value":"#7D7F99","$extensions":{"pdm.theme":{"dark":"#6E7091"}}},
+    "primary": {"$type":"color","$value":"#5135D6","$extensions":{"pdm.theme":{"dark":"#AB9CFF"}}},
+    "primary-hover": {"$type":"color","$value":"#4329BF","$extensions":{"pdm.theme":{"dark":"#BFB3FF"}}},
+    "on-primary": {"$type":"color","$value":"#FFFFFF","$extensions":{"pdm.theme":{"dark":"#150E3D"}}},
+    "primary-soft": {"$type":"color","$value":"#ECE8FF","$extensions":{"pdm.theme":{"dark":"#2A2456"}}},
+    "accent": {"$type":"color","$value":"#0B7F60","$extensions":{"pdm.theme":{"dark":"#4FE0B5"}}},
+    "accent-soft": {"$type":"color","$value":"#DDF5EC","$extensions":{"pdm.theme":{"dark":"#123A30"}}},
+    "accent-text": {"$type":"color","$value":"#075C45","$extensions":{"pdm.theme":{"dark":"#7DEBCB"}}},
+    "positive": {"$type":"color","$value":"#0B7F60","$extensions":{"pdm.theme":{"dark":"#4FE0B5"}}},
+    "positive-strong": {"$type":"color","$value":"#0B7F60","$extensions":{"pdm.theme":{"dark":"#4FE0B5"}}},
+    "on-positive": {"$type":"color","$value":"#FFFFFF","$extensions":{"pdm.theme":{"dark":"#062A20"}}},
+    "positive-soft": {"$type":"color","$value":"#DDF5EC","$extensions":{"pdm.theme":{"dark":"#123A30"}}},
+    "negative": {"$type":"color","$value":"#C42A45","$extensions":{"pdm.theme":{"dark":"#FF8DA0"}}},
+    "negative-soft": {"$type":"color","$value":"#FDE8EC","$extensions":{"pdm.theme":{"dark":"#3D1A24"}}},
+    "warning": {"$type":"color","$value":"#8F5B00","$extensions":{"pdm.theme":{"dark":"#FFC861"}}},
+    "warning-soft": {"$type":"color","$value":"#FFF1D6","$extensions":{"pdm.theme":{"dark":"#3A2C10"}}},
+    "focus": {"$type":"color","$value":"#5135D6","$extensions":{"pdm.theme":{"dark":"#AB9CFF"}}},
+    "focus-halo": {"$type":"color","$value":"rgb(81 53 214 / .22)","$extensions":{"pdm.theme":{"dark":"rgb(171 156 255 / .3)"}}},
+    "highlight": {"$type":"color","$value":"#E3DCFF","$extensions":{"pdm.theme":{"dark":"#3A2F7A"}}},
+    "link": {"$type":"color","$value":"#5135D6","$extensions":{"pdm.theme":{"dark":"#AB9CFF"}}},
+    "chart-line": {"$type":"color","$value":"#5135D6","$extensions":{"pdm.theme":{"dark":"#AB9CFF"}}},
+    "chart-area-top": {"$type":"color","$value":"#5135D6","$extensions":{"pdm.theme":{"dark":"#AB9CFF"}}},
+    "chart-grid": {"$type":"color","$value":"#E4E5F0","$extensions":{"pdm.theme":{"dark":"#2A2B45"}}},
+    "toast-bg": {"$type":"color","$value":"#15152B","$extensions":{"pdm.theme":{"dark":"#EDEDF8"}}},
+    "toast-text": {"$type":"color","$value":"#FFFFFF","$extensions":{"pdm.theme":{"dark":"#15152B"}}},
+    "toast-muted": {"$type":"color","$value":"#B9BAD3","$extensions":{"pdm.theme":{"dark":"#55576F"}}},
+    "toast-action": {"$type":"color","$value":"#B8AAFF","$extensions":{"pdm.theme":{"dark":"#5135D6"}}},
+    "toast-icon": {"$type":"color","$value":"#4FE0B5","$extensions":{"pdm.theme":{"dark":"#0B7F60"}}},
+    "toast-icon-error": {"$type":"color","$value":"#FF8DA0","$extensions":{"pdm.theme":{"dark":"#C42A45"}}},
+    "toast-focus": {"$type":"color","$value":"#FFFFFF","$extensions":{"pdm.theme":{"dark":"#15152B"}}},
+    "scrim": {"$type":"color","$value":"rgb(21 21 43 / .5)","$extensions":{"pdm.theme":{"dark":"rgb(0 0 0 / .62)"}}},
+    "grid-head": {"$type":"color","$value":"#F7F7FD","$extensions":{"pdm.theme":{"dark":"#1B1C2E"}}},
+    "row-hover": {"$type":"color","$value":"#F7F6FF","$extensions":{"pdm.theme":{"dark":"#1D1E33"}}},
+    "current-col": {"$type":"color","$value":"#F5F3FF","$extensions":{"pdm.theme":{"dark":"#1C1A33"}}},
+    "current-col-head": {"$type":"color","$value":"#E8E3FF","$extensions":{"pdm.theme":{"dark":"#2A2456"}}},
+    "cell-hover": {"$type":"color","$value":"#ECE8FF","$extensions":{"pdm.theme":{"dark":"#2A2456"}}},
+    "hero-start": {"$type":"color","$value":"#E9E4FF","$extensions":{"pdm.theme":{"dark":"#24204D"}}},
+    "hero-end": {"$type":"color","$value":"#DCEAFF","$extensions":{"pdm.theme":{"dark":"#18284D"}}},
+    "on-hero": {"$type":"color","$value":"#15152B","$extensions":{"pdm.theme":{"dark":"#EDEDF8"}}},
+    "on-hero-muted": {"$type":"color","$value":"#4A4C66","$extensions":{"pdm.theme":{"dark":"#C3C5E0"}}},
+    "hero-glass": {"$type":"color","$value":"rgb(255 255 255 / .62)","$extensions":{"pdm.theme":{"dark":"rgb(255 255 255 / .06)"}}},
+    "hero-track": {"$type":"color","$value":"rgb(21 21 43 / .14)","$extensions":{"pdm.theme":{"dark":"rgb(255 255 255 / .10)"}}},
+    "hero-meter": {"$type":"color","$value":"#5135D6","$extensions":{"pdm.theme":{"dark":"#AB9CFF"}}},
+    "brand-start": {"$type":"color","$value":"#5135D6","$extensions":{"pdm.theme":{"dark":"#6A50F0"}}},
+    "brand-end": {"$type":"color","$value":"#1E5BCC","$extensions":{"pdm.theme":{"dark":"#2C6BDB"}}},
+    "illu-line": {"$type":"color","$value":"#55576F","$extensions":{"pdm.theme":{"dark":"#A9ABC6"}}},
+    "illu-blob": {"$type":"color","$value":"#ECE8FF","$extensions":{"pdm.theme":{"dark":"#21223A"}}},
+    "illu-paper": {"$type":"color","$value":"#FFFFFF","$extensions":{"pdm.theme":{"dark":"#171828"}}},
+    "illu-primary": {"$type":"color","$value":"#5135D6","$extensions":{"pdm.theme":{"dark":"#AB9CFF"}}},
+    "illu-accent": {"$type":"color","$value":"#12A27C","$extensions":{"pdm.theme":{"dark":"#4FE0B5"}}},
+    "skeleton": {"$type":"color","$value":"#ECEDF7","$extensions":{"pdm.theme":{"dark":"#21223A"}}},
+    "skeleton-shine": {"$type":"color","$value":"#F7F7FD","$extensions":{"pdm.theme":{"dark":"#2A2B45"}}},
+    "chart-series-1": {"$type":"color","$value":"#5135D6","$extensions":{"pdm.theme":{"dark":"#9784FA"}}},
+    "chart-series-2": {"$type":"color","$value":"#D9601F","$extensions":{"pdm.theme":{"dark":"#E76624"}}},
+    "chart-series-3": {"$type":"color","$value":"#00A3A3","$extensions":{"pdm.theme":{"dark":"#00A8A0"}}},
+    "chart-series-4": {"$type":"color","$value":"#B88300","$extensions":{"pdm.theme":{"dark":"#D28E05"}}},
+    "chart-series-5": {"$type":"color","$value":"#E0559A","$extensions":{"pdm.theme":{"dark":"#E24D8B"}}},
+    "chart-series-6": {"$type":"color","$value":"#2C7BE5","$extensions":{"pdm.theme":{"dark":"#4A9BF0"}}}
+  },
+  "shadow": {
+    "1": {"$type":"shadow","$value":"0 1px 2px rgb(30 20 90 / .06), 0 4px 12px -4px rgb(30 20 90 / .08)","$extensions":{"pdm.theme":{"dark":"0 0 0 1px #2A2B45"}}},
+    "2": {"$type":"shadow","$value":"0 12px 28px -12px rgb(21 21 43 / .16)","$extensions":{"pdm.theme":{"dark":"0 12px 28px -12px rgb(0 0 0 / .6)"}}},
+    "3": {"$type":"shadow","$value":"0 32px 64px -20px rgb(30 20 90 / .38)","$extensions":{"pdm.theme":{"dark":"0 32px 64px -20px rgb(0 0 0 / .75)"}}}
+  }
+}
+```

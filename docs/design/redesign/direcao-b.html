@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="direcao" content="Direção B — Aurora">
+<meta name="direcao" content="Direção B — Aurora (escolhida)">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
-<title>Pé-de-meia · Direção B — Aurora (protótipo)</title>
+<title>Pé-de-meia · Direção B — Aurora, escolhida (protótipo)</title>
 <style>
 /* ===== Direção B — Aurora: tokens ===== */
 :root {
@@ -13,12 +13,12 @@
   --font-body: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-num: var(--font-body);
   --text-body-size: 16px; --text-sm-size: 14px; --text-xs-size: 13px;
-  --text-h1-size: 30px; --text-h2-size: 19px; --text-h2-weight: 800; --text-display-size: 60px; --text-amount-input: 32px;
+  --text-h1-size: 30px; --text-h2-size: 19px; --text-h2-weight: 800; --text-display-size: 52px; --text-amount-input: 32px;
   --radius-control: 14px; --radius-card: 28px; --radius-dialog: 32px; --radius-toast: 20px; --radius-pill: 999px;
   --radius-storage: 999px; --radius-storage-icon: 999px; --radius-badge: 14px; --radius-cell: 10px;
   --icon-stroke: 2; --icon-cap: round; --icon-join: round;
   --focus-width: 3px; --focus-offset: 2px;
-  --chart-stroke: 3; --chart-area-opacity: .28;
+  --chart-stroke: 3; --chart-area-opacity: .18;
   --press-scale: .95; --dialog-scale: .92; --dialog-shift: 24px;
   /* movimento: vivo, com mola curta em elementos pequenos */
   --motion-duration-press: 90ms; --motion-duration-fade: 140ms; --motion-duration-enter: 260ms; --motion-duration-exit: 160ms;
@@ -27,7 +27,7 @@
   --motion-easing-enter: cubic-bezier(.2,.8,.2,1); --motion-easing-exit: cubic-bezier(.4,0,1,1); --motion-easing-move: cubic-bezier(.5,0,.15,1);
   --motion-easing-pop: cubic-bezier(.34,1.45,.64,1); --motion-easing-draw: cubic-bezier(.6,0,.2,1);
   --shadow-1: 0 1px 2px rgb(30 20 90 / .06), 0 4px 12px -4px rgb(30 20 90 / .08);
-  --shadow-2: 0 12px 28px -10px rgb(60 40 200 / .25);
+  --shadow-2: 0 12px 28px -12px rgb(21 21 43 / .16);
   --shadow-3: 0 32px 64px -20px rgb(30 20 90 / .38);
 }
 html[data-theme="light"] {
@@ -38,10 +38,14 @@ html[data-theme="light"] {
   --color-positive: #0B7F60; --color-positive-strong: #0B7F60; --color-on-positive: #FFFFFF; --color-positive-soft: #DDF5EC;
   --color-negative: #C42A45; --color-negative-soft: #FDE8EC; --color-warning: #8F5B00; --color-warning-soft: #FFF1D6;
   --color-focus: #5135D6; --color-focus-halo: rgb(81 53 214 / .22); --color-highlight: #E3DCFF; --color-link: #5135D6;
-  --color-chart-line: #5135D6; --color-chart-area-top: #7B61FF; --color-chart-grid: #E4E5F0;
+  --color-chart-line: #5135D6; --color-chart-area-top: #5135D6; --color-chart-grid: #E4E5F0;
   --color-toast-bg: #15152B; --color-toast-text: #FFFFFF; --color-toast-muted: #B9BAD3; --color-toast-action: #B8AAFF; --color-toast-icon: #4FE0B5; --color-toast-icon-error: #FF8DA0; --color-toast-focus: #FFFFFF;
   --color-scrim: rgb(21 21 43 / .5); --color-grid-head: #F7F7FD; --color-row-hover: #F7F6FF; --color-current-col: #F5F3FF; --color-current-col-head: #E8E3FF; --color-cell-hover: #ECE8FF;
-  --hero-a: #4326C2; --hero-b: #1A4CB8; --on-hero: #FFFFFF; --on-hero-muted: #F3F1FF; --hero-glass: rgb(255 255 255 / .10); --hero-track: rgb(10 10 40 / .35);
+  --color-hero-start: #E9E4FF; --color-hero-end: #DCEAFF; --color-on-hero: #15152B; --color-on-hero-muted: #4A4C66; --color-hero-glass: rgb(255 255 255 / .62); --color-hero-track: rgb(21 21 43 / .14); --color-hero-meter: #5135D6;
+  --color-brand-start: #5135D6; --color-brand-end: #1E5BCC;
+  --color-illu-line: #55576F; --color-illu-blob: #ECE8FF; --color-illu-paper: #FFFFFF; --color-illu-primary: #5135D6; --color-illu-accent: #12A27C;
+  --color-skeleton: #ECEDF7; --color-skeleton-shine: #F7F7FD;
+  --color-chart-series-1: #5135D6; --color-chart-series-2: #D9601F; --color-chart-series-3: #00A3A3; --color-chart-series-4: #B88300; --color-chart-series-5: #E0559A; --color-chart-series-6: #2C7BE5;
 }
 html[data-theme="dark"] {
   --color-bg: #0D0E19; --color-surface: #171828; --color-surface-raised: #1E1F33; --color-surface-sunken: #21223A;
@@ -51,11 +55,15 @@ html[data-theme="dark"] {
   --color-positive: #4FE0B5; --color-positive-strong: #4FE0B5; --color-on-positive: #062A20; --color-positive-soft: #123A30;
   --color-negative: #FF8DA0; --color-negative-soft: #3D1A24; --color-warning: #FFC861; --color-warning-soft: #3A2C10;
   --color-focus: #AB9CFF; --color-focus-halo: rgb(171 156 255 / .3); --color-highlight: #3A2F7A; --color-link: #AB9CFF;
-  --color-chart-line: #AB9CFF; --color-chart-area-top: #7B61FF; --color-chart-grid: #2A2B45;
+  --color-chart-line: #AB9CFF; --color-chart-area-top: #AB9CFF; --color-chart-grid: #2A2B45;
   --color-toast-bg: #EDEDF8; --color-toast-text: #15152B; --color-toast-muted: #55576F; --color-toast-action: #5135D6; --color-toast-icon: #0B7F60; --color-toast-icon-error: #C42A45; --color-toast-focus: #15152B;
   --color-scrim: rgb(0 0 0 / .62); --color-grid-head: #1B1C2E; --color-row-hover: #1D1E33; --color-current-col: #1C1A33; --color-current-col-head: #2A2456; --color-cell-hover: #2A2456;
-  --hero-a: #3A22A6; --hero-b: #17429E; --on-hero: #FFFFFF; --on-hero-muted: #EEEBFF; --hero-glass: rgb(255 255 255 / .08); --hero-track: rgb(10 10 40 / .35);
-  --shadow-1: 0 0 0 1px #2A2B45; --shadow-2: 0 12px 28px -10px rgb(0 0 0 / .6); --shadow-3: 0 32px 64px -20px rgb(0 0 0 / .75);
+  --color-hero-start: #24204D; --color-hero-end: #18284D; --color-on-hero: #EDEDF8; --color-on-hero-muted: #C3C5E0; --color-hero-glass: rgb(255 255 255 / .06); --color-hero-track: rgb(255 255 255 / .10); --color-hero-meter: #AB9CFF;
+  --color-brand-start: #6A50F0; --color-brand-end: #2C6BDB;
+  --color-illu-line: #A9ABC6; --color-illu-blob: #21223A; --color-illu-paper: #171828; --color-illu-primary: #AB9CFF; --color-illu-accent: #4FE0B5;
+  --color-skeleton: #21223A; --color-skeleton-shine: #2A2B45;
+  --color-chart-series-1: #9784FA; --color-chart-series-2: #E76624; --color-chart-series-3: #00A8A0; --color-chart-series-4: #D28E05; --color-chart-series-5: #E24D8B; --color-chart-series-6: #4A9BF0;
+  --shadow-1: 0 0 0 1px #2A2B45; --shadow-2: 0 12px 28px -12px rgb(0 0 0 / .6); --shadow-3: 0 32px 64px -20px rgb(0 0 0 / .75);
 }
 /* ===== base partilhada (estrutura e regras de movimento); a direção define tokens e personalidade ===== */
 @property --draw { syntax: '<number>'; inherits: true; initial-value: 0; }
@@ -76,7 +84,7 @@ button { cursor: pointer; }
 h1:focus-visible { outline-offset: 6px; }
 
 /* ----- barra do protótipo (não faz parte do produto) ----- */
-.demobar { position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 16px; background: #111; color: #f2f2f2; font: 13px/1.3 system-ui, sans-serif; }
+.demobar { position: relative; z-index: 50; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 16px; background: #111; color: #f2f2f2; font: 13px/1.3 system-ui, sans-serif; }
 .demobar__tag { font-weight: 600; letter-spacing: .02em; margin-right: auto; }
 .demobar__btn, .demobar select { background: #2a2a2a; color: #f2f2f2; border: 1px solid #8a8a8a; border-radius: 6px; padding: 5px 10px; display: inline-flex; gap: 6px; align-items: center; }
 .demobar__btn[aria-pressed="true"] { background: #f2f2f2; color: #111; }
@@ -287,10 +295,10 @@ html[data-motion="reduced"]::view-transition-group(*), html[data-motion="reduced
 
 
 /* ===== Direção B — layout e personalidade ===== */
-body { background: radial-gradient(1200px 500px at 85% -10%, color-mix(in srgb, var(--color-primary) 10%, transparent), transparent 70%), var(--color-bg); background-attachment: fixed; }
-.top { position: sticky; top: 44px; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 14px 32px; background: color-mix(in srgb, var(--color-bg) 82%, transparent); backdrop-filter: blur(14px); }
+body { background: var(--color-bg); }
+.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 14px 32px; background: color-mix(in srgb, var(--color-bg) 82%, transparent); backdrop-filter: blur(14px); }
 .brand { display: flex; align-items: center; gap: 10px; font: 800 20px/1 var(--font-display); letter-spacing: -.02em; }
-.brand__mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: linear-gradient(135deg, var(--hero-a), var(--hero-b)); color: #fff; }
+.brand__mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: linear-gradient(135deg, var(--color-brand-start), var(--color-brand-end)); color: #fff; }
 .brand__mark svg { width: 22px; height: 22px; }
 .nav { position: relative; display: flex; gap: 2px; padding: 5px; border-radius: 999px; background: var(--color-surface); box-shadow: var(--shadow-1); margin: 0 auto; }
 .nav__pill { position: absolute; top: 5px; left: 0; height: calc(100% - 10px); width: 10px; border-radius: 999px; background: var(--color-primary); transform-origin: left; transition: transform var(--motion-duration-move) var(--motion-easing-pop), width var(--motion-duration-move) var(--motion-easing-pop); }
@@ -306,26 +314,24 @@ h1 { font: 800 var(--text-h1-size)/1.15 var(--font-display); letter-spacing: -.0
 .eyebrow { color: var(--color-text-muted); font-weight: 600; font-size: var(--text-sm-size); }
 .add-wrap { display: grid; justify-items: end; gap: 4px; }
 .js-add-reason { font-size: var(--text-xs-size); color: var(--color-negative); font-weight: 700; }
-.btn--primary { box-shadow: var(--shadow-2); border-radius: 999px; padding: 0 22px; }
+.btn--primary { border-radius: 999px; padding: 0 22px; }
 .card { background: var(--color-surface); border-radius: var(--radius-card); box-shadow: var(--shadow-1); padding: 26px; }
 .card__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
 .card__title { font: 800 var(--text-h2-size)/1.2 var(--font-display); letter-spacing: -.01em; }
 .card__sub { color: var(--color-text-muted); font-size: var(--text-sm-size); }
-.hero { position: relative; overflow: hidden; display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 16px; align-items: stretch; padding: 30px; border-radius: 32px; color: var(--on-hero); background: linear-gradient(120deg, var(--hero-a), var(--hero-b)); box-shadow: var(--shadow-2); margin-bottom: 20px; }
-.hero::before { content: ""; position: absolute; width: 520px; height: 520px; right: -160px; top: -260px; border-radius: 50%; background: radial-gradient(closest-side, rgb(255 255 255 / .18), transparent); pointer-events: none; }
+.hero { position: relative; overflow: hidden; display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 16px; align-items: stretch; padding: 30px; border-radius: 32px; color: var(--color-on-hero); background: linear-gradient(120deg, var(--color-hero-start), var(--color-hero-end)); margin-bottom: 20px; }
 .kpi { position: relative; display: grid; align-content: start; gap: 8px; }
-.kpi__label { font-size: var(--text-sm-size); font-weight: 700; color: var(--on-hero-muted); }
-.kpi__value { font: 800 32px/1.1 var(--font-num); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.kpi--main .kpi__value { font-size: var(--text-display-size); letter-spacing: -.035em; line-height: 1; }
-.kpi--glass { padding: 20px; border-radius: 22px; background: var(--hero-glass); }
-.kpi__hint { font-size: var(--text-sm-size); color: var(--on-hero-muted); }
-.since { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 6px 12px 6px 8px; border-radius: 999px; background: var(--hero-glass); font-size: var(--text-sm-size); font-weight: 700; }
+.kpi__label { font-size: var(--text-sm-size); font-weight: 700; color: var(--color-on-hero-muted); }
+.kpi__value { font: 700 30px/1.1 var(--font-num); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.kpi--main .kpi__value { font-size: var(--text-display-size); letter-spacing: -.025em; line-height: 1.05; }
+.kpi--glass { padding: 20px; border-radius: 22px; background: var(--color-hero-glass); }
+.kpi__hint { font-size: var(--text-sm-size); color: var(--color-on-hero-muted); }
+.since { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 6px 12px 6px 8px; border-radius: 999px; background: var(--color-hero-glass); font-size: var(--text-sm-size); font-weight: 600; color: var(--color-on-hero-muted); }
 .since .icon { width: 16px; height: 16px; }
-.hero [data-flash]::after { background: rgb(255 255 255 / .22); }
-.meter { margin-top: 6px; height: 8px; border-radius: 999px; background: var(--hero-track); overflow: hidden; }
-.meter__fill { height: 100%; background: #FFFFFF; border-radius: inherit; transform-origin: left; transform: scaleX(var(--ratio)); transition: --ratio var(--motion-duration-move) var(--motion-easing-move); }
+.hero [data-flash]::after { background: var(--color-highlight); }
+.meter { margin-top: 6px; height: 8px; border-radius: 999px; background: var(--color-hero-track); overflow: hidden; }
+.meter__fill { height: 100%; background: var(--color-hero-meter); border-radius: inherit; transform-origin: left; transform: scaleX(var(--ratio)); transition: --ratio var(--motion-duration-move) var(--motion-easing-move); }
 html[data-motion="reduced"] .meter__fill { transition: none; }
-.hero :focus-visible { outline-color: #FFFFFF; }
 .row { display: grid; grid-template-columns: 1.55fr 1fr; gap: 20px; }
 .link-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border-radius: 999px; border: 0; background: var(--color-primary-soft); color: var(--color-text); font-size: var(--text-sm-size); font-weight: 700; }
 .link-btn:hover { background: var(--color-highlight); }
@@ -342,6 +348,83 @@ html[data-motion="reduced"] .meter__fill { transition: none; }
 kbd { font: 700 12px/1 var(--font-body); padding: 3px 7px; border-radius: 8px; background: var(--color-surface); box-shadow: var(--shadow-1); border: 1px solid var(--color-border-strong); }
 .dialog__title { font-weight: 800; letter-spacing: -.02em; }
 .toasts { bottom: 28px; }
+
+
+/* ----- Definições, histórico e estado vazio ----- */
+.settings { display: grid; grid-template-columns: 1fr 1.35fr; gap: 20px; align-items: start; }
+.settings .card + .card { margin-top: 0; }
+.stack { display: grid; gap: 20px; }
+.note { font-size: var(--text-sm-size); color: var(--color-text-muted); }
+.seg { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
+.seg + .seg { margin-top: 18px; }
+.seg legend { font-weight: 700; padding: 0; margin-bottom: 8px; }
+.seg__opts { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--color-surface-sunken); width: fit-content; }
+.seg__opt { position: relative; }
+.seg__opt input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.seg__opt span { display: inline-flex; align-items: center; min-height: 36px; padding: 0 16px; border-radius: 999px; font-weight: 700; font-size: var(--text-sm-size); color: var(--color-text-muted); transition: background-color var(--motion-duration-fade) linear, color var(--motion-duration-fade) linear; }
+.seg__opt input:checked + span { background: var(--color-surface); color: var(--color-text); box-shadow: 0 0 0 2px var(--color-primary); }
+.seg__opt input:focus-visible + span { outline: var(--focus-width) solid var(--color-focus); outline-offset: 2px; }
+.seg__help { font-size: var(--text-sm-size); color: var(--color-text-muted); }
+.kv { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--color-border); }
+.kv:first-of-type { border-top: 0; }
+.kv strong { display: block; }
+.history { display: grid; }
+.history__list { list-style: none; margin: 0; padding: 0; display: grid; }
+.history__item { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 12px 6px; border-radius: var(--radius-control); position: relative; }
+.history__item + .history__item { box-shadow: inset 0 1px 0 var(--color-border); }
+.history__icon { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 12px; background: var(--color-primary-soft); color: var(--color-primary); }
+.history__icon .icon { width: 18px; height: 18px; }
+.history__item[data-kind="restore"] .history__icon, .history__item[data-kind="undo"] .history__icon { background: var(--color-surface-sunken); color: var(--color-text-muted); }
+.history__main { display: grid; min-width: 0; }
+.history__label { font-weight: 600; }
+.history__time { font-size: var(--text-xs-size); color: var(--color-text-muted); }
+.history__item.is-annulled .history__label { color: var(--color-text-muted); font-weight: 500; }
+.history__tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--color-surface-sunken); color: var(--color-text-muted); font-size: 12px; font-weight: 700; }
+.history__item::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--color-highlight); opacity: 0; pointer-events: none; z-index: -1; }
+.history__list { isolation: isolate; }
+.history__item.is-new::after { animation: flash 1.8s var(--motion-easing-exit); }
+html[data-motion="reduced"] .history__item.is-new::after { animation: flash-reduced 1.8s linear; }
+.history__foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; font-size: var(--text-xs-size); color: var(--color-text-muted); }
+.history--compact .history__item { grid-template-columns: auto 1fr; padding: 8px 2px; gap: 10px; }
+.history--compact .history__icon { width: 28px; height: 28px; border-radius: 10px; }
+.history--compact .history__label { font-size: var(--text-sm-size); }
+.skel { display: grid; grid-template-columns: 34px 1fr 140px; gap: 12px; align-items: center; padding: 14px 6px; }
+.skel i { display: block; height: 12px; border-radius: 999px; background: var(--color-skeleton); position: relative; overflow: hidden; }
+.skel i:first-child { height: 34px; border-radius: 12px; }
+.skel i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--color-skeleton-shine), transparent); transform: translateX(-100%); animation: shimmer 1.6s linear infinite; }
+@keyframes shimmer { to { transform: translateX(100%); } }
+html[data-motion="reduced"] .skel i::after { animation: none; display: none; }
+.empty { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 28px 16px 20px; }
+.empty__title { font: 800 18px/1.3 var(--font-display); }
+.empty__text { color: var(--color-text-muted); max-width: 42ch; font-size: var(--text-sm-size); }
+.empty .btn { margin-top: 6px; }
+.illu { width: 160px; height: 120px; }
+.illu__blob { fill: var(--color-illu-blob); }
+.illu__line { fill: none; stroke: var(--color-illu-line); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.illu__paper { fill: var(--color-illu-paper); stroke: var(--color-illu-primary); stroke-width: 2; }
+.illu__primary { fill: none; stroke: var(--color-illu-primary); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.illu__accent { fill: none; stroke: var(--color-illu-accent); stroke-width: 2; stroke-linecap: round; }
+.illu__accent-fill { fill: var(--color-illu-accent); }
+.illu__hand { transform-origin: 80px 82px; }
+.empty.is-in .illu__hand { animation: hand-turn 900ms var(--motion-easing-move) 200ms both; }
+@keyframes hand-turn { from { transform: rotate(-90deg); } to { transform: rotate(0); } }
+html[data-motion="reduced"] .empty.is-in .illu__hand { animation: none; }
+.storage-pop__history { display: grid; gap: 6px; border-top: 1px solid var(--color-border); padding-top: 10px; }
+.storage-pop__subtitle { font-size: var(--text-sm-size); font-weight: 800; }
+.storage-pop__history .btn { justify-self: start; }
+.restore__body { display: grid; gap: 12px; }
+.restore__count { font-weight: 700; }
+.restore__list { margin: 0; padding: 12px 14px 12px 32px; border-radius: var(--radius-control); background: var(--color-surface-sunken); display: grid; gap: 4px; font-size: var(--text-sm-size); max-height: 180px; overflow: auto; }
+.restore__safe { display: flex; gap: 10px; align-items: flex-start; font-size: var(--text-sm-size); color: var(--color-text-muted); }
+.restore__safe .icon { color: var(--color-positive); margin-top: 1px; }
+#rst-submit { position: relative; display: inline-grid; min-width: 168px; }
+#rst-submit .btn__state { grid-area: 1/1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: opacity var(--motion-duration-fade) linear, transform var(--motion-duration-enter) var(--motion-easing-enter); }
+#rst-submit:not([data-state="idle"]) .btn__state--idle, #rst-submit:not([data-state="saving"]) .btn__state--saving, #rst-submit:not([data-state="done"]) .btn__state--done { opacity: 0; transform: translateY(6px); }
+#rst-submit .icon--check { --draw: 1; transition: --draw var(--motion-duration-draw-short) var(--motion-easing-enter) 60ms; }
+#rst-submit[data-state="done"] .icon--check { --draw: 0; }
+html[data-motion="reduced"] #rst-submit .btn__state { transform: none !important; }
+html[data-motion="reduced"] #rst-submit .icon--check { --draw: 0 !important; transition: none; }
+@media (max-width: 1100px) { .settings { grid-template-columns: 1fr; } }
 @media (max-width: 1100px) { .hero { grid-template-columns: 1fr 1fr; } .kpi--main { grid-column: 1 / -1; } .row { grid-template-columns: 1fr; } .nav__item span { display: none; } }
 </style>
 </head>
@@ -373,10 +456,14 @@ kbd { font: 700 12px/1 var(--font-body); padding: 3px 7px; border-radius: 8px; b
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v13.5"/><path d="m6.5 13 5.5 5.5 5.5-5.5"/></symbol>
   <symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v3.7h3.7"/><path d="M12 8v4.2l2.8 1.8"/></symbol>
+  <symbol id="i-restore" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v3.7h3.7"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="m5 19 1-4 9.5-9.5 3 3L9 18z"/><path d="M13.5 7.5l3 3"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 4v4M12 16v4M4 12h4M16 12h4"/></symbol>
 </svg>
 
 <div class="demobar" role="region" aria-label="Controlos do protótipo (não fazem parte da app)">
-  <span class="demobar__tag">Protótipo · Direção B — Aurora</span>
+  <span class="demobar__tag">Protótipo · Direção B — Aurora (escolhida)</span>
   <button type="button" id="demo-theme" class="demobar__btn" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg><span>Tema escuro</span></button>
   <button type="button" id="demo-motion" class="demobar__btn" aria-pressed="false"><span>Movimento reduzido</span></button>
   <label class="demobar__field">Estado da pasta
@@ -389,6 +476,14 @@ kbd { font: 700 12px/1 var(--font-body); padding: 3px 7px; border-radius: 8px; b
       <option value="limited">Modo limitado</option>
       <option value="error">Erro ao guardar</option>
       <option value="lost">Sem acesso à pasta</option>
+    </select>
+  </label>
+  <label class="demobar__field">Histórico
+    <select id="demo-history">
+      <option value="ok">Com alterações</option>
+      <option value="empty">Vazio</option>
+      <option value="loading">A carregar</option>
+      <option value="error">Erro ao ler</option>
     </select>
   </label>
   <label class="demobar__check"><input type="checkbox" id="demo-fail"> A próxima gravação falha</label>
@@ -478,6 +573,64 @@ kbd { font: 700 12px/1 var(--font-body); padding: 3px 7px; border-radius: 8px; b
     </div>
     <p class="hint">Teclado: <kbd>Tab</kbd> entra na grelha, <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> mudam de célula, <kbd>Enter</kbd> adiciona. Depois de adicionar, <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz.</p>
   </section>
+  <section data-view="definicoes" aria-labelledby="h-definicoes" hidden>
+    <header class="page-head">
+      <div><p class="eyebrow">Definições</p><h1 id="h-definicoes" tabindex="-1">Definições</h1></div>
+    </header>
+    <div class="settings">
+      <div class="stack">
+        <article class="card" aria-labelledby="h-aparencia">
+          <div class="card__head"><div><h2 class="card__title" id="h-aparencia">Aparência neste computador</h2><p class="note">Ficam guardadas neste navegador, não no ficheiro de dados. Noutro computador podes escolher outras.</p></div></div>
+          <fieldset class="seg" aria-describedby="theme-help">
+            <legend>Tema</legend>
+            <div class="seg__opts">
+              <label class="seg__opt"><input type="radio" name="pref-theme" value="system"><span>Sistema</span></label>
+              <label class="seg__opt"><input type="radio" name="pref-theme" value="light"><span>Claro</span></label>
+              <label class="seg__opt"><input type="radio" name="pref-theme" value="dark"><span>Escuro</span></label>
+            </div>
+            <p id="theme-help" class="seg__help"></p>
+          </fieldset>
+          <fieldset class="seg" aria-describedby="motion-help">
+            <legend>Animações</legend>
+            <div class="seg__opts">
+              <label class="seg__opt"><input type="radio" name="pref-motion" value="system"><span>Sistema</span></label>
+              <label class="seg__opt"><input type="radio" name="pref-motion" value="reduced"><span>Reduzidas</span></label>
+              <label class="seg__opt"><input type="radio" name="pref-motion" value="full"><span>Completas</span></label>
+            </div>
+            <p id="motion-help" class="seg__help"></p>
+          </fieldset>
+        </article>
+        <article class="card" aria-labelledby="h-venc">
+          <div class="card__head"><h2 class="card__title" id="h-venc">Vencimento</h2></div>
+          <div class="kv"><div><strong>Vencimento líquido (sem cálculo do IRS)</strong><span class="note">Indicas só o valor que cai na conta. Tudo o que é sobre IRS fica escondido.</span></div><button type="button" class="btn btn--ghost btn--sm" data-demo-only>Mudar</button></div>
+        </article>
+      </div>
+      <article class="card" aria-labelledby="h-ficheiro" id="ficheiro">
+        <div class="card__head">
+          <div><h2 class="card__title" id="h-ficheiro" tabindex="-1">Ficheiro e cópias · Últimas alterações</h2>
+          <p class="note">Cada alteração guardada cria uma cópia de segurança na pasta «Casa Ferreira». Podes repor o ficheiro como estava antes de qualquer uma delas.</p></div>
+        </div>
+        <div id="history" class="history" aria-live="polite" aria-busy="false"></div>
+        <template id="tpl-empty">
+          <div class="empty">
+        <svg class="illu" viewBox="0 0 160 120" aria-hidden="true" focusable="false">
+          <path class="illu__blob" d="M20 72c0-30 27-54 62-54s58 20 58 48-23 46-59 46S20 100 20 72z"/>
+          <path class="illu__line" d="M38 42h24l8 9h48a6 6 0 0 1 6 6v40a6 6 0 0 1-6 6H38a6 6 0 0 1-6-6V48a6 6 0 0 1 6-6z"/>
+          <path class="illu__line" d="M32 62h92"/>
+          <circle class="illu__paper" cx="80" cy="82" r="15"/>
+          <path class="illu__primary illu__hand" d="M80 82v-8"/>
+          <path class="illu__primary" d="M80 82l6 4"/>
+          <path class="illu__accent" d="M128 26v10M123 31h10"/>
+          <circle class="illu__accent-fill" cx="30" cy="32" r="3.5"/>
+        </svg>
+            <h3 class="empty__title">Ainda não há alterações</h3>
+            <p class="empty__text">Cada vez que guardares uma alteração, ela aparece aqui, com a hora. Se te enganares, podes voltar ao ficheiro como estava antes.</p>
+            <button type="button" class="btn btn--primary js-add"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Adicionar despesa</button>
+          </div>
+        </template>
+      </article>
+    </div>
+  </section>
 </main>
 <dialog id="dlg" class="dialog" aria-labelledby="dlg-title" aria-describedby="dlg-desc">
   <form id="add-form" class="dialog__card" novalidate>
@@ -524,6 +677,30 @@ kbd { font: 700 12px/1 var(--font-body); padding: 3px 7px; border-radius: 8px; b
     </footer>
   </form>
 </dialog>
+<dialog id="dlg-restore" class="dialog" aria-labelledby="rst-title" aria-describedby="rst-desc">
+  <form method="dialog" class="dialog__card" id="rst-form">
+    <header class="dialog__head">
+      <div>
+        <h2 id="rst-title" class="dialog__title">Repor o ficheiro?</h2>
+        <p id="rst-desc" class="dialog__desc"></p>
+      </div>
+      <button type="button" class="icon-btn" data-close aria-label="Fechar"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="restore__body">
+      <p id="rst-count" class="restore__count"></p>
+      <ul id="rst-list" class="restore__list"></ul>
+      <p class="restore__safe"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>Antes de repor, guardamos uma cópia de segurança do estado atual. Se mudares de ideias, podes desfazer a reposição.</span></p>
+    </div>
+    <footer class="dialog__foot">
+      <button type="button" class="btn btn--ghost" data-close autofocus>Cancelar</button>
+      <button type="submit" id="rst-submit" class="btn btn--primary" data-state="idle">
+        <span class="btn__state btn__state--idle"><svg class="icon" aria-hidden="true"><use href="#i-restore"/></svg><span>Repor ficheiro</span></span>
+        <span class="btn__state btn__state--saving" aria-hidden="true"><span class="spinner"></span>A repor…</span>
+        <span class="btn__state btn__state--done" aria-hidden="true"><svg class="icon icon--check" aria-hidden="true"><use href="#i-check"/></svg>Reposto</span>
+      </button>
+    </footer>
+  </form>
+</dialog>
 <div id="toasts" class="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
 <div id="sr-alert" class="sr-only" role="alert"></div>
 <div id="storage-pop" class="storage-pop" popover aria-label="Estado da pasta">
@@ -531,6 +708,11 @@ kbd { font: 700 12px/1 var(--font-body); padding: 3px 7px; border-radius: 8px; b
     <p class="storage-pop__title"><svg class="icon" aria-hidden="true"><use id="storage-pop-icon" href="#i-folder-check"/></svg><span id="storage-pop-title">Guardado</span></p>
     <p id="storage-pop-detail" class="storage-pop__detail"></p>
     <div id="storage-pop-actions" class="storage-pop__actions"></div>
+    <section class="storage-pop__history" aria-labelledby="pop-hist-title">
+      <h3 id="pop-hist-title" class="storage-pop__subtitle">Últimas alterações</h3>
+      <div id="pop-history" class="history history--compact"></div>
+      <button type="button" class="btn btn--ghost btn--sm" data-open-history>Ver todas e repor</button>
+    </section>
     <p class="storage-pop__privacy">Os teus números ficam na tua pasta e não chegam aos servidores do Pé-de-meia. <a href="#" data-demo-link>Como funciona</a></p>
   </div>
 </div>
@@ -547,14 +729,28 @@ kbd { font: 700 12px/1 var(--font-body); padding: 3px 7px; border-radius: 8px; b
   /* ---------- preferências: tema e movimento ---------- */
   const mqMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const mqDark = matchMedia('(prefers-color-scheme: dark)');
-  let motionOverride = null, themeOverride = null;
-  const applyPrefs = () => {
-    root.dataset.motion = motionOverride ?? (mqMotion.matches ? 'reduced' : 'full');
-    root.dataset.theme = themeOverride ?? (mqDark.matches ? 'dark' : 'light');
-    const tb = $('#demo-theme'), mb = $('#demo-motion');
-    if (tb) { tb.setAttribute('aria-pressed', String(root.dataset.theme === 'dark')); }
-    if (mb) { mb.setAttribute('aria-pressed', String(root.dataset.motion === 'reduced')); }
+  /* Preferências por dispositivo (navegador), nunca no ficheiro de dados. */
+  const store = {
+    get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch { /* modo privado: fica só nesta sessão */ } },
   };
+  const prefs = { theme: store.get('pdm.theme', 'system'), motion: store.get('pdm.motion', 'system') };
+  const resolvedMotion = () => (prefs.motion === 'system' ? (mqMotion.matches ? 'reduced' : 'full') : prefs.motion);
+  const resolvedTheme = () => (prefs.theme === 'system' ? (mqDark.matches ? 'dark' : 'light') : prefs.theme);
+  const applyPrefs = () => {
+    root.dataset.motion = resolvedMotion();
+    root.dataset.theme = resolvedTheme();
+    const tb = document.querySelector('#demo-theme'), mb = document.querySelector('#demo-motion');
+    if (tb) tb.setAttribute('aria-pressed', String(root.dataset.theme === 'dark'));
+    if (mb) mb.setAttribute('aria-pressed', String(root.dataset.motion === 'reduced'));
+    document.querySelectorAll('input[name="pref-theme"]').forEach((r) => (r.checked = r.value === prefs.theme));
+    document.querySelectorAll('input[name="pref-motion"]').forEach((r) => (r.checked = r.value === prefs.motion));
+    const th = document.querySelector('#theme-help');
+    if (th) th.textContent = prefs.theme === 'system' ? `Segue o teu computador (agora: ${resolvedTheme() === 'dark' ? 'escuro' : 'claro'}).` : 'Escolhido por ti neste computador.';
+    const mh = document.querySelector('#motion-help');
+    if (mh) mh.textContent = { system: `Segue o teu computador (agora: ${resolvedMotion() === 'reduced' ? 'reduzidas' : 'completas'}).`, reduced: 'Sem deslocações, contagens nem desenhos. Os valores aparecem logo; só há trocas suaves de opacidade.', full: 'Números que contam, gráficos que se desenham e transições entre páginas.' }[prefs.motion];
+  };
+  const setPref = (k, v) => { prefs[k] = v; store.set('pdm.' + k, v); applyPrefs(); };
   mqMotion.addEventListener('change', applyPrefs);
   mqDark.addEventListener('change', applyPrefs);
   applyPrefs();
@@ -666,20 +862,19 @@ kbd { font: 700 12px/1 var(--font-body); padding: 3px 7px; border-radius: 8px; b
   }
 
   /* ---------- KPIs ---------- */
-  const LAST_VISIT = { networth: 44987.95, balance: 3412.3, available: 4754.9 };
-  function renderKpis({ animate = false, fromLastVisit = false } = {}) {
+  function renderKpis({ animate = false, fromZero = false } = {}) {
     const k = kpis();
     for (const key of ['networth', 'balance', 'available']) {
       const el = $('#kpi-' + key);
-      setNumber(el, k[key], { animate, from: fromLastVisit ? LAST_VISIT[key] : undefined, format: key === 'balance' ? signed : eur });
+      setNumber(el, k[key], { animate, from: fromZero ? 0 : undefined, format: key === 'balance' ? signed : eur });
     }
     const since = $('#kpi-since');
     if (since) {
-      const d = k.networth - LAST_VISIT.networth;
-      since.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-${d >= 0 ? 'up' : 'down'}"/></svg><span>${signed(d)} desde a última visita (3 dez)</span>`;
+      const s = nwSeries(), d = s[11] - s[0];
+      since.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-${d >= 0 ? 'up' : 'down'}"/></svg><span>${d >= 0 ? 'Mais' : 'Menos'} ${eur(Math.abs(d))} do que em janeiro</span>`;
       since.dataset.sign = d >= 0 ? 'pos' : 'neg';
     }
-    const sp = $('#kpi-spent'); if (sp) setNumber(sp, k.spent, { animate: animate && !fromLastVisit });
+    const sp = $('#kpi-spent'); if (sp) setNumber(sp, k.spent, { animate, from: fromZero ? 0 : undefined });
     const inc = $('#kpi-income'); if (inc) inc.textContent = eur(INCOME_DEC);
     const meter = $('#kpi-meter');
     if (meter) {
@@ -906,7 +1101,6 @@ kbd { font: 700 12px/1 var(--font-body); padding: 3px 7px; border-radius: 8px; b
 
   /* ---------- navegação entre páginas ---------- */
   let current = 'overview';
-  const entered = new Set();
   async function go(view, { focus = true } = {}) {
     if (view === current) return;
     const from = $(`[data-view="${current}"]`), to = $(`[data-view="${view}"]`);
@@ -928,18 +1122,20 @@ kbd { font: 700 12px/1 var(--font-body); padding: 3px 7px; border-radius: 8px; b
     onEnter(view);
   }
   function onEnter(view) {
-    if (entered.has(view)) return;
-    entered.add(view);
+    /* Regra do dono do produto: os valores-resumo contam a partir de 0 sempre que a página (ou o período) carrega.
+       Nada é guardado para isto. Em movimento reduzido aparecem logo no valor final. */
     if (view === 'overview') {
       const cards = $$('[data-view="overview"] [data-stagger]');
       if (!reduced()) cards.forEach((c, i) => c.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: D('enter'), delay: i * D('stagger'), easing: E('enter'), fill: 'backwards' }));
-      renderKpis({ animate: true, fromLastVisit: true });
+      renderKpis({ animate: true, fromZero: true });
       setTimeout(drawInChart, reduced() ? 0 : D('stagger') * 2);
     }
     if (view === 'despesas') {
       const t = $('#grid .grid');
       if (t && !reduced()) t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: D('enter'), easing: 'linear' });
+      const mt = $('#grid-month-total'); if (mt) setNumber(mt, monthTotal(CUR), { animate: true, from: 0 });
     }
+    if (view === 'definicoes') renderHistory();
   }
 
   /* ---------- indicador de armazenamento ---------- */
@@ -1139,13 +1335,12 @@ kbd { font: 700 12px/1 var(--font-body); padding: 3px 7px; border-radius: 8px; b
     const entry = { id: 'n' + uid++, cat, month, amount, note, day: 15 };
     refresh(cat, month);
     if (month === CUR) insertRecent(entry);
+    entry.hist = logHistory({ kind: 'add', label: `Despesa adicionada: ${catName(cat)}, ${eur(amount)} em ${MONTHS[month]}`, effects: [{ cat, month, amount, recent: month === CUR ? entry : undefined }] });
     return entry;
   }
   async function revert(entry) {
     setStorage('saving');
-    vals[entry.cat][entry.month] = Math.round((vals[entry.cat][entry.month] - entry.amount) * 100) / 100;
-    refresh(entry.cat, entry.month);
-    removeRecent(entry.id);
+    undoEntry(entry.hist); // igual a "Desfazer" do motor: a cópia passa para "refazer"
     await wait(reduced() ? 300 : 600);
     setStorage('saved');
     toast({ msg: 'Despesa removida. Ficou tudo como estava.' });
@@ -1157,9 +1352,188 @@ kbd { font: 700 12px/1 var(--font-body); padding: 3px 7px; border-radius: 8px; b
     updateGridCell(cat, month, onGrid);
   }
 
+
+  /* ---------- Últimas alterações (histórico de cópias de segurança) ---------- */
+  const MAX_BACKUPS = 20;
+  const atText = (e) => { const [d, h] = timeText(e).split(', '); return /^(hoje|ontem)$/.test(d) ? `${d} às ${h}` : `a ${d} às ${h}`; };
+  const timeText = (e) => e.when || `hoje, ${e.at.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}`;
+  const ICON = { add: 'i-plus', edit: 'i-edit', delete: 'i-x', income: 'i-in', external: 'i-file-edit', undo: 'i-undo', restore: 'i-restore' };
+  let hid = 100;
+  let history = [
+    { id: 'h6', kind: 'add', label: 'Despesa adicionada: Supermercado, 63,42 € em dezembro', when: 'hoje, 10:12', effects: [] },
+    { id: 'h5', kind: 'add', label: 'Despesa adicionada: Combustível, 48,10 € em dezembro', when: 'ontem, 19:40', effects: [] },
+    { id: 'h4', kind: 'income', label: 'Vencimento guardado: Ana, 1 780,00 € em dezembro', when: '12 dez, 09:05', effects: [] },
+    { id: 'h3', kind: 'edit', label: 'Despesa alterada: Eletricidade e gás, novembro (de 76,20 € para 81,47 €)', when: '10 dez, 21:15', effects: [] },
+    { id: 'h2', kind: 'delete', label: 'Despesa apagada: Restaurantes e cafés, 18,50 € em novembro', when: '8 dez, 13:30', effects: [] },
+    { id: 'h1', kind: 'external', label: 'Passou a usar-se a versão do ficheiro alterada no Excel', when: '5 dez, 18:02', effects: [] },
+  ];
+  let historyState = 'ok';
+  function logHistory(e) {
+    e.id = 'h' + hid++; e.at = new Date();
+    history = history.filter((x) => !x.undone); // uma escrita nova apaga o que se podia refazer
+    history.unshift(e);
+    if (history.length > MAX_BACKUPS) history.length = MAX_BACKUPS; // a cópia mais antiga é apagada
+    renderHistory({ insertedId: e.id });
+    return e;
+  }
+  function applyEffects(effects, sign) {
+    for (const f of effects) {
+      vals[f.cat][f.month] = Math.round((vals[f.cat][f.month] + sign * f.amount) * 100) / 100;
+      refresh(f.cat, f.month);
+      if (f.recent) { if (sign > 0) insertRecent(f.recent); else removeRecent(f.recent.id); }
+    }
+  }
+  const nextRedoId = () => { let last = null; for (const x of history) { if (!x.undone) break; last = x.id; } return last; };
+  function undoEntry(e) {
+    if (e.kind === 'restore') { applyEffects(e.restored.flatMap((x) => x.effects), +1); e.restored.forEach((x) => (x.annulledBy = null)); }
+    else applyEffects(e.effects, -1);
+    e.undone = true; renderHistory();
+  }
+  function redoEntry(e) {
+    if (e.kind === 'restore') { applyEffects(e.restored.flatMap((x) => x.effects).reverse(), -1); e.restored.forEach((x) => (x.annulledBy = `anulada pela reposição das ${e.stamp}`)); }
+    else applyEffects(e.effects, +1);
+    e.undone = false; renderHistory({ insertedId: e.id });
+  }
+  function historyItem(e, compact) {
+    const tagText = e.undone ? 'desfeita' : e.annulledBy;
+    const tag = tagText ? `<span class="history__tag">${tagText}</span>` : '';
+    let action = '';
+    if (!compact && e.undone) action = e.id === nextRedoId() ? `<button type="button" class="btn btn--ghost btn--sm" data-redo="${e.id}" aria-label="Refazer: ${e.label}">Refazer</button>` : '';
+    else if (!compact) action = `<button type="button" class="btn btn--ghost btn--sm" data-restore="${e.id}" aria-label="Repor o ficheiro para antes de: ${e.label}, ${timeText(e)}">Repor para antes disto</button>`;
+    return `<li class="history__item${tagText ? ' is-annulled' : ''}" data-id="${e.id}" data-kind="${e.kind}">
+      <span class="history__icon" aria-hidden="true"><svg class="icon"><use href="#${ICON[e.kind] || 'i-edit'}"/></svg></span>
+      <span class="history__main"><span class="history__label">${e.label}${tag}</span><span class="history__time"><time>${timeText(e)}</time></span></span>
+      ${action}
+    </li>`;
+  }
+  function renderHistory({ insertedId } = {}) {
+    renderPopHistory();
+    const host = $('#history'); if (!host) return;
+    host.setAttribute('aria-busy', String(historyState === 'loading'));
+    const st = historyState === 'ok' && !history.length ? 'empty' : historyState;
+    if (st === 'loading') {
+      host.innerHTML = `<p class="sr-only">A ler as cópias de segurança…</p>${'<div class="skel" aria-hidden="true"><i></i><i></i><i></i></div>'.repeat(3)}`;
+      return;
+    }
+    if (st === 'error') {
+      host.innerHTML = `<div class="banner banner--error" role="alert"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><div><p><strong>Não foi possível ler as cópias de segurança.</strong> A pasta pode estar sem acesso ou uma cópia pode estar danificada. Os teus dados atuais não foram afetados.</p><p style="margin-top:10px"><button type="button" class="btn btn--ghost btn--sm" data-history-retry>Tentar outra vez</button></p></div></div>`;
+      return;
+    }
+    if (st === 'empty') {
+      host.replaceChildren($('#tpl-empty').content.cloneNode(true));
+      const em = $('.empty', host);
+      if (!reduced()) em.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: D('enter'), easing: E('enter') });
+      requestAnimationFrame(() => em.classList.add('is-in'));
+      return;
+    }
+    let ul = $('.history__list', host);
+    const html = history.map((e) => historyItem(e, false)).join('');
+    const foot = `<p class="history__foot"><span>${history.filter((x) => !x.undone).length} de ${MAX_BACKUPS} cópias de segurança guardadas na pasta. As mais antigas são apagadas automaticamente.</span><span>Também podes usar <kbd>Ctrl</kbd>+<kbd>Z</kbd> logo a seguir a uma alteração.</span></p>`;
+    if (!ul || !insertedId) { host.innerHTML = `<ul class="history__list" aria-label="Últimas alterações, da mais recente para a mais antiga">${html}</ul>${foot}`; return; }
+    flip(ul, () => { ul.innerHTML = html; });
+    $('.history__foot', host).outerHTML = foot;
+    const li = ul.querySelector(`[data-id="${insertedId}"]`);
+    if (li) {
+      li.classList.add('is-new');
+      if (!reduced()) li.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], { duration: D('enter'), easing: E('enter') });
+    }
+  }
+  function renderPopHistory() {
+    const host = $('#pop-history'); if (!host) return;
+    const st = historyState === 'ok' && !history.length ? 'empty' : historyState;
+    host.innerHTML = st === 'loading' ? '<p class="note">A ler as cópias de segurança…</p>'
+      : st === 'error' ? '<p class="note">Não foi possível ler as cópias de segurança.</p>'
+      : st === 'empty' ? '<p class="note">Ainda não há alterações nesta pasta.</p>'
+      : `<ul class="history__list">${history.slice(0, 3).map((e) => historyItem(e, true)).join('')}</ul>`;
+  }
+  /* repor: confirmação → cópia do estado atual → reposição → toast com Desfazer */
+  const dlgR = $('#dlg-restore');
+  let restoreTarget = null, restoreOpener = null, restoreBusy = false;
+  function openRestore(id, opener) {
+    const blockedBy = $('.js-add[aria-disabled="true"]');
+    if (blockedBy) { toast({ msg: `Não é possível repor agora: ${blockedBy.dataset.reason}.`, tone: 'error' }); return; }
+    const i = history.findIndex((e) => e.id === id); if (i < 0) return;
+    restoreTarget = i; restoreOpener = opener;
+    const chosen = history[i], prev = history[i + 1];
+    const affected = history.slice(0, i + 1).filter((e) => !e.annulledBy && !e.undone);
+    const undoneCount = history.filter((e) => e.undone).length;
+    $('#rst-desc').textContent = `O ficheiro volta a ficar como estava ${prev ? atText(prev) : 'antes desta alteração'}, antes de «${chosen.label}».`;
+    $('#rst-count').textContent = affected.length === 1 ? 'Deixa de contar 1 alteração:' : `Deixam de contar ${affected.length} alterações:`;
+    $('#rst-list').innerHTML = affected.slice(0, 6).map((e) => `<li>${e.label} <span class="history__time">(${timeText(e)})</span></li>`).join('') + (affected.length > 6 ? `<li>e mais ${affected.length - 6}</li>` : '') + (undoneCount ? `<li>As alterações desfeitas deixam de poder ser refeitas.</li>` : '');
+    setRBtn('idle');
+    dlgR.showModal(); dlgR.classList.remove('is-in');
+    requestAnimationFrame(() => requestAnimationFrame(() => dlgR.classList.add('is-in')));
+  }
+  function setRBtn(state) {
+    const b = $('#rst-submit'); b.dataset.state = state; b.setAttribute('aria-disabled', String(state !== 'idle'));
+    $$('.btn__state', b).forEach((x) => x.setAttribute('aria-hidden', String(!x.classList.contains('btn__state--' + state))));
+  }
+  async function closeRestore() {
+    if (!dlgR.open) return;
+    dlgR.classList.remove('is-in'); dlgR.classList.add('is-out');
+    await wait(reduced() ? D('fade') : D('exit'));
+    dlgR.classList.remove('is-out'); dlgR.close();
+  }
+  dlgR.addEventListener('close', () => {
+    const id = restoreOpener?.dataset?.restore;
+    const again = id && $(`[data-restore="${id}"]`);
+    (again || $('#h-ficheiro'))?.focus({ preventScroll: true });
+  });
+  dlgR.addEventListener('cancel', (e) => { e.preventDefault(); if (!restoreBusy) closeRestore(); });
+  dlgR.addEventListener('click', (e) => { if (e.target === dlgR && !restoreBusy) closeRestore(); });
+  $$('[data-close]', dlgR).forEach((b) => b.addEventListener('click', () => { if (!restoreBusy) closeRestore(); }));
+  $('#rst-form').addEventListener('submit', async (e) => {
+    e.preventDefault(); if (restoreBusy || restoreTarget == null) return;
+    restoreBusy = true; setRBtn('saving'); setStorage('saving');
+    await wait(reduced() ? 450 : 800);
+    if ($('#demo-fail')?.checked) {
+      $('#demo-fail').checked = false; restoreBusy = false; setRBtn('idle'); setStorage('error');
+      await closeRestore();
+      toast({ msg: 'Não foi possível repor o ficheiro. Nada foi alterado.', tone: 'error' });
+      return;
+    }
+    const i = restoreTarget, chosen = history[i];
+    const affected = history.slice(0, i + 1).filter((x) => !x.annulledBy && !x.undone);
+    const stamp = new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+    applyEffects(affected.flatMap((x) => x.effects).reverse(), -1);
+    affected.forEach((x) => (x.annulledBy = `anulada pela reposição das ${stamp}`));
+    setRBtn('done'); await wait(reduced() ? 250 : 450);
+    restoreBusy = false; await closeRestore();
+    const r = logHistory({ kind: 'restore', label: `Ficheiro reposto para antes de «${chosen.label}»`, effects: [], restored: affected, stamp });
+    setStorage('saved');
+    toast({ msg: `Ficheiro reposto para antes de «${chosen.label}». Guardámos uma cópia do estado anterior.`, undo: () => undoRestore(r) });
+  });
+  async function undoRestore(r) {
+    setStorage('saving');
+    undoEntry(r);
+    await wait(reduced() ? 300 : 600);
+    setStorage('saved');
+    toast({ msg: 'Reposição desfeita. Ficou tudo como estava antes de repores.' });
+  }
+  document.addEventListener('click', (e) => {
+    const rb = e.target.closest('[data-restore]'); if (rb) openRestore(rb.dataset.restore, rb);
+    const rd = e.target.closest('[data-redo]'); if (rd) redoById(rd.dataset.redo);
+    if (e.target.closest('[data-history-retry]')) { historyState = 'loading'; renderHistory(); setTimeout(() => { historyState = 'ok'; const s = $('#demo-history'); if (s) s.value = 'ok'; renderHistory(); }, 900); }
+    if (e.target.closest('[data-open-history]')) { $('#storage-pop').hidePopover(); openHistoryPage(); }
+    if (e.target.closest('[data-demo-only]')) toast({ msg: 'No protótipo, esta opção não muda nada.' });
+    const add = e.target.closest('.js-add'); if (add) openAdd({ opener: add });
+  });
+  async function redoById(id) {
+    const en = history.find((x) => x.id === id); if (!en) return;
+    setStorage('saving'); redoEntry(en);
+    await wait(reduced() ? 300 : 600); setStorage('saved');
+    $(`[data-restore="${id}"]`)?.focus();
+    toast({ msg: `Refeito: ${en.label}.`, undo: async () => { setStorage('saving'); undoEntry(en); await wait(reduced() ? 300 : 600); setStorage('saved'); toast({ msg: 'Desfeito outra vez.' }); } });
+  }
+  async function openHistoryPage() {
+    if (current !== 'definicoes') await go('definicoes', { focus: false });
+    const h = $('#h-ficheiro'); h.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' }); h.focus({ preventScroll: true });
+  }
+  $('#demo-history')?.addEventListener('change', (e) => { historyState = e.target.value; if (historyState === 'empty') history = []; else if (!history.length) location.reload(); renderHistory(); });
+  $('#storage-pop').addEventListener('toggle', (e) => { if (e.newState === 'open') renderPopHistory(); });
+
   /* ---------- ligações ---------- */
-  $$('.js-add').forEach((b) => b.addEventListener('click', () => openAdd({ opener: b })));
-  $$('[data-nav]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.nav === 'overview' || b.dataset.nav === 'despesas') go(b.dataset.nav); else toast({ msg: `«${b.textContent.trim()}» não faz parte deste protótipo.` }); }));
+  $$('[data-nav]').forEach((b) => b.addEventListener('click', () => { if ($(`[data-view="${b.dataset.nav}"]`)) go(b.dataset.nav); else toast({ msg: `«${b.textContent.trim()}» não faz parte deste protótipo.` }); }));
   const pop = $('#storage-pop');
   pop.addEventListener('beforetoggle', (e) => { if (e.newState === 'open') requestAnimationFrame(placePopover); });
   pop.addEventListener('toggle', (e) => { if (e.newState === 'open') placePopover(); });
@@ -1168,21 +1542,20 @@ kbd { font: 700 12px/1 var(--font-body); padding: 3px 7px; border-radius: 8px; b
       const act = a.dataset.act;
       if (['Tentar outra vez', 'Dar acesso outra vez', 'Abrir pasta', 'Usar a versão do ficheiro', 'Descarregar ficheiro'].includes(act)) {
         pop.hidePopover(); setStorage('saving'); setTimeout(() => setStorage('saved'), reduced() ? 300 : 700);
-      } else toast({ msg: `«${act}» não faz parte deste protótipo.` });
+      } else if (act === 'Ver cópias de segurança') { pop.hidePopover(); openHistoryPage(); }
+      else toast({ msg: `«${act}» não faz parte deste protótipo.` });
     }
     if (e.target.closest('[data-demo-link]')) { e.preventDefault(); toast({ msg: 'Aqui abriria a página «Privacidade em palavras simples».' }); }
   });
-  $('#demo-theme')?.addEventListener('click', () => {
-    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
-    const doIt = () => { themeOverride = next; applyPrefs(); };
-    if (document.startViewTransition && !reduced()) document.startViewTransition(doIt); else doIt();
+  const withThemeTransition = (fn) => { if (document.startViewTransition && !reduced()) document.startViewTransition(fn); else fn(); };
+  $('#demo-theme')?.addEventListener('click', () => withThemeTransition(() => setPref('theme', root.dataset.theme === 'dark' ? 'light' : 'dark')));
+  $('#demo-motion')?.addEventListener('click', () => setPref('motion', reduced() ? 'full' : 'reduced'));
+  document.addEventListener('change', (e) => {
+    if (e.target.name === 'pref-theme') withThemeTransition(() => setPref('theme', e.target.value));
+    if (e.target.name === 'pref-motion') setPref('motion', e.target.value);
   });
-  $('#demo-motion')?.addEventListener('click', () => { motionOverride = reduced() ? 'full' : 'reduced'; applyPrefs(); });
   $('#demo-state')?.addEventListener('change', (e) => setStorage(e.target.value));
-  $('#demo-replay')?.addEventListener('click', () => {
-    if (current !== 'overview') { entered.delete('overview'); go('overview'); return; }
-    entered.delete('overview'); onEnter('overview');
-  });
+  $('#demo-replay')?.addEventListener('click', () => { if (current !== 'overview') go('overview'); else onEnter('overview'); });
   $$('[data-chart-table]').forEach((b) => b.addEventListener('click', () => {
     const t = $('#chart-table'); const open = t.hidden;
     t.hidden = !open; b.setAttribute('aria-expanded', String(open));
@@ -1195,7 +1568,7 @@ kbd { font: 700 12px/1 var(--font-body); padding: 3px 7px; border-radius: 8px; b
   buildChart();
   renderRecent();
   buildGrid();
-  renderKpis();
+  renderHistory();
   setStorage('saved', { announce: false });
   $$('[data-view]').forEach((v) => (v.hidden = v.dataset.view !== current));
   $$('[data-nav]').forEach((b) => { if (b.dataset.nav === current) b.setAttribute('aria-current', 'page'); });

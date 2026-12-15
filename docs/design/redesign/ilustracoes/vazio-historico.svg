@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" width="160" height="120" aria-hidden="true" focusable="false">
+<style>
+  .l{fill:none;stroke:var(--color-illu-line,#55576F);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .b{fill:var(--color-illu-blob,#ECE8FF)}
+  .p{fill:var(--color-illu-paper,#FFFFFF);stroke:var(--color-illu-primary,#5135D6);stroke-width:2;stroke-linejoin:round}
+  .k{fill:none;stroke:var(--color-illu-primary,#5135D6);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .a{fill:none;stroke:var(--color-illu-accent,#12A27C);stroke-width:2;stroke-linecap:round}
+  .af{fill:var(--color-illu-accent,#12A27C)}
+  @media (prefers-color-scheme: dark){
+    .l{stroke:var(--color-illu-line,#A9ABC6)} .b{fill:var(--color-illu-blob,#21223A)}
+    .p{fill:var(--color-illu-paper,#171828);stroke:var(--color-illu-primary,#AB9CFF)} .k{stroke:var(--color-illu-primary,#AB9CFF)}
+    .a{stroke:var(--color-illu-accent,#4FE0B5)} .af{fill:var(--color-illu-accent,#4FE0B5)}
+  }
+</style>
+  <!-- Estado vazio: "Últimas alterações" (pasta com relógio). Decorativa: o texto ao lado é que informa. -->
+  <path class="b" d="M20 72c0-30 27-54 62-54s58 20 58 48-23 46-59 46S20 100 20 72z"/>
+  <path class="l" d="M38 42h24l8 9h48a6 6 0 0 1 6 6v40a6 6 0 0 1-6 6H38a6 6 0 0 1-6-6V48a6 6 0 0 1 6-6z"/>
+  <path class="l" d="M32 62h92"/>
+  <circle class="p" cx="80" cy="82" r="15"/>
+  <path class="k" d="M80 82v-8M80 82l6 4"/>
+  <path class="a" d="M128 26v10M123 31h10"/>
+  <circle class="af" cx="30" cy="32" r="3.5"/>
+</svg>

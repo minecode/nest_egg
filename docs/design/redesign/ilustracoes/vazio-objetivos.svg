@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" width="160" height="120" aria-hidden="true" focusable="false">
+<style>
+  .l{fill:none;stroke:var(--color-illu-line,#55576F);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .b{fill:var(--color-illu-blob,#ECE8FF)}
+  .p{fill:var(--color-illu-paper,#FFFFFF);stroke:var(--color-illu-primary,#5135D6);stroke-width:2;stroke-linejoin:round}
+  .k{fill:none;stroke:var(--color-illu-primary,#5135D6);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .a{fill:none;stroke:var(--color-illu-accent,#12A27C);stroke-width:2;stroke-linecap:round}
+  .af{fill:var(--color-illu-accent,#12A27C)}
+  @media (prefers-color-scheme: dark){
+    .l{stroke:var(--color-illu-line,#A9ABC6)} .b{fill:var(--color-illu-blob,#21223A)}
+    .p{fill:var(--color-illu-paper,#171828);stroke:var(--color-illu-primary,#AB9CFF)} .k{stroke:var(--color-illu-primary,#AB9CFF)}
+    .a{stroke:var(--color-illu-accent,#4FE0B5)} .af{fill:var(--color-illu-accent,#4FE0B5)}
+  }
+</style>
+  <!-- Estado vazio: "Ainda não tens objetivos" (a meia — o pé-de-meia — pendurada num estendal, à espera de começar). -->
+  <path class="b" d="M22 70c0-29 26-52 60-52s56 19 56 47-22 45-57 45S22 99 22 70z"/>
+  <path class="l" d="M18 30c40 10 84 10 124 0"/>
+  <path class="p" d="M66 34h22v34l12 11a8 8 0 0 1-10.8 11.8L69 74a8 8 0 0 1-3-6.2z"/>
+  <path class="k" d="M66 44h22"/>
+  <path class="l" d="M70 28v10M84 28v10"/>
+  <path class="a" d="M112 52v10M107 57h10"/>
+  <circle class="af" cx="44" cy="58" r="3.5"/>
+</svg>

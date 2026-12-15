@@ -1,9 +1,18 @@
 # Redesign visual — três direções (Pé-de-meia)
 
-> Para: dono do produto (escolha) e frontend (aplicação). Estado: **proposta para decisão**. Data: 2026-12-15.
+> Para: dono do produto e frontend. Estado: **decidido — Direção B (Aurora)**, 2026-12-15. A e C ficam como arquivo (protótipos e texto sem alterações).
 > Ponto de partida: página em branco. Nenhuma decisão visual do MVP foi reaproveitada (cores, tipografia, layout, componentes, animações).
 > O que **não** muda (conteúdo, não estética): glossário, voz "tu", frase de privacidade, "Extraordinária", "Vencimento", uma só forma de tirar dinheiro de uma conta, "união de facto", definição bruto/líquido, indicador de estado do armazenamento como principal superfície de confiança. Ver `../glossario.md`, `../voz.md`, `../privacidade.md`, `../mensagens.md`.
-> Protótipos: [direcao-a.html](direcao-a.html) · [direcao-b.html](direcao-b.html) · [direcao-c.html](direcao-c.html). Movimento: [movimento.md](movimento.md). Tokens da recomendada: [tokens-proposta.md](tokens-proposta.md).
+> Protótipos: [direcao-a.html](direcao-a.html) · **[direcao-b.html](direcao-b.html) (escolhida, atualizada)** · [direcao-c.html](direcao-c.html). Movimento: [movimento.md](movimento.md). Tokens de B: [tokens-proposta.md](tokens-proposta.md). Histórico: [ultimas-alteracoes.md](ultimas-alteracoes.md). Ilustrações: [ilustracoes/](ilustracoes/).
+
+> **Decisões do dono do produto (2026-12-15)** — prevalecem sobre o resto deste documento:
+> - **Direção B — Aurora**, com **Plus Jakarta Sans** também nos títulos e no logótipo; **sem serifa** em lado nenhum.
+> - **Contagens a partir de 0** quando uma página ou período carrega; nada é guardado para isto (cai o "desde a última visita"). Em movimento reduzido, os valores aparecem logo.
+> - **Desfazer** no toast **e** um histórico **"Últimas alterações"** com nome, hora e "repor para antes disto" (a reposição cria uma cópia antes e pode ser desfeita, DW-7).
+> - **Animações: Sistema · Reduzidas · Completas** nas Definições, por dispositivo (no navegador, como o tema), por omissão Sistema.
+> - Ilustrações dos estados vazios **feitas internamente**.
+> - Em B, o gradiente atrás dos valores **não pode parecer app de investimento/cripto**: suavizado (ver §10).
+> A secção §5 mantém a recomendação original (A) como registo; a decisão e o que mudou estão em **§10**.
 
 ---
 
@@ -35,7 +44,7 @@ Critérios usados para avaliar as direções: (1) calma e legibilidade, (2) conf
 
 ---
 
-## 2. Direção A — **Sereno** (recomendada)
+## 2. Direção A — **Sereno** (recomendada na proposta; arquivo)
 
 **Ideia numa frase:** um caderno de contas da casa, calmo e quente — papel, tinta verde-garrafa, títulos com serifa suave, movimento lento e sem ressalto.
 
@@ -65,7 +74,7 @@ Critérios usados para avaliar as direções: (1) calma e legibilidade, (2) conf
 
 ---
 
-## 3. Direção B — **Aurora**
+## 3. Direção B — **Aurora** (escolhida — ver §10 para a versão final)
 
 **Ideia numa frase:** fintech contemporânea e luminosa — gradiente violeta-azul no cartão de destaque, cantos muito redondos, navegação em pílula que desliza, micro-interações com mola curta.
 
@@ -95,7 +104,7 @@ Critérios usados para avaliar as direções: (1) calma e legibilidade, (2) conf
 
 ---
 
-## 4. Direção C — **Azulejo**
+## 4. Direção C — **Azulejo** (arquivo)
 
 **Ideia numa frase:** precisão portuguesa — azul-cobalto e branco, grelha suíça, números em monoespaçada, um friso de azulejo como assinatura, movimento rápido e horizontal.
 
@@ -187,7 +196,7 @@ Não verificado (fica para a implementação): leitores de ecrã reais (VoiceOve
 
 ---
 
-## 8. Perguntas para o dono do produto
+## 8. Perguntas para o dono do produto (respondidas — ver decisões no topo e §10)
 
 1. **Direção:** confirmas A (Sereno) com os dois empréstimos? Ou queres que testemos A e B com 5–6 pessoas do público antes de decidir?
 2. **Serifa nos títulos:** estás confortável com uma serifa (Fraunces) na marca, ou preferes a marca toda em sans?
@@ -203,3 +212,40 @@ Não verificado (fica para a implementação): leitores de ecrã reais (VoiceOve
 3. Auto-alojar os tipos de letra (WOFF2, subconjunto latino) e confirmar `tnum`.
 4. Implementar o catálogo de [movimento.md](movimento.md) com o interruptor de movimento reduzido nas Definições (além da preferência do sistema).
 5. Teste rápido com utilizadores (DW-3/DW-4): primeira impressão, "sentes-te tranquilo?", encontrar e desfazer uma despesa, perceber o estado da pasta.
+
+---
+
+## 10. Decisão: Direção B — Aurora (2026-12-15)
+
+### 10.1 Porquê B (registo da decisão)
+- O dono do produto pediu **"moderno e apelativo, com animações"**; B é a direção que mais claramente cumpre isso e a que tem maior impacto na primeira impressão (landing, demonstração).
+- **Uma só família tipográfica** (Plus Jakarta Sans, OFL 1.1): menos peso a carregar ao lado do Pyodide e uma marca mais coerente; a decisão de não usar serifa elimina o principal risco de A ("antiquada").
+- O agrupamento dos três números do mês num bloco de destaque dá a hierarquia mais clara das três direções.
+- O risco que eu tinha apontado — **gradiente saturado atrás de dinheiro a soar a investimento/cripto** e a aumentar a ansiedade — foi aceite como algo a **resolver no desenho**, não como razão para recusar B. Fica tratado em §10.2. Continua a ser uma **hipótese a validar** nos testes com utilizadores (DW-3/DW-4).
+
+### 10.2 Como B foi suavizado (sem perder o carácter)
+
+| Antes (proposta) | Agora (final) | Porquê |
+|---|---|---|
+| Destaque violeta `#4326C2` → azul `#1A4CB8`, texto branco | **Lavanda `#E9E4FF` → céu `#DCEAFF`, texto escuro** (claro); índigo `#24204D` → azul-noite `#18284D` (escuro) | Cores saturadas com números grandes brancos são o código visual de cartões de investimento e cripto; o pastel lê-se como "a tua casa" e mantém o gradiente de B |
+| Brilho radial no destaque e no fundo da página | Retirados | Efeito "néon/premium" sem informação |
+| Sombras violeta no botão principal e no destaque | Sombras neutras, ou nenhuma | Idem |
+| Património a 60 px, peso 800 | **52 px, peso 700** | Menos "placar"; continua a ser o número dominante |
+| Seta verde "+318,40 € desde a última visita" | "**Mais 7 249,77 € do que em janeiro**" em texto secundário, sem cor de ganho | Sem guardar nada (decisão 1) e sem linguagem de rendimento |
+| Barra do mês branca sobre trilho translúcido | Barra violeta sobre trilho escuro translúcido | Contraste 5,15 (claro) / 3,80 (escuro) |
+| Gradiente saturado | Só no **quadrado do logótipo** | Mantém a assinatura de marca num sítio pequeno |
+
+Ficou de B: cantos muito redondos (28–32 px), navegação em pílula que desliza, botões em pílula, cartões de vidro dentro do destaque, mola curta nos elementos pequenos, violeta como cor primária.
+
+### 10.3 O que foi acrescentado ao protótipo B
+- **Contagens a partir de 0** sempre que a Visão geral ou as Despesas carregam (Repetir entrada na barra do protótipo para voltar a ver). Só os valores-resumo contam; as células da grelha não (ver [movimento.md](movimento.md) §3).
+- **Definições** (navegação › Definições): **Aparência neste computador** com Tema (Sistema · Claro · Escuro) e **Animações (Sistema · Reduzidas · Completas)**, guardadas no navegador; cartão **Vencimento** no modo líquido; **Ficheiro e cópias · Últimas alterações** com lista, "Repor para antes disto", confirmação, "Refazer", e os estados vazio (com ilustração), a carregar e erro (barra do protótipo › Histórico).
+- **Popover do indicador da pasta** com as 3 últimas alterações e "Ver todas e repor".
+- Ilustrações de exemplo em [ilustracoes/](ilustracoes/); regras em [tokens-proposta.md](tokens-proposta.md) §6.2.
+
+### 10.4 Verificado na versão final de B
+- Contraste: 49 pares por tema calculados sobre os valores do protótipo, incluindo cores compostas (vidro sobre gradiente, trilho translúcido): **0 falhas**; pior texto 4,76 (claro) / 6,01 (escuro); pior não-texto 3,60 / 3,38. Tabela completa em [tokens-proposta.md](tokens-proposta.md) §1.8.
+- axe-core 4.14.1 (WCAG 2.0/2.1/2.2 A e AA): **0 violações** na Visão geral (claro e escuro), Definições (claro e escuro), confirmação de reposição, estados vazio/a carregar/erro do histórico e grelha (escuro).
+- Fluxos automatizados (Chrome sem interface): contagem a partir de 0; adicionar → popover com a alteração → repor para antes de uma alteração → desfazer a reposição → refazer, com os valores certos em cada passo; "Animações: Reduzidas" sobrevive a recarregar e os valores aparecem logo; nenhum pedido de rede; nenhum erro de consola.
+- Não verificado: leitores de ecrã reais, zoom a 200/400 %, a fonte final autoalojada (o protótipo usa a pilha de sistema), `tnum` na Plus Jakarta Sans.
+

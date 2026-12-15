@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" width="160" height="120" aria-hidden="true" focusable="false">
+<style>
+  .l{fill:none;stroke:var(--color-illu-line,#55576F);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .b{fill:var(--color-illu-blob,#ECE8FF)}
+  .p{fill:var(--color-illu-paper,#FFFFFF);stroke:var(--color-illu-primary,#5135D6);stroke-width:2;stroke-linejoin:round}
+  .k{fill:none;stroke:var(--color-illu-primary,#5135D6);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .a{fill:none;stroke:var(--color-illu-accent,#12A27C);stroke-width:2;stroke-linecap:round}
+  .af{fill:var(--color-illu-accent,#12A27C)}
+  @media (prefers-color-scheme: dark){
+    .l{stroke:var(--color-illu-line,#A9ABC6)} .b{fill:var(--color-illu-blob,#21223A)}
+    .p{fill:var(--color-illu-paper,#171828);stroke:var(--color-illu-primary,#AB9CFF)} .k{stroke:var(--color-illu-primary,#AB9CFF)}
+    .a{stroke:var(--color-illu-accent,#4FE0B5)} .af{fill:var(--color-illu-accent,#4FE0B5)}
+  }
+</style>
+  <!-- Estado vazio: "Ainda não há despesas neste mês" (talão em branco e lápis). -->
+  <path class="b" d="M26 66c0-28 24-50 56-50s54 19 54 46-21 46-55 46S26 94 26 66z"/>
+  <path class="p" d="M56 22h44v74l-5.5-4-5.5 4-5.5-4-5.5 4-5.5-4-5.5 4-5.5-4-5.5 4z"/>
+  <path class="l" d="M64 36h28M64 46h20M64 56h24"/>
+  <path class="k" d="M64 72h12M84 72h8"/>
+  <path class="l" d="m108 84 18-30 6 3.5-18 30-7 3.5z"/>
+  <path class="l" d="m124 57.5 6 3.5"/>
+  <path class="a" d="M36 34v8M32 38h8"/>
+  <circle class="af" cx="128" cy="30" r="3.5"/>
+</svg>
