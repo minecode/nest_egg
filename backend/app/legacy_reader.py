@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 
 from datetime import date, datetime
 
-from .parsing import formula_items, month_number, normalize, parse_bool, parse_number, split_income_note, split_irs_adjust, split_net_extras
+from .parsing import formula_items, looks_numeric, month_number, normalize, parse_bool, parse_number, split_income_note, split_irs_adjust, split_net_extras
 
 # label (normalized, prefix match) -> field name. Order matters: more specific first.
 PAYSLIP_LABELS: list[tuple[str, str]] = [
@@ -362,7 +362,7 @@ def read_summary_tab(name: str, rows: list[list]) -> SummarySheet:
             v = _cell(row, c["index"])
             if isinstance(v, (datetime, date)):
                 v = v.isoformat()[:10]
-            elif isinstance(v, str) and parse_number(v) is not None and c["index"] != date_col:
+            elif isinstance(v, str) and c["index"] != date_col and looks_numeric(v):
                 v = parse_number(v)
             values[c["key"]] = v
         out.append(SummaryRow(d.year, d.month, values))

@@ -1,6 +1,6 @@
 import pytest
 
-from app.parsing import month_number, parse_bool, parse_number
+from app.parsing import month_number, parse_bool, parse_number, looks_numeric
 
 
 @pytest.mark.parametrize("raw,expected", [
@@ -70,3 +70,26 @@ def test_round_net_formula():
     assert round_net_formula("=ROUND(B2+B4,2)+10") is None      # already rounded
     assert round_net_formula("=1234.5+SUM(10)") is None         # a typed amount
     assert round_net_formula(2417.86) is None
+
+
+@pytest.mark.parametrize("text", ["1.234,56 €", "-12", "38,36%", "(5,00)", " 1 234,5 ", "€ 10", "3200"])
+def test_looks_numeric_accepts_formatted_numbers(text):
+    assert looks_numeric(text)
+
+
+@pytest.mark.parametrize("text", ["Viagem Paris 2027", "Evento 29", "Natal", "-", "2x jantar", "abc 1,5"])
+def test_looks_numeric_rejects_text_with_digits(text):
+    assert not looks_numeric(text)
+
+
+def test_summary_text_with_digits_stays_text():
+    """Regression: an event like 'Viagem Paris 2027' was read back as the number 2027."""
+    from datetime import datetime
+
+    from app.legacy_reader import read_summary_tab
+
+    rows = [["Mês", "Eventos", "Total"],
+            [datetime(2026, 12, 1), "Viagem Paris 2027", "1.234,56"]]
+    row = read_summary_tab("Sumário", rows).rows[0]
+    assert row.values["eventos"] == "Viagem Paris 2027"
+    assert row.values["total"] == 1234.56

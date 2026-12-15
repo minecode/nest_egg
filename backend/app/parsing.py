@@ -36,6 +36,16 @@ def month_number(label) -> int | None:
     return _MONTH_INDEX.get(normalize(label))
 
 
+_NUMERIC_TEXT = re.compile(r"^\(?\s*[-+]?\s*(?:€|EUR)?\s*\d[\d.,\s]*\s*(?:€|EUR|%)?\s*\)?$", re.IGNORECASE)
+
+
+def looks_numeric(text: str) -> bool:
+    """True for text that is a formatted number ("1.234,56 €", "-12", "38,36%", "(5,00)"),
+    False for text that merely contains digits ("Viagem Paris 2027"). parse_number is lenient
+    on purpose (it drops every non-digit), so use this before coercing free-text cells."""
+    return bool(_NUMERIC_TEXT.match(text.strip()))
+
+
 def parse_number(value) -> float | None:
     """Parse a cell into a float. Returns None for empty / non-numeric cells.
 
