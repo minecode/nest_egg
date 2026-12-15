@@ -53,6 +53,19 @@ def read(values) -> list[dict]:
     return sorted(out, key=lambda e: (normalize(e["person"]), e["year"], e["month"]))
 
 
+def normalized(entries: list[dict]) -> list[dict]:
+    """Entries as read() returns them (clamped counts, resolved table, sorted), for a list
+    that was just written and not yet saved."""
+    out = []
+    for e in entries:
+        dep = int(e.get("dependentes") or 0)
+        x = dict(e, dependentes=dep, dependentes_deficiencia=min(dep, int(e.get("dependentes_deficiencia") or 0)),
+                 deficiencia=bool(e.get("deficiencia")), conjuge_deficiencia=bool(e.get("conjuge_deficiencia")))
+        x["table"] = irs.resolve_table(x["situacao"], dep, x["deficiencia"])
+        out.append(x)
+    return sorted(out, key=lambda e: (normalize(e["person"]), e["year"], e["month"]))
+
+
 def at(entries: list[dict], person: str, year: int, month: int) -> dict | None:
     """The situation of `person` in force in (year, month): the latest change on or before it."""
     best = None

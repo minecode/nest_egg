@@ -260,17 +260,23 @@ def test_savings_rule(client):
         formula.TODAY_OVERRIDE = None
 
 
-def test_income_history_and_statement_income(client):
+def _backups(tmp_path, wid):
+    return len(list((tmp_path / "ws" / wid / "backups").glob("data-*.xlsx")))
+
+
+def test_income_history_and_statement_income(client, tmp_path):
     wid = _ws(client, "I")
     h = client.get(f"/api/w/{wid}/income-history").json()
     assert "Reembolsos" in h["categories"] and h["years"] and h["items"]
     y26 = next(y for y in h["years"] if y["year"] == 2026)
     first = next(i for i in h["items"] if i["year"] == 2026 and i["amount"] > 0)
+    n = _backups(tmp_path, wid)
     r = client.post(f"/api/w/{wid}/statement/income", json={
         "add": [{"year": 2026, "month": 4, "amount": 12.5, "category": "Cashback", "note": "04/04 cashback", "merchant": "cashback card"}],
         "notes": [{"year": first["year"], "month": first["month"], "index": first["index"], "expected": first["amount"],
                    "note": "MB WAY", "category": "Reembolsos"}]})
     assert r.status_code == 200, r.text
+    assert _backups(tmp_path, wid) == n + 1  # add + notes: one save, one Desfazer
     h2 = client.get(f"/api/w/{wid}/income-history").json()
     y = next(y for y in h2["years"] if y["year"] == 2026)
     assert y["other_by_category"]["Cashback"] == 12.5
@@ -278,7 +284,7 @@ def test_income_history_and_statement_income(client):
     assert client.get(f"/api/w/{wid}/meta").json()["workspace"]["settings"]["income_rules"] == {"cashback card": "Cashback"}
 
 
-def test_irs_situation_api_and_salary_records_changes(client):
+def test_irs_situation_api_and_salary_records_changes(client, tmp_path):
     wid = _ws(client, "S")
     people = client.get(f"/api/w/{wid}/irs/situation").json()["people"]
     r = client.put(f"/api/w/{wid}/irs/situation", json={"entries": [
@@ -287,10 +293,16 @@ def test_irs_situation_api_and_salary_records_changes(client):
     # same situation: nothing recorded; a different one from this month on: a new change
     body = {"year": 2026, "month": 11, "person_index": 0, "mode": "bruto", "gross": 3000, "situacao": "casado_dois_titulares"}
     assert client.post(f"/api/w/{wid}/income/salary", json=body).json()["situation_changed"] is False
+    n = _backups(tmp_path, wid)
     r = client.post(f"/api/w/{wid}/income/salary", json=body | {"dependentes": 1}).json()
-    assert r["situation_changed"] is True
+    assert r["situation_changed"] is True and r["backup"]
+    assert _backups(tmp_path, wid) == n + 1  # situation + salary: one save
     entries = client.get(f"/api/w/{wid}/irs/situation").json()["entries"]
     assert [(e["year"], e["month"], e["dependentes"]) for e in entries] == [(2023, 9, 0), (2026, 11, 1)]
+    client.post(f"/api/w/{wid}/undo")  # one Desfazer reverts both
+    entries = client.get(f"/api/w/{wid}/irs/situation").json()["entries"]
+    assert [(e["year"], e["month"], e["dependentes"]) for e in entries] == [(2023, 9, 0)]
+    client.post(f"/api/w/{wid}/redo")
     check = client.get(f"/api/w/{wid}/irs/check").json()
     nov = next(m for m in check["months"] if (m["year"], m["month"], m["person"]) == (2026, 11, people[0]))
     assert nov["status"] == "ok" and nov["situation"]["dependentes"] == 1

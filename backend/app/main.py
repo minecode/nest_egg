@@ -371,25 +371,28 @@ def set_salary(ws_id: str, body: SalaryIn):
     data["until"] = (uy, um or 12) if uy else None
     path = store().file(ws_id)
     situation_changed = False
-    if body.mode == "bruto":
-        # the IRS situation is kept month by month in 'Situação IRS': a different one from this
-        # month on is recorded there, and every month uses the one in force at the time
-        who = repo(ws_id).people()[body.person_index] if body.person_index < len(repo(ws_id).people()) else None
-        entries = _situations(ws_id)
-        if who and situacao:
-            new = {"year": body.year, "month": body.month, "person": who, "situacao": situacao,
-                   "dependentes": body.dependentes, "dependentes_deficiencia": body.dependentes_deficiencia,
-                   "deficiencia": deficiencia, "conjuge_deficiencia": body.conjuge_deficiencia}
-            cur = sit_mod.at(entries, who, body.year, body.month)
-            keys = ("situacao", "dependentes", "dependentes_deficiencia", "deficiencia", "conjuge_deficiencia")
-            if not cur or any(bool(cur[k]) != bool(new[k]) if isinstance(new[k], bool) else cur[k] != new[k] for k in keys):
-                entries = [e for e in entries if not (e["person"] == who and (e["year"], e["month"]) == (body.year, body.month))]
-                sit_mod.write(path, entries + [new])
-                entries = _situations(ws_id)
-                situation_changed = True
-        if who and entries:
-            data["situation_for"] = lambda y, m: sit_mod.at(entries, who, y, m)
-    result = ops.set_salary(path, **data, periods=_periods(ws_id))
+    with ops.transaction(path) as tx:  # situation + salary: one save, one Desfazer
+        if body.mode == "bruto":
+            # the IRS situation is kept month by month in 'Situação IRS': a different one from this
+            # month on is recorded there, and every month uses the one in force at the time
+            people = repo(ws_id).people()
+            who = people[body.person_index] if body.person_index < len(people) else None
+            entries = _situations(ws_id)
+            if who and situacao:
+                new = {"year": body.year, "month": body.month, "person": who, "situacao": situacao,
+                       "dependentes": body.dependentes, "dependentes_deficiencia": body.dependentes_deficiencia,
+                       "deficiencia": deficiencia, "conjuge_deficiencia": body.conjuge_deficiencia}
+                cur = sit_mod.at(entries, who, body.year, body.month)
+                keys = ("situacao", "dependentes", "dependentes_deficiencia", "deficiencia", "conjuge_deficiencia")
+                if not cur or any(bool(cur[k]) != bool(new[k]) if isinstance(new[k], bool) else cur[k] != new[k] for k in keys):
+                    entries = [e for e in entries if not (e["person"] == who and (e["year"], e["month"]) == (body.year, body.month))]
+                    sit_mod.write(path, entries + [new])
+                    entries = sit_mod.normalized(entries + [new])  # the file is saved when the block ends
+                    situation_changed = True
+            if who and entries:
+                data["situation_for"] = lambda y, m: sit_mod.at(entries, who, y, m)
+        result = ops.set_salary(path, **data, periods=_periods(ws_id))
+    result |= tx.result
     result["situation_changed"] = situation_changed
     if person and body.mode == "bruto":
         ws = store().get(ws_id)
@@ -548,17 +551,19 @@ def statement_income(ws_id: str, body: OtherIncomeBatch):
     path = store().file(ws_id)
     out: dict = {}
     learn = [(x.merchant, x.category) for x in [*body.add, *body.notes] if getattr(x, "merchant", None) and x.category]
-    if body.add:
-        out |= ops.add_other_incomes(path, [x.model_dump(include={"year", "month", "amount", "note", "category"}) for x in body.add])
-    if body.notes:
-        out |= ops.set_other_income_notes(path, [x.model_dump(exclude={"merchant"}) for x in body.notes])
+    if not body.add and not body.notes:
+        raise HTTPException(400, "Nada para gravar")
+    with ops.transaction(path) as tx:  # one save, one Desfazer
+        if body.add:
+            out |= ops.add_other_incomes(path, [x.model_dump(include={"year", "month", "amount", "note", "category"}) for x in body.add])
+        if body.notes:
+            out |= ops.set_other_income_notes(path, [x.model_dump(exclude={"merchant"}) for x in body.notes])
+    out |= tx.result
     if learn:
         rules = store().get(ws_id).get("settings", {}).get("income_rules", {})
         for m, c in learn:
             rules[m] = c
         store().update_settings(ws_id, "income_rules", rules)
-    if not body.add and not body.notes:
-        raise HTTPException(400, "Nada para gravar")
     return _done(ws_id, out)
 
 

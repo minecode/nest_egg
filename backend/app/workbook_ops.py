@@ -17,7 +17,9 @@ import math
 import re
 import threading
 import zipfile
-from dataclasses import dataclass
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
@@ -89,45 +91,92 @@ class Context:
         return n
 
 
-def _commit(path: Path, edit, make_backup: bool = True) -> dict:
-    """Run edit(doc, ctx), recalculate, save. Returns {'recalculated': n, 'backup': name, ...}."""
-    from .workbook_calc import WorkbookCalc
-    from .xlsx_writer import split_cell
+@dataclass
+class Transaction:
+    """One unit of work on a workbook: every operation run inside it edits the same document,
+    and the block ends with one recalculation, one save and one backup (one Desfazer).
+    result gets 'recalculated' and 'backup' when the block saves."""
+    path: Path
+    doc: XlsxDoc
+    ctx: Context
+    result: dict = field(default_factory=dict)
 
+
+_current: ContextVar[Transaction | None] = ContextVar("workbook_transaction", default=None)
+
+
+@contextmanager
+def transaction(path: Path, make_backup: bool = True):
+    """with transaction(path) as tx: op1(path, ...); op2(path, ...)  → saved once at the end.
+
+    If the block raises, nothing is written. Nested blocks on the same file join the outer one."""
     path = Path(path)
+    outer = _current.get()
+    if outer is not None:
+        if outer.path.resolve() != path.resolve():
+            raise RuntimeError("Uma transação não pode abranger dois ficheiros")
+        yield outer
+        return
     with _lock(path):
         values, formulas = workbook_grids(path)
         doc = XlsxDoc(path)
-        ctx = Context(values, formulas, doc)
-        result = edit(doc, ctx) or {}
-        doc.request_full_recalc()
+        tx = Transaction(path, doc, Context(values, formulas, doc))
+        token = _current.set(tx)
+        try:
+            yield tx
+        finally:
+            _current.reset(token)
+        tx.result = _save(path, values, formulas, doc, make_backup)
 
-        new_values, new_formulas = Overlay(values), Overlay(formulas)
-        for sheet, ref, kind, payload in doc.edits:
-            row, col = split_cell(ref)
-            new_formulas.patch(sheet, row, col, payload)
-            new_values.patch(sheet, row, col, None if kind == "formula" else payload)
-        calc = WorkbookCalc(new_values, new_formulas)
-        changes = calc.recalc(list(new_formulas.keys()))
-        for (sheet, r, c), v in changes.items():
-            doc.set_cached(sheet, cell_ref(r, c), v)
-            new_values.patch(sheet, r, c, v)
-        for grids in (values, formulas):  # materialise before the file under them changes
-            if hasattr(grids, "load_all"):
-                grids.load_all()
-                grids.close()
-        saved = storage.backup(path) if make_backup else None
-        doc.save(path)
-        if saved:
-            storage.clear_redo(path)
-        store_grids(path, new_values.flatten(), new_formulas.flatten())
-        return {"recalculated": len(changes), "backup": saved.name if saved else None, **result}
+
+def _save(path: Path, values, formulas, doc: XlsxDoc, make_backup: bool) -> dict:
+    """Recalculate after doc.edits, write the cached values, save atomically, refresh the cache."""
+    from .workbook_calc import WorkbookCalc
+    from .xlsx_writer import split_cell
+
+    doc.request_full_recalc()
+    new_values, new_formulas = Overlay(values), Overlay(formulas)
+    for sheet, ref, kind, payload in doc.edits:
+        row, col = split_cell(ref)
+        new_formulas.patch(sheet, row, col, payload)
+        new_values.patch(sheet, row, col, None if kind == "formula" else payload)
+    calc = WorkbookCalc(new_values, new_formulas)
+    changes = calc.recalc(list(new_formulas.keys()))
+    for (sheet, r, c), v in changes.items():
+        doc.set_cached(sheet, cell_ref(r, c), v)
+        new_values.patch(sheet, r, c, v)
+    for grids in (values, formulas):  # materialise before the file under them changes
+        if hasattr(grids, "load_all"):
+            grids.load_all()
+            grids.close()
+    saved = storage.backup(path) if make_backup else None
+    doc.save(path)
+    if saved:
+        storage.clear_redo(path)
+    store_grids(path, new_values.flatten(), new_formulas.flatten())
+    return {"recalculated": len(changes), "backup": saved.name if saved else None}
+
+
+def _commit(path: Path, edit, make_backup: bool = True) -> dict:
+    """Run edit(doc, ctx), recalculate, save. Returns {'recalculated': n, 'backup': name, ...}.
+    Inside a transaction() the edit joins it and the save happens when the block ends."""
+    tx = _current.get()
+    if tx is not None:
+        if tx.path.resolve() != Path(path).resolve():
+            raise RuntimeError("Uma transação não pode abranger dois ficheiros")
+        return edit(tx.doc, tx.ctx) or {}
+    with transaction(path, make_backup) as tx:
+        result = edit(tx.doc, tx.ctx) or {}
+    return {**tx.result, **result}
 
 
 def _commit_structural(path: Path, edit) -> dict:
     """For edits that move rows: apply edit(doc, ctx) to the raw file, save, then reload the
-    grids from disk and recalculate everything (one backup, so Desfazer restores the original)."""
+    grids from disk and recalculate everything (one backup, so Desfazer restores the original).
+    Can't join a transaction: it needs the file saved and re-read halfway."""
     path = Path(path)
+    if _current.get() is not None:
+        raise RuntimeError("Alterações estruturais não podem correr dentro de uma transação")
     with _lock(path):
         values, formulas = workbook_grids(path)
         doc = XlsxDoc(path)

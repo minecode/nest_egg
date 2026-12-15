@@ -104,3 +104,38 @@ def test_backup_rotation_keeps_newest(book):
         storage.backup(book, keep=3)
     assert len(storage.list_backups(book)) == 3
     assert no_temp_files(book)
+
+
+def test_transaction_saves_once_and_undoes_as_one(book):
+    original = (event(book, 11), event(book, 12))
+    n = len(storage.list_backups(book))
+    with ops.transaction(book) as tx:
+        a = ops.set_event(book, year=2026, month=11, text="A")
+        ops.set_event(book, year=2026, month=12, text="B")
+        assert "backup" not in a  # not saved yet
+    assert tx.result["backup"] and len(storage.list_backups(book)) == n + 1
+    assert (event(book, 11), event(book, 12)) == ("A", "B")
+    ops.undo(book)
+    assert (event(book, 11), event(book, 12)) == original
+
+
+def test_failed_transaction_writes_nothing(book):
+    before = book.read_bytes()
+    n = len(storage.list_backups(book))
+    with pytest.raises(ops.OpError):
+        with ops.transaction(book):
+            ops.set_event(book, year=2026, month=12, text="A")
+            ops.add_expense(book, year=2026, month=12, category="Não existe", amount=1)
+    assert book.read_bytes() == before and len(storage.list_backups(book)) == n
+    assert event(book) != "A"  # the cache was not touched either
+
+
+def test_transaction_refuses_structural_changes_and_other_files(book, tmp_path):
+    other = tmp_path / "other.xlsx"
+    shutil.copy2(book, other)
+    with pytest.raises(RuntimeError):
+        with ops.transaction(book):
+            ops._commit_structural(book, lambda doc, ctx: {})
+    with pytest.raises(RuntimeError):
+        with ops.transaction(book):
+            ops.set_event(other, year=2026, month=12, text="x")
