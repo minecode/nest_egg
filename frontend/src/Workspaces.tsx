@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, type Workspace } from './api'
+import { saveFile } from './download'
 import { qk } from './queryKeys'
 import { ErrorText, Field, Modal } from './ui'
 
@@ -39,6 +40,10 @@ export function WorkspacesDialog({ workspaces, current, onSelect, onClose }: {
     mutationFn: ({ id, f }: { id: string; f: File }) => api.replaceWorkspaceFile(id, f),
     onSuccess: (ws, { id }) => { setInfo(`Ficheiro de “${ws.name}” substituído (o anterior ficou numa cópia de segurança).`); refresh(id) },
   })
+  const download = useMutation({
+    mutationFn: (id: string) => api.downloadWorkspaceFile(id),
+    onSuccess: saveFile,
+  })
   const remove = useMutation({
     mutationFn: (id: string) => api.deleteWorkspace(id),
     onSuccess: async (_, id) => {
@@ -72,7 +77,7 @@ export function WorkspacesDialog({ workspaces, current, onSelect, onClose }: {
             )}
             <div className="ws-actions">
               <button onClick={() => { setEditing(w.id); setEditName(w.name) }}>Renomear</button>
-              <a className="button" href={api.downloadUrl(w.id)} download>Descarregar</a>
+              <button type="button" onClick={() => download.mutate(w.id)} disabled={download.isPending && download.variables === w.id}>Descarregar</button>
               <label className="button">
                 Substituir ficheiro
                 <input type="file" accept=".xlsx" hidden onChange={(e) => {
@@ -86,7 +91,7 @@ export function WorkspacesDialog({ workspaces, current, onSelect, onClose }: {
           </li>
         ))}
       </ul>
-      <ErrorText error={rename.error || replace.error || remove.error} />
+      <ErrorText error={rename.error || replace.error || remove.error || download.error} />
       {info && <div className="notice ok-notice">{info}</div>}
 
       <form className="form" onSubmit={(e) => { e.preventDefault(); create.mutate() }}>

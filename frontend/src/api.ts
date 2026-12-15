@@ -1,3 +1,5 @@
+import { EngineError, getTransport, type EngineFile, type EngineRequest, type Method, type RequestOptions } from './transport'
+
 export type SheetMonth = {
   balance: number | null
   savings: number | null
@@ -326,58 +328,49 @@ export type Accounts = {
   today: string
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, init)
-  if (!res.ok) {
-    const detail = (await res.json().catch(() => null))?.detail
-    throw new Error(typeof detail === 'string' ? detail : Array.isArray(detail) ? detail.map((d) => d.msg).join('; ') : res.statusText)
-  }
-  return res.json()
+// ---- requests go through the transport seam (src/transport): HTTP today, the engine worker in Phase 2.
+// Pages call these functions with plain values and File objects; they never build requests or URLs.
+
+async function call<T>(req: EngineRequest, opts?: RequestOptions): Promise<T> {
+  return (await getTransport().request(req, opts)).body as T
 }
-const get = <T,>(path: string) => request<T>(path)
-const send = <T,>(method: string, path: string, body?: unknown) =>
-  request<T>(path, {
-    method,
-    headers: body instanceof FormData || body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
-  })
+const get = <T,>(path: string, opts?: RequestOptions, query?: Record<string, string>) =>
+  call<T>(query ? { method: 'GET', path, query } : { method: 'GET', path }, opts)
+const send = <T,>(method: Method, path: string, body?: unknown, opts?: RequestOptions) =>
+  call<T>(body === undefined ? { method, path } : { method, path, body }, opts)
+const upload = <T,>(method: Method, path: string, files: Record<string, File>, fields?: Record<string, string>, opts?: RequestOptions) =>
+  call<T>(fields ? { method, path, files, fields } : { method, path, files }, opts)
+async function download(path: string, opts?: RequestOptions): Promise<EngineFile> {
+  const { file } = await getTransport().request({ method: 'GET', path, expect: 'file' }, opts)
+  if (!file) throw new EngineError('unknown', 'O ficheiro não chegou.')
+  return file
+}
 
 export type WriteResult = { recalculated: number; backup: string; [k: string]: unknown }
 
 export const api = {
-  workspaces: () => get<{ workspaces: Workspace[] }>('/api/workspaces'),
-  createWorkspace: (name: string, file: File) => {
-    const fd = new FormData()
-    fd.append('name', name)
-    fd.append('file', file)
-    return send<Workspace & { validation: { years: number[]; people: string[]; warnings: string[] } }>('POST', '/api/workspaces', fd)
-  },
+  workspaces: (opts?: RequestOptions) => get<{ workspaces: Workspace[] }>('/api/workspaces', opts),
+  createWorkspace: (name: string, file: File) =>
+    upload<Workspace & { validation: { years: number[]; people: string[]; warnings: string[] } }>('POST', '/api/workspaces', { file }, { name }),
   renameWorkspace: (id: string, name: string) => send<Workspace>('PATCH', `/api/workspaces/${id}`, { name }),
-  replaceWorkspaceFile: (id: string, file: File) => {
-    const fd = new FormData()
-    fd.append('file', file)
-    return send<Workspace>('PUT', `/api/workspaces/${id}/file`, fd)
-  },
+  replaceWorkspaceFile: (id: string, file: File) => upload<Workspace>('PUT', `/api/workspaces/${id}/file`, { file }),
   deleteWorkspace: (id: string) => send<{ ok: boolean }>('DELETE', `/api/workspaces/${id}`),
-  downloadUrl: (id: string) => `/api/workspaces/${id}/file`,
+  /** The workspace's .xlsx, to save with saveFile() (download.ts). */
+  downloadWorkspaceFile: (id: string, opts?: RequestOptions) => download(`/api/workspaces/${id}/file`, opts),
 
-  meta: (ws: string) => get<Meta>(`/api/w/${ws}/meta`),
-  summary: (ws: string, year: number) => get<Summary>(`/api/w/${ws}/summary/${year}`),
-  income: (ws: string, year: number) => get<IncomeDetail>(`/api/w/${ws}/income/${year}`),
-  expenses: (ws: string, year: number) => get<ExpensesDetail>(`/api/w/${ws}/expenses/${year}`),
-  timeline: (ws: string) => get<Timeline>(`/api/w/${ws}/timeline`),
-  analytics: (ws: string) => get<Analytics>(`/api/w/${ws}/analytics`),
-  goals: (ws: string) => get<{ goals: Goal[] }>(`/api/w/${ws}/goals`),
+  meta: (ws: string, opts?: RequestOptions) => get<Meta>(`/api/w/${ws}/meta`, opts),
+  summary: (ws: string, year: number, opts?: RequestOptions) => get<Summary>(`/api/w/${ws}/summary/${year}`, opts),
+  income: (ws: string, year: number, opts?: RequestOptions) => get<IncomeDetail>(`/api/w/${ws}/income/${year}`, opts),
+  expenses: (ws: string, year: number, opts?: RequestOptions) => get<ExpensesDetail>(`/api/w/${ws}/expenses/${year}`, opts),
+  timeline: (ws: string, opts?: RequestOptions) => get<Timeline>(`/api/w/${ws}/timeline`, opts),
+  analytics: (ws: string, opts?: RequestOptions) => get<Analytics>(`/api/w/${ws}/analytics`, opts),
+  goals: (ws: string, opts?: RequestOptions) => get<{ goals: Goal[] }>(`/api/w/${ws}/goals`, opts),
   refresh: (ws: string) => send('POST', `/api/w/${ws}/refresh`),
 
   addExpense: (ws: string, body: ExpenseIn) => send<WriteResult>('POST', `/api/w/${ws}/expenses`, body),
   editExpenseItem: (ws: string, body: ExpenseItemEdit) => send<WriteResult>('POST', `/api/w/${ws}/expenses/item`, body),
-  readStatement: (ws: string, file: File, password?: string) => {
-    const fd = new FormData()
-    fd.append('file', file)
-    if (password) fd.append('password', password)
-    return send<StatementResult>('POST', `/api/w/${ws}/statement`, fd)
-  },
+  readStatement: (ws: string, file: File, password?: string, opts?: RequestOptions) =>
+    upload<StatementResult>('POST', `/api/w/${ws}/statement`, { file }, password ? { password } : undefined, opts),
   statementNotes: (ws: string, items: StatementNote[]) =>
     send<WriteResult & { updated: number; skipped: string[] }>('POST', `/api/w/${ws}/statement/notes`, { items }),
   applyStatement: (ws: string, items: StatementLine[]) =>
@@ -386,7 +379,7 @@ export const api = {
     send<WriteResult>('POST', `/api/w/${ws}/income/extras`, body),
   setSalaryMode: (ws: string, mode: SalaryMode) => send<WriteResult & { salary_mode: SalaryMode }>('PUT', `/api/w/${ws}/salary-mode`, { mode }),
   setSalary: (ws: string, body: Record<string, unknown>) => send<WriteResult & { irs: IrsResult | null }>('POST', `/api/w/${ws}/income/salary`, body),
-  categories: (ws: string) => get<Categories>(`/api/w/${ws}/categories`),
+  categories: (ws: string, opts?: RequestOptions) => get<Categories>(`/api/w/${ws}/categories`, opts),
   addCategory: (ws: string, body: { name: string; section: 'regular' | 'temporaria'; group?: string; new_group?: string; year?: number }) =>
     send<WriteResult>('POST', `/api/w/${ws}/categories`, body),
   renameCategory: (ws: string, body: { old: string; new: string; section: 'regular' | 'temporaria'; year?: number }) =>
@@ -396,13 +389,13 @@ export const api = {
     send<WriteResult>('POST', `/api/w/${ws}/income/received`, body),
   addOtherIncome: (ws: string, body: { year: number; month: number; amount: number; note?: string; category?: string }) =>
     send<WriteResult>('POST', `/api/w/${ws}/income/other`, body),
-  irsSituation: (ws: string) => get<{ entries: IrsSituation[]; labels: Record<Situacao, string>; people: string[] }>(`/api/w/${ws}/irs/situation`),
+  irsSituation: (ws: string, opts?: RequestOptions) => get<{ entries: IrsSituation[]; labels: Record<Situacao, string>; people: string[] }>(`/api/w/${ws}/irs/situation`, opts),
   setIrsSituation: (ws: string, entries: IrsSituation[]) => send<WriteResult>('PUT', `/api/w/${ws}/irs/situation`, { entries }),
-  irsCheck: (ws: string) => get<IrsCheck>(`/api/w/${ws}/irs/check`),
+  irsCheck: (ws: string, opts?: RequestOptions) => get<IrsCheck>(`/api/w/${ws}/irs/check`, opts),
   /** mode 'acerto': keep the sheet's amount, record the difference; 'tabela': amount = tables (+ adjustment). */
   irsRecalc: (ws: string, items: IrsRecalcItem[], mode: 'acerto' | 'tabela' = 'acerto') =>
     send<WriteResult & { recalculated_months: { year: number; month: number; person: string; tabela: number; acerto: number; retencao: number }[] }>('POST', `/api/w/${ws}/irs/recalc`, { items, mode }),
-  incomeHistory: (ws: string) => get<IncomeHistory>(`/api/w/${ws}/income-history`),
+  incomeHistory: (ws: string, opts?: RequestOptions) => get<IncomeHistory>(`/api/w/${ws}/income-history`, opts),
   editOtherIncome: (ws: string, body: { year: number; month: number; index: number; expected: number; delete?: boolean; amount?: number; note?: string; category?: string; to_year?: number; to_month?: number }) =>
     send<WriteResult>('POST', `/api/w/${ws}/income/other/item`, body),
   statementIncome: (ws: string, body: {
@@ -418,27 +411,27 @@ export const api = {
     send<WriteResult>('PUT', `/api/w/${ws}/goals/${row}`, body),
   deleteGoal: (ws: string, row: number) => send<WriteResult>('DELETE', `/api/w/${ws}/goals/${row}`),
   setColor: (ws: string, body: { kind: ColorKind; name: string; color: string | null }) => send<{ colors: ColorMap }>('PUT', `/api/w/${ws}/colors`, body),
-  projection: (ws: string) => get<Projection>(`/api/w/${ws}/projection`),
+  projection: (ws: string, opts?: RequestOptions) => get<Projection>(`/api/w/${ws}/projection`, opts),
   setProjection: (ws: string, p: Projection) => send<Projection>('PUT', `/api/w/${ws}/projection`, p),
-  savingsRule: (ws: string) => get<SavingsRule>(`/api/w/${ws}/savings-rule`),
+  savingsRule: (ws: string, opts?: RequestOptions) => get<SavingsRule>(`/api/w/${ws}/savings-rule`, opts),
   updateSavingsRule: (ws: string, body: { threshold: number; amount: number; active: boolean }) => send<WriteResult>('PUT', `/api/w/${ws}/savings-rule`, body),
   savingsRuleFutureOnly: (ws: string, account: string) => send<WriteResult & { moved: unknown[] }>('POST', `/api/w/${ws}/savings-rule/future-only`, { account }),
-  reconciliation: (ws: string) => get<Reconciliation>(`/api/w/${ws}/reconciliation`),
+  reconciliation: (ws: string, opts?: RequestOptions) => get<Reconciliation>(`/api/w/${ws}/reconciliation`, opts),
   setRealBalances: (ws: string, items: { year: number; month: number; account: string; real: number | null; note?: string }[]) =>
     send<WriteResult>('POST', `/api/w/${ws}/reconciliation`, { items }),
   undo: (ws: string) => send<{ restored: string }>('POST', `/api/w/${ws}/undo`),
 
-  irsTables: (ws?: string) => get<IrsTables>(`/api/irs/tables${ws ? `?ws=${ws}` : ''}`),
+  irsTables: (ws?: string, opts?: RequestOptions) => get<IrsTables>('/api/irs/tables', opts, ws ? { ws } : undefined),
   addIrsPeriod: (ws: string, body: { name: string; effective_from: string; effective_to?: string | null; factor?: number | null; factor_except_last?: boolean; copy_from: string }) =>
     send<{ id: string }>('POST', `/api/w/${ws}/irs/periods`, body),
   updateIrsPeriod: (ws: string, id: string, body: { name: string; effective_from: string; effective_to?: string | null; factor?: number | null; factor_except_last?: boolean; tables?: IrsPeriod['tables'] }) =>
     send<{ id: string }>('PUT', `/api/w/${ws}/irs/periods/${id}`, body),
   deleteIrsPeriod: (ws: string, id: string) => send<{ ok: boolean }>('DELETE', `/api/w/${ws}/irs/periods/${id}`),
-  people: (ws: string) => get<{ people: string[] }>(`/api/w/${ws}/people`),
+  people: (ws: string, opts?: RequestOptions) => get<{ people: string[] }>(`/api/w/${ws}/people`, opts),
   addPerson: (ws: string, name: string) => send<WriteResult>('POST', `/api/w/${ws}/people`, { name }),
   renamePerson: (ws: string, old: string, name: string) => send<WriteResult>('POST', `/api/w/${ws}/people/rename`, { old, new: name }),
   removePerson: (ws: string, name: string) => send<WriteResult>('POST', `/api/w/${ws}/people/remove`, { name }),
-  accounts: (ws: string) => get<Accounts>(`/api/w/${ws}/accounts`),
+  accounts: (ws: string, opts?: RequestOptions) => get<Accounts>(`/api/w/${ws}/accounts`, opts),
   enableAccounts: (ws: string) => send<WriteResult>('POST', `/api/w/${ws}/accounts/enable`),
   addAccountType: (ws: string, body: { name: string; bucket: Bucket; note?: string }) => send<WriteResult>('POST', `/api/w/${ws}/accounts/types`, body),
   updateAccountType: (ws: string, body: { old: string; name?: string; bucket?: Bucket; note?: string }) => send<WriteResult>('PUT', `/api/w/${ws}/accounts/types`, body),
