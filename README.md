@@ -18,6 +18,19 @@ cd frontend && npm install && npm run dev
 
 Testes: `cd backend && .venv/bin/python -m pytest`
 
+### Com Docker (modo dev)
+
+```bash
+docker compose up --build                            # http://localhost:5180 (API em :8765)
+docker compose run --rm backend python -m pytest -q  # testes dentro do contentor
+docker compose down
+```
+
+O código é montado nos contentores (o backend recarrega sozinho e o frontend tem HMR). As portas só
+ficam abertas em `127.0.0.1`, porque a API ainda não tem autenticação. `workspaces/` é a mesma pasta
+do arranque sem Docker: não corras os dois ao mesmo tempo. Se as alterações não forem detetadas,
+acrescenta `VITE_USE_POLLING: "1"` ao `environment` do frontend.
+
 ## Organização da app
 
 Barra lateral com as páginas (em ecrãs estreitos passa para o topo); as páginas com várias partes têm

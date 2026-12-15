@@ -1,0 +1,35 @@
+# Development environment: backend (FastAPI, hot reload) + frontend (Vite, HMR).
+#
+#   docker compose up --build        # http://localhost:5180
+#   docker compose run --rm backend python -m pytest -q
+#
+# Ports are published on 127.0.0.1 only: the API has no authentication yet (roadmap P0-3),
+# so it must not be reachable from the local network.
+#
+# Data: workspaces/ is shared with a non-Docker run of the app. Don't run both at the same
+# time against the same folder (file locks are per process, roadmap P2-3).
+
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      WORKSPACES_DIR: /app/workspaces
+      SEED_XLSX: /app/data/data.xlsx   # copied into the first workspace when there is none
+    volumes:
+      - ./backend:/app/backend
+      - ./data:/app/data:ro
+      - ./workspaces:/app/workspaces
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:5180:5180"
+    environment:
+      API_PROXY_TARGET: http://backend:8765
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules   # keep the image's Linux node_modules, not the host's
+    depends_on:
+      - backend
