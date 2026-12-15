@@ -124,7 +124,7 @@ Códigos estáveis e texto de cada um: [mensagens.md §3](mensagens.md#3-código
 
 | # | Pergunta | Proposta |
 |---|---|---|
-| V1 | Aspas: angulares `«»` (norma pt-PT) ou curvas `“”` (as que o código usa hoje)? | `«»` |
-| V2 | Forçar o agrupamento de milhares em 4 dígitos (`1 234,50 €`) contra o padrão `Intl` pt-PT (`1234,50 €`)? | Sim, em dinheiro |
+| V1 | Aspas: angulares `«»` (norma pt-PT) ou curvas `“”` (as que o código usa hoje)? | **Decidido (2026-12-15): `«»`** |
+| V2 | Forçar o agrupamento de milhares em 4 dígitos (`1 234,50 €`) contra o padrão `Intl` pt-PT (`1234,50 €`)? | **Decidido (2026-12-15): sim, em dinheiro** |
 | V3 | "Salário" em vez de "Vencimento" no menu e nos formulários? | **Decidido (2026-12-15): mantém-se "Vencimento"** |
 | V4 | Validar o "tu" com 5 utilizadores acima dos 55 anos nos testes de DW-3/DW-4 | Sim |

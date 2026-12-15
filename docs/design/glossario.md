@@ -86,8 +86,8 @@ Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o
 |---|---|---|---|---|
 | Conta principal | **conta principal** | Disponível do Sumário, conta à ordem principal | A conta onde recebes o salário e de onde pagas o dia a dia. | Dica |
 | Tipo de conta + "Agrega em" | **tipo** + **conta como**: Poupança · Investimento · Outra | Agrega em, bucket, coluna do Sumário | Diz em que total do património entra esta conta. | Dica |
-| Reforço | **dinheiro posto** (coluna "Posto") / verbo **pôr dinheiro** | reforço, aporte, depósito | Dinheiro que passaste da conta principal para esta conta. | Glossário |
-| Rendimento (de uma conta) | **ganhos** (coluna "Ganhos/perdas") | rendimento, juros (só quando são juros), valorização | Juros, dividendos ou valorização no mês. Negativo se perdeu valor. | Glossário |
+| Reforço | **reforço** (coluna "Reforço") — *decidido pelo dono, 2026-12-15* | aporte, depósito, "posto" | Dinheiro que passaste da conta principal para esta conta. | Glossário |
+| Rendimento (de uma conta) | **rendimento** (coluna "Rendimento") — *decidido pelo dono, 2026-12-15* | ganhos, juros (só quando são juros), valorização | Juros, dividendos ou valorização no mês. Negativo se perdeu valor. | Glossário |
 | Liquidação | **tirar dinheiro** (ação "Tirar dinheiro da conta"; registo: **saída**) | liquidação, liquidar, resgate, levantamento direto | Dinheiro que saiu desta conta. Dizes para onde foi, para os totais ficarem certos. | Glossário |
 | Destino: "Receita recebida" | **Já o registei como receita** | Receita recebida | — | Dica (evita contar duas vezes) |
 | Destino: "Reforço noutra conta" | **Passou para outra conta** | Reforço noutra conta, transferência (técnico) | — | — |
