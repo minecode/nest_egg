@@ -345,3 +345,25 @@ def test_repeated_writes_keep_cache_flat_and_consistent(tmp_path):
     a = view(p)
     forget(p)
     assert view(p) == a
+
+
+def test_net_salary_keeps_the_extras_the_sheet_has(tmp_path):
+    """Regression: saving a net salary 'deste mês em diante' replaced every month's net with a
+    plain value, wiping extras such as a June 'Subsídio de férias'."""
+    from app.parsing import split_net_extras
+    from app.workbook_cache import workbook_grids
+
+    p = tmp_path / "data.xlsx"
+    shutil.copy2(XLSX, p)
+    ops.set_salary_extras(p, year=2026, month=6, person_index=0, extras=[{"amount": 1500, "note": "Subsídio de férias"}])
+    r = ops.set_salary(p, year=2026, month=1, person_index=0, mode="liquido", net=2000, scope="a_partir")
+    june = next(m for m in r["months"] if m["month"] == 6)
+    sheet, ref = june["sheet"], june["cell"]
+    from app.xlsx_writer import split_cell
+    row, col = split_cell(ref)
+    formula = workbook_grids(p)[1][sheet][row - 1][col - 1]
+    extras = split_net_extras(formula)[1]
+    assert [(e["amount"], e["note"]) for e in extras] == [(1500, "Subsídio de férias")]
+    s = view(p)
+    assert s["months"][5]["income_by_person_expected"][s["people"][0]] == pytest.approx(2000)  # net is the total
+    assert s["months"][2]["income_by_person_expected"][s["people"][0]] == pytest.approx(2000)

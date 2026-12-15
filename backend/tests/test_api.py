@@ -425,3 +425,30 @@ def test_projection_beyond_sheet(client):
     assert client.put(f"/api/w/{wid}/projection", json={"until": 2200}).status_code == 422
     assert client.put(f"/api/w/{wid}/projection", json={}).json()["until"] is None
     assert len(client.get(f"/api/w/{wid}/timeline").json()["rows"]) == len(rows)
+
+
+def test_non_finite_amounts_are_rejected(client):
+    wid = _ws(client, "N")
+    body = '{"year": 2026, "month": 12, "category": "Farmácia", "amount": NaN}'
+    r = client.post(f"/api/w/{wid}/expenses", content=body, headers={"Content-Type": "application/json"})
+    assert r.status_code == 422
+
+
+def test_renaming_an_account_keeps_transfer_pairs(client):
+    """Regression: renaming an account left the other half's '← Old' link behind, so deleting the
+    transfer removed only one row and the balance kept 100 that no longer existed."""
+    wid = _ws(client, "R")
+    client.post(f"/api/w/{wid}/accounts/enable")
+    assert client.post(f"/api/w/{wid}/accounts", json={"name": "CGD", "type": "Conta à ordem", "initial": 0}).status_code == 200
+    client.post(f"/api/w/{wid}/accounts/movements", json={"year": 2026, "month": 10, "account": "CGD", "reforco": 500})
+    r = client.post(f"/api/w/{wid}/accounts/liquidations",
+                    json={"year": 2026, "month": 11, "account": "CGD", "amount": 100, "kind": "transferencia", "target": "XTB"})
+    assert r.status_code == 200, r.text
+    assert client.put(f"/api/w/{wid}/accounts", json={"old": "XTB", "name": "XTB Invest"}).status_code == 200
+    acc = client.get(f"/api/w/{wid}/accounts").json()
+    pair = [m for m in acc["movements"] if m["kind"] == "transferencia"]
+    assert sorted(m["link"] for m in pair) == ["← CGD", "→ XTB Invest"]
+    src = next(m for m in pair if m["account"] == "CGD")
+    assert client.delete(f"/api/w/{wid}/accounts/liquidations/{src['row']}").status_code == 200
+    acc = client.get(f"/api/w/{wid}/accounts").json()
+    assert not any(m["kind"] == "transferencia" for m in acc["movements"])

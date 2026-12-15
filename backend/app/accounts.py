@@ -473,6 +473,12 @@ def update_account(path, *, old: str, name: str | None = None, type: str | None 
             for mv in data["movements"]:
                 if normalize(mv["account"]) == normalize(old):
                     doc.set_value(MOVES, cell_ref(mv["row"], 3), name.strip())
+                # transfer halves point at each other by account name ("→ X" / "← X", see
+                # _liq_group): rename those links too, or the pair is orphaned and deleting or
+                # editing one half leaves the other behind (money appears or is counted twice)
+                link = str(mv.get("link") or "")
+                if mv.get("kind") == "transferencia" and link[:1] in ("→", "←") and normalize(link[1:].strip()) == normalize(old):
+                    doc.set_value(MOVES, cell_ref(mv["row"], 9), f"{link[0]} {name.strip()}")
         if type:
             if not any(normalize(t["name"]) == normalize(type) for t in data["types"]):
                 raise _err(f"O tipo '{type}' não existe")

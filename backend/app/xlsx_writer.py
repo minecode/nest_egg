@@ -7,6 +7,7 @@ change, everything else (styles, charts, drawings, other formulas) is copied byt
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import shutil
@@ -23,8 +24,22 @@ WS_TYPE = NS_REL + "/worksheet"
 WS_CT = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
 
 
+# Characters XML 1.0 forbids even when escaped. One of them in a note or a PDF description made
+# the saved workbook unopenable in Excel / Google Sheets (openpyxl: "not well-formed").
+_XML_INVALID = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+
+
+def xml_safe(text: str) -> str:
+    """Text with the characters XML 1.0 cannot carry removed (before escaping)."""
+    return _XML_INVALID.sub("", text)
+
+
+def _escape(text: str) -> str:
+    return escape(xml_safe(text))
+
+
 def _attr_escape(text: str) -> str:
-    return escape(text, {'"': "&quot;"})
+    return escape(xml_safe(text), {'"': "&quot;"})
 
 
 def _unescape(text: str) -> str:
@@ -50,6 +65,8 @@ def _cell_re(ref: str) -> re.Pattern:
 def _fmt_number(v: float) -> str:
     if isinstance(v, bool):
         return "1" if v else "0"
+    if not math.isfinite(v):  # "nan"/"inf" are not valid numbers in SpreadsheetML
+        raise ValueError(f"Valor numérico inválido para a folha: {v}")
     if float(v).is_integer() and abs(v) < 1e15:
         return str(int(v))
     return repr(float(v))
@@ -116,6 +133,8 @@ class XlsxDoc:
 
     def set_value(self, sheet: str, ref: str, value) -> None:
         """Plain value (number, text, bool or None), removing any formula."""
+        if isinstance(value, str):
+            value = xml_safe(value)
         self.edits.append((sheet, ref, "value", value))
 
         def build(old, style):
@@ -125,12 +144,12 @@ class XlsxDoc:
                 return f'<c r="{ref}"{style} t="b"><v>{int(value)}</v></c>'
             if isinstance(value, (int, float)):
                 return f'<c r="{ref}"{style}><v>{_fmt_number(value)}</v></c>'
-            text = escape(str(value))
+            text = _escape(str(value))
             return f'<c r="{ref}"{style} t="inlineStr"><is><t xml:space="preserve">{text}</t></is></c>'
         self._replace_cell(sheet, ref, build)
 
     def set_formula(self, sheet: str, ref: str, formula: str, cached=None) -> None:
-        body = escape(formula[1:] if formula.startswith("=") else formula)
+        body = _escape(formula[1:] if formula.startswith("=") else formula)
         self.edits.append((sheet, ref, "formula", "=" + _unescape(body)))
 
         def build(old, style):
@@ -169,7 +188,7 @@ class XlsxDoc:
                 return cell
             ref = re.search(r'<c r="([A-Z]+\d+)"', cell).group(1)
             formula = translator.translate_formula(ref)[1:]
-            return re.sub(r"<f\b[^>]*?(?:/>|>.*?</f>)", f"<f>{escape(formula)}</f>", cell, count=1, flags=re.S)
+            return re.sub(r"<f\b[^>]*?(?:/>|>.*?</f>)", f"<f>{_escape(formula)}</f>", cell, count=1, flags=re.S)
 
         return re.sub(r'<c r="[A-Z]+\d+"(?:\s[^>]*?)?(?:/>|>.*?</c>)', fix, xml, flags=re.S)
 
@@ -247,15 +266,32 @@ class XlsxDoc:
     # ------------------------------------------------------------ save
     def save(self, path: Path | None = None) -> Path:
         path = Path(path or self.path)
+        self._check_xml()
         fd, tmp = tempfile.mkstemp(suffix=".xlsx", dir=path.parent)
         os.close(fd)
-        names = [i.filename for i in self.infos] + [p for p in self.parts if p not in {i.filename for i in self.infos}]
-        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
-            for name in names:
-                data = self._text[name].encode("utf-8") if name in self._text else self.parts[name]
-                z.writestr(name, data)
-        os.replace(tmp, path)
+        try:
+            names = [i.filename for i in self.infos] + [p for p in self.parts if p not in {i.filename for i in self.infos}]
+            with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+                for name in names:
+                    data = self._text[name].encode("utf-8") if name in self._text else self.parts[name]
+                    z.writestr(name, data)
+            os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):  # failed before the swap: never leave temp files behind
+                os.unlink(tmp)
         return path
+
+    def _check_xml(self) -> None:
+        """Every XML part edited in this session must still parse, or the file is not saved:
+        a malformed part makes Excel / Google Sheets refuse the whole workbook."""
+        from xml.etree.ElementTree import ParseError, fromstring
+
+        for name, text in self._text.items():
+            if name.endswith((".xml", ".rels")):
+                try:
+                    fromstring(text.encode("utf-8"))
+                except ParseError as e:
+                    raise ValueError(f"Gravação recusada: a parte {name} do ficheiro ficaria inválida ({e})") from e
 
 
 def _value_xml(value) -> tuple[str, str]:
@@ -270,7 +306,7 @@ def _value_xml(value) -> tuple[str, str]:
         from .formula import to_number
 
         return "", f"<v>{_fmt_number(to_number(value))}</v>"
-    return ' t="str"', f"<v>{escape(str(value))}</v>"
+    return ' t="str"', f"<v>{_escape(str(value))}</v>"
 
 
 def backup(path: Path, keep: int = 20) -> Path:

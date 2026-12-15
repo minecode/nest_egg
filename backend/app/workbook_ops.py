@@ -13,6 +13,7 @@ as another argument. An optional note travels inside the formula as +N("nota"), 
 
 from __future__ import annotations
 
+import math
 import re
 import shutil
 import threading
@@ -184,6 +185,8 @@ def _month_col(ctx: Context, sheet: str, month: int) -> int:
 
 
 def _format_amount(amount: float) -> str:
+    if not math.isfinite(amount):
+        raise OpError(f"Valor inválido: {amount}")
     text = f"{amount:.2f}".rstrip("0").rstrip(".")
     return text if text not in ("", "-0") else "0"
 
@@ -553,8 +556,6 @@ def set_salary(path: Path, *, year: int, month: int, person_index: int, mode: st
         net_ref = cell_ref(need("liquido"), col)
         current = _net_extras(ctx, sheet, rows["liquido"], col)
         items = current if extras is None or not (first or extras_all_months) else _extra_items(extras)
-        if mode == "liquido" and extras is None:
-            items = []
         if extras is None and outros:  # legacy: one recurring amount in every month
             items = [i for i in current if i.get("note") != OUTROS_NOTE] + _extra_items([{"amount": outros, "note": OUTROS_NOTE}])
         if mode == "liquido":
@@ -581,7 +582,10 @@ def set_salary(path: Path, *, year: int, month: int, person_index: int, mode: st
             doc.set_value(sheet, cell_ref(need("duodecimos"), col), 1 if duodecimos else 0)
             b, d, i, s = (f"{c}{rows[k]}" for k in ("base", "duodecimos", "retencao_irs", "contribuicao_ss"))
             doc.set_formula(sheet, net_ref, f"=ROUND({b}+{b}/6*{d}+{i}+{s},2)" + _extras_text(items))
-        if mode == "liquido" and extras is not None and items:  # net is the total; the extras are part of it
+        # net is the total; the extras are part of it. With extras=None the month keeps the ones the
+        # sheet already has (they used to be wiped, e.g. a June "Subsídio de férias", in every
+        # month of a "deste mês em diante" range)
+        if mode == "liquido" and items:
             core = round(net - sum(i["amount"] for i in items), 2)
             doc.set_formula(sheet, net_ref, f"={_format_amount(core)}" + _extras_text(items))
         if "recebido" in rows:

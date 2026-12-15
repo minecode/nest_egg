@@ -12,9 +12,10 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel as _PydanticModel, ConfigDict, Field
 
 from . import accounts as acc
 from . import irs
@@ -37,6 +38,13 @@ from .repository import (
 from .sources import XlsxSource
 from .workspaces import WorkspaceError, WorkspaceStore
 
+class BaseModel(_PydanticModel):
+    """Base for every request body. NaN/Infinity are refused: JSON from the browser may carry
+    them, and a NaN amount was written into the sheet as =SUM(...,nan), which Excel shows as
+    #NAME? and every later edit of that cell then rejected."""
+    model_config = ConfigDict(allow_inf_nan=False)
+
+
 app = FastAPI(title="Financial tool")
 app.add_middleware(
     CORSMiddleware,
@@ -50,6 +58,14 @@ app.add_middleware(
 @app.exception_handler(ops.OpError)
 async def _user_error(_: Request, exc: Exception):
     return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error(_: Request, exc: RequestValidationError):
+    """422 without echoing the submitted values: they can be NaN/Infinity (which JSON cannot
+    encode, so the default handler crashed with a 500) and may carry financial data."""
+    detail = [{"loc": list(e.get("loc", ())), "msg": e.get("msg", ""), "type": e.get("type", "")} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": detail})
 
 
 @lru_cache
