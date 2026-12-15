@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 KEEP_BACKUPS = 20
@@ -52,8 +52,27 @@ def _snapshots(folder: Path, path: Path) -> list[Path]:
     return sorted(folder.glob(f"{Path(path).stem}-*.xlsx")) if folder.is_dir() else []
 
 
+def _snapshot_name(path: Path, folder: Path) -> Path:
+    """A name that sorts after every existing snapshot. Clocks can be coarse (browsers round
+    to the millisecond or worse) or go back (local time when summer time ends), so a new
+    snapshot must never share a name with an older one (it would replace it) nor sort before
+    it (rotation would then delete the newest)."""
+    stem = Path(path).stem
+    existing = _snapshots(folder, path)
+    ts = datetime.now()
+    if existing:
+        try:
+            last = datetime.strptime(existing[-1].stem[len(stem) + 1:], "%Y%m%d-%H%M%S-%f")
+            ts = max(ts, last + timedelta(microseconds=1))
+        except ValueError:
+            pass  # a hand-named file: plain time order is the best we can do
+    while (dest := folder / f"{stem}-{ts:%Y%m%d-%H%M%S-%f}.xlsx").exists():
+        ts += timedelta(microseconds=1)
+    return dest
+
+
 def _snapshot(path: Path, folder: Path, keep: int) -> Path:
-    dest = folder / f"{Path(path).stem}-{datetime.now():%Y%m%d-%H%M%S-%f}.xlsx"
+    dest = _snapshot_name(path, folder)
     atomic_copy(path, dest)
     for old in _snapshots(folder, path)[:-keep]:
         old.unlink()

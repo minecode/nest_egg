@@ -1,7 +1,7 @@
 """Undo, redo, replace and rollback (roadmap P0-4): every swap is atomic, reversible and
 leaves the cache consistent with the file."""
 import shutil
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -104,6 +104,28 @@ def test_backup_rotation_keeps_newest(book):
         storage.backup(book, keep=3)
     assert len(storage.list_backups(book)) == 3
     assert no_temp_files(book)
+
+
+class _FrozenClock(storage.datetime):
+    """A clock that can stand still or go back, like a browser's coarse clock or the end
+    of summer time."""
+    at = storage.datetime(2026, 10, 25, 1, 30)
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls.at
+
+
+@pytest.mark.parametrize("step", [timedelta(0), timedelta(hours=-1)])
+def test_backups_never_share_a_name_or_sort_backwards(book, monkeypatch, step):
+    monkeypatch.setattr(storage, "datetime", _FrozenClock)
+    made = []
+    for i in range(4):
+        made.append(storage.backup(book, keep=3).name)
+        _FrozenClock.at = _FrozenClock.at + step
+    assert len(set(made)) == 4, "a backup replaced another"
+    assert made == sorted(made), "a newer backup sorts before an older one"
+    assert [p.name for p in storage.list_backups(book)] == made[-3:], "rotation kept the wrong ones"
 
 
 def test_transaction_saves_once_and_undoes_as_one(book):
