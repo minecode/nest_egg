@@ -150,6 +150,6 @@ Contagens anónimas, se e quando houver telemetria aprovada (DW-12): aberturas d
 
 ## 12. Perguntas abertas
 
-1. Rótulos em `backups/alteracoes.json` (proposta) ou dentro de cada cópia? Decisão do motor.
+1. ~~Rótulos em `backups/alteracoes.json` ou dentro de cada cópia?~~ **Decidido (2026-12-15): `backups/alteracoes.json`.**
 2. Mostrar também um botão "Descarregar esta cópia" por linha? Útil para suporte; aumenta a densidade. Proposta: só num menu "…" numa fase seguinte.
 3. `Ctrl`+`Z` global (fora do toast) — confirmar que não colide com atalhos do navegador nas grelhas editáveis.

@@ -49,6 +49,7 @@ Distâncias: entradas deslocam **10–14 px** (`--motion-distance-enter: 14px`),
 | Movimento reduzido | **Valor final de imediato**, sem contagem; nas mudanças, realce estático 1,6 s | — |
 
 - **Valores-resumo** = os números grandes de cada página: Património, Saldo do mês, Disponível, "Gastaste X de Y", total do mês nas Despesas. **Máximo 6 por página.** As **células das tabelas não contam de 0** (seriam ~140 contagens em simultâneo e ilegíveis): a tabela entra com um cruzamento de opacidade; as células só contam quando são elas que mudam.
+- **Confirmado pelo dono do produto (2026-12-15):** contagem de 0 só nos valores-resumo.
 - **Nada é guardado** para as contagens (não há "valor da última visita").
 - Voltar a uma página volta a contar de 0 (é um novo carregamento).
 - **Leitores de ecrã:** o número animado é `aria-hidden`; ao lado fica o valor final num `<span class="sr-only">` (padrão do `useCountUp` em `fundacao-frontend.md` §3.3). O protótipo usa `aria-busy` no elemento durante a contagem, que é a solução mínima; em produção segue-se o padrão do `useCountUp`.

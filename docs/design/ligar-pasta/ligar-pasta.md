@@ -110,7 +110,7 @@ Indicador = botão no topo (pílula em B) com **ícone + nome da pasta + rótulo
 | 2 | `needs-permission` | Pasta por autorizar | pasta com chave | aviso | **Abrir pasta** | Usar outra pasta | sim | polite | bloqueada (motivo no botão) |
 | 3 | `ready` · a guardar | A guardar… | setas a rodar (estático em reduzido) | neutro | — | — | não | — | — |
 | 4 | `ready` · guardado | Guardado agora mesmo → Guardado há 3 min → Guardado às 14:05 → Guardado ontem às 18:20 | pasta com visto (desenha-se) | ok | Ver cópias de segurança | Mostrar a pasta¹ | não (estado normal) | polite (só o 1.º "Guardado" depois de um erro ou de abrir) | ok |
-| 5 | `ready` · cópia | Cópia às 14:05 | cópia | ok | Ver cópias de segurança | — | não (3 s; **pendente**: proposta é mostrar só no popover — pergunta 5 de [direcoes.md](../redesign/direcoes.md)) | — | ok |
+| 5 | `ready` · cópia | Cópia às 14:05 | cópia | ok | Ver cópias de segurança | — | não (só no popover — **decidido** 2026-12-15) | — | ok |
 | 6 | erro ao guardar | Erro ao guardar | triângulo | **erro** | **Tentar outra vez** | Descarregar ficheiro | **sim** | **alert** | em memória; nova tentativa |
 | 7 | `lost` | Sem acesso à pasta | pasta com × | **erro** | **Dar acesso outra vez** | Escolher outra pasta · Descarregar ficheiro | **sim** | **alert** | bloqueada |
 | 8 | `external-change` | Alterado fora da app | ficheiro com lápis | aviso | **Usar a versão do ficheiro** | — | sim (até escolher) | polite | bloqueada |
@@ -141,6 +141,8 @@ Indicador = botão no topo (pílula em B) com **ícone + nome da pasta + rótulo
 Tarefas: (1) "Começa a usar o Pé-de-meia com os teus dados" (sem ajuda) → mede ligação sem ajuda; (2) "Onde estão guardados os teus números?" → resposta certa = "na pasta X do meu computador"; (3) fechar e voltar (P4); (4) abrir o mesmo no Firefox (modo limitado: percebe que tem de descarregar?); (5) com o ficheiro aberto no Excel, adicionar uma despesa (percebe "Alterado fora da app"?). Sucesso: ≥ 4/5 nas tarefas 1 e 2.
 
 ## 10. Perguntas abertas
+
+> **Decididas pelo dono do produto (2026-12-15):** 1 — deixar "Usar esta pasta mesmo assim", com a sugestão; 3 — os lembretes aos 3 e 10 min chegam (sem lembrete por N alterações); 4 — "Cópia às…" só no popover. Pergunta 2 fica com o motor.
 
 1. 3c: preferimos **forçar** uma pasta só para o Pé-de-meia ou deixar "Usar esta pasta mesmo assim"? Proposta: deixar, com a sugestão.
 2. 3d: "Abrir a cópia mais recente" repõe a cópia como ficheiro de dados (com cópia prévia do danificado) — confirmar com o motor.
