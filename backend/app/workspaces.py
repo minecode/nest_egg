@@ -1,7 +1,8 @@
 """Workspaces: named workbooks that follow the 'Balanço financeiro' template.
 
 Layout on disk (WORKSPACES_DIR, default <project>/workspaces):
-    workspaces.json          registry [{id, name, created_at, updated_at, original_filename, settings}]
+    workspaces.json          registry [{id, name, created_at, updated_at, original_filename}]
+                             (a 'settings' entry is legacy: settings now live in the workbook, app/app_settings.py)
     <id>/data.xlsx           the workbook the app reads and writes
     <id>/backups/            copies taken before every write / file replacement
     .trash/<id>-<timestamp>/ deleted workspaces (recoverable by hand)
@@ -112,7 +113,7 @@ class WorkspaceStore:
             atomic_copy(source, folder / "data.xlsx")
             now = datetime.now().isoformat(timespec="seconds")
             ws = {"id": ws_id, "name": name, "created_at": now, "updated_at": now,
-                  "original_filename": original_filename, "settings": {}}
+                  "original_filename": original_filename}
             items.append(ws)
             self._save(items)
             return ws | {"validation": info}
@@ -155,16 +156,6 @@ class WorkspaceStore:
                 if w["id"] == ws_id:
                     w["updated_at"] = datetime.now().isoformat(timespec="seconds")
             self._save(items)
-
-    def update_settings(self, ws_id: str, key: str, value) -> dict:
-        with self._lock:
-            items = self._load()
-            ws = next((w for w in items if w["id"] == ws_id), None)
-            if not ws:
-                raise WorkspaceError(f"Workspace '{ws_id}' não existe")
-            ws.setdefault("settings", {})[key] = value
-            self._save(items)
-            return ws
 
     def delete(self, ws_id: str) -> None:
         with self._lock:

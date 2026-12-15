@@ -24,6 +24,7 @@ from . import reconciliation as rec
 from . import savings_rule as srule
 from . import irs_situation as sit_mod
 from . import statement as stmt
+from . import app_settings
 from . import workbook_ops as ops
 from .config import load_settings
 from .repository import (
@@ -150,7 +151,7 @@ def delete_workspace(ws_id: str):
 def meta(ws_id: str):
     r = repo(ws_id)
     return {
-        "workspace": store().get(ws_id),
+        "workspace": store().get(ws_id) | {"settings": _settings(ws_id)},
         "years": r.years(),
         "tabs": r.tab_names(),
         "people": r.people(),
@@ -186,7 +187,7 @@ def expenses(ws_id: str, year: int):
 
 def _projection_cfg(ws_id: str) -> dict:
     from . import projection
-    return projection.settings(store().get(ws_id).get("settings", {}).get("projection"))
+    return projection.settings(_settings(ws_id).get("projection"))
 
 
 def full_timeline(ws_id: str, r, sheet) -> dict:
@@ -236,7 +237,7 @@ def get_projection(ws_id: str):
 
 @app.put("/api/w/{ws_id}/projection")
 def put_projection(ws_id: str, body: ProjectionIn):
-    store().update_settings(ws_id, "projection", body.model_dump())
+    _save_settings(ws_id, projection=body.model_dump())
     return _projection_cfg(ws_id)
 
 
@@ -273,6 +274,28 @@ def refresh(ws_id: str):
 def _done(ws_id: str, result: dict) -> dict:
     store().touch(ws_id)
     return result
+
+
+def _settings(ws_id: str) -> dict:
+    """Settings that belong to the data, from the workbook's hidden '_app' sheet. A workbook
+    from before P0-5 gets the ones kept in workspaces.json copied in on first use (they stay
+    there untouched, so going back with Desfazer just copies them again)."""
+    from .workbook_cache import workbook_grids
+
+    path = store().file(ws_id)
+    values, _ = workbook_grids(path)
+    if app_settings.present(values):
+        return app_settings.read(values)
+    legacy = {k: v for k, v in (store().get(ws_id).get("settings") or {}).items() if k in app_settings.KEYS and v}
+    if not legacy:
+        return {}
+    app_settings.write(path, **legacy)
+    return app_settings.read(workbook_grids(path)[0])
+
+
+def _save_settings(ws_id: str, **changes) -> dict:
+    """Write settings into the workbook; joins the action's transaction when there is one."""
+    return app_settings.write(store().file(ws_id), **changes)
 
 
 class ExpenseIn(BaseModel):
@@ -371,7 +394,7 @@ def set_salary(ws_id: str, body: SalaryIn):
     data["until"] = (uy, um or 12) if uy else None
     path = store().file(ws_id)
     situation_changed = False
-    with ops.transaction(path) as tx:  # situation + salary: one save, one Desfazer
+    with ops.transaction(path) as tx:  # situation + salary + profile: one save, one Desfazer
         if body.mode == "bruto":
             # the IRS situation is kept month by month in 'Situação IRS': a different one from this
             # month on is recorded there, and every month uses the one in force at the time
@@ -392,18 +415,17 @@ def set_salary(ws_id: str, body: SalaryIn):
             if who and entries:
                 data["situation_for"] = lambda y, m: sit_mod.at(entries, who, y, m)
         result = ops.set_salary(path, **data, periods=_periods(ws_id))
+        if person and body.mode == "bruto":
+            profiles = _settings(ws_id).get("irs_profiles", {})
+            profiles[person] = {
+                "situacao": situacao, "deficiencia": deficiencia, "table": data["table"],
+                "dependentes": body.dependentes, "dependentes_deficiencia": body.dependentes_deficiencia,
+                "conjuge_deficiencia": body.conjuge_deficiencia, "duodecimos": body.duodecimos,
+                "taxa_ss": body.taxa_ss, "outros": body.outros, "gross": body.gross,
+            }
+            _save_settings(ws_id, irs_profiles=profiles)
     result |= tx.result
     result["situation_changed"] = situation_changed
-    if person and body.mode == "bruto":
-        ws = store().get(ws_id)
-        profiles = ws.get("settings", {}).get("irs_profiles", {})
-        profiles[person] = {
-            "situacao": situacao, "deficiencia": deficiencia, "table": data["table"],
-            "dependentes": body.dependentes, "dependentes_deficiencia": body.dependentes_deficiencia,
-            "conjuge_deficiencia": body.conjuge_deficiencia, "duodecimos": body.duodecimos,
-            "taxa_ss": body.taxa_ss, "outros": body.outros, "gross": body.gross,
-        }
-        store().update_settings(ws_id, "irs_profiles", profiles)
     return _done(ws_id, result)
 
 
@@ -503,7 +525,7 @@ def add_other_income(ws_id: str, body: OtherIncomeIn):
 @app.get("/api/w/{ws_id}/income-history")
 def get_income_history(ws_id: str):
     r = repo(ws_id)
-    custom = store().get(ws_id).get("settings", {}).get("income_categories", [])
+    custom = _settings(ws_id).get("income_categories", [])
     return income_history(r, r.today, custom)
 
 
@@ -558,12 +580,12 @@ def statement_income(ws_id: str, body: OtherIncomeBatch):
             out |= ops.add_other_incomes(path, [x.model_dump(include={"year", "month", "amount", "note", "category"}) for x in body.add])
         if body.notes:
             out |= ops.set_other_income_notes(path, [x.model_dump(exclude={"merchant"}) for x in body.notes])
+        if learn:
+            rules = _settings(ws_id).get("income_rules", {})
+            for m, c in learn:
+                rules[m] = c
+            _save_settings(ws_id, income_rules=rules)
     out |= tx.result
-    if learn:
-        rules = store().get(ws_id).get("settings", {}).get("income_rules", {})
-        for m, c in learn:
-            rules[m] = c
-        store().update_settings(ws_id, "income_rules", rules)
     return _done(ws_id, out)
 
 
@@ -640,15 +662,16 @@ class CategoryRename(BaseModel):
 
 @app.post("/api/w/{ws_id}/categories/rename")
 def rename_category(ws_id: str, body: CategoryRename):
-    result = ops.rename_category(store().file(ws_id), **body.model_dump())
-    _rename_color(ws_id, ("temporary",) if body.section == "temporaria" else ("groups", "categories"), body.old, body.new.strip())
-    rules = store().get(ws_id).get("settings", {}).get("import_rules", {})
-    if any(r.get("category") == body.old for r in rules.values()):
-        for r in rules.values():
-            if r.get("category") == body.old and r.get("section", "regular") == body.section:
-                r["category"] = body.new.strip()
-        store().update_settings(ws_id, "import_rules", rules)
-    return _done(ws_id, result)
+    with ops.transaction(store().file(ws_id)) as tx:  # category + its colour + rules: one save
+        result = ops.rename_category(store().file(ws_id), **body.model_dump())
+        _rename_color(ws_id, ("temporary",) if body.section == "temporaria" else ("groups", "categories"), body.old, body.new.strip())
+        rules = _settings(ws_id).get("import_rules", {})
+        if any(r.get("category") == body.old for r in rules.values()):
+            for r in rules.values():
+                if r.get("category") == body.old and r.get("section", "regular") == body.section:
+                    r["category"] = body.new.strip()
+            _save_settings(ws_id, import_rules=rules)
+    return _done(ws_id, result | tx.result)
 
 
 # ------------------------------------------------------------------ people (settings)
@@ -668,17 +691,14 @@ class PersonRename(BaseModel):
 
 
 COLOR_KINDS = ("people", "accounts", "types", "groups", "categories", "temporary")
-_settings_lock = threading.Lock()  # settings are read-modify-write: serialise concurrent saves
-
-
 def _rename_color(ws_id: str, kinds: tuple[str, ...], old: str, new: str | None) -> None:
-    """Keep a user colour attached to an entity when it is renamed (dropped when it is removed)."""
-    with _settings_lock:
+    """Follow a rename (or removal, new=None) in the colour settings."""
+    with ops.transaction(store().file(ws_id)):  # read-modify-write under the workbook lock
         _rename_color_locked(ws_id, kinds, old, new)
 
 
 def _rename_color_locked(ws_id: str, kinds: tuple[str, ...], old: str, new: str | None) -> None:
-    colors = store().get(ws_id).get("settings", {}).get("colors", {})
+    colors = _settings(ws_id).get("colors", {})
     changed = False
     for k in kinds:
         bucket = colors.get(k) or {}
@@ -688,7 +708,7 @@ def _rename_color_locked(ws_id: str, kinds: tuple[str, ...], old: str, new: str 
                 bucket[new] = c
             changed = True
     if changed:
-        store().update_settings(ws_id, "colors", colors)
+        _save_settings(ws_id, colors=colors)
 
 
 class ColorIn(BaseModel):
@@ -699,24 +719,24 @@ class ColorIn(BaseModel):
 
 @app.put("/api/w/{ws_id}/colors")
 def set_color(ws_id: str, body: ColorIn):
-    with _settings_lock:
-        colors = store().get(ws_id).get("settings", {}).get("colors", {})
+    with ops.transaction(store().file(ws_id)):  # read-modify-write under the workbook lock
+        colors = _settings(ws_id).get("colors", {})
         bucket = colors.setdefault(body.kind, {})
         if body.color:
             bucket[body.name] = body.color.lower()
         else:
             bucket.pop(body.name, None)
-        store().update_settings(ws_id, "colors", colors)
-    return {"colors": colors}
+        _save_settings(ws_id, colors=colors)
+    return _done(ws_id, {"colors": colors})
 
 
 def _rename_profile(ws_id: str, old: str, new: str | None) -> None:
-    profiles = store().get(ws_id).get("settings", {}).get("irs_profiles", {})
+    profiles = _settings(ws_id).get("irs_profiles", {})
     if old in profiles:
         p = profiles.pop(old)
         if new:
             profiles[new] = p
-        store().update_settings(ws_id, "irs_profiles", profiles)
+        _save_settings(ws_id, irs_profiles=profiles)
 
 
 @app.post("/api/w/{ws_id}/people")
@@ -726,17 +746,19 @@ def add_person(ws_id: str, body: PersonIn):
 
 @app.post("/api/w/{ws_id}/people/rename")
 def rename_person(ws_id: str, body: PersonRename):
-    result = ppl.rename_person(store().file(ws_id), old=body.old, new=body.new)
-    _rename_profile(ws_id, body.old, body.new.strip())
-    _rename_color(ws_id, ("people",), body.old, body.new.strip())
-    return _done(ws_id, result)
+    with ops.transaction(store().file(ws_id)) as tx:  # name + profile + colour: one save
+        result = ppl.rename_person(store().file(ws_id), old=body.old, new=body.new)
+        _rename_profile(ws_id, body.old, body.new.strip())
+        _rename_color(ws_id, ("people",), body.old, body.new.strip())
+    return _done(ws_id, result | tx.result)
 
 
 @app.post("/api/w/{ws_id}/people/remove")
 def remove_person(ws_id: str, body: PersonIn):
-    result = ppl.remove_person(store().file(ws_id), name=body.name)
-    _rename_profile(ws_id, body.name, None)
-    _rename_color(ws_id, ("people",), body.name, None)
+    result = ppl.remove_person(store().file(ws_id), name=body.name)  # structural: its own save
+    with ops.transaction(store().file(ws_id)):
+        _rename_profile(ws_id, body.name, None)
+        _rename_color(ws_id, ("people",), body.name, None)
     return _done(ws_id, result)
 
 
@@ -783,10 +805,11 @@ def add_account_type(ws_id: str, body: TypeIn):
 
 @app.put("/api/w/{ws_id}/accounts/types")
 def update_account_type(ws_id: str, body: TypeUpdate):
-    result = acc.update_type(store().file(ws_id), **body.model_dump())
-    if body.name:
-        _rename_color(ws_id, ("types",), body.old, body.name.strip())
-    return _done(ws_id, result)
+    with ops.transaction(store().file(ws_id)) as tx:  # rename + colour: one save
+        result = acc.update_type(store().file(ws_id), **body.model_dump())
+        if body.name:
+            _rename_color(ws_id, ("types",), body.old, body.name.strip())
+    return _done(ws_id, result | tx.result)
 
 
 @app.post("/api/w/{ws_id}/accounts/types/delete")
@@ -817,10 +840,11 @@ def add_account(ws_id: str, body: AccountIn):
 
 @app.put("/api/w/{ws_id}/accounts")
 def update_account(ws_id: str, body: AccountUpdate):
-    result = acc.update_account(store().file(ws_id), **body.model_dump())
-    if body.name:
-        _rename_color(ws_id, ("accounts",), body.old, body.name.strip())
-    return _done(ws_id, result)
+    with ops.transaction(store().file(ws_id)) as tx:  # rename + colour: one save
+        result = acc.update_account(store().file(ws_id), **body.model_dump())
+        if body.name:
+            _rename_color(ws_id, ("accounts",), body.old, body.name.strip())
+    return _done(ws_id, result | tx.result)
 
 
 @app.post("/api/w/{ws_id}/accounts/delete")
@@ -957,7 +981,7 @@ async def read_statement(ws_id: str, file: UploadFile = File(...), password: str
         parsed = stmt.parse_pdf(data, password)
     except stmt.StatementError as exc:
         raise ops.OpError(str(exc))
-    settings = store().get(ws_id).get("settings", {})
+    settings = _settings(ws_id)
     return stmt.reconcile(parsed, repo(ws_id), settings.get("import_rules", {}), settings.get("income_rules", {}))
 
 
@@ -985,15 +1009,18 @@ def apply_statement(ws_id: str, body: StatementApply):
         "amount": round(abs(i.amount), 2), "note": stmt.note_for(i.date, i.description, i.note),
         "new_category": i.new_category,
     } for i in body.items]
-    result = ops.add_expenses(store().file(ws_id), items)
-    ws = store().get(ws_id)
-    rules = ws.get("settings", {}).get("import_rules", {})
-    for i in body.items:
-        key = stmt.merchant_key(i.description)
-        if i.learn and key:
-            rules[key] = {"category": i.category, "section": i.section}
-    store().update_settings(ws_id, "import_rules", rules)
-    return _done(ws_id, result)
+    with ops.transaction(store().file(ws_id)) as tx:  # expenses + learnt rules: one save, one Desfazer
+        result = ops.add_expenses(store().file(ws_id), items)
+        rules = _settings(ws_id).get("import_rules", {})
+        learnt = False
+        for i in body.items:
+            key = stmt.merchant_key(i.description)
+            if i.learn and key:
+                rules[key] = {"category": i.category, "section": i.section}
+                learnt = True
+        if learnt:
+            _save_settings(ws_id, import_rules=rules)
+    return _done(ws_id, result | tx.result)
 
 
 class StatementNote(BaseModel):
@@ -1035,13 +1062,14 @@ class ExpensesToIncome(BaseModel):
 @app.post("/api/w/{ws_id}/statement/to-income")
 def statement_to_income(ws_id: str, body: ExpensesToIncome):
     """Negative expenses that are really income: move them to "Outras receitas"."""
-    out = ops.move_expenses_to_income(store().file(ws_id), [i.model_dump(exclude={"merchant"}) for i in body.items])
     learn = [(i.merchant, i.income_category) for i in body.items if i.merchant and i.income_category]
-    if learn:
-        rules = store().get(ws_id).get("settings", {}).get("income_rules", {})
-        rules.update(dict(learn))
-        store().update_settings(ws_id, "income_rules", rules)
-    return _done(ws_id, out)
+    with ops.transaction(store().file(ws_id)) as tx:  # move + learnt rules: one save
+        out = ops.move_expenses_to_income(store().file(ws_id), [i.model_dump(exclude={"merchant"}) for i in body.items])
+        if learn:
+            rules = _settings(ws_id).get("income_rules", {})
+            rules.update(dict(learn))
+            _save_settings(ws_id, income_rules=rules)
+    return _done(ws_id, out | tx.result)
 
 
 @app.post("/api/w/{ws_id}/undo")
@@ -1059,7 +1087,7 @@ def redo(ws_id: str):
 def _custom_periods(ws_id: str | None) -> dict:
     if not ws_id:
         return {}
-    return store().get(ws_id).get("settings", {}).get("irs_periods", {})
+    return _settings(ws_id).get("irs_periods", {})
 
 
 def _periods(ws_id: str | None) -> dict:
@@ -1113,7 +1141,7 @@ def add_period(ws_id: str, body: PeriodIn):
         "factor_except_last": body.factor_except_last, "tables": body.tables or base["tables"],
     }
     _validate_tables(periods[pid]["tables"])
-    store().update_settings(ws_id, "irs_periods", periods)
+    _save_settings(ws_id, irs_periods=periods)
     return {"id": pid}
 
 
@@ -1134,7 +1162,7 @@ def update_period(ws_id: str, pid: str, body: PeriodIn):
     if body.tables is not None:
         _validate_tables(body.tables)
         p["tables"] = body.tables
-    store().update_settings(ws_id, "irs_periods", periods)
+    _save_settings(ws_id, irs_periods=periods)
     return {"id": pid}
 
 
@@ -1142,7 +1170,7 @@ def update_period(ws_id: str, pid: str, body: PeriodIn):
 def delete_period(ws_id: str, pid: str):
     periods = _custom_periods(ws_id)
     periods.pop(pid, None)
-    store().update_settings(ws_id, "irs_periods", periods)
+    _save_settings(ws_id, irs_periods=periods)
     return {"ok": True}
 
 

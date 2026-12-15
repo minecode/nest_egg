@@ -477,3 +477,36 @@ def test_undo_redo_endpoints(client):
     assert client.post(f"{base}/undo").status_code == 200
     r = client.post(f"{base}/redo")
     assert r.status_code == 200 and r.json()["restored"].endswith(".xlsx")
+
+
+def test_settings_move_from_registry_into_the_workbook(client, tmp_path):
+    import json
+
+    wid = _ws(client, "M")
+    reg = tmp_path / "ws" / "workspaces.json"
+    items = json.loads(reg.read_text())["workspaces"]
+    legacy = {"colors": {"people": {"Ana": "#2563eb"}}, "income_rules": {"cashback": "Cashback"}, "obsolete": 1}
+    for w in items:
+        if w["id"] == wid:
+            w["settings"] = legacy
+    reg.write_text(json.dumps({"workspaces": items}))
+    s = client.get(f"/api/w/{wid}/meta").json()["workspace"]["settings"]
+    assert s == {"colors": {"people": {"Ana": "#2563eb"}}, "income_rules": {"cashback": "Cashback"}}
+    # from now on the workbook wins: a change there is what the app reads
+    client.put(f"/api/w/{wid}/colors", json={"kind": "people", "name": "Ana", "color": "#000000"})
+    s = client.get(f"/api/w/{wid}/meta").json()["workspace"]["settings"]
+    assert s["colors"]["people"]["Ana"] == "#000000"
+    with (tmp_path / "ws" / wid / "data.xlsx").open("rb") as fh:
+        import zipfile
+        assert '"_app"' in zipfile.ZipFile(fh).read("xl/workbook.xml").decode()
+
+
+def test_statement_apply_with_rules_is_one_save(client, tmp_path):
+    wid = _ws(client, "R")
+    n = _backups(tmp_path, wid)
+    r = client.post(f"/api/w/{wid}/statement/apply", json={"items": [
+        {"date": "2026-12-02", "description": "PINGO DOCE LISBOA", "amount": -12.3, "year": 2026, "month": 12,
+         "category": "Supermercados"}]})
+    assert r.status_code == 200, r.text
+    assert _backups(tmp_path, wid) == n + 1
+    assert client.get(f"/api/w/{wid}/meta").json()["workspace"]["settings"]["import_rules"]
