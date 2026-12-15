@@ -8,7 +8,9 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "tokens": "node scripts/tokens/build.mjs",
+    "tokens:check": "node scripts/tokens/build.mjs --check"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",

@@ -31,11 +31,11 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
   )
 }
 
-export function Segmented<T extends string>({ value, options, onChange }: {
-  value: T; options: [T, string][]; onChange: (v: T) => void
+export function Segmented<T extends string>({ value, options, onChange, label }: {
+  value: T; options: [T, string][]; onChange: (v: T) => void; label?: string
 }) {
   return (
-    <div className="seg" role="radiogroup">
+    <div className="seg" role="radiogroup" aria-label={label}>
       {options.map(([v, l]) => (
         <button type="button" key={v} role="radio" aria-checked={value === v}
           className={value === v ? 'on' : ''} onClick={() => onChange(v)}>{l}</button>

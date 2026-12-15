@@ -1,0 +1,10 @@
+/* Self-hosted fonts (see src/assets/fonts/README.md). Declaring a face does not download it: the browser
+   fetches the file only when an element uses the family. In M0 nothing uses it, so the MVP look and the
+   network traffic are unchanged. M1 adds the preload and a metric-adjusted fallback. */
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  src: url('../assets/fonts/plus-jakarta-sans-pt-wght400-800.woff2') format('woff2');
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}

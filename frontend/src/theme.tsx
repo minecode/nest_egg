@@ -1,4 +1,6 @@
+import { useMotionPref, type MotionPref } from './motion'
 import type { ThemePref } from './themePref'
+import { Segmented } from './ui'
 
 const OPTIONS: [ThemePref, string, string][] = [
   ['light', 'Claro', 'M12 4V2m0 20v-2m8-8h2M2 12h2m13.66-5.66 1.41-1.41M4.93 19.07l1.41-1.41m0-11.32L4.93 4.93m14.14 14.14-1.41-1.41M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z'],
@@ -17,4 +19,12 @@ export function ThemeSwitch({ pref, onChange, labels = false }: { pref: ThemePre
       ))}
     </div>
   )
+}
+
+const MOTION_OPTIONS: [MotionPref, string][] = [['system', 'Sistema'], ['reduced', 'Reduzidas'], ['full', 'Completas']]
+
+/** Definições › Aparência › Animações: per-device, stored in this browser (src/motion.ts). */
+export function MotionSwitch() {
+  const [pref, setPref] = useMotionPref()
+  return <Segmented label="Animações" value={pref} onChange={setPref} options={MOTION_OPTIONS} />
 }

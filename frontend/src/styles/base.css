@@ -1,0 +1,5 @@
+/* @layer base: global rules that must win over the MVP stylesheet (@layer legacy). Keep it small. */
+
+/* Reduced motion for the MVP's only looping animation (the refresh icon while re-reading the file).
+   The button is disabled while it runs, so the pending state stays visible without the spin. */
+:root[data-motion='reduced'] .icon-btn.spinning .icon-svg { animation: none; }

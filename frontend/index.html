@@ -5,14 +5,8 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Pé-de-meia</title>
-    <script>
-      // resolve the theme before the first paint (no flash); theme.tsx keeps it in sync
-      (function () {
-        var p = localStorage.getItem('financial-tool:theme') || 'system'
-        var dark = p === 'dark' || (p === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
-        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-      })()
-    </script>
+    <!-- theme and motion preferences, before the first paint (external: strict CSP allows no inline script) -->
+    <script src="/boot/theme.js"></script>
   </head>
   <body>
     <div id="root"></div>

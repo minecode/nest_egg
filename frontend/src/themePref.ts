@@ -4,7 +4,7 @@ export type ThemePref = 'light' | 'dark' | 'system'
 const KEY = 'financial-tool:theme'
 const media = () => window.matchMedia('(prefers-color-scheme: dark)')
 
-/** The resolved theme goes on <html data-theme>; index.html sets it before the first paint. */
+/** The resolved theme goes on <html data-theme>; public/boot/theme.js sets it before the first paint. */
 function apply(pref: ThemePref) {
   const dark = pref === 'dark' || (pref === 'system' && media().matches)
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'

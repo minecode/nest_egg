@@ -14,7 +14,7 @@ import { qk } from './queryKeys'
 import { isYearly, type Go, type Route } from './routing'
 import { SettingsPage, type SettingsSection } from './Settings'
 import { StatementImport } from './Statement'
-import { ThemeSwitch } from './theme'
+import { MotionSwitch, ThemeSwitch } from './theme'
 import type { ThemePref } from './themePref'
 import type { AlertTarget } from './AlertsBanner'
 
@@ -85,13 +85,18 @@ export function PageBody({ ws, meta, year, route: { page, sub }, focus, go, noti
       body = (
         <SettingsPage key={ws} ws={ws} years={meta.years} defaultYear={year ?? currentYear} onDone={notify}
           section={sub as SettingsSection}
-          appearance={
+          appearance={<>
             <section className="card span-12">
               <h3>Tema</h3>
               <p className="hint">Claro, escuro ou igual ao do sistema operativo. Fica guardado neste browser.</p>
               <ThemeSwitch pref={theme} onChange={setTheme} labels />
             </section>
-          } />
+            <section className="card span-12">
+              <h3>Animações</h3>
+              <p className="hint">Reduzidas mostra as mudanças sem deslocações nem contagens. Sistema segue a opção “reduzir movimento” do sistema operativo. Fica guardado neste browser.</p>
+              <MotionSwitch />
+            </section>
+          </>} />
       )
       break
   }

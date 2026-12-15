@@ -1,0 +1,24 @@
+/* Motion switch (imported into @layer tokens). <html data-motion="full|reduced"> is set before the first
+   paint by public/boot/theme.js and kept in sync by src/motion.ts (setting "Animações" in Definições:
+   Sistema / Reduzidas / Completas). The media query is a fallback for when the attribute is missing.
+
+   --motion-scale is 1 with full motion and 0 with reduced motion. Multiply movement by it (distances,
+   scale changes): `translate: 0 calc(var(--dialog-shift) * var(--motion-scale))`. Durations are not
+   scaled: reduced motion keeps short opacity fades (docs/design/redesign/movimento.md §5), so each
+   component decides what its reduced variant is, keyed on html[data-motion='reduced']. */
+:root { --motion-scale: 1; }
+:root[data-motion='reduced'] { --motion-scale: 0; }
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion]) { --motion-scale: 0; }
+}
+
+/* View Transitions: React's <ViewTransition> still starts them under reduced motion, so cancel the
+   animations here (the DOM swaps at once). */
+:root[data-motion='reduced']::view-transition-group(*),
+:root[data-motion='reduced']::view-transition-old(*),
+:root[data-motion='reduced']::view-transition-new(*) { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion])::view-transition-group(*),
+  :root:not([data-motion])::view-transition-old(*),
+  :root:not([data-motion])::view-transition-new(*) { animation: none !important; }
+}
