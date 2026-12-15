@@ -1,6 +1,6 @@
 // Runs the engine's pytest suite inside Pyodide (CPython compiled to WebAssembly), the runtime
 // the browser app will use (roadmap ADR-002). Usage: ./fetch_wheels.sh && npm test [-- pytest args]
-// The FastAPI harness tests (tests/test_api.py) are skipped: FastAPI does not ship to the browser.
+// FastAPI does not ship to the browser: tests/test_api.py runs through app/router.py only.
 import { loadPyodide } from "pyodide";
 import fs from "node:fs";
 import path from "node:path";
@@ -16,6 +16,7 @@ if (!fs.existsSync(wheels)) {
 
 const t0 = performance.now();
 const py = await loadPyodide();
+await py.loadPackage(["pydantic"], { messageCallback: () => {} }); // from ./fetch_wheels.sh
 for (const w of fs.readdirSync(wheels).filter((f) => f.endsWith(".whl"))) {
   py.FS.writeFile(`/tmp/${w}`, fs.readFileSync(path.join(wheels, w)));
   py.runPython(`import zipfile, site; zipfile.ZipFile('/tmp/${w}').extractall(site.getsitepackages()[0])`);
@@ -31,6 +32,6 @@ sys.dont_write_bytecode = True
 os.chdir("/backend")
 sys.path.insert(0, "/backend")
 import pytest
-int(pytest.main(["-q", "-rs", "-p", "no:cacheprovider", "--ignore=tests/test_api.py", "--ignore=pyodide", *ARGS]))
+int(pytest.main(["-q", "-rs", "-p", "no:cacheprovider", "--ignore=pyodide", *ARGS]))
 `);
 process.exit(code);

@@ -1,18 +1,31 @@
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
 from tests.fixture_workbook import shared_path
+from tests.router_client import RouterClient
 
 XLSX = shared_path()  # synthetic workbook (tests/fixture_workbook.py), never the real one
 
-@pytest.fixture
-def client(tmp_path, monkeypatch):
+try:  # FastAPI is the development harness; under Pyodide only the router exists
+    import fastapi  # noqa: F401
+    TRANSPORTS = ["fastapi", "router"]
+except ImportError:
+    TRANSPORTS = ["router"]
+
+
+@pytest.fixture(params=TRANSPORTS)
+def client(request, tmp_path, monkeypatch):
+    """Every API test runs through FastAPI and through the framework-free router the browser's
+    worker uses (app/router.py): both must answer alike."""
     monkeypatch.setenv("WORKSPACES_DIR", str(tmp_path / "ws"))
     monkeypatch.setenv("SEED_XLSX", "")
+    from app import api
+    api.store.cache_clear()
+    if request.param == "router":
+        return RouterClient(api.router)
+    from fastapi.testclient import TestClient
     from app import main
-    main.store.cache_clear()
     return TestClient(main.app)
 
 
@@ -212,7 +225,7 @@ def test_reconciliation(client):
     assert main[(2026, 10)]["diff"] == 0 and main[(2026, 11)]["diff"] == 12.5 and main[(2026, 11)]["diff_change"] == 12.5
     # the sheet computes the same difference by itself
     from app.workbook_cache import workbook_grids
-    from app import main as m
+    from app import api as m
     values, _ = workbook_grids(m.store().file(wid))
     rows = [r for r in values["Saldos reais"][1:] if r and r[0]]
     assert [round(r[5], 2) for r in rows] == [0, 12.5]
@@ -521,3 +534,66 @@ def test_salary_mode_api(client):
     assert meta["salary_mode"] == "liquido" and meta["workspace"]["settings"]["salary_mode"] == "liquido"
     r = client.post(f"/api/w/{wid}/income/salary", json={"year": 2026, "month": 11, "person_index": 0, "mode": "bruto", "gross": 3000})
     assert r.status_code == 400 and "Definições" in r.json()["detail"]
+
+
+@pytest.mark.skipif("fastapi" not in TRANSPORTS, reason="needs the FastAPI harness to compare against")
+def test_error_answers_are_identical_on_both_transports(tmp_path, monkeypatch):
+    """Status and body, byte for byte, for the failure paths the frontend maps to error codes."""
+    from fastapi.testclient import TestClient
+    from app import api, main
+
+    def answers(name):
+        monkeypatch.setenv("WORKSPACES_DIR", str(tmp_path / name))
+        monkeypatch.setenv("SEED_XLSX", "")
+        api.store.cache_clear()
+        c = RouterClient(api.router) if name == "router" else TestClient(main.app)
+        with XLSX.open("rb") as fh:
+            wid = c.post("/api/workspaces", data={"name": "Casa"}, files={"file": ("data.xlsx", fh)}).json()["id"]
+        w = f"/api/w/{wid}"
+        calls = [
+            ("get", "/api/w/nao-existe/meta", {}),                                   # 404 unknown workspace
+            ("get", f"{w}/summary/1999", {}),                                        # 404 no data for year
+            ("get", f"{w}/summary/abc", {}),                                         # 422 path not an int
+            ("post", f"{w}/expenses", {"json": {"year": 2026}}),                     # 422 missing fields
+            ("post", f"{w}/expenses", {"json": {"year": 2026, "month": 13, "category": "X", "amount": 1}}),  # 422 range
+            ("post", f"{w}/expenses", {"json": {"year": 2026, "month": 1, "category": "Farmácia", "amount": 0}}),  # 400 OpError
+            ("post", f"{w}/redo", {}),                                               # 400 nothing to redo
+            ("put", f"{w}/salary-mode", {"json": {"mode": "outro"}}),                # 422 literal
+            ("get", f"{w}/nao-existe", {}),                                          # 404 no route
+            ("delete", f"{w}/meta", {}),                                             # 405 wrong method
+            ("put", f"{w}/irs/periods/nao-existe", {"json": {"name": "X", "effective_from": "2026-01-01"}}),  # 404
+        ]
+        return [(m, p.replace(wid, "WID"), (r := getattr(c, m)(p, **kw)).status_code, r.json()) for m, p, kw in calls]
+
+    fast, routed = answers("fastapi"), answers("router")
+    for a, b in zip(fast, routed):
+        assert a == b, f"{a[0].upper()} {a[1]}: FastAPI {a[2:]} vs router {b[2:]}"
+
+
+def test_worker_entry_point_round_trips_json_files_and_crashes(tmp_path, monkeypatch, capsys):
+    """app/worker_api.handle is what the browser's worker calls: JSON text in and out, bytes
+    for files, and a crash answered with engine_crash and no values in the log."""
+    import json
+    from app import api, worker_api
+
+    monkeypatch.setenv("WORKSPACES_DIR", str(tmp_path / "ws"))
+    monkeypatch.setenv("SEED_XLSX", "")
+    api.store.cache_clear()
+    created = worker_api.handle("POST", "/api/workspaces", fields={"name": "Casa"},
+                                files={"file": {"name": "data.xlsx", "type": "", "bytes": XLSX.read_bytes()}})
+    assert created["status"] == 200, created
+    wid = json.loads(created["body"])["id"]
+    added = worker_api.handle("POST", f"/api/w/{wid}/expenses",
+                              body=json.dumps({"year": 2026, "month": 12, "category": "Farmácia", "amount": 12.5}))
+    assert added["status"] == 200, added
+    down = worker_api.handle("GET", f"/api/workspaces/{wid}/file")
+    assert down["status"] == 200 and down["file"]["name"] == "Casa.xlsx" and down["file"]["bytes"][:2] == b"PK"
+
+    secret = "".join(["12", "34,56"])  # built at runtime: tracebacks show source lines, never messages
+
+    def boom(ws_id):
+        raise RuntimeError(f"segredo {secret}")
+    monkeypatch.setattr(api.router.match("GET", f"/api/w/{wid}/goals")[0], "func", boom)
+    crash = worker_api.handle("GET", f"/api/w/{wid}/goals")
+    assert crash["status"] == 500 and json.loads(crash["body"])["code"] == "engine_crash"
+    assert "1234,56" not in capsys.readouterr().err

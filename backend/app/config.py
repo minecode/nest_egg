@@ -11,10 +11,14 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from dotenv import load_dotenv
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-load_dotenv(PROJECT_ROOT / ".env")
+
+try:  # development only; not shipped to the browser (Pyodide)
+    from dotenv import load_dotenv
+except ImportError:
+    pass
+else:
+    load_dotenv(PROJECT_ROOT / ".env")
 
 
 @dataclass(frozen=True)
