@@ -1,7 +1,7 @@
 # Pé-de-meia (financial tool)
 
-Web UI sobre a Google Sheet "Balanço financeiro". A folha continua a ser a fonte de verdade;
-a app lê-a (e, a partir da fase 2, escreve nela). Plano completo: ver secção "Roadmap".
+Web UI sobre um livro .xlsx local (o "Balanço financeiro", exportado do Google Sheets ou do Excel).
+O livro continua a ser a fonte de verdade: a app lê-o e escreve nele, sem enviar dados para a rede. Plano completo: ver secção "Roadmap".
 
 ## Arrancar
 

@@ -1,17 +1,12 @@
 """Where the raw sheet grid comes from.
 
-A source returns tabs as lists of rows (each row a list of cell values). Two
-implementations:
-- CsvDirSource: Google Sheets "File > Download > CSV" exports in a folder
-  (file names like "Balanço financeiro (new) - Receitas 26.csv").
-- GoogleSheetsSource: live spreadsheet through the Sheets API (service account).
+A source returns tabs as lists of rows (each row a list of cell values). The only
+implementation reads a local .xlsx file: the app never fetches data over the network
+(the Google Sheets and CSV-export sources were removed, roadmap P2-5).
 """
 
 from __future__ import annotations
 
-import csv
-import threading
-import time
 from pathlib import Path
 from typing import Protocol
 
@@ -53,77 +48,3 @@ class XlsxSource:
         from .workbook_cache import forget
 
         forget(self.path)
-
-
-class CsvDirSource:
-    def __init__(self, directory: Path, prefix: str = ""):
-        self.directory = Path(directory)
-        self.prefix = prefix
-
-    def _files(self) -> dict[str, Path]:
-        files = {}
-        for path in sorted(self.directory.glob("*.csv")):
-            stem = path.stem
-            if self.prefix and stem.startswith(self.prefix):
-                stem = stem[len(self.prefix):]
-            elif " - " in stem:
-                stem = stem.split(" - ", 1)[1]
-            files[stem.strip()] = path
-        return files
-
-    def tab_names(self) -> list[str]:
-        return list(self._files())
-
-    def read_tab(self, name: str) -> list[list]:
-        path = self._files()[name]
-        with path.open(newline="", encoding="utf-8-sig") as fh:
-            return [row for row in csv.reader(fh)]
-
-    def read_formulas(self, name: str) -> list[list] | None:
-        return None
-
-    def invalidate(self) -> None:  # files are read on every call
-        pass
-
-
-class GoogleSheetsSource:
-    """Reads a spreadsheet with gspread, caching each tab for `ttl` seconds."""
-
-    def __init__(self, sheet_id: str, credentials_file: str, ttl: float = 60):
-        import gspread
-
-        self._client = gspread.service_account(filename=credentials_file)
-        self._sheet = self._client.open_by_key(sheet_id)
-        self._ttl = ttl
-        self._cache: dict[str, tuple[float, list[list]]] = {}
-        self._lock = threading.Lock()
-
-    @property
-    def spreadsheet(self):
-        return self._sheet
-
-    def tab_names(self) -> list[str]:
-        return [ws.title for ws in self._sheet.worksheets()]
-
-    def read_tab(self, name: str) -> list[list]:
-        with self._lock:
-            hit = self._cache.get(name)
-            if hit and time.monotonic() - hit[0] < self._ttl:
-                return hit[1]
-        from gspread.utils import ValueRenderOption
-
-        rows = self._sheet.worksheet(name).get_values(
-            value_render_option=ValueRenderOption.unformatted
-        )
-        with self._lock:
-            self._cache[name] = (time.monotonic(), rows)
-        return rows
-
-    def read_formulas(self, name: str) -> list[list] | None:
-        from gspread.utils import ValueRenderOption
-
-        return self._sheet.worksheet(name).get_values(value_render_option=ValueRenderOption.formula)
-
-    def invalidate(self) -> None:
-        with self._lock:
-            self._cache.clear()
