@@ -1,7 +1,7 @@
 """In-memory grids of workbook files, shared by reads and writes.
 
 values[sheet] / formulas[sheet] are lists of rows (1st row = sheet row 1, 1st cell = column A).
-Sheets are loaded lazily with openpyxl in read-only mode. After the app writes a file it
+Sheets are parsed lazily by app/xlsx_reader.py (values and formulas in one pass). After the app writes a file it
 stores the post-write grids here (stamped with the new modification time), so neither the
 next read nor the next write has to parse the file again.
 """
@@ -13,20 +13,24 @@ from pathlib import Path
 
 
 class LazyGrids:
-    def __init__(self, path: Path, data_only: bool):
+    """values or formulas of one file, parsed sheet by sheet on first use. The two views of a
+    file share one XlsxGrids, so each sheet is parsed once and both come from the same bytes."""
+
+    def __init__(self, path: Path, data_only: bool, book=None):
         self._path = Path(path)
         self._data_only = data_only
-        self._wb = None
+        self._wb = book
         self._names: list[str] | None = None
         self._grids: dict[str, list[list]] = {}
         self._lock = threading.RLock()
 
     def _book(self):
-        import openpyxl
+        from .xlsx_reader import XlsxGrids
 
         if self._wb is None:
-            self._wb = openpyxl.load_workbook(self._path, data_only=self._data_only, read_only=True)
-            self._names = list(self._wb.sheetnames)
+            self._wb = XlsxGrids(self._path)
+        if self._names is None:
+            self._names = self._wb.sheet_names()
         return self._wb
 
     def keys(self) -> list[str]:
@@ -52,15 +56,12 @@ class LazyGrids:
             return grid
         with self._lock:
             if name not in self._grids:
-                ws = self._book()[name]
-                # read-only mode trusts the sheet's declared <dimension>; files written by other
-                # tools (or by us, before it was kept in step) can declare less than they hold,
-                # and cells outside it (a new person or account column) were silently dropped
-                ws.reset_dimensions()
-                rows = [list(r) for r in ws.iter_rows(values_only=True)]
-                while rows and all(c in (None, "") for c in rows[-1]):
-                    rows.pop()
-                self._grids[name] = rows
+                book = self._book()
+                if name not in self._names:
+                    raise KeyError(name)
+                # every cell counts, whatever <dimension> the sheet declares: files written by
+                # other tools can declare less than they hold (see test_xlsx_reader)
+                self._grids[name] = book.values(name) if self._data_only else book.formulas(name)
             return self._grids[name]
 
     def get(self, name: str, default=None):
@@ -74,9 +75,9 @@ class LazyGrids:
             self[name]
 
     def close(self) -> None:
-        if self._wb is not None:
-            self._wb.close()
-            self._wb = None
+        """Drop the parsed file. It lives in memory (no open file handle) and may be shared
+        with the other view, so it is not closed: a later access simply reads the file again."""
+        self._wb = None
 
 
 class Overlay:
@@ -140,7 +141,10 @@ def workbook_grids(path: Path):
             for g in hit[1:]:
                 if isinstance(g, LazyGrids):
                     g.close()
-        values, formulas = LazyGrids(path, True), LazyGrids(path, False)
+        from .xlsx_reader import XlsxGrids
+
+        book = XlsxGrids(path)
+        values, formulas = LazyGrids(path, True, book), LazyGrids(path, False, book)
         _cache[key] = (mtime, values, formulas)
         return values, formulas
 
