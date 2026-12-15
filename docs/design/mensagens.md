@@ -12,6 +12,15 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 
 ---
 
+
+> **Decisões do dono do produto (2026-12-15)** — prevalecem sobre as propostas abaixo:
+> - Frase de privacidade com **"não são enviados"** (não "nunca").
+> - Categorias temporárias passam a **"Extraordinária"** ("despesa extraordinária", "categorias extraordinárias").
+> - Mantém-se **"Vencimento"** (não "Salário") no menu, nos formulários e nas mensagens.
+> - As duas formas de tirar dinheiro de uma conta (valor "Posto" negativo e saída/liquidação) **juntam-se numa só** (DW-10).
+> - A situação familiar de IRS inclui **"união de facto"** junto de "casado(a)".
+> - Nova opção permanente nas Definições: **vencimento bruto** (com tabelas de IRS) ou **vencimento líquido** (sem cálculo de IRS; o valor do vencimento é o que cai na conta).
+
 ## 1. Frontend (`frontend/src`)
 
 ### 1.1 Toasts de sucesso
@@ -22,7 +31,7 @@ Regra geral: **retirar sempre** `· {n} fórmulas recalculadas` e `→ {cell}`. 
 |---|---|---|---|---|
 | AddEntry.tsx:40 | `{msg} · {n} fórmulas recalculadas` (sufixo em todas as escritas do diálogo Adicionar) | `{msg}` | Detalhe de engenharia; não ajuda a decidir nada | P1 |
 | AddEntry.tsx:87 | `Despesa de {valor} adicionada a {categoria} ({mês} {ano}) → {cell}` | `Despesa de {valor} adicionada a {categoria}, {mês} de {ano}.` | Referência de célula | P1 |
-| AddEntry.tsx:215 | `Vencimento de {pessoa} {quando} gravado: líquido {valor}` | `Salário de {pessoa} guardado: {valor} líquido {quando}.` | Glossário (salário, guardar) | P2 |
+| AddEntry.tsx:215 | `Vencimento de {pessoa} {quando} gravado: líquido {valor}` | `Vencimento de {pessoa} guardado: {valor} líquido {quando}.` | Glossário (salário, guardar) | P2 |
 | AddEntry.tsx:338 | `Receita de {valor} adicionada ({mês} {ano})` | `Receita de {valor} adicionada a {mês} de {ano}.` | Formato de data | P2 |
 | AddEntry.tsx:361 | `Evento “{texto}” em {mês} {ano}` / `Evento de … removido` | `Acontecimento «{texto}» adicionado a {mês} de {ano}.` / `Acontecimento de {mês} de {ano} apagado.` | Glossário | P2 |
 | Expenses.tsx:117 | `{msg} · {n} fórmulas recalculadas` | `{msg}` | idem AddEntry:40 | P1 |
@@ -35,7 +44,7 @@ Regra geral: **retirar sempre** `· {n} fórmulas recalculadas` e `→ {cell}`. 
 | Statement.tsx:102 | `{n} receita(s) adicionada(s) a “Outras receitas” · {k} categorizada(s)` | `{n} receitas adicionadas. {k} ficaram com categoria.` | Plural | P2 |
 | Statement.tsx:122 | `{categoria} de {mês}: {antes} → {depois}` | `{categoria}, {mês}: valor corrigido de {antes} para {depois}.` | Seta é código, não frase | P2 |
 | Statement.tsx:240 | `{n} valor(es) passaram de despesa negativa para “Outras receitas” · total de despesas e de receitas sobem o mesmo, a poupança não muda` | `{n} reembolsos passaram a receitas. A tua poupança não muda.` | Longo, jargão | P1 |
-| Payslips.tsx:27 | `{pessoa} · {mês} {ano}: marcado como recebido (y)` / `por receber (n)` | `Salário de {pessoa} de {mês} marcado como recebido.` / `…como por receber.` | `y`/`n` são da folha | P1 |
+| Payslips.tsx:27 | `{pessoa} · {mês} {ano}: marcado como recebido (y)` / `por receber (n)` | `Vencimento de {pessoa} de {mês} marcado como recebido.` / `…como por receber.` | `y`/`n` são da folha | P1 |
 | Payslips.tsx:40 | `{n} vencimento(s) futuros marcados como por receber (n) — as projeções não mudam` | `{n} salários futuros marcados como por receber. A previsão não muda.` | idem | P1 |
 | IrsSituation.tsx:34 | `Situação IRS gravada no separador “Situação IRS”` | `Situação familiar guardada.` | Nome de separador | P1 |
 | IrsSituation.tsx:109-110 | `Acerto registado em {n} mês(es): a retenção e o líquido ficaram iguais` / `{n} mês(es) com a retenção da tabela; o líquido acompanha` | `Diferenças registadas em {n} meses. O IRS descontado e o líquido não mudaram.` / `IRS de {n} meses atualizado pela tabela oficial. O líquido foi ajustado.` | Jargão fiscal + plural | P1 |
@@ -85,15 +94,15 @@ O diálogo é substituído pelo fluxo de pastas (DW-3). Textos de referência:
 | Ficheiro:linha | Texto atual | Proposta | Motivo | P |
 |---|---|---|---|---|
 | AddEntry.tsx:108 | `Nota (opcional)` · dica `Fica na folha como +N("nota"), sem mudar o total.` | `Descrição (opcional)` · dica `Ex.: Pingo Doce. Ajuda-te a lembrar o que foi.` | Sintaxe de fórmula | P1 |
-| AddEntry.tsx:93 | `Tipo: Regular / Temporária` | `Categoria habitual` / `Despesa pontual` + Dica "Pontuais são gastos que não se repetem (ex.: obras). Ficam fora das médias." | Jargão | P1 |
-| AddEntry.tsx:102 | `+ Nova categoria temporária…` | `Nova categoria pontual…` | idem | P1 |
+| AddEntry.tsx:93 | `Tipo: Regular / Temporária` | `Categoria habitual` / `Despesa extraordinária` + Dica "Extraordinárias são gastos que não se repetem (ex.: obras). Ficam fora das médias." | Jargão | P1 |
+| AddEntry.tsx:102 | `+ Nova categoria temporária…` | `Nova categoria extraordinária…` | idem | P1 |
 | AddEntry.tsx:95 | `Já registado neste mês: {valor} ({n} movimento(s))` | `Já tens {valor} neste mês ({n} compras).` | Plural, "movimento" | P2 |
 | AddEntry.tsx:107 | `Negativo para reembolsos.` | `Se for um reembolso, escreve com sinal menos (ex.: −20).` | Clareza | P2 |
-| AddEntry.tsx:228 | `Introduzir: Bruto (IRS Portugal) / Só o líquido` (bruto por omissão) | Por omissão: campo **Salário líquido (o que recebes)**; link `Calcular a partir do bruto` abre o resto (DW-10) | Mostra IRS a quem não precisa | P0 |
+| AddEntry.tsx:228 | `Introduzir: Bruto (IRS Portugal) / Só o líquido` (bruto por omissão) | Por omissão: campo **Vencimento líquido (o que recebes)**; link `Calcular a partir do bruto` abre o resto (DW-10) | Mostra IRS a quem não precisa | P0 |
 | AddEntry.tsx:246 | `Até dezembro de {ano} (último separador de Receitas).` | `Até dezembro de {ano} (o último ano preparado).` | Separador | P1 |
 | AddEntry.tsx:263 | `Escreve o mesmo vencimento em cada mês do intervalo nos separadores “Receitas” (…). O “Já recebido” só se aplica ao primeiro mês. As colunas “Salário base” do Sumário não são alteradas.` | `Guarda o mesmo salário em todos os meses escolhidos. O IRS é calculado mês a mês. Só o primeiro mês fica marcado como recebido.` | Separadores, Sumário | P1 |
-| AddEntry.tsx:266 | `Vencimento líquido (€)` · `Substitui o “Vencimento líquido” na folha.` | `Salário líquido (€)` · `Substitui o valor deste mês.` | "folha" | P1 |
-| AddEntry.tsx:272 | `Vencimento base bruto (€)` | `Salário bruto (€)` + Dica "O valor do contrato, antes de IRS e Segurança Social." | Glossário | P1 |
+| AddEntry.tsx:266 | `Vencimento líquido (€)` · `Substitui o “Vencimento líquido” na folha.` | `Vencimento líquido (€)` · `Substitui o valor deste mês.` | "folha" | P1 |
+| AddEntry.tsx:272 | `Vencimento base bruto (€)` | `Vencimento bruto (€)` + Dica "O valor do contrato, antes de IRS e Segurança Social." | Glossário | P1 |
 | AddEntry.tsx:273 | dica `Tabela {I-VII} — {nome} · {período} · fator {x}` | Esconder; mostrar só em Avançado | Interno fiscal | P1 |
 | AddEntry.tsx:122-124 | `Não casado(a)` · `Casado(a), dois titulares` · `Casado(a), único titular` | Ver glossário §5 ("…os dois têm salário ou pensão") ⚖ validar | Jargão IRS; falta "união de facto" | P1 |
 | AddEntry.tsx:280 | `Abate à retenção por cada dependente; 3 ou mais baixa a taxa 1 p.p.` | `Cada dependente baixa o IRS descontado.` (o resto em "Saber mais") | Jargão | P1 |
@@ -132,7 +141,7 @@ O diálogo é substituído pelo fluxo de pastas (DW-3). Textos de referência:
 | Dashboard.tsx:72 | `Do separador Sumário; depois de “hoje” é a projeção da própria folha (despesa = média dos últimos 12 meses) …` | `Depois de hoje é uma previsão, com base nos últimos 12 meses.` | Sumário | P1 |
 | Dashboard.tsx:80 | `{mês} {ano}, colunas do Sumário.` | `Em {mês} de {ano}.` | idem | P1 |
 | Dashboard.tsx:205 | `Todos os anos da folha … os meses futuros do Sumário …` | `Todos os anos registados. A parte às riscas é previsão.` | idem | P1 |
-| Dashboard.tsx:305 / :320 | KPI `Temporárias` · `Fora do “Total” da folha` | `Pontuais` · `Não entram nas médias` | Glossário, folha | P1 |
+| Dashboard.tsx:305 / :320 | KPI `Temporárias` · `Fora do “Total” da folha` | `Extraordinárias` · `Não entram nas médias` | Glossário, folha | P1 |
 | Settings.tsx:76 | `… Definidas no separador “Template despesas” e usadas por todos os separadores “Despesas AA”. …` | `As categorias valem para todos os anos. Renomear muda o nome em todos.` | Separadores, template | P1 |
 | Settings.tsx:121 | `Fora do “Total” da folha; cada ano tem as suas.` | `Cada ano tem as suas categorias pontuais.` | idem | P1 |
 | SettingsMore.tsx:24 | `Titulares de vencimento. Adicionar insere uma coluna em cada mês de todos os separadores “Receitas AA” …` | `Pessoas do agregado que recebem salário ou pensão.` | Titulares, separadores | P1 |
@@ -147,7 +156,7 @@ O diálogo é substituído pelo fluxo de pastas (DW-3). Textos de referência:
 | IrsSituation.tsx:126 | `Compara a retenção de cada mês na folha com a das tabelas em vigor …` | `Confirma se o IRS descontado em cada recibo bate certo com a tabela oficial.` | Jargão | P1 |
 | IrsAdjust.tsx:56 / :62 | `na folha hoje: {valor}` · `Valor da folha ({x})` | `no recibo: {valor}` · `Valor do recibo ({x})` | folha | P1 |
 | Goals.tsx:56 | `Guardados no separador “Objetivos” do ficheiro. O ritmo é quanto o valor subiu em média nos últimos 12 meses.` | `O ritmo é quanto juntaste, em média, por mês nos últimos 12 meses.` | Separador | P1 |
-| Income.tsx:32 / :67 / :144 | `… em todos os separadores “Receitas” …` · `A categoria fica na nota de cada valor na folha` · `Cada valor da linha “Outras receitas” da folha …` | `Salários e outras receitas de todos os anos.` · *(remover)* · `Tudo o que entrou além dos salários, mês a mês.` | Separadores, folha | P1 |
+| Income.tsx:32 / :67 / :144 | `… em todos os separadores “Receitas” …` · `A categoria fica na nota de cada valor na folha` · `Cada valor da linha “Outras receitas” da folha …` | `Vencimentos e outras receitas de todos os anos.` · *(remover)* · `Tudo o que entrou além dos salários, mês a mês.` | Separadores, folha | P1 |
 | Projection.tsx:27 / :64-66 / :74 / :90 | `fim da folha ({ano})` · `O Sumário projeta até … sem escrever nada no ficheiro: os últimos 12 meses da folha repetem-se …` | `até onde vão os teus dados ({ano})` · `Depois de {mês} de {ano}, a previsão repete os últimos 12 meses. Podes acrescentar subidas abaixo.` | Sumário, folha | P1 |
 | charts.tsx:260 / :276 / :329 / :465 | `(projeção da app)` / `(projeção da folha)` · `tracejado: projeção da folha` · `fim da folha` · `Projeção (folha e app)` | `(previsão)` · `tracejado: previsão` · `fim dos dados` · `Previsão` | A distinção folha/app não interessa ao utilizador | P1 |
 | Analysis.tsx:206 / :239 / :263 | `… meses futuros com a projeção do Sumário` · `sem Sumário` · `… despesa projetada pelo Sumário` | `… meses futuros com a previsão` · `sem dados` · `… despesa prevista` | Sumário | P1 |

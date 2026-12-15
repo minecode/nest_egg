@@ -11,6 +11,15 @@
 
 ---
 
+
+> **Decisões do dono do produto (2026-12-15)** — prevalecem sobre as propostas abaixo:
+> - Frase de privacidade com **"não são enviados"** (não "nunca").
+> - Categorias temporárias passam a **"Extraordinária"** ("despesa extraordinária", "categorias extraordinárias").
+> - Mantém-se **"Vencimento"** (não "Salário") no menu, nos formulários e nas mensagens.
+> - As duas formas de tirar dinheiro de uma conta (valor "Posto" negativo e saída/liquidação) **juntam-se numa só** (DW-10).
+> - A situação familiar de IRS inclui **"união de facto"** junto de "casado(a)".
+> - Nova opção permanente nas Definições: **vencimento bruto** (com tabelas de IRS) ou **vencimento líquido** (sem cálculo de IRS; o valor do vencimento é o que cai na conta).
+
 ## 1. Pasta, ficheiro e cópias (modelo ADR-001)
 
 Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o ficheiro de dados e as cópias de segurança. O Pé-de-meia não guarda cópia nenhuma.
@@ -57,7 +66,7 @@ Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o
 | Itens que somam uma despesa do mês (argumentos do `=SUM`) | **compras** / **cada compra** | argumentos, `=SUM(…)`, movimentos lidos da fórmula, célula | — | — |
 | Nota de uma compra (`+N("nota")`) | **descrição** | nota, `+N("nota")`, comentário | — | — |
 | Categoria regular | **categoria** (sem adjetivo); quando é preciso distinguir: **habitual** | Regular (aceitável), linha do template | — | — |
-| Categoria temporária / "Despesas temporárias" | **pontual** ("despesa pontual", "categorias pontuais") | Temporária, fora do Total, secção temporária | Gastos que não se repetem, só deste ano (ex.: obras, casamento). Ficam fora das médias. | Glossário |
+| Categoria temporária / "Despesas temporárias" | **extraordinária** ("despesa extraordinária", "categorias extraordinárias") — decidido 2026-12-15 | Temporária, pontual, fora do Total, secção temporária | Gastos que não se repetem, só deste ano (ex.: obras, casamento). Ficam fora das médias. | Glossário |
 | Grupo de categorias | **grupo** | — | — | — |
 | Reembolso (despesa negativa) | **reembolso** / **devolução** | despesa negativa, `−X` | — | Dica: "Escreve o valor com sinal menos." |
 | Receita (qualquer entrada) | **receita** / **dinheiro que entrou** | rendimento | — | — |
@@ -88,13 +97,13 @@ Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o
 | Saldo real / reconciliação | **saldo no banco** / **Confirmar com o banco** | reconciliação, saldo real, bate certo na folha | — | — |
 | Regra automática da poupança | **poupança automática** | Configurações A5/B5/C5, limiar | Quando a conta principal passa de um valor, uma parte vai para a poupança. | Dica |
 
-## 5. Salários e IRS
+## 5. Vencimentos e IRS
 
 Princípio (DW-10): por omissão o utilizador indica só o **líquido**. Os termos abaixo aparecem apenas em "Calcular a partir do bruto" e na secção IRS.
 
 | Conceito | Usar | Evitar | Definição simples | Ajuda |
 |---|---|---|---|---|
-| Vencimento | **salário** (documento: **recibo de vencimento**) | vencimento (como título), ordenado | — | — |
+| Vencimento | **vencimento** (decidido 2026-12-15; documento: **recibo de vencimento**) | salário (como título), ordenado | — | — |
 | Líquido | **líquido (o que recebes)** | — | O valor que chega à conta. | Dica |
 | Bruto | **bruto (antes de descontos)** | vencimento base bruto | O valor do contrato, antes de IRS e Segurança Social. | Dica |
 | Retenção na fonte | **IRS descontado** | retenção, retenção IRS, taxa de retenção (por omissão) | O IRS que a entidade patronal desconta todos os meses. No recibo aparece como "retenção na fonte". | Glossário |

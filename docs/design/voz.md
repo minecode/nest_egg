@@ -23,7 +23,7 @@
 | Risco | Utilizadores mais velhos podem preferir tratamento formal → mitigar com tom respeitoso, nunca brincalhão. A validar nos testes com utilizadores (DW-3/DW-4). |
 
 **Exceção:** textos legais (termos, política de privacidade) seguem o registo que o jurista indicar.
-**A app fala de si** na 3.ª pessoa nas promessas ("…nunca são enviados para os servidores do Pé-de-meia"), para não haver dúvida sobre quem promete. Usa **nós** em textos explicativos, conta, faturação e suporte ("Recebemos o teu pagamento", "os nossos servidores registam…").
+**A app fala de si** na 3.ª pessoa nas promessas ("…não são enviados para os servidores do Pé-de-meia"), para não haver dúvida sobre quem promete. Usa **nós** em textos explicativos, conta, faturação e suporte ("Recebemos o teu pagamento", "os nossos servidores registam…").
 
 ## 3. Formatação pt-PT
 
@@ -126,5 +126,5 @@ Códigos estáveis e texto de cada um: [mensagens.md §3](mensagens.md#3-código
 |---|---|---|
 | V1 | Aspas: angulares `«»` (norma pt-PT) ou curvas `“”` (as que o código usa hoje)? | `«»` |
 | V2 | Forçar o agrupamento de milhares em 4 dígitos (`1 234,50 €`) contra o padrão `Intl` pt-PT (`1234,50 €`)? | Sim, em dinheiro |
-| V3 | "Salário" em vez de "Vencimento" no menu e nos formulários? | Sim; "recibo de vencimento" mantém-se para o documento |
+| V3 | "Salário" em vez de "Vencimento" no menu e nos formulários? | **Decidido (2026-12-15): mantém-se "Vencimento"** |
 | V4 | Validar o "tu" com 5 utilizadores acima dos 55 anos nos testes de DW-3/DW-4 | Sim |

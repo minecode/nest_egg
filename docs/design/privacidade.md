@@ -10,21 +10,21 @@
 
 **Proposta final:**
 
-> **Os teus dados financeiros ficam guardados na pasta que escolheres e nunca são enviados para os servidores do Pé-de-meia.** ⚖
+> **Os teus dados financeiros ficam guardados na pasta que escolheres e não são enviados para os servidores do Pé-de-meia.** ⚖
 
 | Mudança face ao ponto de partida | Porquê |
 |---|---|
 | + "guardados" | Diz o que acontece aos dados (ficam *guardados*), não só onde estão. Lê-se melhor em voz alta. |
 | Mantém "na pasta que escolheres" | É verdade também quando a pasta está no OneDrive/iCloud. "Nunca saem do teu computador" seria **falso** nesse caso. |
 | Mantém "servidores do Pé-de-meia" | Promete só o que controlamos. Não promete nada sobre o navegador, extensões, sincronização ou o próprio computador. |
-| Mantém "nunca" ⚖ | É a promessa central do produto. Só pode ser publicada **se** P0-9 estiver cumprido (CSP estrita, sem scripts de terceiros, teste automático que falha se algum pedido levar dados financeiros). Se o jurista não aceitar "nunca", alternativa: "**não são enviados**". |
+| **"não são enviados"** (decidido em 2026-12-15) ⚖ | Promessa factual e verificável, mais segura juridicamente do que "nunca". Continua a exigir P0-9 cumprido (CSP estrita, sem scripts de terceiros, teste automático que falha se algum pedido levar dados financeiros). |
 | Mantém "dados financeiros" | O email e o plano **são** enviados; dizer só "os teus dados" seria falso. Ver §4 para a lista exata. |
 
 Onde usar: landing, ecrã de boas-vindas, priming da pasta (§5), rodapé de Definições › Ficheiro e cópias, topo de "O que o Pé-de-meia vê".
 
 ## 2. Versão curta (≤ 90 caracteres)
 
-> **Os teus números ficam na tua pasta e nunca chegam aos servidores do Pé-de-meia.** ⚖
+> **Os teus números ficam na tua pasta e não chegam aos servidores do Pé-de-meia.** ⚖
 
 Uso: indicador de estado (popover), rodapé da app, emails. Sempre com ligação "Como funciona" para a versão longa.
 
@@ -32,7 +32,7 @@ Uso: indicador de estado (popover), rodapé da app, emails. Sempre com ligação
 
 > **Como o Pé-de-meia trata os teus dados**
 >
-> **Os teus dados financeiros ficam guardados na pasta que escolheres e nunca são enviados para os servidores do Pé-de-meia.** ⚖
+> **Os teus dados financeiros ficam guardados na pasta que escolheres e não são enviados para os servidores do Pé-de-meia.** ⚖
 >
 > **Como funciona.** Quando abres o Pé-de-meia, o navegador descarrega a aplicação dos nossos servidores. A partir daí, tudo acontece no teu navegador: é lá que a app lê o teu ficheiro de dados, faz as contas e guarda as alterações na tua pasta. Os valores, as descrições, as categorias e os nomes nunca passam pelos nossos servidores. ⚖
 >
@@ -41,7 +41,7 @@ Uso: indicador de estado (popover), rodapé da app, emails. Sempre com ligação
 > **Se a tua pasta estiver no OneDrive, iCloud, Google Drive ou Dropbox**, esse serviço guarda uma cópia dos teus ficheiros, segundo as regras dele. Isso é entre ti e esse serviço: o Pé-de-meia não tem acesso a essa cópia.
 >
 > **Porque é que deves confiar.** A aplicação é carregada dos nossos servidores sempre que a abres. Por isso, o que garante a tua privacidade é a forma como a construímos e publicamos: ⚖
-> - a app só pode comunicar com os servidores do Pé-de-meia, e nunca lhes envia dados financeiros;
+> - a app só pode comunicar com os servidores do Pé-de-meia, e não lhes envia dados financeiros;
 > - não usamos ferramentas de terceiros dentro da app (publicidade, estatísticas, chat);
 > - testamos automaticamente, em cada versão, que nenhum pedido leva dados financeiros;
 > - publicamos uma impressão digital de cada versão, para quem quiser verificar; ⚖ (só quando existir)
@@ -70,7 +70,7 @@ Local: Definições › Conta e subscrição › **O que o Pé-de-meia vê** (e 
 
 > **O que o Pé-de-meia vê**
 >
-> Os teus dados financeiros ficam guardados na pasta que escolheres e nunca são enviados para os servidores do Pé-de-meia. ⚖
+> Os teus dados financeiros ficam guardados na pasta que escolheres e não são enviados para os servidores do Pé-de-meia. ⚖
 >
 > **Sabemos apenas isto:**
 >
@@ -98,7 +98,7 @@ O Chrome/Edge mostra janelas próprias que não controlamos. O ecrã anterior pr
 
 > **Onde queres guardar os teus dados?**
 >
-> O Pé-de-meia guarda tudo num ficheiro, numa pasta do teu computador. Os teus dados financeiros ficam guardados nessa pasta e nunca são enviados para os servidores do Pé-de-meia. ⚖
+> O Pé-de-meia guarda tudo num ficheiro, numa pasta do teu computador. Os teus dados financeiros ficam guardados nessa pasta e não são enviados para os servidores do Pé-de-meia. ⚖
 >
 > **Sugestão:** cria uma pasta nova, por exemplo *Documentos › Pé-de-meia*.
 >
@@ -152,7 +152,7 @@ Relação com FE-2: cada linha indica o estado da máquina de estados.
 | 1 | `no-folder` | Sem pasta | Escolhe a pasta onde queres guardar os teus dados. | **Escolher pasta** | neutro |
 | 2 | `needs-permission` | Pasta por autorizar | O navegador precisa da tua autorização para abrir «Casa Silva». | **Abrir pasta** | aviso |
 | 3 | `ready` · a guardar | A guardar… | A guardar na pasta «Casa Silva». | — | neutro |
-| 4 | `ready` · guardado | Guardado agora mesmo · Guardado há 3 min · Guardado às 14:05 · Guardado ontem às 18:20 | Tudo guardado em «Casa Silva». Última cópia de segurança às 14:05. Os teus dados financeiros nunca são enviados para os servidores do Pé-de-meia. | [Ver cópias de segurança] [Mostrar a pasta]¹ | sucesso discreto (sem verde forte) |
+| 4 | `ready` · guardado | Guardado agora mesmo · Guardado há 3 min · Guardado às 14:05 · Guardado ontem às 18:20 | Tudo guardado em «Casa Silva». Última cópia de segurança às 14:05. Os teus dados financeiros não são enviados para os servidores do Pé-de-meia. | [Ver cópias de segurança] [Mostrar a pasta]¹ | sucesso discreto (sem verde forte) |
 | 5 | `ready` · cópia | Cópia às 14:05 | (sublinha no popover do estado 4; rótulo só aparece 3 s depois de criar uma cópia, depois volta a "Guardado…") | [Ver cópias de segurança] | neutro |
 | 6 | erro ao guardar | Erro ao guardar | Não foi possível guardar a última alteração. As tuas alterações continuam aqui. *(motivo, se conhecido: "O disco está cheio.")* | **Tentar outra vez** · [Descarregar ficheiro] | erro |
 | 7 | `lost` | Sem acesso à pasta | O navegador deixou de ter acesso a «Casa Silva» (a pasta pode ter sido movida, apagada ou o disco desligado). As alterações que ainda não foram guardadas continuam aqui. | **Dar acesso outra vez** · [Escolher outra pasta] · [Descarregar ficheiro] | erro |
@@ -178,7 +178,7 @@ Relação com FE-2: cada linha indica o estado da máquina de estados.
 
 | # | Afirmação | Condição para publicar |
 |---|---|---|
-| J1 | "nunca são enviados para os servidores do Pé-de-meia" | P0-9 implementado e teste de contrato em CI verde; decidir "nunca" vs "não" |
+| J1 | "não são enviados para os servidores do Pé-de-meia" (decidido: "não", não "nunca") | P0-9 implementado e teste de contrato em CI verde |
 | J2 | "Sabemos apenas isto" (4 itens) | Confirmar que não há outros dados (logs de IP, erros, métricas DW-12) ou acrescentá-los |
 | J3 | "não usamos ferramentas de terceiros dentro da app" | Inventário de scripts e domínios em CSP |
 | J4 | "publicamos uma impressão digital de cada versão" | Só quando existir |
