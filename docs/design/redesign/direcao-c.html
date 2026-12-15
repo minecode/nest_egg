@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="pt-PT" data-theme="light" data-motion="full">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="direcao" content="Direção C — Azulejo">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Pé-de-meia · Direção C — Azulejo (protótipo)</title>
+<style>
+/* ===== Direção C — Azulejo: tokens ===== */
+:root {
+  --font-display: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --text-body-size: 15px; --text-sm-size: 14px; --text-xs-size: 12.5px;
+  --text-h1-size: 28px; --text-h2-size: 16px; --text-h2-weight: 600; --text-display-size: 44px; --text-amount-input: 28px;
+  --radius-control: 4px; --radius-card: 6px; --radius-dialog: 8px; --radius-toast: 6px; --radius-pill: 3px;
+  --radius-storage: 4px; --radius-storage-icon: 3px; --radius-badge: 3px; --radius-cell: 2px;
+  --icon-stroke: 1.5; --icon-cap: square; --icon-join: miter;
+  --focus-width: 2px; --focus-offset: 2px;
+  --chart-stroke: 2; --chart-area-opacity: .1;
+  --press-scale: .985; --dialog-scale: 1; --dialog-shift: 8px;
+  --grid-head-transform: uppercase; --grid-head-tracking: .06em;
+  /* movimento: rápido, preciso, deslocações horizontais curtas */
+  --motion-duration-press: 70ms; --motion-duration-fade: 120ms; --motion-duration-enter: 180ms; --motion-duration-exit: 120ms;
+  --motion-duration-page: 200ms; --motion-duration-move: 220ms; --motion-duration-count: 450ms; --motion-duration-draw: 600ms;
+  --motion-duration-draw-short: 220ms; --motion-duration-stagger: 30ms; --motion-duration-toast: 5000ms; --motion-duration-toast-undo: 10000ms; --motion-duration-theme: 160ms;
+  --motion-easing-enter: cubic-bezier(.2,0,0,1); --motion-easing-exit: cubic-bezier(.3,0,1,1); --motion-easing-move: cubic-bezier(.2,0,0,1);
+  --motion-easing-pop: cubic-bezier(.2,0,0,1); --motion-easing-draw: cubic-bezier(.3,0,.1,1);
+  --shadow-1: none; --shadow-2: 0 2px 8px rgb(11 26 49 / .12); --shadow-3: 0 12px 32px rgb(11 26 49 / .22);
+  --dialog-border: 1px solid var(--color-border-strong);
+}
+html[data-theme="light"] {
+  --color-bg: #FFFFFF; --color-surface: #FFFFFF; --color-surface-raised: #FFFFFF; --color-surface-sunken: #F3F6FA;
+  --color-text: #0B1A31; --color-text-muted: #46566C; --color-border: #D9E0EA; --color-border-strong: #76839A;
+  --color-primary: #1546A0; --color-primary-hover: #0F3780; --color-on-primary: #FFFFFF; --color-primary-soft: #E6EEFB;
+  --color-accent: #8C6500; --color-accent-soft: #FBF1D3; --color-accent-text: #6B4D00; --color-accent-decor: #E2AE22;
+  --color-positive: #13693F; --color-positive-strong: #13693F; --color-on-positive: #FFFFFF; --color-positive-soft: #E1F2E8;
+  --color-negative: #B42318; --color-negative-soft: #FDECEA; --color-warning: #8C6500; --color-warning-soft: #FBF1D3;
+  --color-focus: #1546A0; --color-focus-halo: rgb(21 70 160 / .2); --color-highlight: #FBEBB8; --color-link: #1546A0;
+  --color-chart-line: #1546A0; --color-chart-area-top: #1546A0; --color-chart-grid: #D9E0EA;
+  --color-toast-bg: #0B1A31; --color-toast-text: #FFFFFF; --color-toast-muted: #AFC0D6; --color-toast-action: #F0C24B; --color-toast-icon: #5DD39C; --color-toast-icon-error: #FF8F84; --color-toast-focus: #FFFFFF;
+  --color-scrim: rgb(11 26 49 / .5); --color-grid-head: #F3F6FA; --color-row-hover: #F7F9FC; --color-current-col: #F6F9FF; --color-current-col-head: #E6EEFB; --color-cell-hover: #E6EEFB;
+  --tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cg fill='none' stroke='%231546A0' stroke-width='1.5' opacity='.55'%3E%3Cpath d='M24 4c6 8 6 12 0 20-6-8-6-12 0-20zM24 44c6-8 6-12 0-20-6 8-6 12 0 20zM4 24c8-6 12-6 20 0-8 6-12 6-20 0zM44 24c-8-6-12-6-20 0 8 6 12 6 20 0z'/%3E%3Ccircle cx='24' cy='24' r='3'/%3E%3Cpath d='M0 0h12M0 0v12M48 0H36M48 0v12M0 48h12M0 48V36M48 48H36M48 48V36'/%3E%3C/g%3E%3C/svg%3E");
+}
+html[data-theme="dark"] {
+  --color-bg: #091322; --color-surface: #0F1D33; --color-surface-raised: #13243F; --color-surface-sunken: #172A47;
+  --color-text: #E7EEF8; --color-text-muted: #9EB1CA; --color-border: #1F3456; --color-border-strong: #5E7495;
+  --color-primary: #86ADFF; --color-primary-hover: #A3C1FF; --color-on-primary: #071A40; --color-primary-soft: #18315C;
+  --color-accent: #F0C24B; --color-accent-soft: #3A2F10; --color-accent-text: #F6D57E; --color-accent-decor: #F0C24B;
+  --color-positive: #5DD39C; --color-positive-strong: #5DD39C; --color-on-positive: #052616; --color-positive-soft: #10331F;
+  --color-negative: #FF8F84; --color-negative-soft: #3B1714; --color-warning: #F0C24B; --color-warning-soft: #3A2F10;
+  --color-focus: #86ADFF; --color-focus-halo: rgb(134 173 255 / .3); --color-highlight: #4A3C12; --color-link: #86ADFF;
+  --color-chart-line: #86ADFF; --color-chart-area-top: #86ADFF; --color-chart-grid: #1F3456;
+  --color-toast-bg: #E7EEF8; --color-toast-text: #0B1A31; --color-toast-muted: #46566C; --color-toast-action: #1546A0; --color-toast-icon: #13693F; --color-toast-icon-error: #B42318; --color-toast-focus: #0B1A31;
+  --color-scrim: rgb(0 0 0 / .62); --color-grid-head: #13243F; --color-row-hover: #122340; --color-current-col: #11223D; --color-current-col-head: #18315C; --color-cell-hover: #18315C;
+  --shadow-2: 0 2px 8px rgb(0 0 0 / .5); --shadow-3: 0 12px 32px rgb(0 0 0 / .6);
+  --tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cg fill='none' stroke='%2386ADFF' stroke-width='1.5' opacity='.35'%3E%3Cpath d='M24 4c6 8 6 12 0 20-6-8-6-12 0-20zM24 44c6-8 6-12 0-20-6 8-6 12 0 20zM4 24c8-6 12-6 20 0-8 6-12 6-20 0zM44 24c-8-6-12-6-20 0 8 6 12 6 20 0z'/%3E%3Ccircle cx='24' cy='24' r='3'/%3E%3Cpath d='M0 0h12M0 0v12M48 0H36M48 0v12M0 48h12M0 48V36M48 48H36M48 48V36'/%3E%3C/g%3E%3C/svg%3E");
+}
+/* ===== base partilhada (estrutura e regras de movimento); a direção define tokens e personalidade ===== */
+@property --draw { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --ratio { syntax: '<number>'; inherits: true; initial-value: 0; }
+*, *::before, *::after { box-sizing: border-box; }
+html { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
+body { margin: 0; background: var(--color-bg); color: var(--color-text); font: var(--text-body-size)/1.5 var(--font-body); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.num, .cell, [id^="kpi-"] { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke, 1.75); stroke-linecap: var(--icon-cap, round); stroke-linejoin: var(--icon-join, round); }
+[hidden] { display: none !important; }
+:focus { outline: none; }
+:focus-visible { outline: var(--focus-width, 2px) solid var(--color-focus); outline-offset: var(--focus-offset, 2px); }
+h1:focus-visible { outline-offset: 6px; }
+
+/* ----- barra do protótipo (não faz parte do produto) ----- */
+.demobar { position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 16px; background: #111; color: #f2f2f2; font: 13px/1.3 system-ui, sans-serif; }
+.demobar__tag { font-weight: 600; letter-spacing: .02em; margin-right: auto; }
+.demobar__btn, .demobar select { background: #2a2a2a; color: #f2f2f2; border: 1px solid #8a8a8a; border-radius: 6px; padding: 5px 10px; display: inline-flex; gap: 6px; align-items: center; }
+.demobar__btn[aria-pressed="true"] { background: #f2f2f2; color: #111; }
+.demobar__btn .icon { width: 16px; height: 16px; }
+.demobar__field, .demobar__check { display: inline-flex; gap: 6px; align-items: center; }
+.demobar__dirs { display: flex; gap: 4px; }
+.demobar__dirs a { color: #f2f2f2; padding: 4px 8px; border: 1px solid #8a8a8a; border-radius: 6px; text-decoration: none; }
+.demobar__dirs a[aria-current="page"] { background: #f2f2f2; color: #111; }
+.demobar :focus-visible { outline: 2px solid #ffd54a; outline-offset: 2px; }
+
+/* ----- botões ----- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: var(--radius-control); border: 1px solid transparent; font-weight: 600; transition: background-color var(--motion-duration-fade) linear, transform var(--motion-duration-press) var(--motion-easing-exit), box-shadow var(--motion-duration-fade) linear; }
+.btn:active { transform: scale(var(--press-scale, .97)); }
+.btn--primary { background: var(--color-primary); color: var(--color-on-primary); }
+.btn--primary:hover { background: var(--color-primary-hover); }
+.btn--ghost { background: transparent; color: var(--color-text); border-color: var(--color-border-strong); }
+.btn--ghost:hover { background: var(--color-surface-sunken); }
+.btn--sm { min-height: 36px; padding: 0 12px; font-size: var(--text-sm-size); }
+.btn[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
+.btn[aria-disabled="true"]:active { transform: none; }
+.icon-btn { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-control); border: 0; background: transparent; color: var(--color-text-muted); }
+.icon-btn:hover { background: var(--color-surface-sunken); color: var(--color-text); }
+
+/* botão com três estados (idle / a guardar / feito) — os estados sobrepõem-se e trocam por opacidade+translate */
+#f-submit { position: relative; display: inline-grid; min-width: 168px; }
+#f-submit .btn__state { grid-area: 1/1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: opacity var(--motion-duration-fade) linear, transform var(--motion-duration-enter) var(--motion-easing-enter); }
+#f-submit:not([data-state="idle"]) .btn__state--idle,
+#f-submit:not([data-state="saving"]) .btn__state--saving,
+#f-submit:not([data-state="done"]) .btn__state--done { opacity: 0; transform: translateY(6px); }
+#f-submit[data-state="done"] { background: var(--color-positive-strong); color: var(--color-on-positive); }
+#f-submit .icon--check { --draw: 1; transition: --draw var(--motion-duration-draw-short) var(--motion-easing-enter) 60ms; }
+#f-submit[data-state="done"] .icon--check { --draw: 0; }
+.spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 700ms linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ----- campos ----- */
+.field { display: grid; gap: 6px; }
+.field label { font-weight: 600; font-size: var(--text-sm-size); }
+.field__opt { font-weight: 400; color: var(--color-text-muted); }
+.field input, .field select { min-height: 44px; padding: 0 12px; border-radius: var(--radius-control); border: 1px solid var(--color-border-strong); background: var(--color-surface); transition: border-color var(--motion-duration-fade) linear, box-shadow var(--motion-duration-fade) linear; }
+.field input:hover, .field select:hover { border-color: var(--color-text-muted); }
+.field input:focus-visible, .field select:focus-visible { outline: none; border-color: var(--color-focus); box-shadow: 0 0 0 1px var(--color-focus), 0 0 0 4px var(--color-focus-halo); }
+.field input[aria-invalid="true"] { border-color: var(--color-negative); border-width: 2px; }
+.field__error { color: var(--color-negative); font-size: var(--text-sm-size); display: flex; gap: 6px; align-items: center; }
+.field__error::before { content: "!"; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--color-negative); color: var(--color-on-primary); font-size: 11px; font-weight: 700; flex: none; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.amount-input { position: relative; }
+.amount-input input { width: 100%; font-family: var(--font-num); font-size: var(--text-amount-input); min-height: 60px; padding-right: 40px; font-variant-numeric: tabular-nums; }
+.amount-input__suffix { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--color-text-muted); font-size: 20px; }
+
+/* ----- diálogo ----- */
+.dialog { padding: 0; border: 0; background: transparent; color: inherit; max-width: min(520px, calc(100vw - 32px)); width: 100%; overflow: visible; }
+.dialog::backdrop { background: var(--color-scrim); opacity: 0; transition: opacity var(--motion-duration-enter) linear; }
+.dialog.is-in::backdrop { opacity: 1; }
+.dialog.is-out::backdrop { opacity: 0; transition-duration: var(--motion-duration-exit); }
+.dialog__card { display: grid; gap: 18px; padding: 24px; background: var(--color-surface-raised); border-radius: var(--radius-dialog); box-shadow: var(--shadow-3); border: var(--dialog-border, 0); opacity: 0; transform: translateY(var(--dialog-shift, 12px)) scale(var(--dialog-scale, .96)); transition: opacity var(--motion-duration-enter) linear, transform var(--motion-duration-enter) var(--motion-easing-pop); }
+.dialog.is-in .dialog__card { opacity: 1; transform: none; }
+.dialog.is-out .dialog__card { opacity: 0; transform: translateY(6px) scale(.985); transition-duration: var(--motion-duration-exit); transition-timing-function: var(--motion-easing-exit); }
+.dialog__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.dialog__title { font: var(--text-h2-weight) var(--text-h2-size)/1.2 var(--font-display); }
+.dialog__desc { color: var(--color-text-muted); font-size: var(--text-sm-size); margin-top: 4px; }
+.dialog__foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
+.banner { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius-control); }
+.banner--error { background: var(--color-negative-soft); color: var(--color-text); border: 1px solid var(--color-negative); }
+.banner--error .icon { color: var(--color-negative); }
+
+/* ----- toasts ----- */
+.toasts { position: fixed; z-index: 40; bottom: 24px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; width: min(560px, calc(100vw - 32px)); pointer-events: none; }
+.toast { pointer-events: auto; position: relative; overflow: hidden; display: flex; align-items: center; gap: 10px; padding: 12px 10px 14px 16px; border-radius: var(--radius-toast); background: var(--color-toast-bg); color: var(--color-toast-text); box-shadow: var(--shadow-3); }
+.toast__icon { color: var(--color-toast-icon); }
+.toast[data-tone="error"] .toast__icon { color: var(--color-toast-icon-error); }
+.toast__msg { flex: 1; font-size: var(--text-sm-size); }
+.toast__undo { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: var(--radius-control); border: 1px solid var(--color-toast-action); background: transparent; color: var(--color-toast-action); font-weight: 700; }
+.toast__undo:hover { background: color-mix(in srgb, var(--color-toast-action) 16%, transparent); }
+.toast__secs { min-width: 28px; font-size: 12px; color: var(--color-toast-muted); font-variant-numeric: tabular-nums; display: none; }
+.toast__close { display: inline-grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-toast-muted); }
+.toast__close:hover { color: var(--color-toast-text); }
+.toast__bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--color-toast-action); transform-origin: left; }
+.toast :focus-visible { outline-color: var(--color-toast-focus); }
+
+/* ----- popover do estado ----- */
+.storage-pop { position: fixed; inset: auto; margin: 0; padding: 0; border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow-3); opacity: 0; transform: translateY(-6px) scale(.98); transform-origin: top left; transition: opacity var(--motion-duration-enter) linear, transform var(--motion-duration-enter) var(--motion-easing-pop), overlay var(--motion-duration-enter) allow-discrete, display var(--motion-duration-enter) allow-discrete; }
+.storage-pop:popover-open { opacity: 1; transform: none; }
+@starting-style { .storage-pop:popover-open { opacity: 0; transform: translateY(-6px) scale(.98); } }
+.storage-pop__inner { display: grid; gap: 10px; padding: 16px; }
+.storage-pop__title { display: flex; gap: 8px; align-items: center; font-weight: 700; }
+.storage-pop[data-tone="error"] .storage-pop__title .icon { color: var(--color-negative); }
+.storage-pop[data-tone="warn"] .storage-pop__title .icon { color: var(--color-warning); }
+.storage-pop[data-tone="ok"] .storage-pop__title .icon { color: var(--color-positive); }
+.storage-pop__detail { color: var(--color-text-muted); font-size: var(--text-sm-size); }
+.storage-pop__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.storage-pop__actions:empty { display: none; }
+.storage-pop__privacy { font-size: var(--text-xs-size); color: var(--color-text-muted); border-top: 1px solid var(--color-border); padding-top: 10px; }
+.storage-pop__privacy a { color: var(--color-link); }
+
+/* ----- indicador de estado (estrutura) ----- */
+.storage { display: flex; align-items: center; gap: 10px; text-align: left; border: 1px solid var(--color-border); background: var(--color-surface); border-radius: var(--radius-storage); padding: 8px 12px 8px 8px; min-height: 48px; transition: border-color var(--motion-duration-fade) linear, background-color var(--motion-duration-fade) linear; }
+.storage:hover { border-color: var(--color-border-strong); }
+.storage__icon { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-storage-icon); background: var(--color-surface-sunken); color: var(--color-text-muted); }
+.storage__text { display: grid; line-height: 1.25; min-width: 0; }
+.storage__folder { font-weight: 700; font-size: var(--text-sm-size); }
+.storage__label { font-size: var(--text-xs-size); color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.storage[data-tone="ok"] .storage__icon { color: var(--color-positive); background: var(--color-positive-soft); }
+.storage[data-tone="warn"] { border-color: var(--color-warning); }
+.storage[data-tone="warn"] .storage__icon { color: var(--color-warning); background: var(--color-warning-soft); }
+.storage[data-tone="error"] { border-color: var(--color-negative); border-width: 2px; background: var(--color-negative-soft); }
+.storage[data-tone="error"] .storage__icon { color: var(--color-on-primary); background: var(--color-negative); }
+.storage[data-tone="error"] .storage__label { color: var(--color-text); font-weight: 600; }
+.storage[data-state="saving"] .storage__icon .icon { animation: spin 1.2s linear infinite; }
+.storage.is-saved .storage__icon .icon { --draw: 1; animation: draw-check var(--motion-duration-draw-short) var(--motion-easing-enter) 120ms forwards; }
+@keyframes draw-check { from { --draw: 1; } to { --draw: 0; } }
+
+/* ----- gráfico ----- */
+.chart { position: relative; }
+.chart__svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart__grid line { stroke: var(--color-chart-grid); stroke-width: 1; }
+.chart__grid text, .chart__x text { fill: var(--color-text-muted); font: 12px var(--font-body); }
+.chart__stop1 { stop-color: var(--color-chart-area-top); stop-opacity: var(--chart-area-opacity, .2); }
+.chart__stop2 { stop-color: var(--color-chart-area-top); stop-opacity: 0; }
+.chart__area { fill: url(#chart-grad); opacity: 0; transition: d var(--motion-duration-move) var(--motion-easing-move); }
+.chart__line { fill: none; stroke: var(--color-chart-line); stroke-width: var(--chart-stroke, 2.5); stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; transition: d var(--motion-duration-move) var(--motion-easing-move); }
+.chart__end { fill: var(--color-chart-line); stroke: var(--color-surface); stroke-width: 2; opacity: 0; transition: transform var(--motion-duration-move) var(--motion-easing-move), opacity var(--motion-duration-fade) linear; }
+.chart.is-drawn .chart__line { stroke-dashoffset: 0; transition: stroke-dashoffset var(--motion-duration-draw) var(--motion-easing-draw), d var(--motion-duration-move) var(--motion-easing-move); }
+.chart.is-drawn .chart__area { opacity: 1; transition: opacity var(--motion-duration-enter) linear calc(var(--motion-duration-draw) * .6), d var(--motion-duration-move) var(--motion-easing-move); }
+.chart.is-drawn .chart__end { opacity: 1; transition: opacity var(--motion-duration-fade) linear var(--motion-duration-draw), transform var(--motion-duration-move) var(--motion-easing-move); }
+.chart__cursor { opacity: 0; transition: opacity var(--motion-duration-fade) linear; }
+.chart.is-hover .chart__cursor { opacity: 1; }
+.chart__cursor-line { stroke: var(--color-text-muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart__dot { fill: var(--color-surface); stroke: var(--color-chart-line); stroke-width: 2.5; }
+.chart__tip { position: absolute; left: 0; top: 0; pointer-events: none; display: grid; padding: 8px 12px; border-radius: var(--radius-control); background: var(--color-toast-bg); color: var(--color-toast-text); box-shadow: var(--shadow-2); font-size: var(--text-sm-size); white-space: nowrap; opacity: 0; transition: opacity var(--motion-duration-fade) linear; }
+.chart__tip-m { color: var(--color-toast-muted); font-size: var(--text-xs-size); }
+.chart__tip-v { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.chart.is-hover .chart__tip { opacity: 1; }
+.chart__hit { position: absolute; inset: 0 0 24px 48px; border-radius: var(--radius-control); }
+.mini-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm-size); }
+.mini-table th, .mini-table td { padding: 6px 8px; border-bottom: 1px solid var(--color-border); text-align: left; font-weight: 400; }
+.mini-table .num { text-align: right; }
+
+/* ----- últimos movimentos ----- */
+.recent { list-style: none; margin: 0; padding: 0; display: grid; }
+.recent__item { display: flex; align-items: center; gap: 12px; padding: 10px 8px; border-radius: var(--radius-control); position: relative; }
+.recent__item + .recent__item { box-shadow: inset 0 1px 0 var(--color-border); }
+.recent__badge { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: var(--radius-badge); background: var(--color-surface-sunken); color: var(--color-text-muted); font-weight: 700; font-size: 14px; flex: none; }
+.recent__main { display: grid; flex: 1; min-width: 0; }
+.recent__note { font-weight: 600; }
+.recent__meta { font-size: var(--text-xs-size); color: var(--color-text-muted); }
+.recent__amount { font-weight: 600; }
+.recent__item::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--color-highlight); opacity: 0; pointer-events: none; }
+.recent__item.is-new::after { animation: flash 1.8s var(--motion-easing-exit); }
+
+/* ----- grelha ----- */
+.grid-wrap { overflow: auto; max-height: min(64vh, 620px); border-radius: var(--radius-card); }
+.grid { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: var(--text-sm-size); }
+.grid th, .grid td { padding: 0; white-space: nowrap; }
+.grid thead th { position: sticky; top: 0; z-index: 2; background: var(--color-grid-head); color: var(--color-text-muted); font-weight: 600; font-size: var(--text-xs-size); text-transform: var(--grid-head-transform, none); letter-spacing: var(--grid-head-tracking, 0); padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--color-border-strong); }
+.grid thead th.grid__cat { text-align: left; }
+.grid .grid__cat { position: sticky; left: 0; z-index: 1; background: var(--color-surface); box-shadow: inset -1px 0 0 var(--color-border); text-align: left; font-weight: 500; padding: 0 16px; min-width: 190px; }
+.grid thead .grid__cat { z-index: 3; background: var(--color-grid-head); }
+.grid tbody tr:not(.grid__sec) > * { border-bottom: 1px solid var(--color-border); }
+.grid tbody tr:not(.grid__sec):hover > * { background-color: var(--color-row-hover); }
+.grid td { position: relative; text-align: right; background: var(--color-surface); }
+.grid td::after { content: ""; position: absolute; z-index: -1; inset: 2px; border-radius: var(--radius-cell); background: var(--color-highlight); opacity: 0; pointer-events: none; }
+.grid td.is-flash::after, [data-flash].is-flash::after { animation: flash 1.8s var(--motion-easing-exit); }
+.grid .is-current { background: var(--color-current-col); }
+.grid thead th.is-current { color: var(--color-text); background: var(--color-current-col-head); }
+.grid__now { display: block; font-size: 10px; font-weight: 700; color: var(--color-primary); text-transform: none; letter-spacing: 0; }
+.cell { position: relative; z-index: 1; display: block; width: 100%; min-width: 96px; min-height: 40px; padding: 0 12px; text-align: right; border: 0; background: transparent; border-radius: var(--radius-cell); }
+.cell:hover { background: var(--color-cell-hover); }
+.cell:focus-visible { outline-offset: -2px; }
+.cell__empty { color: var(--color-text-muted); }
+.grid__sec th { text-align: left; padding: 14px 0 6px; font-weight: 700; font-size: var(--text-xs-size); color: var(--color-text-muted); background: var(--color-surface); }
+.grid__sec-label { position: sticky; left: 16px; display: inline-block; padding: 0 16px 0 0; }
+.grid tfoot th, .grid tfoot td { position: sticky; bottom: 0; background: var(--color-grid-head); font-weight: 700; padding: 10px 12px; border-top: 1px solid var(--color-border-strong); }
+.grid tfoot .grid__cat { z-index: 3; }
+.grid .grid__total { font-weight: 700; padding-right: 16px; padding-left: 12px; }
+.grid tbody td.grid__total { padding: 0 16px 0 12px; }
+.tag { display: inline-block; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--color-accent-soft); color: var(--color-accent-text); font-weight: 700; margin-right: 6px; text-transform: none; letter-spacing: 0; }
+
+[data-flash] { position: relative; isolation: isolate; }
+[data-flash]::after { content: ""; position: absolute; inset: -2px -6px; border-radius: var(--radius-cell); background: var(--color-highlight); opacity: 0; pointer-events: none; z-index: -1; }
+@keyframes flash { 0% { opacity: 0; } 12% { opacity: 1; } 55% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ===== movimento reduzido: sem deslocações, escalas, contagens nem desenho; só cross-fades curtos ===== */
+html[data-motion="reduced"] .btn:active { transform: none; }
+html[data-motion="reduced"] .dialog__card,
+html[data-motion="reduced"] .dialog.is-out .dialog__card { transform: none !important; transition: opacity var(--motion-duration-fade) linear; }
+html[data-motion="reduced"] .storage-pop, html[data-motion="reduced"] .storage-pop:popover-open { transform: none; }
+@starting-style { html[data-motion="reduced"] .storage-pop:popover-open { transform: none; } }
+html[data-motion="reduced"] #f-submit .btn__state { transform: none !important; }
+html[data-motion="reduced"] #f-submit .icon--check, html[data-motion="reduced"] .storage.is-saved .storage__icon .icon { --draw: 0 !important; animation: none; transition: none; }
+html[data-motion="reduced"] .spinner { animation: none; border-right-color: currentColor; border-style: dotted; }
+html[data-motion="reduced"] .storage[data-state="saving"] .storage__icon .icon { animation: none; }
+html[data-motion="reduced"] .chart__line { stroke-dashoffset: 0; transition: none !important; }
+html[data-motion="reduced"] .chart__area, html[data-motion="reduced"] .chart__end { transition: opacity var(--motion-duration-fade) linear !important; }
+html[data-motion="reduced"] .chart__area, html[data-motion="reduced"] .chart__end { opacity: 1; }
+html[data-motion="reduced"] .grid td.is-flash::after, html[data-motion="reduced"] [data-flash].is-flash::after, html[data-motion="reduced"] .recent__item.is-new::after { animation: flash-reduced 1.8s linear; }
+@keyframes flash-reduced { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
+html[data-motion="reduced"] .toast__bar { display: none; }
+html[data-motion="reduced"] .toast__secs { display: inline-block; }
+html[data-motion="reduced"]::view-transition-group(*), html[data-motion="reduced"]::view-transition-old(*), html[data-motion="reduced"]::view-transition-new(*) { animation: none !important; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--motion-duration-theme); }
+
+@media (forced-colors: active) {
+  .chart__line { stroke: CanvasText; }
+  .storage, .toast, .dialog__card { border: 1px solid CanvasText; }
+}
+.link-btn { white-space: nowrap; flex: none; }
+
+
+/* ===== Direção C — layout e personalidade ===== */
+.app { display: grid; grid-template-columns: 96px 1fr; min-height: calc(100vh - 44px); }
+.rail { position: sticky; top: 44px; height: calc(100vh - 44px); display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 14px 8px; background: var(--color-primary); color: var(--color-on-primary); }
+html[data-theme="dark"] .rail { background: var(--color-surface); color: var(--color-text); border-right: 1px solid var(--color-border); }
+.rail__brand { display: grid; place-items: center; height: 56px; margin-bottom: 10px; }
+.rail__brand svg { width: 34px; height: 34px; }
+.nav { display: grid; gap: 2px; }
+.nav__item { position: relative; display: grid; justify-items: center; gap: 4px; padding: 10px 2px; border: 0; border-radius: 4px; background: transparent; color: inherit; font-size: 11.5px; font-weight: 500; line-height: 1.2; opacity: .86; }
+.nav__item:hover { opacity: 1; background: rgb(255 255 255 / .1); }
+html[data-theme="dark"] .nav__item:hover { background: var(--color-surface-sunken); }
+.nav__item[aria-current="page"] { opacity: 1; font-weight: 700; background: rgb(255 255 255 / .16); }
+html[data-theme="dark"] .nav__item[aria-current="page"] { background: var(--color-primary-soft); }
+.nav__item[aria-current="page"]::after { content: ""; position: absolute; right: -8px; top: 8px; bottom: 8px; width: 3px; background: var(--color-accent-decor); }
+.rail :focus-visible { outline-color: #FFFFFF; }
+html[data-theme="dark"] .rail :focus-visible { outline-color: var(--color-focus); }
+.status { position: sticky; top: 44px; z-index: 20; display: flex; align-items: center; gap: 16px; padding: 10px 32px; background: var(--color-bg); border-bottom: 1px solid var(--color-border); }
+.status__band { flex: 1; align-self: stretch; min-height: 36px; background-image: var(--tile); background-size: 36px 36px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent); mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent); }
+.status__who { font-size: var(--text-sm-size); color: var(--color-text-muted); }
+.status .storage { border-radius: 4px; min-height: 44px; }
+.main { padding: 28px 32px 100px; max-width: 1280px; }
+.page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 24px; padding-bottom: 18px; border-bottom: 2px solid var(--color-text); }
+h1 { font: 600 var(--text-h1-size)/1.15 var(--font-display); letter-spacing: -.01em; }
+.eyebrow { font: 500 var(--text-xs-size)/1.4 var(--font-num); color: var(--color-text-muted); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 6px; }
+.add-wrap { display: grid; justify-items: end; gap: 4px; }
+.js-add-reason { font-size: var(--text-xs-size); color: var(--color-negative); font-weight: 600; }
+.card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); padding: 20px; }
+.card__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.card__title { font: 600 var(--text-h2-size)/1.3 var(--font-display); text-transform: uppercase; letter-spacing: .06em; font-size: 13px; }
+.card__sub { color: var(--color-text-muted); font-size: var(--text-sm-size); }
+.kpis { display: grid; grid-template-columns: 1.3fr 1fr 1fr; border: 1px solid var(--color-border); border-radius: 6px; margin-bottom: 20px; background: var(--color-surface); }
+.kpi { display: grid; align-content: start; gap: 6px; padding: 22px 24px; position: relative; }
+.kpi + .kpi { border-left: 1px solid var(--color-border); }
+.kpi__label { font: 600 12.5px/1.3 var(--font-body); text-transform: uppercase; letter-spacing: .07em; color: var(--color-text-muted); }
+.kpi__value { font: 500 28px/1.15 var(--font-num); letter-spacing: -.02em; }
+.kpi--main { background-image: linear-gradient(var(--color-surface), var(--color-surface)), var(--tile); }
+.kpi--main::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--color-primary); }
+.kpi--main .kpi__value { font-size: var(--text-display-size); line-height: 1.05; }
+.kpi__hint { font-size: var(--text-sm-size); color: var(--color-text-muted); }
+.since { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm-size); font-weight: 600; }
+.since .icon { width: 16px; height: 16px; }
+.since[data-sign="pos"] .icon { color: var(--color-positive); }
+.since[data-sign="neg"] .icon { color: var(--color-negative); }
+.meter { margin-top: 8px; height: 6px; background: var(--color-surface-sunken); box-shadow: inset 0 0 0 1px var(--color-border-strong); }
+.meter__fill { height: 100%; background: var(--color-primary); transform-origin: left; transform: scaleX(var(--ratio)); transition: --ratio var(--motion-duration-move) var(--motion-easing-move); }
+html[data-motion="reduced"] .meter__fill { transition: none; }
+.row { display: grid; grid-template-columns: 1.6fr 1fr; gap: 20px; }
+.link-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: 4px; border: 1px solid var(--color-border-strong); background: transparent; font-size: var(--text-sm-size); font-weight: 600; }
+.link-btn:hover { background: var(--color-surface-sunken); }
+.link-btn .icon { width: 18px; height: 18px; }
+#chart-table { margin-top: 12px; max-height: 240px; overflow: auto; }
+.chart__dot, .chart__end { rx: 0; }
+.recent__item { border-radius: 0; padding: 9px 4px; }
+.recent__badge { width: 28px; height: 28px; font-size: 12px; background: var(--color-primary-soft); color: var(--color-primary); font-family: var(--font-num); }
+.recent__amount { font-weight: 500; }
+.grid-meta { display: flex; gap: 20px; align-items: baseline; margin-bottom: 14px; flex-wrap: wrap; }
+.grid-meta strong { font: 500 24px/1 var(--font-num); }
+.grid-card { padding: 0; }
+.grid-wrap { border-radius: 6px; }
+.grid thead th.is-current { box-shadow: inset 0 3px 0 var(--color-primary); }
+.hint { color: var(--color-text-muted); font-size: var(--text-sm-size); margin-top: 12px; }
+kbd { font: 500 12px/1 var(--font-num); padding: 2px 6px; border: 1px solid var(--color-border-strong); border-radius: 3px; }
+.btn { font-weight: 600; }
+.toast { border-left: 4px solid var(--color-toast-action); }
+.toasts { left: auto; right: 24px; transform: none; width: min(480px, calc(100vw - 48px)); }
+@media (max-width: 1100px) { .kpis { grid-template-columns: 1fr 1fr; } .kpi--main { grid-column: 1 / -1; border-bottom: 1px solid var(--color-border); } .kpi--main + .kpi { border-left: 0; } .row { grid-template-columns: 1fr; } .status__band { display: none; } }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5"/><path d="M6 10v9h12v-9"/><path d="M10 19v-5h4v5"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6"/></symbol>
+  <symbol id="i-in" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19h14"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M12 15V4"/><path d="M7.5 8.5 12 4l4.5 4.5"/><path d="M5 19h14"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="13" rx="2.5"/><path d="M3.5 10h17"/><path d="M15.5 14.5h2"/></symbol>
+  <symbol id="i-import" viewBox="0 0 24 24"><path d="M7 3.5h7l4 4V20.5H7z"/><path d="M14 3.5v4h4"/><path d="M12.5 10.5v6"/><path d="m10 14 2.5 2.5L15 14"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-folder-check" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path pathLength="1" style="stroke-dasharray:1 1;stroke-dashoffset:var(--draw,0)" d="m9 13 2.2 2.2L15.5 11"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M19 12a7 7 0 0 1-12.2 4.7"/><path d="M5 12a7 7 0 0 1 12.2-4.7"/><path d="M17.5 3.8v3.9h-3.9"/><path d="M6.5 20.2v-3.9h3.9"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="6.5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="17.5" cy="12" r="1"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11.5" height="11.5" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6.5a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2H8"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 21 19.5H3z"/><path d="M12 10v4.5"/><path d="M12 17.2v.3"/></symbol>
+  <symbol id="i-folder-x" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="m10 11 4 4m0-4-4 4"/></symbol>
+  <symbol id="i-folder-key" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><circle cx="10" cy="13.2" r="1.8"/><path d="M11.8 13.2H16v1.8"/></symbol>
+  <symbol id="i-file-edit" viewBox="0 0 24 24"><path d="M13 20.5H6V3.5h7l4 4v3"/><path d="M13 3.5v4h4"/><path d="m14.5 19.5 5-5 1.5 1.5-5 5h-1.5z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path pathLength="1" style="stroke-dasharray:1 1;stroke-dashoffset:var(--draw,0)" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7.5 5 11.5l4 4"/><path d="M5 11.5h9.5a4.5 4.5 0 0 1 0 9H12"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 10h17M3.5 14.5h17M10 5v14"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19.5h16"/><path d="m5 15 4.5-4.5 3.5 3L19 7"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5.5"/><path d="m6.5 11 5.5-5.5 5.5 5.5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v13.5"/><path d="m6.5 13 5.5 5.5 5.5-5.5"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"/></symbol>
+</svg>
+
+<div class="demobar" role="region" aria-label="Controlos do protótipo (não fazem parte da app)">
+  <span class="demobar__tag">Protótipo · Direção C — Azulejo</span>
+  <button type="button" id="demo-theme" class="demobar__btn" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg><span>Tema escuro</span></button>
+  <button type="button" id="demo-motion" class="demobar__btn" aria-pressed="false"><span>Movimento reduzido</span></button>
+  <label class="demobar__field">Estado da pasta
+    <select id="demo-state">
+      <option value="saved">Guardado</option>
+      <option value="saving">A guardar…</option>
+      <option value="backup">Cópia criada</option>
+      <option value="permission">Pasta por autorizar</option>
+      <option value="external">Alterado fora da app</option>
+      <option value="limited">Modo limitado</option>
+      <option value="error">Erro ao guardar</option>
+      <option value="lost">Sem acesso à pasta</option>
+    </select>
+  </label>
+  <label class="demobar__check"><input type="checkbox" id="demo-fail"> A próxima gravação falha</label>
+  <button type="button" id="demo-replay" class="demobar__btn">Repetir entrada</button>
+  <nav class="demobar__dirs" aria-label="Outras direções"><a href="direcao-a.html">A</a><a href="direcao-b.html">B</a><a href="direcao-c.html" aria-current="page">C</a></nav>
+</div>
+<div class="app">
+  <aside class="rail" aria-label="Navegação">
+    <div class="rail__brand" title="Pé-de-meia"><svg viewBox="0 0 32 32" role="img" aria-label="Pé-de-meia" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 4h9v12.5l4.6 4.2a4.6 4.6 0 0 1-6.2 6.8L12.8 21.8A4 4 0 0 1 12 19.4z"/><path d="M12 8.5h9M12 12h9"/></svg></div>
+    <nav class="nav" aria-label="Páginas">
+      <button type="button" class="nav__item" data-nav="overview"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>Visão geral</button>
+      <button type="button" class="nav__item" data-nav="objetivos"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg>Objetivos</button>
+      <button type="button" class="nav__item" data-nav="receitas"><svg class="icon" aria-hidden="true"><use href="#i-in"/></svg>Receitas</button>
+      <button type="button" class="nav__item" data-nav="despesas"><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>Despesas</button>
+      <button type="button" class="nav__item" data-nav="contas"><svg class="icon" aria-hidden="true"><use href="#i-wallet"/></svg>Contas</button>
+      <button type="button" class="nav__item" data-nav="extrato"><svg class="icon" aria-hidden="true"><use href="#i-import"/></svg>Extrato</button>
+      <button type="button" class="nav__item" data-nav="definicoes"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Definições</button>
+    </nav>
+  </aside>
+  <div>
+    <div class="status" role="region" aria-label="Pasta">
+      <button type="button" id="storage" class="storage" data-tone="ok" popovertarget="storage-pop" aria-describedby="storage-hint">
+  <span class="storage__icon"><svg class="icon" aria-hidden="true"><use id="storage-icon" href="#i-folder-check"/></svg></span>
+  <span class="storage__text">
+    <span class="storage__folder">Casa Ferreira</span>
+    <span id="storage-label" class="storage__label">Guardado agora mesmo</span>
+  </span>
+</button>
+<span id="storage-hint" class="sr-only">Estado da pasta. Abre para ver detalhes.</span>
+      <span id="storage-live" class="sr-only" aria-live="polite"></span>
+      <span class="status__band" aria-hidden="true"></span>
+      <span class="status__who">Ana &amp; Bruno · dados de demonstração</span>
+    </div>
+    <main class="main" id="main">
+      <section data-view="overview" aria-labelledby="h-overview">
+        <header class="page-head">
+          <div><p class="eyebrow">15 dez 2026 · segunda-feira</p><h1 id="h-overview" tabindex="-1">Visão geral</h1></div>
+          <div class="add-wrap">
+            <button type="button" class="btn btn--primary js-add"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Adicionar despesa</button>
+            <span class="js-add-reason" hidden></span>
+          </div>
+        </header>
+        <div class="kpis" data-stagger>
+          <article class="kpi kpi--main">
+            <h2 class="kpi__label">Património hoje</h2>
+            <p class="kpi__value" data-flash><span id="kpi-networth">0,00 €</span></p>
+            <p id="kpi-since" class="since"></p>
+          </article>
+          <article class="kpi">
+            <h2 class="kpi__label">Saldo de dezembro</h2>
+            <p class="kpi__value" data-flash><span id="kpi-balance">0,00 €</span></p>
+            <p class="kpi__hint">Gastaste <span data-flash><span id="kpi-spent" class="num">0,00 €</span></span> dos <span id="kpi-income" class="num"></span> que entraram (vencimentos líquidos e subsídio de Natal).</p>
+            <div class="meter" id="kpi-meter" role="meter" aria-label="Parte das receitas já gasta" aria-valuemin="0" aria-valuemax="100"><div class="meter__fill"></div></div>
+          </article>
+          <article class="kpi">
+            <h2 class="kpi__label">Disponível</h2>
+            <p class="kpi__value" data-flash><span id="kpi-available">0,00 €</span></p>
+            <p class="kpi__hint">Nas contas à ordem, depois das despesas já registadas.</p>
+          </article>
+        </div>
+        <div class="row">
+          <article class="card" data-stagger>
+            <div class="card__head">
+              <div><h2 class="card__title" id="chart-title">Património em 2026</h2><p class="card__sub" id="chart-sum"></p></div>
+              <button type="button" class="link-btn" data-chart-table aria-expanded="false" aria-controls="chart-table"><svg class="icon" aria-hidden="true"><use href="#i-table"/></svg><span class="btn__label">Ver como tabela</span></button>
+            </div>
+            <div id="chart" class="chart"></div>
+            <div id="chart-table" hidden></div>
+          </article>
+          <article class="card" data-stagger>
+            <div class="card__head"><h2 class="card__title">Últimos movimentos</h2></div>
+            <ul id="recent" class="recent" aria-label="Últimas despesas de dezembro"></ul>
+          </article>
+        </div>
+      </section>
+
+      <section data-view="despesas" aria-labelledby="h-despesas" hidden>
+        <header class="page-head">
+          <div><p class="eyebrow">Dinheiro · 2026</p><h1 id="h-despesas" tabindex="-1">Despesas</h1></div>
+          <div class="add-wrap">
+            <button type="button" class="btn btn--primary js-add"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Adicionar despesa</button>
+            <span class="js-add-reason" hidden></span>
+          </div>
+        </header>
+        <div class="grid-meta">
+          <p>Dezembro até hoje <strong data-flash><span id="grid-month-total" class="num"></span></strong></p>
+          <p class="card__sub">Clica num valor para acrescentar uma despesa a esse mês.</p>
+        </div>
+        <div class="card grid-card">
+          <h2 id="grid-title" class="sr-only">Despesas por categoria e mês</h2>
+          <div id="grid" class="grid-wrap"></div>
+        </div>
+        <p class="hint">Teclado: <kbd>Tab</kbd> entra na grelha, <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> mudam de célula, <kbd>Enter</kbd> adiciona. Depois de adicionar, <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz.</p>
+      </section>
+    </main>
+  </div>
+</div>
+<dialog id="dlg" class="dialog" aria-labelledby="dlg-title" aria-describedby="dlg-desc">
+  <form id="add-form" class="dialog__card" novalidate>
+    <header class="dialog__head">
+      <div>
+        <h2 id="dlg-title" class="dialog__title">Adicionar despesa</h2>
+        <p id="dlg-desc" class="dialog__desc">Fica guardada na tua pasta «Casa Ferreira».</p>
+      </div>
+      <button type="button" class="icon-btn" data-close aria-label="Fechar"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </header>
+    <div id="f-error" class="banner banner--error" role="alert" hidden>
+      <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+      <p><strong>Não foi possível guardar.</strong> As tuas alterações continuam aqui. Tenta outra vez.</p>
+    </div>
+    <div class="field field--amount">
+      <label for="f-amount">Valor</label>
+      <div class="amount-input">
+        <input id="f-amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-describedby="f-amount-err" required>
+        <span class="amount-input__suffix" aria-hidden="true">€</span>
+      </div>
+      <p id="f-amount-err" class="field__error" hidden></p>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label for="f-cat">Categoria</label>
+        <select id="f-cat" name="cat"></select>
+      </div>
+      <div class="field">
+        <label for="f-month">Mês</label>
+        <select id="f-month" name="month"></select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="f-note">Descrição <span class="field__opt">(opcional)</span></label>
+      <input id="f-note" name="note" autocomplete="off" placeholder="Por exemplo: compras da semana">
+    </div>
+    <footer class="dialog__foot">
+      <button type="button" class="btn btn--ghost" data-close>Cancelar</button>
+      <button type="submit" id="f-submit" class="btn btn--primary" data-state="idle">
+        <span class="btn__state btn__state--idle"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span class="btn__text">Adicionar</span></span>
+        <span class="btn__state btn__state--saving" aria-hidden="true"><span class="spinner"></span>A guardar…</span>
+        <span class="btn__state btn__state--done" aria-hidden="true"><svg class="icon icon--check" aria-hidden="true"><use href="#i-check"/></svg>Adicionada</span>
+      </button>
+    </footer>
+  </form>
+</dialog>
+<div id="toasts" class="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
+<div id="sr-alert" class="sr-only" role="alert"></div>
+<div id="storage-pop" class="storage-pop" popover aria-label="Estado da pasta">
+  <div class="storage-pop__inner">
+    <p class="storage-pop__title"><svg class="icon" aria-hidden="true"><use id="storage-pop-icon" href="#i-folder-check"/></svg><span id="storage-pop-title">Guardado</span></p>
+    <p id="storage-pop-detail" class="storage-pop__detail"></p>
+    <div id="storage-pop-actions" class="storage-pop__actions"></div>
+    <p class="storage-pop__privacy">Os teus números ficam na tua pasta e não chegam aos servidores do Pé-de-meia. <a href="#" data-demo-link>Como funciona</a></p>
+  </div>
+</div>
+<script>window.DIRCFG = { pageShift: [16, 0], listShift: -6, chartCurve: false };</script>
+<script>/* Pé-de-meia · protótipo de direção visual. Dados inventados. Sem pedidos de rede. */
+(() => {
+  'use strict';
+  const CFG = Object.assign({ pageShift: [0, 8], dialogScale: 0.96, listShift: -8, chartCurve: true }, window.DIRCFG || {});
+  const root = document.documentElement;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  /* ---------- preferências: tema e movimento ---------- */
+  const mqMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const mqDark = matchMedia('(prefers-color-scheme: dark)');
+  let motionOverride = null, themeOverride = null;
+  const applyPrefs = () => {
+    root.dataset.motion = motionOverride ?? (mqMotion.matches ? 'reduced' : 'full');
+    root.dataset.theme = themeOverride ?? (mqDark.matches ? 'dark' : 'light');
+    const tb = $('#demo-theme'), mb = $('#demo-motion');
+    if (tb) { tb.setAttribute('aria-pressed', String(root.dataset.theme === 'dark')); }
+    if (mb) { mb.setAttribute('aria-pressed', String(root.dataset.motion === 'reduced')); }
+  };
+  mqMotion.addEventListener('change', applyPrefs);
+  mqDark.addEventListener('change', applyPrefs);
+  applyPrefs();
+  const reduced = () => root.dataset.motion === 'reduced';
+  const cssMs = (name, fallback) => {
+    const v = getComputedStyle(root).getPropertyValue(name).trim();
+    if (!v) return fallback;
+    return v.endsWith('ms') ? parseFloat(v) : parseFloat(v) * 1000;
+  };
+  const cssVal = (name, fallback) => getComputedStyle(root).getPropertyValue(name).trim() || fallback;
+  const D = (n) => cssMs('--motion-duration-' + n, 200);
+  const E = (n) => cssVal('--motion-easing-' + n, 'ease-out');
+
+  /* ---------- formatação pt-PT ---------- */
+  const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const MS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const YEAR = 2026, CUR = 11;
+  let nf;
+  try { nf = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', useGrouping: 'always', minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  catch { nf = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 }); }
+  const eur = (v) => nf.format(v).replace('-', '−');
+  const signed = (v) => (v > 0 ? '+' : '') + eur(v);
+  const cnf = new Intl.NumberFormat('pt-PT', { notation: 'compact', maximumFractionDigits: 1 });
+  const eurShort = (v) => cnf.format(v) + ' €';
+  const hhmm = () => new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+  const parseAmount = (s) => {
+    const t = String(s).trim().replace(/\s|€/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+    if (!/^\d+(\.\d{1,2})?$/.test(t)) return NaN;
+    return Math.round(parseFloat(t) * 100) / 100;
+  };
+
+  /* ---------- dados inventados ---------- */
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const CATS = [
+    { id: 'super', name: 'Supermercado', sec: 'Regulares', base: 520, v: 90 },
+    { id: 'renda', name: 'Renda da casa', sec: 'Regulares', base: 850, v: 0 },
+    { id: 'luz', name: 'Eletricidade e gás', sec: 'Regulares', base: 92, v: 38 },
+    { id: 'agua', name: 'Água', sec: 'Regulares', base: 31, v: 9 },
+    { id: 'net', name: 'Internet e telemóvel', sec: 'Regulares', base: 54.99, v: 0 },
+    { id: 'comb', name: 'Combustível', sec: 'Regulares', base: 138, v: 42 },
+    { id: 'escola', name: 'Escola e ATL', sec: 'Regulares', base: 185, v: 0, off: [7] },
+    { id: 'saude', name: 'Saúde', sec: 'Regulares', base: 38, v: 64 },
+    { id: 'rest', name: 'Restaurantes e cafés', sec: 'Regulares', base: 104, v: 56 },
+    { id: 'obras', name: 'Obras na cozinha', sec: 'Extraordinárias', only: { 3: 1200, 4: 2350.5, 5: 480 } },
+    { id: 'seguro', name: 'Seguro do carro', sec: 'Extraordinárias', only: { 8: 312.4 } },
+  ];
+  const vals = {};
+  for (const c of CATS) {
+    vals[c.id] = MS.map((_, m) => {
+      if (c.only) return c.only[m] || 0;
+      if (c.off && c.off.includes(m)) return 0;
+      let x = c.base + (c.v ? (rnd() - 0.4) * c.v : 0);
+      if (m === CUR) x = c.id === 'renda' || c.id === 'net' || c.id === 'escola' ? x : x * 0.48;
+      return Math.round(x * 100) / 100;
+    });
+  }
+  const INCOME_DEC = 5120; // inclui subsídio de Natal
+  const NW_HIST = [38210.4, 38935.1, 39402.75, 38716.2, 37648.9, 38391.3, 39502.6, 40118.45, 40306.1, 41047.8, 41889.35];
+  const AVAIL_BASE = 1342.6;
+  const monthTotal = (m) => CATS.reduce((s, c) => s + vals[c.id][m], 0);
+  const catTotal = (id) => vals[id].reduce((s, x) => s + x, 0);
+  const kpis = () => {
+    const bal = INCOME_DEC - monthTotal(CUR);
+    return { networth: NW_HIST[10] + bal, balance: bal, available: AVAIL_BASE + bal, spent: monthTotal(CUR) };
+  };
+  const nwSeries = () => [...NW_HIST, kpis().networth];
+  let recent = [
+    { id: 'r1', note: 'Compras da semana', cat: 'super', amount: 63.42, day: 14 },
+    { id: 'r2', note: 'Abastecimento', cat: 'comb', amount: 48.1, day: 12 },
+    { id: 'r3', note: 'Farmácia', cat: 'saude', amount: 12.9, day: 11 },
+    { id: 'r4', note: 'Fatura da luz', cat: 'luz', amount: 44.35, day: 9 },
+  ];
+  const catName = (id) => CATS.find((c) => c.id === id).name;
+  const catSec = (id) => CATS.find((c) => c.id === id).sec;
+
+  /* ---------- números animados ---------- */
+  function setNumber(el, to, { animate = false, from, format = eur } = {}) {
+    if (!el) return;
+    const start = from ?? (el._v ?? to);
+    el._v = to;
+    if (el._raf) cancelAnimationFrame(el._raf);
+    const reading = el.contains(document.activeElement); // nunca mexer no que o utilizador está a ler/focar
+    if (!animate || reduced() || reading || start === to) {
+      el.textContent = format(to);
+      if (animate && start !== to) flash(el);
+      return;
+    }
+    const dur = D('count');
+    const t0 = performance.now();
+    const ease = (t) => 1 - Math.pow(1 - t, 3);
+    el.setAttribute('aria-busy', 'true');
+    const step = (now) => {
+      const t = Math.min(1, (now - t0) / dur);
+      el.textContent = format(start + (to - start) * ease(t));
+      if (t < 1) el._raf = requestAnimationFrame(step);
+      else { el.textContent = format(to); el.removeAttribute('aria-busy'); }
+    };
+    el._raf = requestAnimationFrame(step);
+    flash(el);
+  }
+  function flash(el) {
+    const host = el.closest('[data-flash]') || el;
+    host.classList.remove('is-flash');
+    void host.offsetWidth; // reinicia a animação (só neste elemento)
+    host.classList.add('is-flash');
+    clearTimeout(host._ft);
+    host._ft = setTimeout(() => host.classList.remove('is-flash'), 1800);
+  }
+
+  /* ---------- KPIs ---------- */
+  const LAST_VISIT = { networth: 44987.95, balance: 3412.3, available: 4754.9 };
+  function renderKpis({ animate = false, fromLastVisit = false } = {}) {
+    const k = kpis();
+    for (const key of ['networth', 'balance', 'available']) {
+      const el = $('#kpi-' + key);
+      setNumber(el, k[key], { animate, from: fromLastVisit ? LAST_VISIT[key] : undefined, format: key === 'balance' ? signed : eur });
+    }
+    const since = $('#kpi-since');
+    if (since) {
+      const d = k.networth - LAST_VISIT.networth;
+      since.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-${d >= 0 ? 'up' : 'down'}"/></svg><span>${signed(d)} desde a última visita (3 dez)</span>`;
+      since.dataset.sign = d >= 0 ? 'pos' : 'neg';
+    }
+    const sp = $('#kpi-spent'); if (sp) setNumber(sp, k.spent, { animate: animate && !fromLastVisit });
+    const inc = $('#kpi-income'); if (inc) inc.textContent = eur(INCOME_DEC);
+    const meter = $('#kpi-meter');
+    if (meter) {
+      const ratio = Math.min(1, k.spent / INCOME_DEC);
+      meter.style.setProperty('--ratio', ratio.toFixed(4));
+      meter.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+      meter.setAttribute('aria-valuetext', `${Math.round(ratio * 100)}% das receitas de dezembro já gastos`);
+    }
+  }
+
+  /* ---------- gráfico de património ---------- */
+  const CH = { w: 640, h: 230, l: 56, r: 16, t: 16, b: 30, min: 35000, max: 50000 };
+  const cx = (i) => CH.l + (i * (CH.w - CH.l - CH.r)) / 11;
+  const cy = (v) => CH.t + (1 - (v - CH.min) / (CH.max - CH.min)) * (CH.h - CH.t - CH.b);
+  function linePath(s) {
+    if (!CFG.chartCurve) return s.map((v, i) => `${i ? 'L' : 'M'}${cx(i).toFixed(1)},${cy(v).toFixed(1)}`).join('');
+    let d = `M${cx(0).toFixed(1)},${cy(s[0]).toFixed(1)}`;
+    for (let i = 1; i < s.length; i++) {
+      const x0 = cx(i - 1), x1 = cx(i), y0 = cy(s[i - 1]), y1 = cy(s[i]), mx = (x0 + x1) / 2;
+      d += `C${mx.toFixed(1)},${y0.toFixed(1)} ${mx.toFixed(1)},${y1.toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)}`;
+    }
+    return d;
+  }
+  const areaPath = (s) => `${linePath(s)}L${cx(11).toFixed(1)},${CH.h - CH.b}L${cx(0).toFixed(1)},${CH.h - CH.b}Z`;
+  let chartFocus = 11;
+  function buildChart() {
+    const host = $('#chart'); if (!host) return;
+    const s = nwSeries();
+    const ticks = [35000, 40000, 45000, 50000];
+    host.innerHTML = `
+      <svg class="chart__svg" viewBox="0 0 ${CH.w} ${CH.h}" role="img" aria-labelledby="chart-title chart-sum" focusable="false">
+        <defs><linearGradient id="chart-grad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" class="chart__stop1"/><stop offset="1" class="chart__stop2"/></linearGradient></defs>
+        <g class="chart__grid">${ticks.map((t) => `<line x1="${CH.l}" x2="${CH.w - CH.r}" y1="${cy(t)}" y2="${cy(t)}"/><text x="${CH.l - 8}" y="${cy(t) + 4}" text-anchor="end">${eurShort(t)}</text>`).join('')}</g>
+        <g class="chart__x">${MS.map((m, i) => `<text x="${cx(i)}" y="${CH.h - 8}" text-anchor="middle">${m}</text>`).join('')}</g>
+        <path class="chart__area" d="${areaPath(s)}" style="d: path('${areaPath(s)}')"/>
+        <path class="chart__line" d="${linePath(s)}" style="d: path('${linePath(s)}')" pathLength="1"/>
+        <g class="chart__cursor" aria-hidden="true"><line class="chart__cursor-line" x1="0" x2="0" y1="${CH.t}" y2="${CH.h - CH.b}"/><circle class="chart__dot" r="5"/></g>
+        <circle class="chart__end" r="5" cx="${cx(11)}" cy="${cy(s[11])}"/>
+      </svg>
+      <div class="chart__tip" aria-hidden="true"><span class="chart__tip-m"></span><strong class="chart__tip-v"></strong></div>
+      <div class="chart__hit" tabindex="0" role="slider" aria-label="Património por mês" aria-valuemin="1" aria-valuemax="12" aria-valuenow="12" aria-valuetext="dezembro de 2026"></div>`;
+    const hit = $('.chart__hit', host);
+    const show = (i) => {
+      chartFocus = i;
+      const v = nwSeries()[i];
+      host.classList.add('is-hover');
+      const cur = $('.chart__cursor', host);
+      cur.setAttribute('transform', `translate(${cx(i)},0)`);
+      $('.chart__dot', host).setAttribute('cy', cy(v));
+      const tip = $('.chart__tip', host);
+      $('.chart__tip-m', tip).textContent = `${MONTHS[i]} ${YEAR}`;
+      $('.chart__tip-v', tip).textContent = eur(v);
+      const r = host.getBoundingClientRect();
+      const px = (cx(i) / CH.w) * r.width, py = (cy(v) / CH.h) * r.height;
+      const tw = tip.offsetWidth;
+      const x = Math.max(0, Math.min(r.width - tw, px - tw / 2));
+      tip.style.transform = `translate(${x}px, ${Math.max(0, py - 64)}px)`;
+      hit.setAttribute('aria-valuenow', String(i + 1));
+      hit.setAttribute('aria-valuetext', `${MONTHS[i]} de ${YEAR}: ${eur(v)}`);
+    };
+    const hide = () => host.classList.remove('is-hover');
+    hit.addEventListener('pointermove', (e) => {
+      const r = hit.getBoundingClientRect();
+      const x = ((e.clientX - r.left) / r.width) * CH.w;
+      const i = Math.max(0, Math.min(11, Math.round(((x - CH.l) / (CH.w - CH.l - CH.r)) * 11)));
+      show(i);
+    });
+    hit.addEventListener('pointerleave', () => { if (document.activeElement !== hit) hide(); });
+    hit.addEventListener('focus', () => show(chartFocus));
+    hit.addEventListener('blur', hide);
+    hit.addEventListener('keydown', (e) => {
+      const map = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: -1, ArrowUp: 1 };
+      if (e.key in map) { e.preventDefault(); show(Math.max(0, Math.min(11, chartFocus + map[e.key]))); }
+      if (e.key === 'Home') { e.preventDefault(); show(0); }
+      if (e.key === 'End') { e.preventDefault(); show(11); }
+    });
+    renderChartTable();
+    updateChartSummary();
+  }
+  function drawInChart() {
+    const host = $('#chart'); if (!host) return;
+    host.classList.remove('is-drawn');
+    void host.offsetWidth;
+    host.classList.add('is-drawn');
+  }
+  function updateChart() {
+    const host = $('#chart'); if (!host) return;
+    const s = nwSeries();
+    const line = $('.chart__line', host), area = $('.chart__area', host), end = $('.chart__end', host);
+    line.style.d = `path('${linePath(s)}')`; line.setAttribute('d', linePath(s));
+    area.style.d = `path('${areaPath(s)}')`; area.setAttribute('d', areaPath(s));
+    end.style.transform = `translateY(${cy(s[11]) - parseFloat(end.getAttribute('cy'))}px)`;
+    renderChartTable();
+    updateChartSummary();
+  }
+  function updateChartSummary() {
+    const el = $('#chart-sum'); if (!el) return;
+    const s = nwSeries();
+    el.textContent = `Subiu de ${eur(s[0])} em janeiro para ${eur(s[11])} em dezembro.`;
+  }
+  function renderChartTable() {
+    const t = $('#chart-table'); if (!t) return;
+    const s = nwSeries();
+    t.innerHTML = `<table class="mini-table"><caption class="sr-only">Património por mês, ${YEAR}</caption><thead><tr><th scope="col">Mês</th><th scope="col" class="num">Património</th></tr></thead><tbody>${s.map((v, i) => `<tr><th scope="row">${MONTHS[i]}</th><td class="num">${eur(v)}</td></tr>`).join('')}</tbody></table>`;
+  }
+
+  /* ---------- últimos movimentos (inserir/remover com FLIP) ---------- */
+  function recentItem(r) {
+    const li = document.createElement('li');
+    li.className = 'recent__item';
+    li.dataset.id = r.id;
+    li.innerHTML = `<span class="recent__badge" aria-hidden="true">${catName(r.cat).slice(0, 1)}</span>
+      <span class="recent__main"><span class="recent__note">${r.note || catName(r.cat)}</span><span class="recent__meta">${catName(r.cat)}${catSec(r.cat) === 'Extraordinárias' ? ' · Extraordinária' : ''} · ${r.day} ${MS[r.month ?? CUR]}</span></span>
+      <span class="recent__amount num">${eur(-r.amount)}</span>`;
+    return li;
+  }
+  function renderRecent() {
+    const ul = $('#recent'); if (!ul) return;
+    ul.replaceChildren(...recent.slice(0, 5).map(recentItem));
+  }
+  function flip(container, mutate) {
+    const before = new Map([...container.children].map((el) => [el, el.getBoundingClientRect().top]));
+    mutate();
+    if (reduced()) return;
+    for (const el of container.children) {
+      if (!before.has(el)) continue;
+      const dy = before.get(el) - el.getBoundingClientRect().top;
+      if (Math.abs(dy) > 0.5) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: D('move'), easing: E('move') });
+    }
+  }
+  function insertRecent(r) {
+    const ul = $('#recent'); if (!ul) return;
+    recent.unshift(r);
+    const li = recentItem(r);
+    flip(ul, () => {
+      ul.prepend(li);
+      while (ul.children.length > 5) ul.lastElementChild.remove();
+    });
+    li.classList.add('is-new');
+    if (reduced()) li.animate([{ opacity: 0 }, { opacity: 1 }], { duration: D('fade'), easing: 'linear' });
+    else li.animate([{ opacity: 0, transform: `translateY(${CFG.listShift}px) scale(.98)` }, { opacity: 1, transform: 'none' }], { duration: D('enter'), easing: E('enter') });
+    setTimeout(() => li.classList.remove('is-new'), 2000);
+  }
+  async function removeRecent(id) {
+    const ul = $('#recent');
+    recent = recent.filter((r) => r.id !== id);
+    if (!ul) return;
+    const li = ul.querySelector(`[data-id="${id}"]`);
+    if (li) {
+      const a = reduced()
+        ? li.animate([{ opacity: 1 }, { opacity: 0 }], { duration: D('fade'), fill: 'forwards' })
+        : li.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(16px)' }], { duration: D('exit'), easing: E('exit'), fill: 'forwards' });
+      await a.finished;
+    }
+    flip(ul, () => {
+      if (li) li.remove();
+      const shown = new Set([...ul.children].map((x) => x.dataset.id));
+      const next = recent.slice(0, 5).find((r) => !shown.has(r.id));
+      if (next && ul.children.length < 5) ul.append(recentItem(next));
+    });
+  }
+
+  /* ---------- grelha de despesas ---------- */
+  const cellEls = {};
+  function buildGrid() {
+    const host = $('#grid'); if (!host) return;
+    const secs = ['Regulares', 'Extraordinárias'];
+    let html = `<table class="grid" aria-labelledby="grid-title"><thead><tr><th scope="col" class="grid__cat">Categoria</th>`;
+    MS.map((m, i) => { html += `<th scope="col" class="num${i === CUR ? ' is-current' : ''}"${i === CUR ? ' aria-current="date"' : ''}><span>${m}</span>${i === CUR ? '<span class="grid__now">este mês</span>' : ''}</th>`; });
+    html += `<th scope="col" class="num grid__total">Total</th></tr></thead>`;
+    for (const sec of secs) {
+      html += `<tbody><tr class="grid__sec"><th scope="rowgroup" colspan="14"><span class="grid__sec-label">${sec === 'Extraordinárias' ? '<span class="tag">Extraordinária</span> Despesas que acontecem só algumas vezes' : 'Regulares · todos os meses'}</span></th></tr>`;
+      for (const c of CATS.filter((x) => x.sec === sec)) {
+        html += `<tr data-cat="${c.id}"><th scope="row" class="grid__cat">${c.name}</th>`;
+        MS.forEach((m, i) => {
+          const v = vals[c.id][i];
+          html += `<td class="num${i === CUR ? ' is-current' : ''}" data-flash><button type="button" class="cell" tabindex="-1" data-cat="${c.id}" data-m="${i}" aria-label="${c.name}, ${MONTHS[i]}: ${v ? eur(v) : 'sem valor'}. Adicionar despesa">${v ? eur(v) : '<span class="cell__empty">—</span>'}</button></td>`;
+        });
+        html += `<td class="num grid__total" data-flash data-total="${c.id}">${eur(catTotal(c.id))}</td></tr>`;
+      }
+      html += `</tbody>`;
+    }
+    html += `<tfoot><tr><th scope="row" class="grid__cat">Total do mês</th>${MS.map((m, i) => `<td class="num${i === CUR ? ' is-current' : ''}" data-flash data-mtotal="${i}">${eur(monthTotal(i))}</td>`).join('')}<td class="num grid__total" data-gtotal data-flash>${eur(MS.reduce((s, _, i) => s + monthTotal(i), 0))}</td></tr></tfoot></table>`;
+    host.innerHTML = html;
+    $$('.cell', host).forEach((b) => {
+      (cellEls[b.dataset.cat] ||= [])[+b.dataset.m] = b;
+      b._v = vals[b.dataset.cat][+b.dataset.m];
+    });
+    const first = cellEls.super[CUR]; first.tabIndex = 0;
+    host.addEventListener('click', (e) => {
+      const b = e.target.closest('.cell'); if (!b) return;
+      openAdd({ cat: b.dataset.cat, month: +b.dataset.m, opener: b });
+    });
+    host.addEventListener('keydown', (e) => {
+      const b = e.target.closest('.cell'); if (!b) return;
+      const rows = CATS.map((c) => c.id);
+      let r = rows.indexOf(b.dataset.cat), m = +b.dataset.m;
+      const k = e.key;
+      if (k === 'ArrowRight') m = Math.min(11, m + 1);
+      else if (k === 'ArrowLeft') m = Math.max(0, m - 1);
+      else if (k === 'ArrowDown') r = Math.min(rows.length - 1, r + 1);
+      else if (k === 'ArrowUp') r = Math.max(0, r - 1);
+      else if (k === 'Home') m = 0;
+      else if (k === 'End') m = 11;
+      else return;
+      e.preventDefault();
+      const nb = cellEls[rows[r]][m];
+      b.tabIndex = -1; nb.tabIndex = 0; nb.focus();
+      nb.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+    });
+  }
+  function updateGridCell(cat, m, animate) {
+    const b = cellEls[cat]?.[m]; if (!b) return;
+    const v = vals[cat][m];
+    const c = CATS.find((x) => x.id === cat);
+    b.setAttribute('aria-label', `${c.name}, ${MONTHS[m]}: ${v ? eur(v) : 'sem valor'}. Adicionar despesa`);
+    if (!v) { b._v = 0; b.innerHTML = '<span class="cell__empty">—</span>'; flash(b); }
+    else setNumber(b, v, { animate });
+    const tot = $(`[data-total="${cat}"]`); if (tot) setNumber(tot, catTotal(cat), { animate });
+    const mt = $(`[data-mtotal="${m}"]`); if (mt) setNumber(mt, monthTotal(m), { animate });
+    const gt = $('[data-gtotal]'); if (gt) setNumber(gt, MS.reduce((s, _, i) => s + monthTotal(i), 0), { animate: false });
+    const sum = $('#grid-month-total'); if (sum) setNumber(sum, monthTotal(CUR), { animate });
+  }
+
+  /* ---------- navegação entre páginas ---------- */
+  let current = 'overview';
+  const entered = new Set();
+  async function go(view, { focus = true } = {}) {
+    if (view === current) return;
+    const from = $(`[data-view="${current}"]`), to = $(`[data-view="${view}"]`);
+    $$('[data-nav]').forEach((b) => { if (b.dataset.nav === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    current = view;
+    if (reduced()) {
+      await from.animate([{ opacity: 1 }, { opacity: 0 }], { duration: D('fade') / 2, fill: 'forwards' }).finished;
+      from.hidden = true; from.getAnimations().forEach((a) => a.cancel());
+      to.hidden = false;
+      to.animate([{ opacity: 0 }, { opacity: 1 }], { duration: D('fade'), easing: 'linear' });
+    } else {
+      const [sx, sy] = CFG.pageShift;
+      await from.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translate(${-sx / 2}px, ${-sy / 2}px)` }], { duration: D('exit'), easing: E('exit'), fill: 'forwards' }).finished;
+      from.hidden = true; from.getAnimations().forEach((a) => a.cancel());
+      to.hidden = false;
+      to.animate([{ opacity: 0, transform: `translate(${sx}px, ${sy}px)` }, { opacity: 1, transform: 'none' }], { duration: D('page'), easing: E('enter') });
+    }
+    if (focus) $('h1', to)?.focus({ preventScroll: true });
+    onEnter(view);
+  }
+  function onEnter(view) {
+    if (entered.has(view)) return;
+    entered.add(view);
+    if (view === 'overview') {
+      const cards = $$('[data-view="overview"] [data-stagger]');
+      if (!reduced()) cards.forEach((c, i) => c.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: D('enter'), delay: i * D('stagger'), easing: E('enter'), fill: 'backwards' }));
+      renderKpis({ animate: true, fromLastVisit: true });
+      setTimeout(drawInChart, reduced() ? 0 : D('stagger') * 2);
+    }
+    if (view === 'despesas') {
+      const t = $('#grid .grid');
+      if (t && !reduced()) t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: D('enter'), easing: 'linear' });
+    }
+  }
+
+  /* ---------- indicador de armazenamento ---------- */
+  const STATES = {
+    saved: { icon: 'i-folder-check', tone: 'ok', label: () => 'Guardado agora mesmo', title: 'Tudo guardado',
+      detail: () => `Tudo guardado em «Casa Ferreira». Última cópia de segurança às ${lastBackup}.`, actions: ['Ver cópias de segurança', 'Mostrar a pasta'] },
+    saving: { icon: 'i-sync', tone: 'busy', label: () => 'A guardar…', title: 'A guardar', detail: () => 'A guardar na pasta «Casa Ferreira».', actions: [] },
+    backup: { icon: 'i-copy', tone: 'ok', label: () => `Cópia às ${lastBackup}`, title: 'Cópia de segurança criada',
+      detail: () => `Foi feita uma cópia de segurança às ${lastBackup}, na mesma pasta.`, actions: ['Ver cópias de segurança'] },
+    permission: { icon: 'i-folder-key', tone: 'warn', label: () => 'Pasta por autorizar', title: 'Pasta por autorizar',
+      detail: () => 'O navegador precisa da tua autorização para abrir «Casa Ferreira».', actions: ['*Abrir pasta'], block: true },
+    external: { icon: 'i-file-edit', tone: 'warn', label: () => 'Alterado fora da app', title: 'Alterado fora da app',
+      detail: () => 'O ficheiro de dados foi alterado noutro programa (por exemplo, no Excel) às 15:40.', actions: ['*Usar a versão do ficheiro'], block: true },
+    limited: { icon: 'i-download', tone: 'warn', label: () => 'Modo limitado · 3 alterações por descarregar', title: 'Modo limitado',
+      detail: () => 'Neste navegador a app não guarda na pasta. Descarrega o ficheiro para não perderes as alterações.', actions: ['*Descarregar ficheiro'] },
+    error: { icon: 'i-alert', tone: 'error', label: () => 'Erro ao guardar', title: 'Erro ao guardar',
+      detail: () => 'Não foi possível guardar a última alteração. As tuas alterações continuam aqui. O disco está cheio.', actions: ['*Tentar outra vez', 'Descarregar ficheiro'] },
+    lost: { icon: 'i-folder-x', tone: 'error', label: () => 'Sem acesso à pasta', title: 'Sem acesso à pasta',
+      detail: () => 'O navegador deixou de ter acesso a «Casa Ferreira» (a pasta pode ter sido movida, apagada ou o disco desligado). As alterações que ainda não foram guardadas continuam aqui.', actions: ['*Dar acesso outra vez', 'Escolher outra pasta', 'Descarregar ficheiro'], block: true },
+  };
+  let storageState = 'saved', lastBackup = hhmm(), savedAt = Date.now();
+  function setStorage(state, { announce = true } = {}) {
+    const s = STATES[state]; if (!s) return;
+    const prev = storageState;
+    storageState = state;
+    const btn = $('#storage'); if (!btn) return;
+    const icon = $('#storage-icon'), label = $('#storage-label'), wrap = $('.storage__icon', btn);
+    const swap = () => {
+      icon.setAttribute('href', '#' + s.icon);
+      label.textContent = s.label();
+      btn.dataset.tone = s.tone;
+      btn.dataset.state = state;
+    };
+    if (reduced() || prev === state) swap();
+    else {
+      const out = [wrap, label].map((el) => el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-4px)' }], { duration: D('exit') * 0.6, easing: E('exit'), fill: 'forwards' }));
+      Promise.all(out.map((a) => a.finished)).then(() => {
+        swap(); out.forEach((a) => a.cancel());
+        [wrap, label].forEach((el) => el.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: D('enter') * 0.8, easing: E('enter') }));
+      });
+    }
+    if (state === 'saved') { btn.classList.remove('is-saved'); void btn.offsetWidth; btn.classList.add('is-saved'); savedAt = Date.now(); }
+    $('#storage-pop-icon')?.setAttribute('href', '#' + s.icon);
+    $('#storage-pop-title').textContent = s.title;
+    $('#storage-pop-detail').textContent = s.detail();
+    $('#storage-pop-actions').innerHTML = s.actions.map((a) => `<button type="button" class="btn ${a.startsWith('*') ? 'btn--primary' : 'btn--ghost'} btn--sm" data-act="${a.replace('*', '')}">${a.replace('*', '')}</button>`).join('');
+    $('#storage-pop').dataset.tone = s.tone;
+    const blocked = !!s.block;
+    $$('.js-add').forEach((b) => { b.toggleAttribute('aria-disabled', blocked); if (blocked) b.setAttribute('aria-disabled', 'true'); b.dataset.reason = blocked ? s.label() : ''; });
+    $$('.js-add-reason').forEach((el) => { el.textContent = blocked ? s.label() : ''; el.hidden = !blocked; });
+    if (announce && state !== 'saving') {
+      if (s.tone === 'error') { $('#sr-alert').textContent = ''; setTimeout(() => ($('#sr-alert').textContent = `${s.title}. ${s.detail()}`), 50); }
+      else { const live = $('#storage-live'); if (live) live.textContent = s.label(); }
+    }
+    const sel = $('#demo-state'); if (sel && sel.value !== state) sel.value = state;
+  }
+  setInterval(() => {
+    if (storageState !== 'saved') return;
+    const min = Math.floor((Date.now() - savedAt) / 60000);
+    if (min >= 1) $('#storage-label').textContent = min < 60 ? `Guardado há ${min} min` : `Guardado às ${new Date(savedAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}`;
+  }, 15000);
+  function placePopover() {
+    const pop = $('#storage-pop'), btn = $('#storage');
+    const r = btn.getBoundingClientRect();
+    const w = Math.min(360, innerWidth - 24);
+    pop.style.width = w + 'px';
+    let left = Math.min(innerWidth - w - 12, Math.max(12, r.left));
+    let top = r.bottom + 8;
+    if (top + 260 > innerHeight) top = Math.max(12, r.top - 8 - pop.offsetHeight);
+    pop.style.left = left + 'px'; pop.style.top = top + 'px';
+  }
+
+  /* ---------- toasts com desfazer ---------- */
+  let activeToast = null;
+  function toast({ msg, undo, tone = 'ok' }) {
+    const host = $('#toasts');
+    if (activeToast) dismiss(activeToast, true);
+    const t = document.createElement('div');
+    t.className = 'toast';
+    t.dataset.tone = tone;
+    const dur = undo ? D('toast-undo') : D('toast');
+    t.innerHTML = `<svg class="icon toast__icon" aria-hidden="true"><use href="#${tone === 'error' ? 'i-alert' : 'i-check'}"/></svg>
+      <p class="toast__msg">${msg}</p>
+      ${undo ? `<button type="button" class="toast__undo"><svg class="icon" aria-hidden="true"><use href="#i-undo"/></svg>Desfazer</button><span class="toast__secs" aria-hidden="true"></span>` : ''}
+      <button type="button" class="toast__close" aria-label="Fechar aviso"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+      <span class="toast__bar" aria-hidden="true"></span>`;
+    host.append(t);
+    activeToast = t;
+    if (reduced()) t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: D('fade') });
+    else t.animate([{ opacity: 0, transform: 'translateY(16px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: D('enter'), easing: E('pop') });
+    const bar = $('.toast__bar', t);
+    const timer = bar.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: dur, easing: 'linear', fill: 'forwards' });
+    t._timer = timer;
+    const secs = $('.toast__secs', t);
+    const tick = () => { if (!secs || !t.isConnected) return; const left = Math.ceil((dur - (timer.currentTime || 0)) / 1000); secs.textContent = `${Math.max(0, left)} s`; };
+    t._tick = setInterval(tick, 250); tick();
+    timer.onfinish = () => dismiss(t);
+    const pause = () => timer.pause(), resume = () => { if (!t.matches(':hover') && !t.contains(document.activeElement)) timer.play(); };
+    t.addEventListener('pointerenter', pause); t.addEventListener('pointerleave', resume);
+    t.addEventListener('focusin', pause); t.addEventListener('focusout', () => setTimeout(resume, 0));
+    $('.toast__close', t).onclick = () => dismiss(t);
+    if (undo) { const u = $('.toast__undo', t); u.onclick = () => { dismiss(t, true); undo(); }; t._undo = undo; }
+    return t;
+  }
+  function dismiss(t, quick = false) {
+    if (!t || t._gone) return;
+    t._gone = true; clearInterval(t._tick);
+    if (activeToast === t) activeToast = null;
+    const a = reduced() || quick
+      ? t.animate([{ opacity: 1 }, { opacity: 0 }], { duration: quick ? 90 : D('fade'), fill: 'forwards' })
+      : t.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(8px)' }], { duration: D('exit'), easing: E('exit'), fill: 'forwards' });
+    a.finished.then(() => t.remove());
+  }
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && activeToast?._undo && !e.target.closest('input,textarea,select')) {
+      e.preventDefault(); const u = activeToast._undo; dismiss(activeToast, true); u();
+    }
+  });
+
+  /* ---------- diálogo "Adicionar despesa" ---------- */
+  const dlg = $('#dlg');
+  let opener = null, busy = false, uid = 10;
+  function fillSelects() {
+    const fc = $('#f-cat');
+    fc.innerHTML = ['Regulares', 'Extraordinárias'].map((sec) => `<optgroup label="${sec === 'Extraordinárias' ? 'Extraordinárias' : 'Regulares'}">${CATS.filter((c) => c.sec === sec).map((c) => `<option value="${c.id}">${c.name}</option>`).join('')}</optgroup>`).join('');
+    $('#f-month').innerHTML = MONTHS.map((m, i) => `<option value="${i}">${m} de ${YEAR}</option>`).join('');
+  }
+  function setBtn(state) {
+    const b = $('#f-submit');
+    b.dataset.state = state;
+    b.setAttribute('aria-disabled', String(state !== 'idle'));
+    $$('.btn__state', b).forEach((s) => s.setAttribute('aria-hidden', String(!s.classList.contains('btn__state--' + state))));
+  }
+  function openAdd({ cat = 'super', month = CUR, opener: o } = {}) {
+    const blockedBy = $('.js-add[aria-disabled="true"]');
+    if (blockedBy) {
+      toast({ msg: `Não é possível adicionar agora: ${blockedBy.dataset.reason}. Abre o estado da pasta para resolver.`, tone: 'error' });
+      return;
+    }
+    opener = o || document.activeElement;
+    $('#add-form').reset();
+    $('#f-cat').value = cat; $('#f-month').value = String(month);
+    clearErr(); $('#f-error').hidden = true; setBtn('idle'); $('#f-submit .btn__text').textContent = 'Adicionar';
+    dlg.showModal();
+    dlg.classList.remove('is-in');
+    requestAnimationFrame(() => requestAnimationFrame(() => dlg.classList.add('is-in')));
+    $('#f-amount').focus();
+  }
+  async function closeAdd() {
+    if (!dlg.open) return;
+    dlg.classList.remove('is-in');
+    dlg.classList.add('is-out');
+    await wait(reduced() ? D('fade') : D('exit'));
+    dlg.classList.remove('is-out');
+    dlg.close();
+  }
+  dlg.addEventListener('close', () => { busy = false; if (opener && document.contains(opener)) opener.focus({ preventScroll: true }); });
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); if (!busy) closeAdd(); });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg && !busy) closeAdd(); });
+  $$('[data-close]', dlg).forEach((b) => b.addEventListener('click', () => { if (!busy) closeAdd(); }));
+  function showErr(text) {
+    const f = $('#f-amount'), e = $('#f-amount-err');
+    e.textContent = text; e.hidden = false; f.setAttribute('aria-invalid', 'true'); f.focus();
+    const wrap = f.closest('.field');
+    if (!reduced()) wrap.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }], { duration: 180, easing: 'ease-in-out' });
+  }
+  function clearErr() { const f = $('#f-amount'); f.removeAttribute('aria-invalid'); $('#f-amount-err').hidden = true; }
+  $('#f-amount').addEventListener('input', () => { if ($('#f-amount').hasAttribute('aria-invalid')) clearErr(); });
+  $('#add-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    const amount = parseAmount($('#f-amount').value);
+    if (!(amount > 0)) { showErr($('#f-amount').value.trim() ? 'Escreve o valor só com números, por exemplo 42,50.' : 'Indica um valor maior que 0.'); return; }
+    const cat = $('#f-cat').value, month = +$('#f-month').value, note = $('#f-note').value.trim();
+    busy = true; $('#f-error').hidden = true;
+    setBtn('saving'); setStorage('saving');
+    await wait(reduced() ? 450 : 750);
+    if ($('#demo-fail')?.checked) {
+      $('#demo-fail').checked = false;
+      setStorage('error'); setBtn('idle'); $('#f-submit .btn__text').textContent = 'Tentar outra vez';
+      $('#f-error').hidden = false; busy = false; $('#f-submit').focus();
+      return;
+    }
+    const entry = commit({ cat, month, amount, note });
+    setBtn('done');
+    await wait(reduced() ? 300 : 520);
+    busy = false;
+    await closeAdd();
+    setStorage('saved');
+    toast({
+      msg: `Despesa de ${eur(amount)} adicionada a ${catName(cat)}, ${MONTHS[month]} de ${YEAR}.`,
+      undo: () => revert(entry),
+    });
+  });
+  function commit({ cat, month, amount, note }) {
+    vals[cat][month] = Math.round((vals[cat][month] + amount) * 100) / 100;
+    const entry = { id: 'n' + uid++, cat, month, amount, note, day: 15 };
+    refresh(cat, month);
+    if (month === CUR) insertRecent(entry);
+    return entry;
+  }
+  async function revert(entry) {
+    setStorage('saving');
+    vals[entry.cat][entry.month] = Math.round((vals[entry.cat][entry.month] - entry.amount) * 100) / 100;
+    refresh(entry.cat, entry.month);
+    removeRecent(entry.id);
+    await wait(reduced() ? 300 : 600);
+    setStorage('saved');
+    toast({ msg: 'Despesa removida. Ficou tudo como estava.' });
+  }
+  function refresh(cat, month) {
+    const onOverview = current === 'overview', onGrid = current === 'despesas';
+    renderKpis({ animate: onOverview });
+    updateChart();
+    updateGridCell(cat, month, onGrid);
+  }
+
+  /* ---------- ligações ---------- */
+  $$('.js-add').forEach((b) => b.addEventListener('click', () => openAdd({ opener: b })));
+  $$('[data-nav]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.nav === 'overview' || b.dataset.nav === 'despesas') go(b.dataset.nav); else toast({ msg: `«${b.textContent.trim()}» não faz parte deste protótipo.` }); }));
+  const pop = $('#storage-pop');
+  pop.addEventListener('beforetoggle', (e) => { if (e.newState === 'open') requestAnimationFrame(placePopover); });
+  pop.addEventListener('toggle', (e) => { if (e.newState === 'open') placePopover(); });
+  pop.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-act]'); if (a) {
+      const act = a.dataset.act;
+      if (['Tentar outra vez', 'Dar acesso outra vez', 'Abrir pasta', 'Usar a versão do ficheiro', 'Descarregar ficheiro'].includes(act)) {
+        pop.hidePopover(); setStorage('saving'); setTimeout(() => setStorage('saved'), reduced() ? 300 : 700);
+      } else toast({ msg: `«${act}» não faz parte deste protótipo.` });
+    }
+    if (e.target.closest('[data-demo-link]')) { e.preventDefault(); toast({ msg: 'Aqui abriria a página «Privacidade em palavras simples».' }); }
+  });
+  $('#demo-theme')?.addEventListener('click', () => {
+    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    const doIt = () => { themeOverride = next; applyPrefs(); };
+    if (document.startViewTransition && !reduced()) document.startViewTransition(doIt); else doIt();
+  });
+  $('#demo-motion')?.addEventListener('click', () => { motionOverride = reduced() ? 'full' : 'reduced'; applyPrefs(); });
+  $('#demo-state')?.addEventListener('change', (e) => setStorage(e.target.value));
+  $('#demo-replay')?.addEventListener('click', () => {
+    if (current !== 'overview') { entered.delete('overview'); go('overview'); return; }
+    entered.delete('overview'); onEnter('overview');
+  });
+  $$('[data-chart-table]').forEach((b) => b.addEventListener('click', () => {
+    const t = $('#chart-table'); const open = t.hidden;
+    t.hidden = !open; b.setAttribute('aria-expanded', String(open));
+    $('.btn__label', b).textContent = open ? 'Esconder tabela' : 'Ver como tabela';
+    if (open && !reduced()) t.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: D('enter'), easing: E('enter') });
+  }));
+
+  /* ---------- arranque ---------- */
+  fillSelects();
+  buildChart();
+  renderRecent();
+  buildGrid();
+  renderKpis();
+  setStorage('saved', { announce: false });
+  $$('[data-view]').forEach((v) => (v.hidden = v.dataset.view !== current));
+  $$('[data-nav]').forEach((b) => { if (b.dataset.nav === current) b.setAttribute('aria-current', 'page'); });
+  requestAnimationFrame(() => onEnter('overview'));
+})();
+</script>
+</body>
+</html>
