@@ -111,6 +111,13 @@ class Overlay:
             r.append(None)
         r[col - 1] = value
 
+    def flatten(self) -> dict[str, list[list]]:
+        """Plain {sheet: grid} snapshot. Unpatched grids are shared, not copied (a later Overlay
+        copies before patching). Caching this instead of the Overlay keeps the chain one level
+        deep: without it every commit wrapped the previous Overlay, so lookups and memory grew
+        with each write of the session."""
+        return {name: self[name] for name in self.keys()}
+
 
 _cache: dict[str, tuple[float, object, object]] = {}
 _lock = threading.Lock()

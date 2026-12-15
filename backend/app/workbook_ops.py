@@ -116,7 +116,7 @@ def _commit(path: Path, edit, make_backup: bool = True) -> dict:
                 grids.close()
         saved = backup(path) if make_backup else None
         doc.save(path)
-        store_grids(path, new_values, new_formulas)
+        store_grids(path, new_values.flatten(), new_formulas.flatten())
         return {"recalculated": len(changes), "backup": saved.name if saved else None, **result}
 
 

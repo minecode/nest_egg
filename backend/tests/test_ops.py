@@ -320,3 +320,28 @@ def test_move_negative_expenses_to_income(tmp_path):
     assert after["expenses"] - before["expenses"] == pytest.approx(102.2)
     with pytest.raises(ops.OpError):  # stale index
         ops.move_expenses_to_income(p, [base | {"index": 1, "expected": -41.2}])
+
+
+def test_repeated_writes_keep_cache_flat_and_consistent(tmp_path):
+    """Regression: each commit used to wrap the cached grids in another Overlay (depth = number
+    of writes in the session), so writes got slower and memory grew until a restart."""
+    import time
+    from app.workbook_cache import workbook_grids
+
+    p = tmp_path / "data.xlsx"
+    shutil.copy2(XLSX, p)
+    timings = []
+    for i in range(30):
+        t = time.perf_counter()
+        ops.set_event(p, year=2026, month=12, text=f"Evento {i}")
+        timings.append(time.perf_counter() - t)
+        values, formulas = workbook_grids(p)
+        assert type(values) is dict and type(formulas) is dict
+    assert view(p)["months"][11]["event"] == "Evento 29"
+    # no growth trend: the last writes are not meaningfully slower than the early ones
+    early, late = sorted(timings[2:7])[2], sorted(timings[-5:])[2]
+    assert late < early * 1.5 + 0.05
+    # in-memory state equals a fresh parse of the file
+    a = view(p)
+    forget(p)
+    assert view(p) == a

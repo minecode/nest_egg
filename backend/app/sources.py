@@ -41,7 +41,7 @@ class XlsxSource:
         return workbook_grids(self.path)
 
     def tab_names(self) -> list[str]:
-        return self._grids()[0].keys()
+        return list(self._grids()[0].keys())
 
     def read_tab(self, name: str) -> list[list]:
         return self._grids()[0][name]
