@@ -20,10 +20,15 @@ def handle(method: str, path: str, query: dict | None = None, body: str | None =
     """files: {name: {"name", "type", "bytes"}}. Returns {"status", "body"} with body as JSON
     text, or {"status", "file": {"name", "type", "bytes"}} for a download."""
     try:
+        parsed = json.loads(body) if body else None
+    except json.JSONDecodeError as exc:  # FastAPI's answer to a malformed body
+        return {"status": 422, "body": to_json({"detail": [
+            {"loc": ["body", exc.pos], "msg": "JSON decode error", "type": "json_invalid"}]})}
+    try:
         uploads = {k: Upload(f["name"], bytes(f["bytes"]), f.get("type") or "application/octet-stream")
                    for k, f in (files or {}).items()}
         status, payload = router.dispatch(method, path, query=query or {},
-                                          body=json.loads(body) if body else None,
+                                          body=parsed,
                                           files=uploads, fields=fields or {})
         if isinstance(payload, FileResult):
             return {"status": status, "file": {"name": payload.filename, "type": payload.media_type,

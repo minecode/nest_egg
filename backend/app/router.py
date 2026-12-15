@@ -14,9 +14,9 @@ two transports apart.
 
 from __future__ import annotations
 
+import functools
 import inspect
 import json
-import math
 import re
 import types
 import typing
@@ -25,7 +25,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Callable
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 
 class ApiError(Exception):
@@ -149,25 +149,17 @@ def validation_detail(errors) -> list[dict]:
     return [{"loc": list(e.get("loc", ())), "msg": e.get("msg", ""), "type": e.get("type", "")} for e in errors]
 
 
+@functools.lru_cache(maxsize=None)
+def _adapter(annotation) -> TypeAdapter:
+    return TypeAdapter(annotation)
+
+
 def _scalar(name: str, raw: str, annotation, where: str):
-    """Convert a path/query string like FastAPI does for the simple types the API uses."""
-    kinds = typing.get_args(annotation) if typing.get_origin(annotation) in (typing.Union, types.UnionType) else (annotation,)
-    kinds = [k for k in kinds if k is not type(None)]
-    kind = kinds[0] if kinds else str
-    if kind is int:
-        try:
-            return int(raw)
-        except ValueError:
-            raise _Invalid([{"loc": [where, name], "msg": "Input should be a valid integer, unable to parse string as an integer", "type": "int_parsing"}])
-    if kind is float:
-        try:
-            value = float(raw)
-        except ValueError:
-            value = math.nan
-        if not math.isfinite(value):
-            raise _Invalid([{"loc": [where, name], "msg": "Input should be a finite number", "type": "finite_number"}])
-        return value
-    return raw
+    """Convert a path/query string exactly as FastAPI does: pydantic's lax validation."""
+    try:
+        return _adapter(annotation).validate_python(raw)
+    except ValidationError as exc:
+        raise _Invalid(validation_detail([e | {"loc": (where, name, *e.get("loc", ()))} for e in exc.errors()]))
 
 
 def _bind(route: Route, path_args, query, body, files, fields) -> dict:

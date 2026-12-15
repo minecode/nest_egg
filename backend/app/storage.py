@@ -13,6 +13,7 @@ Layout next to data.xlsx:
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import tempfile
 from datetime import datetime, timedelta
@@ -58,14 +59,11 @@ def _snapshot_name(path: Path, folder: Path) -> Path:
     snapshot must never share a name with an older one (it would replace it) nor sort before
     it (rotation would then delete the newest)."""
     stem = Path(path).stem
-    existing = _snapshots(folder, path)
+    named = re.compile(rf"^{re.escape(stem)}-(\d{{8}}-\d{{6}}-\d{{6}})\.xlsx$")
+    stamps = [m.group(1) for p in _snapshots(folder, path) if (m := named.match(p.name))]
     ts = datetime.now()
-    if existing:
-        try:
-            last = datetime.strptime(existing[-1].stem[len(stem) + 1:], "%Y%m%d-%H%M%S-%f")
-            ts = max(ts, last + timedelta(microseconds=1))
-        except ValueError:
-            pass  # a hand-named file: plain time order is the best we can do
+    if stamps:  # hand-named files in the folder are ignored here
+        ts = max(ts, datetime.strptime(max(stamps), "%Y%m%d-%H%M%S-%f") + timedelta(microseconds=1))
     while (dest := folder / f"{stem}-{ts:%Y%m%d-%H%M%S-%f}.xlsx").exists():
         ts += timedelta(microseconds=1)
     return dest

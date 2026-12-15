@@ -159,3 +159,19 @@ def test_lazy_grids_use_the_fast_reader_and_see_cells_beyond_the_dimension(tmp_p
     assert values["Folha"] == [[1, None, None, None, None, None, None, 8]]
     assert formulas["Folha"][0][7] == 8
     assert list(values) == ["Folha"] and "Folha" in values and "Outra" not in values
+
+
+def test_an_old_cached_view_keeps_its_snapshot_after_the_file_changes(tmp_path):
+    """A view handed out before an outside change must not read the new file for the sheets
+    it had not parsed yet: values and formulas would then mix two versions."""
+    import os
+    from app.workbook_cache import forget, workbook_grids
+
+    path = tmp_path / "v.xlsx"
+    write_xlsx(path, '<row r="1"><c r="A1"><v>1</v></c></row>')
+    values, formulas = workbook_grids(path)
+    write_xlsx(path, '<row r="1"><c r="A1"><v>2</v></c></row>')
+    os.utime(path, (1, 1))
+    workbook_grids(path)  # the cache notices the change and builds new views
+    assert values["Folha"] == [[1]] and formulas["Folha"] == [[1]]
+    forget(path)

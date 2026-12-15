@@ -75,9 +75,9 @@ class LazyGrids:
             self[name]
 
     def close(self) -> None:
-        """Drop the parsed file. It lives in memory (no open file handle) and may be shared
-        with the other view, so it is not closed: a later access simply reads the file again."""
-        self._wb = None
+        """Nothing to release: the file's bytes live in memory, shared with the other view.
+        Keeping them (rather than re-reading the file on the next access) is what keeps an old
+        view on one snapshot after the file changes; memory goes when the view is dropped."""
 
 
 class Overlay:
@@ -137,10 +137,6 @@ def workbook_grids(path: Path):
         hit = _cache.get(key)
         if hit and hit[0] == mtime:
             return hit[1], hit[2]
-        if hit:
-            for g in hit[1:]:
-                if isinstance(g, LazyGrids):
-                    g.close()
         from .xlsx_reader import XlsxGrids
 
         book = XlsxGrids(path)

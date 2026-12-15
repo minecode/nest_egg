@@ -554,6 +554,8 @@ def test_error_answers_are_identical_on_both_transports(tmp_path, monkeypatch):
             ("get", "/api/w/nao-existe/meta", {}),                                   # 404 unknown workspace
             ("get", f"{w}/summary/1999", {}),                                        # 404 no data for year
             ("get", f"{w}/summary/abc", {}),                                         # 422 path not an int
+            ("get", f"{w}/summary/\u0665", {}),                                      # 422 a non-ASCII digit
+            ("get", f"{w}/summary/1999.0", {}),                                      # lax int, then 404
             ("post", f"{w}/expenses", {"json": {"year": 2026}}),                     # 422 missing fields
             ("post", f"{w}/expenses", {"json": {"year": 2026, "month": 13, "category": "X", "amount": 1}}),  # 422 range
             ("post", f"{w}/expenses", {"json": {"year": 2026, "month": 1, "category": "Farmácia", "amount": 0}}),  # 400 OpError
@@ -588,6 +590,9 @@ def test_worker_entry_point_round_trips_json_files_and_crashes(tmp_path, monkeyp
     assert added["status"] == 200, added
     down = worker_api.handle("GET", f"/api/workspaces/{wid}/file")
     assert down["status"] == 200 and down["file"]["name"] == "Casa.xlsx" and down["file"]["bytes"][:2] == b"PK"
+
+    bad = worker_api.handle("POST", f"/api/w/{wid}/expenses", body="{not json")
+    assert bad["status"] == 422 and json.loads(bad["body"])["detail"][0]["type"] == "json_invalid"
 
     secret = "".join(["12", "34,56"])  # built at runtime: tracebacks show source lines, never messages
 

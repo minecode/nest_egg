@@ -161,3 +161,13 @@ def test_transaction_refuses_structural_changes_and_other_files(book, tmp_path):
     with pytest.raises(RuntimeError):
         with ops.transaction(book):
             ops.set_event(other, year=2026, month=12, text="x")
+
+
+def test_a_hand_named_file_in_backups_does_not_disable_the_ordering(book, monkeypatch):
+    storage.backups_dir(book).mkdir(exist_ok=True)
+    (storage.backups_dir(book) / "data-copia.xlsx").write_bytes(book.read_bytes())
+    monkeypatch.setattr(storage, "datetime", _FrozenClock)
+    _FrozenClock.at = storage.datetime(2026, 10, 25, 1, 30)
+    first = storage.backup(book).name
+    _FrozenClock.at = _FrozenClock.at - timedelta(hours=1)
+    assert storage.backup(book).name > first
