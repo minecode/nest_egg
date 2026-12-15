@@ -53,6 +53,10 @@ class LazyGrids:
         with self._lock:
             if name not in self._grids:
                 ws = self._book()[name]
+                # read-only mode trusts the sheet's declared <dimension>; files written by other
+                # tools (or by us, before it was kept in step) can declare less than they hold,
+                # and cells outside it (a new person or account column) were silently dropped
+                ws.reset_dimensions()
                 rows = [list(r) for r in ws.iter_rows(values_only=True)]
                 while rows and all(c in (None, "") for c in rows[-1]):
                     rows.pop()

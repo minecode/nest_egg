@@ -128,7 +128,7 @@ class XlsxDoc:
         if m:
             xml = xml[: m.start()] + new + xml[m.end():]
         else:
-            xml = self._insert_cell(xml, ref, new)
+            xml = _grow_dimension(self._insert_cell(xml, ref, new), ref)
         self.set_text(part, xml)
 
     def set_value(self, sheet: str, ref: str, value) -> None:
@@ -292,6 +292,20 @@ class XlsxDoc:
                     fromstring(text.encode("utf-8"))
                 except ParseError as e:
                     raise ValueError(f"Gravação recusada: a parte {name} do ficheiro ficaria inválida ({e})") from e
+
+
+def _grow_dimension(xml: str, ref: str) -> str:
+    """Widen the sheet's <dimension ref="A1:Z38"/> to include `ref`, so readers that trust it
+    (openpyxl read-only, some Excel features) see the new cell."""
+    m = re.search(r'<dimension ref="([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?"\s*/>', xml)
+    if not m:
+        return xml
+    c1, r1 = col_index(m.group(1)), int(m.group(2))
+    c2, r2 = (col_index(m.group(3)), int(m.group(4))) if m.group(3) else (c1, r1)
+    row, col = split_cell(ref)
+    c1, r1, c2, r2 = min(c1, col), min(r1, row), max(c2, col), max(r2, row)
+    new = f'<dimension ref="{col_letters(c1)}{r1}:{col_letters(c2)}{r2}"/>'
+    return xml[: m.start()] + new + xml[m.end():]
 
 
 def _value_xml(value) -> tuple[str, str]:

@@ -51,3 +51,17 @@ def test_save_refuses_malformed_xml_and_keeps_the_original(tiny):
 def test_non_finite_amounts_are_refused(bad):
     with pytest.raises(ops.OpError):
         ops._format_amount(bad)
+
+
+def test_cells_beyond_the_declared_dimension_are_read(tiny):
+    """Regression: openpyxl read-only trusts <dimension>; a column written past it (a new person
+    or the 'Outras contas' column) was invisible in files whose dimension is exact."""
+    from app.workbook_cache import forget, workbook_grids
+
+    doc = XlsxDoc(tiny)
+    doc.set_value("S", "D7", "novo")
+    doc.save(tiny)
+    xml = zipfile.ZipFile(tiny).read(next(n for n in zipfile.ZipFile(tiny).namelist() if n.startswith("xl/worksheets/")))
+    assert b'<dimension ref="A1:D7"/>' in xml
+    forget(tiny)
+    assert workbook_grids(tiny)[0]["S"][6][3] == "novo"
