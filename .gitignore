@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+node_modules/
+dist/
+.env
+config/*.json
+.pytest_cache/
+*.sqlite
+data/*.xlsx
+workspaces/

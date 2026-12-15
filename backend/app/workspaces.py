@@ -1,0 +1,187 @@
+"""Workspaces: named workbooks that follow the 'Balanço financeiro' template.
+
+Layout on disk (WORKSPACES_DIR, default <project>/workspaces):
+    workspaces.json          registry [{id, name, created_at, updated_at, original_filename, settings}]
+    <id>/data.xlsx           the workbook the app reads and writes
+    <id>/backups/            copies taken before every write / file replacement
+    .trash/<id>-<timestamp>/ deleted workspaces (recoverable by hand)
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import threading
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+from .legacy_reader import find_month_header, read_summary_tab, year_from_tab
+from .parsing import normalize
+
+
+class WorkspaceError(ValueError):
+    pass
+
+
+def validate_template(path: Path) -> dict:
+    """Check that a workbook follows the template. Returns {years, people, warnings}."""
+    import openpyxl
+
+    try:
+        wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    except Exception as exc:  # noqa: BLE001 - any parse failure means "not an xlsx"
+        raise WorkspaceError(f"Não é um ficheiro .xlsx válido ({exc.__class__.__name__})")
+    try:
+        names = wb.sheetnames
+        errors, warnings = [], []
+        summary = next((n for n in names if normalize(n) == "sumario"), None)
+        people: list[str] = []
+        if not summary:
+            errors.append("falta o separador 'Sumário'")
+        else:
+            rows = [list(r) for r in wb[summary].iter_rows(max_row=3, values_only=True)]
+            try:
+                people = read_summary_tab(summary, rows).people
+            except ValueError:
+                errors.append("o 'Sumário' não tem a coluna 'Mês' na primeira linha")
+        income = [n for n in names if normalize(n).startswith("receitas") and year_from_tab(n)]
+        expenses = [n for n in names if normalize(n).startswith("despesas") and year_from_tab(n)]
+        if not income:
+            errors.append("não há separadores 'Receitas AA'")
+        if not expenses:
+            errors.append("não há separadores 'Despesas AA'")
+        for name in income + expenses:
+            head = [list(r) for r in wb[name].iter_rows(max_row=5, values_only=True)]
+            if not find_month_header(head):
+                warnings.append(f"'{name}' não tem cabeçalho de meses e será ignorado")
+        if errors:
+            raise WorkspaceError("O ficheiro não segue o template: " + "; ".join(errors))
+        years = sorted({year_from_tab(n) for n in income + expenses})
+        return {"years": years, "people": people, "warnings": warnings}
+    finally:
+        wb.close()
+
+
+class WorkspaceStore:
+    def __init__(self, root: Path):
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.registry = self.root / "workspaces.json"
+        self._lock = threading.RLock()
+
+    # -- registry
+    def _load(self) -> list[dict]:
+        if not self.registry.exists():
+            return []
+        return json.loads(self.registry.read_text(encoding="utf-8"))["workspaces"]
+
+    def _save(self, items: list[dict]) -> None:
+        tmp = self.registry.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"workspaces": items}, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(self.registry)
+
+    def list(self) -> list[dict]:
+        with self._lock:
+            return self._load()
+
+    def get(self, ws_id: str) -> dict:
+        ws = next((w for w in self.list() if w["id"] == ws_id), None)
+        if not ws:
+            raise WorkspaceError(f"Workspace '{ws_id}' não existe")
+        return ws
+
+    def file(self, ws_id: str) -> Path:
+        self.get(ws_id)
+        return self.root / ws_id / "data.xlsx"
+
+    # -- mutations
+    def create(self, name: str, source: Path, original_filename: str | None = None) -> dict:
+        name = (name or "").strip()
+        if not name:
+            raise WorkspaceError("Dá um nome ao workspace")
+        with self._lock:
+            items = self._load()
+            if any(normalize(w["name"]) == normalize(name) for w in items):
+                raise WorkspaceError(f"Já existe um workspace chamado '{name}'")
+            info = validate_template(source)
+            ws_id = uuid.uuid4().hex[:10]
+            folder = self.root / ws_id
+            folder.mkdir(parents=True)
+            shutil.copy2(source, folder / "data.xlsx")
+            now = datetime.now().isoformat(timespec="seconds")
+            ws = {"id": ws_id, "name": name, "created_at": now, "updated_at": now,
+                  "original_filename": original_filename, "settings": {}}
+            items.append(ws)
+            self._save(items)
+            return ws | {"validation": info}
+
+    def rename(self, ws_id: str, name: str) -> dict:
+        name = (name or "").strip()
+        if not name:
+            raise WorkspaceError("O nome não pode ficar vazio")
+        with self._lock:
+            items = self._load()
+            if any(normalize(w["name"]) == normalize(name) and w["id"] != ws_id for w in items):
+                raise WorkspaceError(f"Já existe um workspace chamado '{name}'")
+            ws = next((w for w in items if w["id"] == ws_id), None)
+            if not ws:
+                raise WorkspaceError(f"Workspace '{ws_id}' não existe")
+            ws["name"] = name
+            ws["updated_at"] = datetime.now().isoformat(timespec="seconds")
+            self._save(items)
+            return ws
+
+    def replace_file(self, ws_id: str, source: Path, original_filename: str | None = None) -> dict:
+        from .xlsx_writer import backup
+
+        info = validate_template(source)
+        with self._lock:
+            items = self._load()
+            ws = next((w for w in items if w["id"] == ws_id), None)
+            if not ws:
+                raise WorkspaceError(f"Workspace '{ws_id}' não existe")
+            target = self.root / ws_id / "data.xlsx"
+            if target.exists():
+                backup(target)
+            shutil.copy2(source, target)
+            ws["updated_at"] = datetime.now().isoformat(timespec="seconds")
+            ws["original_filename"] = original_filename or ws.get("original_filename")
+            self._save(items)
+            return ws | {"validation": info}
+
+    def touch(self, ws_id: str) -> None:
+        with self._lock:
+            items = self._load()
+            for w in items:
+                if w["id"] == ws_id:
+                    w["updated_at"] = datetime.now().isoformat(timespec="seconds")
+            self._save(items)
+
+    def update_settings(self, ws_id: str, key: str, value) -> dict:
+        with self._lock:
+            items = self._load()
+            ws = next((w for w in items if w["id"] == ws_id), None)
+            if not ws:
+                raise WorkspaceError(f"Workspace '{ws_id}' não existe")
+            ws.setdefault("settings", {})[key] = value
+            self._save(items)
+            return ws
+
+    def delete(self, ws_id: str) -> None:
+        with self._lock:
+            items = self._load()
+            if not any(w["id"] == ws_id for w in items):
+                raise WorkspaceError(f"Workspace '{ws_id}' não existe")
+            folder = self.root / ws_id
+            if folder.exists():
+                trash = self.root / ".trash"
+                trash.mkdir(exist_ok=True)
+                shutil.move(str(folder), trash / f"{ws_id}-{datetime.now():%Y%m%d-%H%M%S}")
+            self._save([w for w in items if w["id"] != ws_id])
+
+    def seed(self, name: str, source: Path) -> None:
+        """Create a first workspace from an existing file when the registry is empty."""
+        with self._lock:
+            if not self._load() and Path(source).exists():
+                self.create(name, Path(source), Path(source).name)

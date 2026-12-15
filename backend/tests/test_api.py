@@ -1,0 +1,427 @@
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+XLSX = Path(__file__).resolve().parents[2] / "data" / "data.xlsx"
+pytestmark = pytest.mark.skipif(not XLSX.exists(), reason="data/data.xlsx missing")
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("WORKSPACES_DIR", str(tmp_path / "ws"))
+    monkeypatch.setenv("SEED_XLSX", "")
+    from app import main
+    main.store.cache_clear()
+    return TestClient(main.app)
+
+
+def test_workspace_lifecycle(client):
+    assert client.get("/api/workspaces").json()["workspaces"] == []
+    with XLSX.open("rb") as fh:
+        r = client.post("/api/workspaces", data={"name": "Casa"}, files={"file": ("data.xlsx", fh)})
+    assert r.status_code == 200, r.text
+    ws = r.json()
+    assert ws["validation"]["people"]
+    with XLSX.open("rb") as fh:
+        dup = client.post("/api/workspaces", data={"name": "casa"}, files={"file": ("x.xlsx", fh)})
+    assert dup.status_code == 400
+    bad = client.post("/api/workspaces", data={"name": "Mau"}, files={"file": ("x.xlsx", b"not a zip")})
+    assert bad.status_code == 400 and "xlsx" in bad.json()["detail"]
+    assert client.patch(f"/api/workspaces/{ws['id']}", json={"name": "Casa 2"}).json()["name"] == "Casa 2"
+    meta = client.get(f"/api/w/{ws['id']}/meta").json()
+    assert 2026 in meta["years"]
+    r = client.post(f"/api/w/{ws['id']}/expenses", json={"year": 2026, "month": 12, "category": "Farmácia", "amount": 8.75})
+    assert r.status_code == 200, r.text
+    assert client.get(f"/api/workspaces/{ws['id']}/file").status_code == 200
+    assert client.delete(f"/api/workspaces/{ws['id']}").json() == {"ok": True}
+    assert client.get("/api/workspaces").json()["workspaces"] == []
+
+
+def test_irs_simulate(client):
+    r = client.post("/api/irs/simulate", json={"gross": 3150, "year": 2026, "month": 1, "situacao": "nao_casado", "duodecimos": True})
+    assert r.json()["table"] == "I" and r.json()["retencao"] == 840
+
+
+def test_statement_import_flow(client):
+    pytest.importorskip("fpdf")
+    from tests.test_statement import PT_HEADER, _pdf
+
+    with XLSX.open("rb") as fh:
+        ws = client.post("/api/workspaces", data={"name": "Extrato"}, files={"file": ("data.xlsx", fh)}).json()
+    rows = [
+        ["", "", "Saldo anterior", "", "", "1.000,00"],
+        ["01-12-2026", "01-12-2026", "COMPRA LIDL LISBOA", "38,95", "", "961,05"],   # already in Supermercados Dec
+        ["02-12-2026", "02-12-2026", "COMPRA LIDL LISBOA", "17,89", "", "941,55"],   # missing
+    ]
+    pdf = _pdf(rows, PT_HEADER)
+    r = client.post(f"/api/w/{ws['id']}/statement", files={"file": ("e.pdf", pdf, "application/pdf")})
+    assert r.status_code == 200, r.text
+    txs = r.json()["transactions"]
+    assert [t["status"] for t in txs] == ["registada", "em_falta"]
+    assert txs[1]["suggestion"]["category"] == "Supermercados"
+    t = txs[1]
+    r = client.post(f"/api/w/{ws['id']}/statement/apply", json={"items": [{
+        "date": t["date"], "description": t["description"], "amount": t["amount"], "year": 2026, "month": 12,
+        "category": "Supermercados"}]})
+    assert r.status_code == 200, r.text
+    again = client.post(f"/api/w/{ws['id']}/statement", files={"file": ("e.pdf", pdf, "application/pdf")}).json()
+    assert [x["status"] for x in again["transactions"]] == ["registada", "registada"]
+    assert again["transactions"][1]["confidence"] == "alta"  # the note carries dd/mm
+    detail = client.get(f"/api/w/{ws['id']}/expenses/2026").json()
+    sup = next(x for x in detail["rows"] if x["category"] == "Supermercados")
+    assert sup["months"]["12"]["items"][-1]["note"] == "02/12 COMPRA LIDL LISBOA"
+    assert client.post(f"/api/w/{ws['id']}/statement", files={"file": ("e.pdf", b"nope", "application/pdf")}).status_code == 400
+
+
+def test_statement_adds_descriptions_to_registered_expenses(client):
+    pytest.importorskip("fpdf")
+    from tests.test_statement import PT_HEADER, _pdf
+
+    wid = _ws(client, "Notas")
+    rows = [["", "", "Saldo anterior", "", "", "1.000,00"],
+            ["01-12-2026", "01-12-2026", "COMPRA 1111 LIDL LISBOA CONTACTLESS", "38,95", "", "961,05"]]
+    pdf = _pdf(rows, PT_HEADER)
+    t = client.post(f"/api/w/{wid}/statement", files={"file": ("e.pdf", pdf, "application/pdf")}).json()["transactions"][0]
+    assert t["status"] == "registada" and t["note_suggestion"] == "01/12 LIDL LISBOA"
+    m = t["match"]
+    before = _totals(client, wid)
+    item = {"year": m["year"], "month": m["month"], "section": m["section"], "category": m["category"],
+            "index": m["index"], "expected": m["amount"], "note": t["note_suggestion"]}
+    r = client.post(f"/api/w/{wid}/statement/notes", json={"items": [item]})
+    assert r.status_code == 200 and r.json()["updated"] == 1, r.text
+    assert _totals(client, wid) == before  # a note never changes a value
+    again = client.post(f"/api/w/{wid}/statement", files={"file": ("e.pdf", pdf, "application/pdf")}).json()["transactions"][0]
+    assert again["confidence"] == "alta" and "note_suggestion" not in again
+    stale = client.post(f"/api/w/{wid}/statement/notes", json={"items": [item | {"expected": 1.23}]}).json()
+    assert stale["updated"] == 0 and stale["skipped"]
+
+
+def _ws(client, name="T"):
+    with XLSX.open("rb") as fh:
+        return client.post("/api/workspaces", data={"name": name}, files={"file": ("data.xlsx", fh)}).json()["id"]
+
+
+def _totals(client, wid):
+    return [(r["year"], r["month"], r["total"], r["savings"], r["investments"], r["available"])
+            for r in client.get(f"/api/w/{wid}/timeline").json()["rows"]]
+
+
+def test_accounts_flow(client):
+    wid = _ws(client)
+    before = _totals(client, wid)
+    assert client.get(f"/api/w/{wid}/accounts").json()["enabled"] is False
+    r = client.post(f"/api/w/{wid}/accounts/enable")
+    assert r.status_code == 200, r.text
+    assert _totals(client, wid) == before  # migration keeps every Sumário number
+    data = client.get(f"/api/w/{wid}/accounts").json()
+    names = [a["name"] for a in data["accounts"]]
+    assert {"Trade Republic", "Scrambleup", "Revolut", "XTB"} <= set(names)
+    assert data["movements"] and data["balances"]["Trade Republic"]
+    # a new current account aggregates into "Outras contas"
+    assert client.post(f"/api/w/{wid}/accounts", json={"name": "CGD", "type": "Conta à ordem", "initial": 0}).status_code == 200
+    r = client.post(f"/api/w/{wid}/accounts/movements", json={"year": 2026, "month": 11, "account": "CGD", "reforco": 100})
+    assert r.status_code == 200, r.text
+    rows = {(x["year"], x["month"]): x for x in client.get(f"/api/w/{wid}/timeline").json()["rows"]}
+    old = {(y, m): (t, a) for y, m, t, s, i, a in before}
+    assert rows[(2026, 11)]["other_accounts"] == 100
+    assert round(rows[(2026, 11)]["available"] - old[(2026, 11)][1], 2) == -100
+    assert rows[(2026, 11)]["total"] == old[(2026, 11)][0]  # money moved, not created
+    r = client.post(f"/api/w/{wid}/accounts/movements/batch", json={"items": [
+        {"year": 2026, "month": 11, "account": "CGD", "reforco": 150},
+        {"year": 2026, "month": 12, "account": "CGD", "reforco": 10, "rendimento": 1},
+        {"year": 2026, "month": 12, "account": "XTB", "reforco": 0, "rendimento": 5}]})
+    assert r.status_code == 200, r.text
+    bal = client.get(f"/api/w/{wid}/accounts").json()["balances"]["CGD"]
+    assert [p["saldo"] for p in bal if (p["year"], p["month"]) in ((2026, 11), (2026, 12))] == [150, 161]
+    rows = {(x["year"], x["month"]): x for x in client.get(f"/api/w/{wid}/timeline").json()["rows"]}
+    assert rows[(2026, 12)]["total"] == round(old[(2026, 12)][0] + 6, 2)  # only income adds money
+    client.post(f"/api/w/{wid}/accounts/movements", json={"year": 2026, "month": 12, "account": "XTB", "rendimento": 0})
+    # rename cascades; type in use can't be deleted
+    assert client.put(f"/api/w/{wid}/accounts", json={"old": "CGD", "name": "Caixa"}).status_code == 200
+    data = client.get(f"/api/w/{wid}/accounts").json()
+    assert any(m["account"] == "Caixa" for m in data["movements"])
+    assert client.post(f"/api/w/{wid}/accounts/types/delete", json={"name": "Conta à ordem"}).status_code == 400
+    assert client.post(f"/api/w/{wid}/accounts/delete", json={"name": "Caixa"}).status_code == 200
+    assert client.post(f"/api/w/{wid}/accounts/types", json={"name": "PPR", "bucket": "Investimento"}).status_code == 200
+    assert client.put(f"/api/w/{wid}/accounts/types", json={"old": "PPR", "name": "Plano reforma"}).status_code == 200
+    assert client.post(f"/api/w/{wid}/accounts/types/delete", json={"name": "Plano reforma"}).status_code == 200
+    assert _totals(client, wid) == before
+
+
+def test_people_flow(client):
+    wid = _ws(client, "P")
+    people = client.get(f"/api/w/{wid}/people").json()["people"]
+    income_before = [r["income"] for r in client.get(f"/api/w/{wid}/timeline").json()["rows"]]
+    assert client.post(f"/api/w/{wid}/people", json={"name": "Rui Pedro"}).status_code == 200
+    assert client.get(f"/api/w/{wid}/people").json()["people"] == people + ["Rui Pedro"]
+    assert client.post(f"/api/w/{wid}/people/rename", json={"old": "Rui Pedro", "new": "Rui"}).status_code == 200
+    inc = client.get(f"/api/w/{wid}/income/2026").json()
+    assert inc["people"] == people + ["Rui"]
+    assert [r["income"] for r in client.get(f"/api/w/{wid}/timeline").json()["rows"]] == income_before
+    assert client.post(f"/api/w/{wid}/people/remove", json={"name": "Rui"}).status_code == 200
+    assert client.get(f"/api/w/{wid}/people").json()["people"] == people
+    assert [r["income"] for r in client.get(f"/api/w/{wid}/timeline").json()["rows"]] == income_before
+
+
+def test_irs_custom_period(client):
+    wid = _ws(client, "I")
+    base = client.post("/api/irs/simulate", json={"gross": 3150, "year": 2026, "month": 9, "table": "I", "ws": wid}).json()
+    r = client.post(f"/api/w/{wid}/irs/periods", json={"name": "Ajuste set", "effective_from": "2026-09-01",
+                                                      "copy_from": "2026", "factor": 0.5})
+    assert r.status_code == 200, r.text
+    pid = r.json()["id"]
+    adj = client.post("/api/irs/simulate", json={"gross": 3150, "year": 2026, "month": 9, "table": "I", "ws": wid}).json()
+    aug = client.post("/api/irs/simulate", json={"gross": 3150, "year": 2026, "month": 8, "table": "I", "ws": wid}).json()
+    assert adj["period"] == pid and abs(adj["retencao"] - base["retencao"] / 2) <= 1
+    assert aug["retencao"] == base["retencao"]
+    assert client.delete(f"/api/w/{wid}/irs/periods/{pid}").json() == {"ok": True}
+
+
+def test_goal_tracking(client):
+    wid = _ws(client, "G")
+    r = client.post(f"/api/w/{wid}/goals", json={"name": "Casa", "value": 200000, "when": "2029-12"})
+    assert r.status_code == 200, r.text
+    g = client.get(f"/api/w/{wid}/goals").json()["goals"][0]
+    assert g["created"] and g["tracking"]["monthly_needed"] > 0
+
+
+def test_colors_follow_renames(client):
+    wid = _ws(client, "C")
+    assert client.put(f"/api/w/{wid}/colors", json={"kind": "people", "name": "Rui", "color": "#123ABC"}).status_code == 200
+    assert client.put(f"/api/w/{wid}/colors", json={"kind": "people", "name": "x", "color": "red"}).status_code == 422
+    assert client.post(f"/api/w/{wid}/people", json={"name": "Rui"}).status_code == 200
+    client.post(f"/api/w/{wid}/people/rename", json={"old": "Rui", "new": "Rui Pedro"})
+    colors = client.get(f"/api/w/{wid}/meta").json()["workspace"]["settings"]["colors"]
+    assert colors["people"] == {"Rui Pedro": "#123abc"}
+    client.put(f"/api/w/{wid}/colors", json={"kind": "people", "name": "Rui Pedro", "color": None})
+    assert client.get(f"/api/w/{wid}/meta").json()["workspace"]["settings"]["colors"]["people"] == {}
+
+
+def test_reconciliation(client):
+    wid = _ws(client, "R")
+    rep = client.get(f"/api/w/{wid}/reconciliation").json()
+    main = {(x["year"], x["month"]): x for x in rep["rows"]["Conta principal"]}
+    oct_, nov = main[(2026, 10)]["sheet"], main[(2026, 11)]["sheet"]
+    r = client.post(f"/api/w/{wid}/reconciliation", json={"items": [
+        {"year": 2026, "month": 10, "real": oct_},
+        {"year": 2026, "month": 11, "real": nov + 12.5, "note": "falta despesa"}]})
+    assert r.status_code == 200, r.text
+    rep = client.get(f"/api/w/{wid}/reconciliation").json()
+    main = {(x["year"], x["month"]): x for x in rep["rows"]["Conta principal"]}
+    assert main[(2026, 10)]["diff"] == 0 and main[(2026, 11)]["diff"] == 12.5 and main[(2026, 11)]["diff_change"] == 12.5
+    # the sheet computes the same difference by itself
+    from app.workbook_cache import workbook_grids
+    from app import main as m
+    values, _ = workbook_grids(m.store().file(wid))
+    rows = [r for r in values["Saldos reais"][1:] if r and r[0]]
+    assert [round(r[5], 2) for r in rows] == [0, 12.5]
+    # accounts too, once enabled
+    client.post(f"/api/w/{wid}/accounts/enable")
+    rep = client.get(f"/api/w/{wid}/reconciliation").json()
+    tr = {(x["year"], x["month"]): x for x in rep["rows"]["Trade Republic"]}
+    v = tr[(2026, 6)]["sheet"]
+    client.post(f"/api/w/{wid}/reconciliation", json={"items": [{"year": 2026, "month": 6, "account": "Trade Republic", "real": v}]})
+    values, _ = workbook_grids(m.store().file(wid))
+    row = next(r for r in values["Saldos reais"][1:] if r and r[2] == "Trade Republic")
+    assert round(row[4], 2) == round(v, 2) and row[5] == 0
+    # clearing removes the row
+    client.post(f"/api/w/{wid}/reconciliation", json={"items": [{"year": 2026, "month": 11, "real": None}]})
+    rep = client.get(f"/api/w/{wid}/reconciliation").json()
+    assert next(x for x in rep["rows"]["Conta principal"] if (x["year"], x["month"]) == (2026, 11))["real"] is None
+
+
+def test_savings_rule(client):
+    from datetime import date
+    from app import formula
+    formula.TODAY_OVERRIDE = date(2026, 12, 3)
+    try:
+        wid = _ws(client, "S")
+        client.post(f"/api/w/{wid}/accounts/enable")
+        before = _totals(client, wid)
+        rule = client.get(f"/api/w/{wid}/savings-rule").json()
+        assert rule["threshold"] == 4800 and rule["amount"] == 4000 and not rule["future_only"]
+        assert [(t["year"], t["month"]) for t in rule["past_transfers"]] == [(2022, 12), (2023, 4)]
+        acc_before = client.get(f"/api/w/{wid}/accounts").json()["balances"]["Poupança"]
+        r = client.post(f"/api/w/{wid}/savings-rule/future-only", json={"account": "Poupança"})
+        assert r.status_code == 200, r.text
+        assert _totals(client, wid) == before
+        acc_after = client.get(f"/api/w/{wid}/accounts").json()["balances"]["Poupança"]
+        assert round(acc_after[-1]["saldo"] - acc_before[-1]["saldo"], 2) == 8000
+        rule = client.get(f"/api/w/{wid}/savings-rule").json()
+        assert rule["future_only"] and not rule["past_transfers"] and rule["future_count"] > 0
+        client.put(f"/api/w/{wid}/savings-rule", json={"threshold": 4800, "amount": 4000, "active": False})
+        off = _totals(client, wid)
+        assert [x for x in off if (x[0], x[1]) <= (2026, 12)] == [x for x in before if (x[0], x[1]) <= (2026, 12)]
+        assert off[-1][3] < before[-1][3]  # future savings drop without the rule
+    finally:
+        formula.TODAY_OVERRIDE = None
+
+
+def test_income_history_and_statement_income(client):
+    wid = _ws(client, "I")
+    h = client.get(f"/api/w/{wid}/income-history").json()
+    assert "Reembolsos" in h["categories"] and h["years"] and h["items"]
+    y26 = next(y for y in h["years"] if y["year"] == 2026)
+    first = next(i for i in h["items"] if i["year"] == 2026 and i["amount"] > 0)
+    r = client.post(f"/api/w/{wid}/statement/income", json={
+        "add": [{"year": 2026, "month": 4, "amount": 12.5, "category": "Cashback", "note": "04/04 cashback", "merchant": "cashback card"}],
+        "notes": [{"year": first["year"], "month": first["month"], "index": first["index"], "expected": first["amount"],
+                   "note": "MB WAY", "category": "Reembolsos"}]})
+    assert r.status_code == 200, r.text
+    h2 = client.get(f"/api/w/{wid}/income-history").json()
+    y = next(y for y in h2["years"] if y["year"] == 2026)
+    assert y["other_by_category"]["Cashback"] == 12.5
+    assert y["other"]["received"] == pytest.approx(y26["other"]["received"] + 12.5)
+    assert client.get(f"/api/w/{wid}/meta").json()["workspace"]["settings"]["income_rules"] == {"cashback card": "Cashback"}
+
+
+def test_irs_situation_api_and_salary_records_changes(client):
+    wid = _ws(client, "S")
+    people = client.get(f"/api/w/{wid}/irs/situation").json()["people"]
+    r = client.put(f"/api/w/{wid}/irs/situation", json={"entries": [
+        {"year": 2023, "month": 9, "person": people[0], "situacao": "casado_dois_titulares", "dependentes": 0}]})
+    assert r.status_code == 200, r.text
+    # same situation: nothing recorded; a different one from this month on: a new change
+    body = {"year": 2026, "month": 11, "person_index": 0, "mode": "bruto", "gross": 3000, "situacao": "casado_dois_titulares"}
+    assert client.post(f"/api/w/{wid}/income/salary", json=body).json()["situation_changed"] is False
+    r = client.post(f"/api/w/{wid}/income/salary", json=body | {"dependentes": 1}).json()
+    assert r["situation_changed"] is True
+    entries = client.get(f"/api/w/{wid}/irs/situation").json()["entries"]
+    assert [(e["year"], e["month"], e["dependentes"]) for e in entries] == [(2023, 9, 0), (2026, 11, 1)]
+    check = client.get(f"/api/w/{wid}/irs/check").json()
+    nov = next(m for m in check["months"] if (m["year"], m["month"], m["person"]) == (2026, 11, people[0]))
+    assert nov["status"] == "ok" and nov["situation"]["dependentes"] == 1
+
+
+def test_irs_official_period_override(client):
+    wid = _ws(client, "O")
+    sim = lambda: client.post("/api/irs/simulate", json={"gross": 3150, "year": 2026, "month": 3, "table": "I", "ws": wid}).json()  # noqa: E731
+    before = sim()
+    off = client.get(f"/api/irs/tables?ws={wid}").json()["2026"]
+    assert not off["custom"] and not off["overrides"]
+    tables = off["tables"]
+    b = next(x for x in tables["I"]["brackets"] if x["ate"] and 3150 <= x["ate"])
+    b["parcela"] = b["parcela"] + 10  # 10 € more to deduct
+    r = client.put(f"/api/w/{wid}/irs/periods/2026", json={"name": off["name"], "effective_from": off["effective_from"],
+                                                           "effective_to": off["effective_to"], "tables": tables})
+    assert r.status_code == 200, r.text
+    edited = client.get(f"/api/irs/tables?ws={wid}").json()["2026"]
+    assert edited["custom"] and edited["overrides"]
+    assert sim()["retencao"] == before["retencao"] - 10
+    client.delete(f"/api/w/{wid}/irs/periods/2026")  # back to the official one
+    assert sim()["retencao"] == before["retencao"]
+
+
+def test_analytics(client):
+    wid = _ws(client)
+    a = client.get(f"/api/w/{wid}/analytics").json()
+    assert a["months"] and a["categories"] and a["people"]
+    first = a["months"][0]
+    assert {"income", "expenses", "expenses_projected", "by_category", "by_person", "other_by_category", "net_worth"} <= set(first)
+    # month series are contiguous and ordered
+    idx = [m["year"] * 12 + m["month"] for m in a["months"]]
+    assert idx == sorted(idx) and len(set(idx)) == len(idx)
+    # a month's categories add up to its registered expenses
+    for m in a["months"]:
+        assert sum(m["by_category"].values()) == pytest.approx(m["expenses"], abs=0.05)
+    # future months: projected ≥ registered; income is the forecast
+    fut = [m for m in a["months"] if m["is_future"]]
+    assert all(m["expenses_projected"] >= m["expenses"] - 0.005 and m["income"] == m["income_forecast"] for m in fut)
+
+
+def test_liquidations(client):
+    wid = _ws(client, "L")
+    client.post(f"/api/w/{wid}/accounts/enable")
+    assert client.post(f"/api/w/{wid}/accounts", json={"name": "CGD", "type": "Conta à ordem", "initial": 0}).status_code == 200
+    client.post(f"/api/w/{wid}/accounts/movements", json={"year": 2026, "month": 10, "account": "CGD", "reforco": 500})
+
+    def state():
+        rows = {(x["year"], x["month"]): x for x in client.get(f"/api/w/{wid}/timeline").json()["rows"]}
+        acc = client.get(f"/api/w/{wid}/accounts").json()
+        nov = lambda a: next(p for p in acc["balances"][a] if (p["year"], p["month"]) == (2026, 11))  # noqa: E731
+        return rows[(2026, 11)]["total"], rows[(2026, 11)]["available"], nov("CGD"), nov("XTB"), acc
+
+    t0, a0, cgd, xtb0, _ = state()
+    assert cgd["saldo"] == 500
+    liq = lambda **b: client.post(f"/api/w/{wid}/accounts/liquidations", json={"year": 2026, "month": 11, "account": "CGD", **b})  # noqa: E731
+    # back to the main account: money moves, the total stays
+    assert liq(amount=100, kind="principal").status_code == 200
+    t, a, cgd, _, _ = state()
+    assert (round(t - t0, 2), round(a - a0, 2), cgd["saldo"], cgd["liquidacao"], cgd["reforco"]) == (0, 100, 400, -100, 0)
+    # to another account: both rows, the main account does not move
+    r = liq(amount=50, kind="transferencia", target="XTB")
+    assert r.status_code == 200, r.text
+    t, a, cgd, xtb, acc = state()
+    assert (round(t - t0, 2), round(a - a0, 2), cgd["saldo"], round(xtb["saldo"] - xtb0["saldo"], 2)) == (0, 100, 350, 50)
+    # direct withdrawal: leaves the household
+    assert liq(amount=30, kind="levantamento").status_code == 200
+    t, a, cgd, _, _ = state()
+    assert (round(t - t0, 2), round(a - a0, 2), cgd["saldo"]) == (-30, 100, 320)
+    # linked to a received income: needs the link; the account drops, the main account does not move here
+    assert liq(amount=20, kind="receita").status_code == 400
+    assert liq(amount=20, kind="receita", link="Receitas 26 · nov · Venda ações").status_code == 200
+    t, a, cgd, _, acc = state()
+    assert (round(t - t0, 2), round(a - a0, 2), cgd["saldo"]) == (-50, 100, 300)
+    # editing the month's reforço in the grid keeps the liquidation rows apart
+    client.post(f"/api/w/{wid}/accounts/movements", json={"year": 2026, "month": 11, "account": "CGD", "reforco": 10})
+    t, a, cgd, _, acc = state()
+    assert (cgd["reforco"], cgd["liquidacao"], cgd["saldo"]) == (10, -200, 310)
+    # editing: the transfer becomes a withdrawal of 40 in December (one row left), then back to a transfer
+    tr = next(m for m in acc["movements"] if m["kind"] == "transferencia" and m["account"] == "CGD")
+    put = lambda row, **b: client.put(f"/api/w/{wid}/accounts/liquidations/{row}", json={"year": 2026, "month": 11, "account": "CGD", **b})  # noqa: E731
+    r = put(tr["row"], amount=40, kind="levantamento", note="dinheiro")
+    assert r.status_code == 200, r.text
+    acc = client.get(f"/api/w/{wid}/accounts").json()
+    assert not any(m["kind"] == "transferencia" for m in acc["movements"])
+    lev = [m for m in acc["movements"] if m["kind"] == "levantamento"]
+    assert sorted(m["rendimento"] for m in lev) == [-40, -30] and any(m["note"] == "dinheiro" for m in lev)
+    t, a, cgd, xtb, _ = state()
+    assert (round(t - t0, 2), round(xtb["saldo"] - xtb0["saldo"], 2)) == (-90, 0)
+    row = next(m["row"] for m in lev if m["note"] == "dinheiro")
+    assert put(row, amount=50, kind="transferencia", target="XTB").status_code == 200
+    t, a, cgd, xtb, acc = state()
+    assert (round(t - t0, 2), round(xtb["saldo"] - xtb0["saldo"], 2), cgd["saldo"]) == (-50, 50, 310)
+    assert put(999, amount=1, kind="levantamento").status_code == 400
+    # deleting one half of a transfer removes both
+    tr = next(m for m in acc["movements"] if m["kind"] == "transferencia" and m["account"] == "XTB")
+    assert client.delete(f"/api/w/{wid}/accounts/liquidations/{tr['row']}").status_code == 200
+    acc = client.get(f"/api/w/{wid}/accounts").json()
+    assert not any(m["kind"] == "transferencia" for m in acc["movements"])
+    assert sorted(m["kind"] for m in acc["movements"] if m["kind"]) == ["levantamento", "principal", "receita"]
+
+
+def test_update_goal_keeps_creation(client):
+    wid = _ws(client, "G")
+    assert client.post(f"/api/w/{wid}/goals", json={"name": "Casa", "value": 1000, "when": "2030"}).status_code == 200
+    g = client.get(f"/api/w/{wid}/goals").json()["goals"][0]
+    r = client.put(f"/api/w/{wid}/goals/{g['row']}", json={"name": "Casa nova", "value": 2000, "when": "2031-06", "metric": "poupanca"})
+    assert r.status_code == 200, r.text
+    h = client.get(f"/api/w/{wid}/goals").json()["goals"][0]
+    assert (h["name"], h["value"], h["precision"], h["metric"], h["created"]) == ("Casa nova", 2000, "mes", "poupanca", g["created"])
+    assert client.put(f"/api/w/{wid}/goals/99", json={"name": "x", "value": 1, "when": "2030"}).status_code == 400
+
+
+def test_projection_beyond_sheet(client):
+    wid = _ws(client, "P")
+    base = client.get(f"/api/w/{wid}/timeline").json()
+    rows = base["rows"]
+    if len(rows) < 13:
+        pytest.skip("Sumário curto")
+    end = rows[-1]["year"]
+    assert base["projection"]["until"] is None and not any(r["extrapolated"] for r in rows)
+    r = client.put(f"/api/w/{wid}/projection", json={"until": end + 10, "return_investments": 0.05})
+    assert r.status_code == 200, r.text
+    tl = client.get(f"/api/w/{wid}/timeline").json()
+    extra = [x for x in tl["rows"] if x["extrapolated"]]
+    assert len(tl["rows"]) == len(rows) + len(extra)
+    assert (extra[-1]["year"], extra[-1]["month"]) == (end + 10, 12)
+    assert tl["sheet_end"] == {"year": rows[-1]["year"], "month": rows[-1]["month"]}
+    for x in extra:
+        parts = x["savings"] + x["investments"] + x["available"] + x["other_accounts"]
+        assert abs(parts - x["total"]) < 0.05
+    # the sheet rows are untouched
+    assert tl["rows"][: len(rows)] == [x | {"extrapolated": False} for x in rows]
+    assert client.put(f"/api/w/{wid}/projection", json={"until": 2200}).status_code == 422
+    assert client.put(f"/api/w/{wid}/projection", json={}).json()["until"] is None
+    assert len(client.get(f"/api/w/{wid}/timeline").json()["rows"]) == len(rows)

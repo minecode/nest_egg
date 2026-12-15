@@ -1,0 +1,1112 @@
+"""Template-aware write operations on a workspace workbook.
+
+Every operation:
+  1. backs the file up (workspaces/<id>/backups/),
+  2. edits the input cells surgically (xlsx_writer.XlsxDoc),
+  3. recalculates every formula with app/formula.py and writes the new cached values,
+so the sheet keeps working in Excel / Google Sheets and the app reads consistent numbers.
+
+Expense/other-income cells keep the sheet's convention =SUM(a,b,c): a new value is appended
+as another argument. An optional note travels inside the formula as +N("nota"), which is
+0 in Excel and Google Sheets, so the note is visible in the sheet without changing totals.
+"""
+
+from __future__ import annotations
+
+import re
+import shutil
+import threading
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+from .irs import IrsResult, withholding
+from .legacy_reader import PAYSLIP_LABELS, find_month_header
+from .parsing import (formula_items, irs_adjust_formula, join_income_note, month_number, normalize, parse_number,
+                      split_income_note, split_irs_adjust, split_net_extras)
+from .workbook_cache import Overlay, forget, store_grids, workbook_grids
+from .xlsx_writer import XlsxDoc, backup, cell_ref
+
+GOALS_SHEET = "Objetivos"
+GOALS_HEADER = ["Nome", "Valor", "Data", "Métrica", "Nota", "Criado em"]
+GOAL_METRICS = {"total": "Património total", "poupanca": "Poupança", "investimento": "Investimento", "disponivel": "Disponível",
+                "outras_contas": "Outras contas"}
+
+_locks: dict[str, threading.Lock] = {}
+
+
+class OpError(ValueError):
+    pass
+
+
+def _lock(path: Path) -> threading.RLock:
+    return _locks.setdefault(str(path.resolve()), threading.RLock())
+
+
+@dataclass
+class Context:
+    """Current grids of the workbook, used to locate rows/columns before editing.
+
+    Lookups see the edits already made in this commit (doc.edits), so several operations in
+    one batch can touch the same cell or category.
+    """
+    values: dict[str, list[list]]
+    formulas: dict[str, list[list]]
+    doc: XlsxDoc | None = None
+
+    def _pending(self, sheet, row, col):
+        if self.doc is None:
+            return None, None
+        ref = cell_ref(row, col)
+        for s, r, kind, payload in reversed(self.doc.edits):
+            if s == sheet and r == ref:
+                return kind, payload
+        return None, None
+
+    def cell(self, sheet, row, col, formulas=False):
+        kind, payload = self._pending(sheet, row, col)
+        if kind == "value":
+            return payload
+        if kind == "formula":
+            return payload if formulas else None
+        grid = (self.formulas if formulas else self.values).get(sheet) or []
+        if row - 1 < len(grid) and col - 1 < len(grid[row - 1]):
+            return grid[row - 1][col - 1]
+        return None
+
+    def label(self, sheet, row) -> str:
+        v = self.cell(sheet, row, 1)
+        return "" if v is None else str(v)
+
+    def max_row(self, sheet) -> int:
+        n = len(self.values.get(sheet) or [])
+        if self.doc:
+            from .xlsx_writer import split_cell
+
+            n = max([n] + [split_cell(r)[0] for s, r, _, _ in self.doc.edits if s == sheet])
+        return n
+
+
+def _commit(path: Path, edit, make_backup: bool = True) -> dict:
+    """Run edit(doc, ctx), recalculate, save. Returns {'recalculated': n, 'backup': name, ...}."""
+    from .workbook_calc import WorkbookCalc
+    from .xlsx_writer import split_cell
+
+    path = Path(path)
+    with _lock(path):
+        values, formulas = workbook_grids(path)
+        doc = XlsxDoc(path)
+        ctx = Context(values, formulas, doc)
+        result = edit(doc, ctx) or {}
+        doc.request_full_recalc()
+
+        new_values, new_formulas = Overlay(values), Overlay(formulas)
+        for sheet, ref, kind, payload in doc.edits:
+            row, col = split_cell(ref)
+            new_formulas.patch(sheet, row, col, payload)
+            new_values.patch(sheet, row, col, None if kind == "formula" else payload)
+        calc = WorkbookCalc(new_values, new_formulas)
+        changes = calc.recalc(list(new_formulas.keys()))
+        for (sheet, r, c), v in changes.items():
+            doc.set_cached(sheet, cell_ref(r, c), v)
+            new_values.patch(sheet, r, c, v)
+        for grids in (values, formulas):  # materialise before the file under them changes
+            if hasattr(grids, "load_all"):
+                grids.load_all()
+                grids.close()
+        saved = backup(path) if make_backup else None
+        doc.save(path)
+        store_grids(path, new_values, new_formulas)
+        return {"recalculated": len(changes), "backup": saved.name if saved else None, **result}
+
+
+def _commit_structural(path: Path, edit) -> dict:
+    """For edits that move rows: apply edit(doc, ctx) to the raw file, save, then reload the
+    grids from disk and recalculate everything (one backup, so Desfazer restores the original)."""
+    path = Path(path)
+    with _lock(path):
+        values, formulas = workbook_grids(path)
+        doc = XlsxDoc(path)
+        ctx = Context(values, formulas, None)
+        result = edit(doc, ctx) or {}
+        doc.request_full_recalc()
+        for grids in (values, formulas):
+            if hasattr(grids, "load_all"):
+                grids.load_all()
+                grids.close()
+        saved = backup(path)
+        doc.save(path)
+        forget(path)
+        try:
+            r = _commit(path, lambda d, c: {}, make_backup=False)
+        except Exception:
+            shutil.copy2(saved, path)  # never leave a half-done structural change behind
+            forget(path)
+            raise
+        return result | {"recalculated": r["recalculated"], "backup": saved.name}
+
+
+def undo(path: Path) -> str:
+    """Restore the most recent backup (the state before the last write)."""
+    path = Path(path)
+    with _lock(path):
+        backups = sorted((path.parent / "backups").glob(f"{path.stem}-*.xlsx"))
+        if not backups:
+            raise OpError("Não há alterações para desfazer")
+        last = backups[-1]
+        shutil.copy2(last, path)
+        forget(path)
+        last.unlink()
+        return last.name
+
+
+# ------------------------------------------------------------------ helpers
+
+def _yy(year: int) -> str:
+    return f"{year % 100:02d}"
+
+
+def _tab(ctx: Context, prefix: str, year: int) -> str:
+    for name in ctx.values:
+        if normalize(name) == normalize(f"{prefix} {_yy(year)}"):
+            return name
+    raise OpError(f"O ficheiro não tem o separador '{prefix} {_yy(year)}'")
+
+
+def _month_col(ctx: Context, sheet: str, month: int) -> int:
+    header = find_month_header(ctx.values[sheet])
+    if not header:
+        raise OpError(f"'{sheet}' não tem cabeçalho de meses")
+    for m, col in header[1]:
+        if m == month:
+            return col + 1  # header columns are 0-based
+    raise OpError(f"'{sheet}' não tem o mês {month}")
+
+
+def _format_amount(amount: float) -> str:
+    text = f"{amount:.2f}".rstrip("0").rstrip(".")
+    return text if text not in ("", "-0") else "0"
+
+
+def _item(amount: float, note: str | None) -> str:
+    text = _format_amount(amount)
+    if note and note.strip():
+        clean = note.strip().replace('"', '""')
+        text += f'+N("{clean}")'
+    return text
+
+
+def _cell_items(ctx: Context, sheet: str, row: int, col: int) -> list[dict]:
+    """Items of an expense/income cell: =SUM(...) arguments, or the plain number as one item."""
+    formula = ctx.cell(sheet, row, col, formulas=True)
+    if isinstance(formula, str) and formula.startswith("="):
+        items = formula_items(formula)
+        if items is None:
+            raise OpError(f"A célula {sheet}!{cell_ref(row, col)} tem uma fórmula que não é =SUM(valores): {formula}")
+        return items
+    value = parse_number(ctx.cell(sheet, row, col))
+    return [{"expr": _format_amount(value), "amount": value, "note": None}] if value else []
+
+
+def _write_items(doc: XlsxDoc, sheet: str, row: int, col: int, items: list[dict]) -> str:
+    ref = cell_ref(row, col)
+    if not items:
+        doc.set_value(sheet, ref, 0)
+        return "0"
+    args = ",".join(_item_text(i["expr"], i.get("note")) for i in items)
+    formula = f"=SUM({args})"
+    doc.set_formula(sheet, ref, formula)
+    return formula
+
+
+def _item_text(expr: str, note: str | None) -> str:
+    if note and note.strip():
+        return f'{expr}+N("{note.strip().replace(chr(34), chr(34) * 2)}")'
+    return expr
+
+
+def _append_to_sum(doc: XlsxDoc, ctx: Context, sheet: str, row: int, col: int, amount: float, note: str | None):
+    items = _cell_items(ctx, sheet, row, col)
+    items.append({"expr": _format_amount(amount), "amount": amount, "note": note})
+    return cell_ref(row, col), _write_items(doc, sheet, row, col, items)
+
+
+def _label_rows(ctx: Context, sheet: str) -> dict[str, int]:
+    rows = {}
+    for r, row in enumerate(ctx.values[sheet], start=1):
+        label = normalize(row[0]) if row and row[0] else ""
+        for prefix, name in PAYSLIP_LABELS:
+            if label.startswith(prefix) and name not in rows:
+                rows[name] = r
+                break
+        if label.startswith("outras receitas") and "outras_receitas" not in rows:
+            rows["outras_receitas"] = r
+    return rows
+
+
+# ------------------------------------------------------------------ expenses
+
+def _expense_row(doc: XlsxDoc, ctx: Context, sheet: str, category: str, section: str, create: bool) -> int:
+    n = ctx.max_row(sheet)
+    total_row = next((r for r in range(1, n + 1) if normalize(ctx.label(sheet, r)) == "total"), None)
+    if total_row is None:
+        raise OpError(f"'{sheet}' não tem linha 'Total'")
+    candidates = range(2, total_row) if section == "regular" else range(total_row + 1, n + 1)
+    row = next((r for r in candidates if normalize(ctx.label(sheet, r)) == normalize(category)), None)
+    if row is not None:
+        return row
+    if section != "temporaria" or not create:
+        raise OpError(f"Categoria '{category}' não existe em {sheet}")
+    last = max((r for r in candidates if ctx.label(sheet, r).strip()), default=total_row + 1)
+    row = last + 1
+    doc.set_value(sheet, cell_ref(row, 1), category.strip())
+    header = ctx.values[sheet][0]
+    total_col = next((c for c, v in enumerate(header, 1) if normalize(v or "") == "total"), None)
+    if total_col:
+        doc.set_formula(sheet, cell_ref(row, total_col), f"=SUM(B{row}:M{row})")
+    return row
+
+
+def _add_expense(doc, ctx, *, year, month, category, amount, section="regular", note=None, new_category=False):
+    if not amount:
+        raise OpError("O valor não pode ser 0")
+    sheet = _tab(ctx, "Despesas", year)
+    col = _month_col(ctx, sheet, month)
+    row = _expense_row(doc, ctx, sheet, category, section, new_category)
+    ref, formula = _append_to_sum(doc, ctx, sheet, row, col, amount, note)
+    return {"sheet": sheet, "cell": ref, "formula": formula}
+
+
+def add_expense(path: Path, **kwargs) -> dict:
+    return _commit(path, lambda doc, ctx: _add_expense(doc, ctx, **kwargs))
+
+
+def add_expenses(path: Path, items: list[dict]) -> dict:
+    """Add several expenses in one write (one backup, one recalculation)."""
+    if not items:
+        raise OpError("Nada para adicionar")
+
+    def edit(doc, ctx):
+        return {"added": [_add_expense(doc, ctx, **it) for it in items]}
+    return _commit(path, edit)
+
+
+def edit_expense_item(path: Path, *, year: int, month: int, section: str, category: str, index: int,
+                      expected: float, delete: bool = False, amount: float | None = None,
+                      note: str | None = None, to_year: int | None = None, to_month: int | None = None,
+                      to_category: str | None = None, to_section: str | None = None) -> dict:
+    """Edit, move or delete one item (argument) of an expense cell.
+
+    `expected` is the item's current amount, checked so a stale screen cannot change the
+    wrong item after the sheet was edited elsewhere.
+    """
+    def edit(doc, ctx):
+        sheet = _tab(ctx, "Despesas", year)
+        col = _month_col(ctx, sheet, month)
+        row = _expense_row(doc, ctx, sheet, category, section, False)
+        items = _cell_items(ctx, sheet, row, col)
+        if not 0 <= index < len(items) or abs(items[index]["amount"] - expected) > 0.005:
+            raise OpError("A despesa mudou entretanto na folha — atualiza a página e tenta de novo")
+        item = items.pop(index)
+        moving = any(v is not None for v in (to_year, to_month, to_category, to_section)) and not delete
+        dest = (to_year or year, to_month or month, to_category or category, to_section or section)
+        if delete:
+            formula = _write_items(doc, sheet, row, col, items)
+            return {"deleted": item, "cell": cell_ref(row, col), "formula": formula}
+        new_item = {
+            "expr": _format_amount(amount) if amount is not None else item["expr"],
+            "amount": amount if amount is not None else item["amount"],
+            "note": item["note"] if note is None else (note or None),
+        }
+        if not new_item["amount"]:
+            raise OpError("O valor não pode ser 0 (usa Remover)")
+        if moving and dest != (year, month, category, section):
+            _write_items(doc, sheet, row, col, items)
+            return _add_expense(doc, ctx, year=dest[0], month=dest[1], category=dest[2], section=dest[3],
+                                amount=new_item["amount"], note=new_item["note"]) | {"moved_from": cell_ref(row, col)}
+        items.insert(index, new_item)
+        return {"cell": cell_ref(row, col), "formula": _write_items(doc, sheet, row, col, items)}
+    return _commit(path, edit)
+
+
+def set_expense_notes(path: Path, items: list[dict]) -> dict:
+    """Write the note of several existing expense items (e.g. the bank description of the
+    movements a statement matched). items: {year, month, section, category, index, expected, note}.
+    An item whose amount changed in the meantime is skipped, not guessed."""
+    if not items:
+        raise OpError("Nada para gravar")
+
+    def edit(doc, ctx):
+        cells: dict[tuple, list[dict]] = {}
+        for it in items:
+            cells.setdefault((it["year"], it["month"], it["section"], it["category"]), []).append(it)
+        updated, skipped = 0, []
+        for (year, month, section, category), its in cells.items():
+            sheet = _tab(ctx, "Despesas", year)
+            col = _month_col(ctx, sheet, month)
+            row = _expense_row(doc, ctx, sheet, category, section, False)
+            cur = _cell_items(ctx, sheet, row, col)
+            changed = False
+            for it in its:
+                i = it["index"]
+                if not 0 <= i < len(cur) or abs(cur[i]["amount"] - it["expected"]) > 0.005:
+                    skipped.append(f"{category} {month:02d}/{year}")
+                    continue
+                cur[i]["note"] = (it.get("note") or "").strip() or None
+                changed = True
+                updated += 1
+            if changed:
+                _write_items(doc, sheet, row, col, cur)
+        return {"updated": updated, "skipped": skipped}
+    return _commit(path, edit)
+
+
+# ------------------------------------------------------------------ income
+
+def _other_cell(ctx: Context, year: int, month: int) -> tuple[str, int, int]:
+    sheet = _tab(ctx, "Receitas", year)
+    rows = _label_rows(ctx, sheet)
+    if "outras_receitas" not in rows:
+        raise OpError(f"'{sheet}' não tem a linha 'Outras receitas'")
+    return sheet, rows["outras_receitas"], _month_col(ctx, sheet, month)
+
+
+def _add_other(doc, ctx, *, year, month, amount, note=None, category=None):
+    if not amount:
+        raise OpError("O valor não pode ser 0")
+    sheet, row, col = _other_cell(ctx, year, month)
+    items = [i for i in _cell_items(ctx, sheet, row, col) if i["amount"] or i.get("note")]  # drop =SUM(0)
+    items.append({"expr": _format_amount(amount), "amount": amount, "note": join_income_note(category, note)})
+    formula = _write_items(doc, sheet, row, col, items)
+    return {"sheet": sheet, "cell": cell_ref(row, col), "formula": formula}
+
+
+def add_other_income(path: Path, *, year: int, month: int, amount: float, note: str | None = None,
+                     category: str | None = None) -> dict:
+    """Append one amount to the month's "Outras receitas" =SUM(...); the category goes in the
+    note as N("[Categoria] descrição")."""
+    return _commit(path, lambda doc, ctx: _add_other(doc, ctx, year=year, month=month, amount=amount, note=note, category=category))
+
+
+def move_expenses_to_income(path: Path, items: list[dict]) -> dict:
+    """Negative expense items (money that came in, written as −X in an expense category) moved
+    to the month's "Outras receitas" as +X. items: {year, month, section, category, index,
+    expected (the negative amount), note, income_category}. One write; an item that changed in
+    the meantime stops everything (nothing is written)."""
+    if not items:
+        raise OpError("Nada para mover")
+
+    def edit(doc, ctx):
+        cells: dict[tuple, list[dict]] = {}
+        for it in items:
+            if it["expected"] >= 0:
+                raise OpError("Só despesas negativas passam a receita")
+            cells.setdefault((it["year"], it["month"], it["section"], it["category"]), []).append(it)
+        moved = []
+        for (year, month, section, category), its in cells.items():
+            sheet = _tab(ctx, "Despesas", year)
+            col = _month_col(ctx, sheet, month)
+            row = _expense_row(doc, ctx, sheet, category, section, False)
+            cur = _cell_items(ctx, sheet, row, col)
+            for it in sorted(its, key=lambda x: -x["index"]):  # pop from the end: indexes stay valid
+                i = it["index"]
+                if not 0 <= i < len(cur) or abs(cur[i]["amount"] - it["expected"]) > 0.005:
+                    raise OpError(f"{category} {month:02d}/{year} mudou entretanto na folha — atualiza e tenta de novo")
+                item = cur.pop(i)
+                moved.append(_add_other(doc, ctx, year=year, month=month, amount=round(-item["amount"], 2),
+                                        note=(it.get("note") or item.get("note")), category=it.get("income_category"))
+                             | {"from": f"{category} {month:02d}/{year}"})
+            _write_items(doc, sheet, row, col, cur)
+        return {"moved": moved}
+    return _commit(path, edit)
+
+
+def add_other_incomes(path: Path, items: list[dict]) -> dict:
+    """Several other incomes in one step (e.g. the credits of a bank statement)."""
+    if not items:
+        raise OpError("Nada para gravar")
+
+    def edit(doc, ctx):
+        return {"added": [_add_other(doc, ctx, **i) for i in items]}
+    return _commit(path, edit)
+
+
+def edit_other_income_item(path: Path, *, year: int, month: int, index: int, expected: float,
+                           delete: bool = False, amount: float | None = None, note: str | None = None,
+                           category: str | None = None, to_year: int | None = None, to_month: int | None = None) -> dict:
+    """Edit, move or delete one argument of a month's "Outras receitas". `note`/`category` None keep
+    the current ones ("" clears). `expected` guards against a sheet edited elsewhere."""
+    def edit(doc, ctx):
+        sheet, row, col = _other_cell(ctx, year, month)
+        items = _cell_items(ctx, sheet, row, col)
+        if not 0 <= index < len(items) or abs(items[index]["amount"] - expected) > 0.005:
+            raise OpError("A receita mudou entretanto na folha — atualiza a página e tenta de novo")
+        item = items.pop(index)
+        if delete:
+            return {"deleted": item, "cell": cell_ref(row, col), "formula": _write_items(doc, sheet, row, col, items)}
+        cur_cat, cur_desc = split_income_note(item.get("note"))
+        new_note = join_income_note(cur_cat if category is None else category, cur_desc if note is None else note)
+        new_amount = amount if amount is not None else item["amount"]
+        if not new_amount:
+            raise OpError("O valor não pode ser 0 (usa Remover)")
+        new_item = {"expr": _format_amount(amount) if amount is not None else item["expr"], "amount": new_amount, "note": new_note}
+        dest = (to_year or year, to_month or month)
+        if dest != (year, month):
+            _write_items(doc, sheet, row, col, items)
+            sheet2, row2, col2 = _other_cell(ctx, *dest)
+            moved = [i for i in _cell_items(ctx, sheet2, row2, col2) if i["amount"] or i.get("note")] + [new_item]
+            return {"cell": cell_ref(row2, col2), "formula": _write_items(doc, sheet2, row2, col2, moved), "moved_from": cell_ref(row, col)}
+        items.insert(index, new_item)
+        return {"cell": cell_ref(row, col), "formula": _write_items(doc, sheet, row, col, items)}
+    return _commit(path, edit)
+
+
+def set_other_income_notes(path: Path, items: list[dict]) -> dict:
+    """Category/description of existing other-income items (e.g. from a bank statement).
+    items: {year, month, index, expected, note, category}. Items whose amount changed are skipped."""
+    if not items:
+        raise OpError("Nada para gravar")
+
+    def edit(doc, ctx):
+        cells: dict[tuple, list[dict]] = {}
+        for it in items:
+            cells.setdefault((it["year"], it["month"]), []).append(it)
+        updated, skipped = 0, []
+        for (year, month), its in cells.items():
+            sheet, row, col = _other_cell(ctx, year, month)
+            cur = _cell_items(ctx, sheet, row, col)
+            for it in its:
+                i = it["index"]
+                if not 0 <= i < len(cur) or abs(cur[i]["amount"] - it["expected"]) > 0.005:
+                    skipped.append(it)
+                    continue
+                cat, desc = split_income_note(cur[i].get("note"))
+                cur[i] = cur[i] | {"note": join_income_note(it.get("category") if it.get("category") is not None else cat,
+                                                            it.get("note") if it.get("note") is not None else desc)}
+                updated += 1
+            _write_items(doc, sheet, row, col, cur)
+        return {"updated": updated, "skipped": skipped}
+    return _commit(path, edit)
+
+
+def _receitas_months(ctx: Context, year: int, month: int, scope: str, until: tuple[int, int] | None):
+    """(year, month) pairs a salary change applies to."""
+    if scope == "mes":
+        return [(year, month)]
+    if scope != "a_partir":
+        raise OpError("Âmbito inválido (usa 'mes' ou 'a_partir')")
+    years = sorted(int("20" + t.split()[-1]) for t in ctx.values if re.fullmatch(r"Receitas \d{2}", t))
+    out = []
+    for y in (y for y in years if y >= year):
+        sheet = _tab(ctx, "Receitas", y)
+        for m, _ in find_month_header(ctx.values[sheet])[1]:
+            if (y, m) < (year, month) or (until and (y, m) > until):
+                continue
+            out.append((y, m))
+    if not out:
+        raise OpError("Não há meses para atualizar nesse intervalo")
+    return out
+
+
+def set_salary(path: Path, *, year: int, month: int, person_index: int, mode: str,
+               net: float | None = None, gross: float | None = None, table: str = "I",
+               dependentes: int = 0, duodecimos: bool = False, taxa_ss: float = 0.11,
+               outros: float = 0.0, recebido: bool = True, scope: str = "mes",
+               until: tuple[int, int] | None = None, periods: dict | None = None,
+               extras: list[dict] | None = None, extras_all_months: bool = False,
+               situacao: str | None = None, dependentes_deficiencia: int = 0,
+               conjuge_deficiencia: bool = False, situation_for=None) -> dict:
+    """mode 'liquido': write the net amount. mode 'bruto': compute IRS/SS with the official table.
+
+    scope 'mes' changes one month; 'a_partir' writes the same salary into every month from
+    (year, month) up to `until` (or the last month of the last Receitas tab). IRS is computed
+    per month (tables change by year, November has its own rule). 'Recebido' is only set on
+    the first month. The Sumário's "Salário base" columns are left untouched.
+
+    `extras` (subsídios, prémios: net amounts with an optional note) are added at the end of the
+    net formula as +SUM(valor+N("nota"),...). They go into the first month (every month with
+    `extras_all_months`); other months keep the extras they already had. None keeps them all.
+    """
+    if mode == "bruto":
+        if not gross or gross <= 0:
+            raise OpError("Indica o vencimento bruto")
+    elif mode != "liquido" or net is None:
+        raise OpError("Indica o vencimento líquido")
+
+    def write_month(doc, ctx, y, m, first):
+        sheet = _tab(ctx, "Receitas", y)
+        rows = _label_rows(ctx, sheet)
+        header = find_month_header(ctx.values[sheet])
+        cols = [c for _, c in header[1]]
+        width = min((b - a for a, b in zip(cols, cols[1:])), default=1)
+        if not 0 <= person_index < width:
+            raise OpError(f"Pessoa {person_index + 1} não existe em {sheet}")
+        col = _month_col(ctx, sheet, m) + person_index
+        c = cell_ref(1, col)[:-1]
+
+        def need(name):
+            if name not in rows:
+                raise OpError(f"'{sheet}' não tem a linha '{name}'")
+            return rows[name]
+
+        r = None
+        net_ref = cell_ref(need("liquido"), col)
+        current = _net_extras(ctx, sheet, rows["liquido"], col)
+        items = current if extras is None or not (first or extras_all_months) else _extra_items(extras)
+        if mode == "liquido" and extras is None:
+            items = []
+        if extras is None and outros:  # legacy: one recurring amount in every month
+            items = [i for i in current if i.get("note") != OUTROS_NOTE] + _extra_items([{"amount": outros, "note": OUTROS_NOTE}])
+        if mode == "liquido":
+            doc.set_value(sheet, net_ref, round(net, 2))
+        else:
+            sit = situation_for(y, m) if situation_for else None  # the situation in force that month
+            opts = ({"table": sit["table"], "dependentes": sit["dependentes"], "situacao": sit["situacao"],
+                     "dependentes_deficiencia": sit["dependentes_deficiencia"], "conjuge_deficiencia": sit["conjuge_deficiencia"]}
+                    if sit else {"table": table, "dependentes": dependentes, "situacao": situacao,
+                                 "dependentes_deficiencia": dependentes_deficiencia, "conjuge_deficiencia": conjuge_deficiencia})
+            r = withholding(gross, year=y, month=m, duodecimos=duodecimos, taxa_ss=taxa_ss,
+                            outros=sum(i["amount"] for i in items), periods=periods, **opts)
+            doc.set_value(sheet, cell_ref(need("base"), col), gross)
+            doc.set_value(sheet, cell_ref(need("taxa_irs"), col), r.taxa)
+            # a recorded adjustment (payslip ≠ tables) stays: amount = tables + adjustment
+            old = split_irs_adjust(ctx.cell(sheet, need("retencao_irs"), col, formulas=True))
+            content = irs_adjust_formula(r.retencao, old[1], old[2]) if old else -r.retencao
+            if isinstance(content, str):
+                doc.set_formula(sheet, cell_ref(need("retencao_irs"), col), content)
+            else:
+                doc.set_value(sheet, cell_ref(need("retencao_irs"), col), content)
+            doc.set_value(sheet, cell_ref(need("taxa_ss"), col), taxa_ss)
+            doc.set_value(sheet, cell_ref(need("contribuicao_ss"), col), -r.seguranca_social)
+            doc.set_value(sheet, cell_ref(need("duodecimos"), col), 1 if duodecimos else 0)
+            b, d, i, s = (f"{c}{rows[k]}" for k in ("base", "duodecimos", "retencao_irs", "contribuicao_ss"))
+            doc.set_formula(sheet, net_ref, f"=ROUND({b}+{b}/6*{d}+{i}+{s},2)" + _extras_text(items))
+        if mode == "liquido" and extras is not None and items:  # net is the total; the extras are part of it
+            core = round(net - sum(i["amount"] for i in items), 2)
+            doc.set_formula(sheet, net_ref, f"={_format_amount(core)}" + _extras_text(items))
+        if "recebido" in rows:
+            if first:
+                doc.set_value(sheet, cell_ref(rows["recebido"], col), "y" if recebido else "n")
+            elif _is_future(y, m):  # later months of a range: not received yet (they still count as projection)
+                doc.set_value(sheet, cell_ref(rows["recebido"], col), "n")
+        return {"year": y, "month": m, "sheet": sheet, "cell": f"{c}{rows.get('liquido', '')}",
+                "irs": r.to_dict() if r else None}
+
+    def edit(doc, ctx):
+        months = _receitas_months(ctx, year, month, scope, until)
+        written = [write_month(doc, ctx, y, m, i == 0) for i, (y, m) in enumerate(months)]
+        _upgrade_received_rule(doc, ctx)
+        return {"months": written, "irs": written[0]["irs"], "sheet": written[0]["sheet"]}
+    return _commit(path, edit)
+
+
+OUTROS_NOTE = "Outros abonos"
+
+
+def _extra_items(extras: list[dict]) -> list[dict]:
+    out = []
+    for e in extras:
+        amount = float(e.get("amount") or 0)
+        if abs(amount) >= 0.005:
+            out.append({"expr": _format_amount(round(amount, 2)), "amount": round(amount, 2), "note": (e.get("note") or "").strip() or None})
+    return out
+
+
+def _extras_text(items: list[dict]) -> str:
+    return f"+SUM({','.join(_item_text(i['expr'], i.get('note')) for i in items)})" if items else ""
+
+
+def _net_extras(ctx: Context, sheet: str, r: int, c: int) -> list[dict]:
+    split = split_net_extras(ctx.cell(sheet, r, c, formulas=True))
+    return split[1] if split else []
+
+
+def round_net_formula(formula) -> str | None:
+    """'=IF(B8<>1,…,B2+B2/6*B8+B4+B6-0.01)+212.4' → '=ROUND(IF(…),2)+212.4': the net to the cent,
+    as the bank pays it (with duodécimos, base/6 leaves thirds of a cent). The extras at the end
+    stay as they are. None when there is nothing to change."""
+    split = split_net_extras(formula)
+    if not split:
+        return None
+    core = split[0]
+    f = formula.strip() if formula.strip().startswith(core) else formula.replace(" ", "")
+    tail = f[len(core):]
+    if re.match(r"^=\s*ROUND\(", core, re.I) or re.fullmatch(r"\s*-?\d+(?:\.\d+)?\s*", core[1:]):
+        return None  # already rounded, or a plain amount
+    return f"=ROUND({core[1:]},2){tail}"
+
+
+def round_net_salaries(path: Path, since: tuple[int, int] = (1900, 1)) -> dict:
+    """Round the 'Vencimento líquido' formulas to the cent from `since` (year, month) on, in one
+    write. Months before stay as they are (their balance was already reconciled)."""
+    def edit(doc, ctx):
+        changed = []
+        for sheet in sorted(n for n in ctx.formulas if re.fullmatch(r"Receitas \d{2}", n)):
+            year = int("20" + sheet[-2:])
+            rows = _label_rows(ctx, sheet)
+            head = find_month_header(ctx.values[sheet])
+            if "liquido" not in rows or not head:
+                continue
+            cols = [c for _, c in head[1]]
+            width = min((b - a for a, b in zip(cols, cols[1:])), default=1)
+            r = rows["liquido"]
+            for month, c0 in head[1]:
+                if (year, month) < since:
+                    continue
+                for c in range(c0 + 1, c0 + 1 + width):  # 0-based column index → 1-based
+                    new = round_net_formula(ctx.cell(sheet, r, c, formulas=True))
+                    if new:
+                        doc.set_formula(sheet, cell_ref(r, c), new)
+                        changed.append(f"{sheet}!{cell_ref(r, c)}")
+        if not changed:
+            raise OpError("Os vencimentos líquidos já estão arredondados ao cêntimo")
+        return {"rounded": changed}
+    return _commit(path, edit)
+
+
+def set_salary_extras(path: Path, *, year: int, month: int, person_index: int, extras: list[dict]) -> dict:
+    """Replace the extra amounts (subsídios, prémios) at the end of one month's net-salary formula."""
+    def edit(doc, ctx):
+        sheet = _tab(ctx, "Receitas", year)
+        rows = _label_rows(ctx, sheet)
+        if "liquido" not in rows:
+            raise OpError(f"'{sheet}' não tem a linha 'Vencimento líquido'")
+        cols = [c for _, c in find_month_header(ctx.values[sheet])[1]]
+        width = min((b - a for a, b in zip(cols, cols[1:])), default=1)
+        if not 0 <= person_index < width:
+            raise OpError(f"Pessoa {person_index + 1} não existe em {sheet}")
+        row, col = rows["liquido"], _month_col(ctx, sheet, month) + person_index
+        ref = cell_ref(row, col)
+        formula = ctx.cell(sheet, row, col, formulas=True)
+        split = split_net_extras(formula)
+        if split:
+            core = split[0]
+        else:
+            value = parse_number(ctx.cell(sheet, row, col))
+            if value is None:
+                raise OpError("Este mês ainda não tem vencimento líquido")
+            core = f"={_format_amount(round(value, 2))}"
+        items = _extra_items(extras)
+        if core.startswith("=") and parse_number(core[1:]) is not None and not items:
+            doc.set_value(sheet, ref, parse_number(core[1:]))
+        else:
+            doc.set_formula(sheet, ref, core + _extras_text(items))
+        return {"sheet": sheet, "cell": ref, "extras": items}
+    return _commit(path, edit)
+
+
+def set_received(path: Path, *, year: int, month: int, person_index: int, recebido: bool) -> dict:
+    """Flip the 'Recebido (s/n)' cell of one person's month (y/n)."""
+    def edit(doc, ctx):
+        sheet = _tab(ctx, "Receitas", year)
+        rows = _label_rows(ctx, sheet)
+        if "recebido" not in rows:
+            raise OpError(f"'{sheet}' não tem a linha 'Recebido'")
+        cols = [c for _, c in find_month_header(ctx.values[sheet])[1]]
+        width = min((b - a for a, b in zip(cols, cols[1:])), default=1)
+        if not 0 <= person_index < width:
+            raise OpError(f"Pessoa {person_index + 1} não existe em {sheet}")
+        ref = cell_ref(rows["recebido"], _month_col(ctx, sheet, month) + person_index)
+        doc.set_value(sheet, ref, "y" if recebido else "n")
+        return {"sheet": sheet, "cell": ref, "upgraded": _upgrade_received_rule(doc, ctx)}
+    return _commit(path, edit)
+
+
+# ------------------------------------------------------------------ events
+
+def _summary_row(ctx: Context, year: int, month: int) -> tuple[str, int, int]:
+    from datetime import datetime as dt
+
+    sheet = next((n for n in ctx.values if normalize(n) == "sumario"), None)
+    if not sheet:
+        raise OpError("O ficheiro não tem o separador Sumário")
+    header = ctx.values[sheet][0]
+    date_col = next(i for i, v in enumerate(header, 1) if normalize(v or "") == "mes")
+    event_col = next((i for i, v in enumerate(header, 1) if normalize(v or "") == "eventos"), None)
+    if not event_col:
+        raise OpError("O Sumário não tem a coluna 'Eventos'")
+    for r, row in enumerate(ctx.values[sheet], 1):
+        d = row[date_col - 1] if len(row) >= date_col else None
+        if isinstance(d, (dt, date)) and d.year == year and d.month == month:
+            return sheet, r, event_col
+    raise OpError(f"O Sumário não tem a linha de {month:02d}/{year}")
+
+
+def set_event(path: Path, *, year: int, month: int, text: str | None) -> dict:
+    def edit(doc, ctx):
+        sheet, row, col = _summary_row(ctx, year, month)
+        doc.set_value(sheet, cell_ref(row, col), (text or "").strip() or "-")
+        return {"sheet": sheet, "cell": cell_ref(row, col)}
+    return _commit(path, edit)
+
+
+# ------------------------------------------------------------------ goals
+
+def parse_goal_date(text: str) -> tuple[date, str]:
+    """'2028' -> (2028-12-31, 'ano'); '2028-06' -> (2028-06-30, 'mes'); '2028-06-15' -> exact."""
+    import calendar
+
+    text = str(text).strip()
+    if re.fullmatch(r"\d{4}", text):
+        return date(int(text), 12, 31), "ano"
+    m = re.fullmatch(r"(\d{4})-(\d{1,2})", text)
+    if m:
+        y, mo = int(m.group(1)), int(m.group(2))
+        return date(y, mo, calendar.monthrange(y, mo)[1]), "mes"
+    m = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})", text)
+    if m:
+        return date(int(m.group(1)), int(m.group(2)), int(m.group(3))), "dia"
+    raise OpError("Data do objetivo deve ser AAAA, AAAA-MM ou AAAA-MM-DD")
+
+
+def read_goals(values: dict[str, list[list]]) -> list[dict]:
+    grid = values.get(GOALS_SHEET) or []
+    goals = []
+    for r, row in enumerate(grid[1:], start=2):
+        row = list(row) + [None] * 6
+        name, value, when, metric, note, created = row[:6]
+        if not name or parse_number(value) is None or not when:
+            continue
+        if hasattr(when, "year"):
+            when = when.strftime("%Y-%m-%d")
+        try:
+            target, precision = parse_goal_date(str(when).split(" ")[0])
+        except OpError:
+            continue
+        key = next((k for k, v in GOAL_METRICS.items() if normalize(v) == normalize(metric or "") or k == normalize(metric or "")), "total")
+        goals.append({
+            "row": r, "name": str(name), "value": parse_number(value), "date": str(when),
+            "target_date": target.isoformat(), "precision": precision,
+            "metric": key, "metric_label": GOAL_METRICS[key], "note": note or None,
+            "created": (created.strftime("%Y-%m-%d") if hasattr(created, "year") else (str(created).split(" ")[0] if created else None)),
+        })
+    return goals
+
+
+def add_goal(path: Path, *, name: str, value: float, when: str, metric: str = "total", note: str | None = None,
+             created: date | None = None) -> dict:
+    parse_goal_date(when)
+    if metric not in GOAL_METRICS:
+        raise OpError(f"Métrica desconhecida: {metric}")
+
+    def edit(doc, ctx):
+        if GOALS_SHEET not in doc.sheet_names():
+            doc.add_sheet(GOALS_SHEET)
+            for i, h in enumerate(GOALS_HEADER, 1):
+                doc.set_value(GOALS_SHEET, cell_ref(1, i), h)
+            grid = [GOALS_HEADER]
+        else:
+            grid = ctx.values.get(GOALS_SHEET) or [GOALS_HEADER]
+        row = len(grid) + 1
+        while row > 2 and not any(v not in (None, "") for v in (list(grid[row - 2]) if row - 2 < len(grid) else [])):
+            row -= 1
+        if not str(ctx.cell(GOALS_SHEET, 1, 6) or "").strip():
+            doc.set_value(GOALS_SHEET, cell_ref(1, 6), "Criado em")
+        made = (created or date.today()).isoformat()
+        for i, v in enumerate([name.strip(), float(value), when.strip(), GOAL_METRICS[metric], (note or "").strip() or None, made], 1):
+            doc.set_value(GOALS_SHEET, cell_ref(row, i), v)
+        return {"row": row}
+    return _commit(path, edit)
+
+
+def update_goal(path: Path, row: int, *, name: str, value: float, when: str, metric: str = "total",
+                note: str | None = None) -> dict:
+    """Change a goal in place; the creation date (column F) is kept, so the tracking stays."""
+    parse_goal_date(when)
+    if metric not in GOAL_METRICS:
+        raise OpError(f"Métrica desconhecida: {metric}")
+
+    def edit(doc, ctx):
+        if GOALS_SHEET not in doc.sheet_names() or row < 2 or ctx.cell(GOALS_SHEET, row, 1) in (None, ""):
+            raise OpError("Objetivo não encontrado")
+        for i, v in enumerate([name.strip(), float(value), when.strip(), GOAL_METRICS[metric], (note or "").strip() or None], 1):
+            doc.set_value(GOALS_SHEET, cell_ref(row, i), v)
+        return {"row": row}
+    return _commit(path, edit)
+
+
+def delete_goal(path: Path, row: int) -> dict:
+    def edit(doc, ctx):
+        if GOALS_SHEET not in doc.sheet_names() or row < 2:
+            raise OpError("Objetivo não encontrado")
+        for i in range(1, 6):
+            doc.set_value(GOALS_SHEET, cell_ref(row, i), None)
+        return {"row": row}
+    return _commit(path, edit)
+
+
+__all__ = [
+    "OpError", "add_expense", "add_other_income", "set_salary", "set_event",
+    "add_goal", "update_goal", "delete_goal", "read_goals", "undo", "month_number",
+]
+
+
+# ------------------------------------------------------------------ received rule
+
+_RECEIVED_IF = re.compile(r'IF\((\$?[A-Z]{1,3}\$?\d+)\s*=\s*"n"\s*,\s*0\s*,', re.I)
+
+
+def _today() -> date:
+    from .formula import _today as t
+    return t().date()
+
+
+def _is_future(year: int, month: int) -> bool:
+    t = _today()
+    return (year, month) > (t.year, t.month)
+
+
+def mark_future_pending(path: Path) -> dict:
+    """Every payslip of a future month marked "y" becomes "n" (por receber): it is not received
+    yet, and with the TODAY() rule a future "n" still counts in the projections. Clicking it later
+    marks it received. Also upgrades the Total rule where it is still the old one (needed first)."""
+    def edit(doc, ctx):
+        upgraded = _upgrade_received_rule(doc, ctx)
+        changed = []
+        for sheet in [t for t in ctx.values if re.fullmatch(r"Receitas \d{2}", t)]:
+            year = 2000 + int(sheet[-2:])
+            rows = _label_rows(ctx, sheet)
+            if "recebido" not in rows:
+                continue
+            header = find_month_header(ctx.values[sheet])
+            if not header:
+                continue
+            cols = [c for _, c in header[1]]
+            width = min((b - a for a, b in zip(cols, cols[1:])), default=1)
+            for month, col0 in header[1]:
+                if not _is_future(year, month):
+                    continue
+                for p in range(width):
+                    col = col0 + 1 + p
+                    v = ctx.cell(sheet, rows["recebido"], col)
+                    if str(v or "").strip().lower() in ("y", "s", "sim", "yes"):
+                        doc.set_value(sheet, cell_ref(rows["recebido"], col), "n")
+                        changed.append(f"{sheet}!{cell_ref(rows['recebido'], col)}")
+        return {"changed": len(changed), "rule_upgraded": upgraded}
+    return _commit(path, edit)
+
+
+def _upgrade_received_rule(doc: XlsxDoc, ctx: Context) -> int:
+    """Make each 'Receitas YY' Total count a salary marked "n" only in the current/past months:
+    IF(B9="n",0,B7)  ->  IF(AND(B9="n",DATE(2026,1,1)<=TODAY()),0,B7)
+    Future months are projections and always count. Idempotent; returns cells changed."""
+    changed = 0
+    for sheet in [t for t in ctx.values if re.fullmatch(r"Receitas \d{2}", t)]:
+        year = 2000 + int(sheet[-2:])
+        total = next((r for r in range(1, ctx.max_row(sheet) + 1) if normalize(ctx.label(sheet, r)) == "total"), None)
+        if not total:
+            continue
+        for month, col0 in find_month_header(ctx.values[sheet])[1]:
+            col = col0 + 1
+            f = ctx.cell(sheet, total, col, formulas=True)
+            if not isinstance(f, str) or "TODAY()" in f.upper() or not _RECEIVED_IF.search(f):
+                continue
+            new = _RECEIVED_IF.sub(lambda m: f'IF(AND({m.group(1)}="n",DATE({year},{month},1)<=TODAY()),0,', f)
+            doc.set_formula(sheet, cell_ref(total, col), new)
+            changed += 1
+    return changed
+
+
+# ------------------------------------------------------------------ categories
+
+TEMPLATE = "Template despesas"
+
+
+def _despesas_tabs(names) -> list[str]:
+    return sorted(t for t in names if re.fullmatch(r"Despesas \d{2}", t))
+
+
+def _layout(ctx: Context) -> dict:
+    """Rows of the regular section, classified with the template + the latest year tab."""
+    tabs = _despesas_tabs(ctx.values.keys())
+    if TEMPLATE not in ctx.values or not tabs:
+        raise OpError("A folha não tem 'Template despesas' e separadores 'Despesas AA' — não é possível gerir categorias")
+    ref = tabs[-1]
+    n = ctx.max_row(ref)
+    total = next((r for r in range(2, n + 1) if normalize(ctx.label(ref, r)) == "total"), None)
+    if total is None:
+        raise OpError(f"'{ref}' não tem linha 'Total'")
+    rows = []
+    for r in range(2, total):
+        label = ctx.label(TEMPLATE, r).strip() or ctx.label(ref, r).strip()
+        if not label:
+            rows.append({"row": r, "kind": "blank", "label": ""})
+            continue
+        has_numbers = any(isinstance(ctx.cell(ref, r, c), (int, float)) and not isinstance(ctx.cell(ref, r, c), bool)
+                          for c in range(2, 14))
+        rows.append({"row": r, "kind": "category" if has_numbers else "group", "label": label})
+    return {"tabs": tabs, "total": total, "rows": rows}
+
+
+def list_categories(values, formulas) -> dict:
+    ctx = Context(values, formulas)
+    out = {"groups": [], "temporary": {}, "managed": True}
+    try:
+        lay = _layout(ctx)
+    except OpError as exc:
+        out["managed"], out["reason"] = False, str(exc)
+        return out
+    group = None
+    for r in lay["rows"]:
+        if r["kind"] == "group":
+            group = {"name": r["label"], "row": r["row"], "categories": []}
+            out["groups"].append(group)
+        elif r["kind"] == "category":
+            if group is None:
+                group = {"name": "", "row": None, "categories": []}
+                out["groups"].append(group)
+            group["categories"].append({"name": r["label"], "row": r["row"]})
+    for tab in lay["tabs"]:
+        total = next(r for r in range(1, ctx.max_row(tab) + 1) if normalize(ctx.label(tab, r)) == "total")
+        names = [ctx.label(tab, r).strip() for r in range(total + 2, ctx.max_row(tab) + 1) if ctx.label(tab, r).strip()]
+        out["temporary"][2000 + int(tab[-2:])] = names
+    return out
+
+
+def rename_category(path: Path, *, old: str, new: str, section: str = "regular", year: int | None = None) -> dict:
+    """Rename a regular category or a group (in the template → every year), or a temporary
+    category (in `year`, or in every year where it exists when year is None)."""
+    new = new.strip()
+    if not new:
+        raise OpError("O nome não pode ficar vazio")
+
+    def edit(doc, ctx):
+        changed = []
+        if section == "regular":
+            lay = _layout(ctx)
+            labels = {normalize(r["label"]) for r in lay["rows"] if r["kind"] != "blank"}
+            if normalize(new) in labels and normalize(new) != normalize(old):
+                raise OpError(f"Já existe '{new}'")
+            row = next((r["row"] for r in lay["rows"] if r["kind"] != "blank" and normalize(r["label"]) == normalize(old)), None)
+            if row is None:
+                raise OpError(f"'{old}' não existe")
+            doc.set_value(TEMPLATE, cell_ref(row, 1), new)
+            changed.append(f"{TEMPLATE}!A{row}")
+            for tab in lay["tabs"]:  # tabs with a literal label instead of the template reference
+                f = ctx.cell(tab, row, 1, formulas=True)
+                if not (isinstance(f, str) and f.startswith("=")):
+                    doc.set_value(tab, cell_ref(row, 1), new)
+                    changed.append(f"{tab}!A{row}")
+        else:
+            tabs = [_tab(ctx, "Despesas", year)] if year else _despesas_tabs(ctx.values.keys())
+            for tab in tabs:
+                total = next((r for r in range(1, ctx.max_row(tab) + 1) if normalize(ctx.label(tab, r)) == "total"), None)
+                if total is None:
+                    continue
+                temps = {normalize(ctx.label(tab, r)): r for r in range(total + 2, ctx.max_row(tab) + 1) if ctx.label(tab, r).strip()}
+                if normalize(old) in temps:
+                    if normalize(new) in temps and normalize(new) != normalize(old):
+                        raise OpError(f"Já existe '{new}' em {tab}")
+                    doc.set_value(tab, cell_ref(temps[normalize(old)], 1), new)
+                    changed.append(f"{tab}!A{temps[normalize(old)]}")
+            if not changed:
+                raise OpError(f"'{old}' não existe")
+        return {"changed": changed}
+    return _commit(path, edit)
+
+
+def _clone_category(name_for_template: str | None):
+    from .structure import clone_row  # noqa: F401  (used by callers)
+
+    def for_sheet(is_template: bool, label: str):
+        def cell(col, formula, raw):
+            if col == "A":
+                if is_template or not formula:
+                    return ("value", label)
+                return ("formula", formula)
+            if formula:
+                return ("value", 0) if formula_items(formula) is not None else ("formula", formula)
+            if re.search(r"<v>", raw) and 't="s"' not in raw and 't="inlineStr"' not in raw and 't="str"' not in raw:
+                return ("value", 0)
+            return None
+        return cell
+    return for_sheet
+
+
+def _header_cell(is_template: bool, label: str):
+    def cell(col, formula, raw):
+        if col == "A":
+            return ("value", label) if is_template or not formula else ("formula", formula)
+        return ("formula", formula) if formula and formula_items(formula) is None else None
+    return cell
+
+
+def _grow_totals(doc: XlsxDoc, tabs: list[str], total_row: int, inserted_at: int, n: int) -> None:
+    """If rows went in right above Total (outside its =SUM range), extend the range."""
+    for tab in tabs:
+        part = doc.sheet_part(tab)
+        xml = doc.text(part)
+        new_total = total_row + n
+        rm = re.search(r'<row r="%d"[^>]*>(.*?)</row>' % new_total, xml, re.S)
+        if not rm:
+            continue
+        def fix(m):
+            return re.sub(r"(SUM\(\$?[A-Z]{1,3}\$?\d+:\$?[A-Z]{1,3}\$?)(\d+)\)",
+                          lambda k: f"{k.group(1)}{inserted_at + n - 1})" if int(k.group(2)) == inserted_at - 1 else k.group(0), m.group(0))
+        row_xml = re.sub(r"<f>.*?</f>", fix, rm.group(0), flags=re.S)
+        doc.set_text(part, xml[: rm.start()] + row_xml + xml[rm.end():])
+
+
+def add_category(path: Path, *, name: str, group: str | None = None, new_group: str | None = None) -> dict:
+    """Add a regular category at the end of `group` — or a new group (with this first category)
+    at the end of the regular section — in the template and every 'Despesas AA' tab."""
+    from .structure import clone_row, insert_rows
+
+    name = name.strip()
+    if not name:
+        raise OpError("Indica o nome da categoria")
+
+    def edit(doc, ctx):
+        lay = _layout(ctx)
+        rows = lay["rows"]
+        labels = {normalize(r["label"]) for r in rows if r["kind"] != "blank"}
+        if normalize(name) in labels:
+            raise OpError(f"Já existe '{name}'")
+        cats = [r for r in rows if r["kind"] == "category"]
+        headers = [r for r in rows if r["kind"] == "group"]
+        if not cats:
+            raise OpError("Não há nenhuma categoria para servir de modelo")
+        sheets = [TEMPLATE] + lay["tabs"]
+        last_cat = cats[-1]["row"]
+        if new_group:
+            if normalize(new_group) in labels:
+                raise OpError(f"Já existe '{new_group}'")
+            if not headers:
+                raise OpError("A folha não tem grupos")
+            at, n = last_cat + 1, 2
+        else:
+            g = next((h for h in headers if normalize(h["label"]) == normalize(group or "")), None)
+            if g is None:
+                raise OpError(f"Grupo '{group}' não existe")
+            nxt = next((r["row"] for r in rows if r["row"] > g["row"] and r["kind"] != "category"), lay["total"])
+            at, n = nxt, 1
+        insert_rows(doc, sheets, at, n)
+        src_cat = next(c["row"] for c in reversed(cats) if c["row"] < at) if any(c["row"] < at for c in cats) else cats[0]["row"] + n
+        cat_row = at + (1 if new_group else 0)
+        for sheet in sheets:
+            is_t = sheet == TEMPLATE
+            if new_group:
+                src_h = headers[-1]["row"] if headers[-1]["row"] < at else headers[-1]["row"] + n
+                clone_row(doc, sheet, src_h, at, _header_cell(is_t, new_group.strip()))
+            clone_row(doc, sheet, src_cat, cat_row, _clone_category(None)(is_t, name))
+        _grow_totals(doc, lay["tabs"], lay["total"], at, n)
+        return {"row": cat_row, "inserted": n, "sheets": len(sheets)}
+    return _commit_structural(path, edit)
+
+
+def add_temporary_category(path: Path, *, year: int, name: str) -> dict:
+    name = name.strip()
+    if not name:
+        raise OpError("Indica o nome da categoria")
+
+    def edit(doc, ctx):
+        sheet = _tab(ctx, "Despesas", year)
+        try:
+            _expense_row(doc, ctx, sheet, name, "temporaria", False)
+            raise OpError(f"Já existe '{name}' em {sheet}")
+        except OpError as exc:
+            if "Já existe" in str(exc):
+                raise
+        row = _expense_row(doc, ctx, sheet, name, "temporaria", True)
+        return {"sheet": sheet, "row": row}
+    return _commit(path, edit)

@@ -1,0 +1,100 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { api, type Workspace } from './api'
+import { ErrorText, Field, Modal } from './ui'
+
+export function WorkspacesDialog({ workspaces, current, onSelect, onClose }: {
+  workspaces: Workspace[]; current: string | null; onSelect: (id: string) => void; onClose: () => void
+}) {
+  const qc = useQueryClient()
+  const [name, setName] = useState('')
+  const [file, setFile] = useState<File | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
+  const [editName, setEditName] = useState('')
+  const [info, setInfo] = useState<string | null>(null)
+
+  const refresh = () => qc.invalidateQueries()
+  const create = useMutation({
+    mutationFn: () => api.createWorkspace(name, file!),
+    onSuccess: async (ws) => {
+      await refresh()
+      setName(''); setFile(null)
+      setInfo(`Criado “${ws.name}”: anos ${ws.validation.years.join(', ')}; pessoas ${ws.validation.people.join(', ') || '—'}.` +
+        (ws.validation.warnings.length ? ` Avisos: ${ws.validation.warnings.join('; ')}` : ''))
+      onSelect(ws.id)
+    },
+  })
+  const rename = useMutation({
+    mutationFn: ({ id, n }: { id: string; n: string }) => api.renameWorkspace(id, n),
+    onSuccess: () => { setEditing(null); refresh() },
+  })
+  const replace = useMutation({
+    mutationFn: ({ id, f }: { id: string; f: File }) => api.replaceWorkspaceFile(id, f),
+    onSuccess: (ws) => { setInfo(`Ficheiro de “${ws.name}” substituído (o anterior ficou numa cópia de segurança).`); refresh() },
+  })
+  const remove = useMutation({
+    mutationFn: (id: string) => api.deleteWorkspace(id),
+    onSuccess: async (_, id) => {
+      await refresh()
+      if (id === current) {
+        const next = workspaces.find((w) => w.id !== id)
+        if (next) onSelect(next.id)
+      }
+    },
+  })
+
+  return (
+    <Modal title="Workspaces" onClose={onClose} width={680}>
+      <p className="hint">Cada workspace é um ficheiro .xlsx com o template do “Balanço financeiro”. A app lê e escreve nesse ficheiro; descarrega-o para o abrires no Excel ou importares no Google Sheets.</p>
+      <ul className="ws-list">
+        {workspaces.map((w) => (
+          <li key={w.id} className={w.id === current ? 'current' : ''}>
+            {editing === w.id ? (
+              <form className="ws-rename" onSubmit={(e) => { e.preventDefault(); rename.mutate({ id: w.id, n: editName }) }}>
+                <input value={editName} onChange={(e) => setEditName(e.target.value)} autoFocus aria-label="Novo nome" />
+                <button type="submit">Guardar</button>
+                <button type="button" onClick={() => setEditing(null)}>Cancelar</button>
+              </form>
+            ) : (
+              <div className="ws-main">
+                <button className="link" onClick={() => { onSelect(w.id); onClose() }}>
+                  <b>{w.name}</b>{w.id === current && <span className="badge ok">ativo</span>}
+                </button>
+                <span className="hint">{w.original_filename ?? 'xlsx'} · atualizado {new Date(w.updated_at).toLocaleString('pt-PT')}</span>
+              </div>
+            )}
+            <div className="ws-actions">
+              <button onClick={() => { setEditing(w.id); setEditName(w.name) }}>Renomear</button>
+              <a className="button" href={api.downloadUrl(w.id)} download>Descarregar</a>
+              <label className="button">
+                Substituir ficheiro
+                <input type="file" accept=".xlsx" hidden onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f && confirm(`Substituir o ficheiro de “${w.name}” por ${f.name}? As alterações feitas na app que não estejam nesse ficheiro deixam de aparecer (fica uma cópia de segurança).`)) replace.mutate({ id: w.id, f })
+                  e.target.value = ''
+                }} />
+              </label>
+              <button className="danger" onClick={() => confirm(`Apagar o workspace “${w.name}”? O ficheiro vai para a pasta .trash.`) && remove.mutate(w.id)}>Apagar</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <ErrorText error={rename.error || replace.error || remove.error} />
+      {info && <div className="notice ok-notice">{info}</div>}
+
+      <form className="form" onSubmit={(e) => { e.preventDefault(); create.mutate() }}>
+        <h3>Novo workspace</h3>
+        <div className="row-2">
+          <Field label="Nome"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="ex.: Casa, Empresa, Simulação 2027" required /></Field>
+          <Field label="Ficheiro .xlsx" hint="Tem de seguir o template (Sumário, Receitas AA, Despesas AA).">
+            <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
+          </Field>
+        </div>
+        <ErrorText error={create.error} />
+        <div className="form-actions">
+          <button type="submit" className="primary" disabled={!name || !file || create.isPending}>{create.isPending ? 'A validar…' : 'Criar workspace'}</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}

@@ -1,0 +1,231 @@
+"""Bank statement parsing on synthetic PDFs (fpdf2) and reconciliation with the workbook."""
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+fpdf = pytest.importorskip("fpdf")
+
+from app import statement as stmt  # noqa: E402
+from app.legacy_reader import ExpenseLine, ExpenseYear  # noqa: E402
+
+
+def _pdf(rows, header=None, widths=(22, 22, 80, 22, 22, 22), password=None, preamble=()):
+    pdf = fpdf.FPDF()
+    if password:
+        pdf.set_encryption(owner_password="o", user_password=password)
+    pdf.add_page()
+    pdf.set_font("Helvetica", size=8)
+    for line in preamble:
+        pdf.cell(0, 6, line, new_x="LMARGIN", new_y="NEXT")
+    for r in ([header] if header else []) + rows:
+        for i, (w, v) in enumerate(zip(widths, r)):
+            align = "R" if i >= len(widths) - 3 and widths[-1] < 40 else "L"
+            pdf.cell(w, 6, v, align=align)
+        pdf.ln(6)
+    return bytes(pdf.output())
+
+
+PT_HEADER = ["Data Mov.", "Data Valor", "Descrição", "Débito", "Crédito", "Saldo"]
+PT_ROWS = [
+    ["", "", "Saldo anterior", "", "", "2.000,00"],
+    ["02-11-2026", "02-11-2026", "COMPRA CONTINENTE LISBOA", "45,30", "", "1.954,70"],
+    ["", "", "CARTAO 1234", "", "", ""],
+    ["05-11-2026", "05-11-2026", "TRF SALARIO EMPRESA", "", "1.500,00", "3.454,70"],
+    ["10-11-2026", "10-11-2026", "GALP ENERGIA A1", "60,00", "", "3.394,70"],
+    ["28-11-2026", "28-11-2026", "NETFLIX.COM", "11,49", "", "3.383,21"],
+]
+
+
+def test_parse_pt_columns():
+    p = stmt.parse_pdf(_pdf(PT_ROWS, PT_HEADER))
+    t = p["transactions"]
+    assert [x["amount"] for x in t] == [-45.30, 1500.0, -60.0, -11.49]
+    assert t[0]["description"].startswith("COMPRA CONTINENTE LISBOA") and "CARTAO 1234" in t[0]["description"]
+    assert t[0]["date"] == "2026-11-02" and t[0]["balance"] == 1954.70
+    assert p["period"] == ["2026-11-02", "2026-11-28"]
+    assert p["warnings"] == []
+
+
+def test_parse_signed_short_dates_and_year_rollover():
+    rows = [
+        ["28.12", "PINGO DOCE PORTO", "-23,45", "977,00"],
+        ["30.12", "REEMBOLSO", "+10,00", "987,00"],
+        ["03.01", "VIA VERDE PORTUGAL", "-4,10", "982,90"],
+    ]
+    pdf = _pdf(rows, ["Data", "Descrição", "Montante", "Saldo"], widths=(20, 90, 30, 30),
+               preamble=["Extrato de 2026-12-01 a 2027-01-05"])
+    t = stmt.parse_pdf(pdf)["transactions"]
+    assert [(x["date"], x["amount"]) for x in t] == [
+        ("2026-12-28", -23.45), ("2026-12-30", 10.0), ("2027-01-03", -4.10)]
+
+
+def test_sign_from_balance_without_header():
+    rows = [
+        ["", "", "Saldo anterior", "", "100,00"],
+        ["01/03/2026", "", "LIDL", "20,00", "80,00"],
+        ["02/03/2026", "", "DEPOSITO", "50,00", "130,00"],
+    ]
+    t = stmt.parse_pdf(_pdf(rows, widths=(22, 10, 80, 25, 25)))["transactions"]
+    assert [(x["amount"], x["sign_source"]) for x in t] == [(-20.0, "balance"), (50.0, "balance")]
+
+
+def test_password_protected():
+    data = _pdf(PT_ROWS, PT_HEADER, password="1234")
+    with pytest.raises(stmt.StatementError, match="palavra-passe"):
+        stmt.parse_pdf(data)
+    assert len(stmt.parse_pdf(data, "1234")["transactions"]) == 4
+
+
+def test_parse_amount():
+    assert stmt.parse_amount("1.234,56") == 1234.56
+    assert stmt.parse_amount("1,234.56") == 1234.56
+    assert stmt.parse_amount("-12,30") == -12.30
+    assert stmt.parse_amount("12,30-") == -12.30
+    assert stmt.parse_amount("1 234,56") == 1234.56
+    assert stmt.parse_amount("2026") is None
+    assert stmt.parse_amount("COMPRA") is None
+
+
+class FakeRepo:
+    def __init__(self):
+        cats = [{"section": "regular", "group": "Casa", "category": c}
+                for c in ("Supermercados", "Combustível", "Subscrições")]
+        self.exp = ExpenseYear(2026, "Despesas 26", cats, [
+            ExpenseLine(2026, 11, "regular", "Casa", "Supermercados", 45.3,
+                        [{"expr": "45.3", "amount": 45.3, "note": "02/11 Continente"}]),
+            ExpenseLine(2026, 10, "regular", "Casa", "Combustível", 60,
+                        [{"expr": "60", "amount": 60, "note": None}]),
+        ], {})
+
+    def expenses(self, y):
+        return self.exp if y == 2026 else None
+
+    def income(self, y):
+        return None
+
+
+def test_reconcile_matches_and_suggests():
+    parsed = stmt.parse_pdf(_pdf(PT_ROWS, PT_HEADER))
+    r = stmt.reconcile(parsed, FakeRepo())
+    by = {t["description"].split()[1] if t["description"].startswith(("COMPRA", "TRF")) else t["description"].split()[0]: t
+          for t in r["transactions"]}
+    assert by["CONTINENTE"]["status"] == "registada" and by["CONTINENTE"]["confidence"] == "alta"
+    # 60€ on 10/11 is not October's 60€ fuel: mid-month, the month next door doesn't count
+    assert by["GALP"]["status"] == "em_falta"
+    assert by["NETFLIX.COM"]["status"] == "em_falta"
+    assert by["NETFLIX.COM"]["suggestion"]["category"] == "Subscrições"
+    assert by["SALARIO"]["status"] == "receita"
+    learned = stmt.reconcile(parsed, FakeRepo(), {"netflix com": {"category": "Supermercados", "section": "regular"}})
+    nf = next(t for t in learned["transactions"] if t["description"].startswith("NETFLIX"))
+    assert nf["suggestion"] == {"category": "Supermercados", "section": "regular", "source": "regra aprendida"}
+
+
+def test_note_for():
+    assert stmt.note_for("2026-11-02", "COMPRA  CONTINENTE") == "02/11 COMPRA CONTINENTE"
+
+
+def test_parse_month_first_dates_and_spaced_thousands():
+    """Millennium bcp layout: "mm.dd" dates, a "yy/mm/dd" date in the header and "1 241.60"."""
+    rows = [
+        ["", "", "SALDO INICIAL", "", "", "1 250.00"],
+        ["11.03", "11.03", "COMPRA 1111 PADARIA CONTACTLESS", "8.40", "", "1 241.60"],
+        ["11.18", "11.18", "LIQ PARCIAL POUPANCA", "", "210.00", "1 451.60"],
+        ["11.27", "11.27", "REFORCO POUPANCA", "1 500.00", "", "-48.40"],
+    ]
+    pdf = _pdf(rows, ["DATA LANC.", "DATA VALOR", "DESCRITIVO", "DEBITO", "CREDITO", "SALDO"],
+               preamble=["26/11/30 CONTA: 45491021977", "EXTRATO DE 2026/11/02 A 2026/11/30"])
+    p = stmt.parse_pdf(pdf)
+    assert [(x["date"], x["amount"], x["balance"]) for x in p["transactions"]] == [
+        ("2026-11-03", -8.40, 1241.60), ("2026-11-18", 210.00, 1451.60), ("2026-11-27", -1500.0, -48.40)]
+    assert p["warnings"] == []
+
+
+def test_clean_description():
+    c = stmt.clean_description
+    assert c("COMPRA 1111 WWW.AMAZON AB12CD34E amzn.com billL") == "WWW.AMAZON amzn.com billL"
+    assert c("DD PayPal Europe 58N22253PLGDJ LU960000000000") == "PayPal Europe"
+    assert c("TRF MB WAY P/ KATIA PINHO") == "MB WAY p/ KATIA PINHO"
+    assert c("LEV ATM 1111 BTA CENTRO") == "Levantamento BTA CENTRO"
+    assert c("COMPRA 1111 CAFE CENTRAL 1000-001 CONTACTLESS") == "CAFE CENTRAL"
+
+
+def test_differences_split_refund_and_close_values():
+    def tx(i, d, desc, amount, status):
+        return {"id": i, "date": d, "year": int(d[:4]), "month": int(d[5:7]), "description": desc, "amount": amount, "status": status}
+
+    def it(cat, amount, i=0):
+        return {"year": 2026, "month": 8, "section": "regular", "category": cat, "index": i, "amount": amount, "note": None}
+
+    items = [it("Carro", 612.35), it("Carro", 9.40, 1), it("Aniversário", 127.32), it("Supermercados", 64.29),
+             it("Saúde", -41.20), it("Livros", 12.00)]
+    rows = [tx(0, "2026-08-05", "DD AUTO CREDITO", -621.75, "em_falta"),
+            tx(1, "2026-08-19", "COMPRA 2222 PINGO DOCE .", -150.12, "em_falta"),
+            tx(2, "2026-08-20", "CRED. 2222 PINGO DOCE .", 22.80, "receita"),
+            tx(3, "2026-08-24", "COMPRA 1111 MERCADONA", -64.30, "em_falta"),
+            tx(4, "2026-08-11", "TRF. P/O SEGURO", 41.20, "receita"),
+            tx(5, "2026-08-12", "COMPRA OUTRA LOJA", -99.00, "em_falta")]
+    left = stmt._differences(rows, items, set(), {(2026, 8)}, {}, {}, {})
+    st = {r["id"]: r["status"] for r in rows}
+    assert st == {0: "dividida", 1: "com_devolucao", 2: "devolucao", 3: "valor_diferente", 4: "devolucao_registada", 5: "em_falta"}
+    assert [m["amount"] for m in rows[0]["matches"]] == [612.35, 9.40]
+    assert rows[3]["diff"] == -0.01 and rows[1]["refund"]["amount"] == 22.80
+    assert [x["category"] for x in left] == ["Livros"]
+
+
+def test_suggest_income_category():
+    from app.statement import merchant_key, suggest_income_category
+    assert suggest_income_category("TRF MB WAY DE JOAO SILVA") == "Transferências"
+    assert suggest_income_category("JUROS CREDORES") == "Juros e dividendos"
+    assert suggest_income_category("PAGAMENTO XYZ") is None
+    assert suggest_income_category("VINTED LTD 123", {merchant_key("VINTED LTD 123"): "Vendas"}) == "Vendas"
+
+
+def test_clean_description_incoming_transfer():
+    from app.statement import clean_description
+    assert clean_description("TRF. P/O MARIA SILVA") == "Transf. de MARIA SILVA"
+    assert clean_description("TRF P/ Ana Gomes") == "Transf. p/ Ana Gomes"
+
+
+def test_suggest_income_moves():
+    def tx(i, d, desc, amount, match=None):
+        return {"id": i, "date": d, "description": desc, "amount": amount,
+                "status": "devolucao_registada" if match else "em_falta", "match": match}
+    neg = {"year": 2026, "month": 8, "section": "regular", "category": "Restauração", "index": 0, "amount": -25.0}
+    rows = [tx(0, "2026-08-11", "TRF MB WAY DE JOAO SILVA", 25.0, neg),          # friend paying back → income
+            tx(1, "2026-08-12", "DEVOL. ZARA LISBOA", 25.0, neg),                # shop refund → stays
+            tx(2, "2026-08-01", "COMPRA 1234 PINGO DOCE", -40.0),
+            tx(3, "2026-08-03", "CRED. 1234 PINGO DOCE", 25.0, neg),             # refund of a purchase above → stays
+            tx(4, "2026-08-20", "REEMBOLSO MEDIS SEGUROS", 25.0, neg)]           # insurance → income
+    stmt._suggest_income_moves(rows, {})
+    assert [r["id"] for r in rows if "income_move" in r] == [0, 4]
+    assert rows[0]["income_move"]["income_category"] == "Transferências"
+
+
+def test_income_note_with_category_keeps_its_day():
+    """An other-income item "[Reembolsos] 19/02 …" belongs to the movement of 19/02: an equal credit
+    on 02/03 is a different movement (missing), not that item one month later."""
+    from types import SimpleNamespace as NS
+
+    class Repo(FakeRepo):
+        def income(self, y):
+            if y != 2026:
+                return None
+            item = {"index": 0, "amount": 30.0, "note": "[Reembolsos] 19/02 Transf. de SEGURO",
+                    "category": "Reembolsos", "description": "19/02 Transf. de SEGURO"}
+            return NS(payslips=[], household=[NS(month=2, items=[item])])
+    parsed = {"transactions": [
+        {"date": "2026-02-19", "description": "TRF. P/O SEGURO", "amount": 30.0, "balance": None},
+        {"date": "2026-03-02", "description": "TRF. P/O SEGURO", "amount": 30.0, "balance": None}],
+        "period": ["2026-02-19", "2026-03-02"], "warnings": []}
+    st = [t["status"] for t in stmt.reconcile(parsed, Repo())["transactions"]]
+    assert st == ["receita_registada", "receita"]
+    only_march = {**parsed, "transactions": parsed["transactions"][1:]}
+    assert [t["status"] for t in stmt.reconcile(only_march, Repo())["transactions"]] == ["receita"]
+
+
+def test_near_turn_of_month():
+    d = date
+    assert stmt._near_turn(d(2026, 11, 3), (2026, 10)) and not stmt._near_turn(d(2026, 11, 10), (2026, 10))
+    assert stmt._near_turn(d(2025, 12, 29), (2026, 1)) and not stmt._near_turn(d(2025, 12, 29), (2025, 11))
+    assert not stmt._near_turn(d(2025, 12, 12), (2025, 11)) and not stmt._near_turn(d(2025, 12, 12), (2026, 1))

@@ -1,0 +1,590 @@
+import { useQuery } from '@tanstack/react-query'
+import { useMemo, useState, type ReactNode } from 'react'
+import {
+  Bar, CartesianGrid, Cell, ComposedChart, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from 'recharts'
+import { api, fmt, MONTH_SHORT, SERIES, type Analytics, type AnalyticsMonth } from './api'
+import { useColor } from './colors'
+import { Legend } from './charts'
+import { Section } from './Dashboard'
+import { Segmented } from './ui'
+
+/* ------------------------------------------------------------------ windows */
+
+type Kind = 'mtd' | 'qtd' | 'ytd' | 'r3' | 'r6' | 'r12' | 'ano' | 'n12'
+type Cmp = 'yoy' | 'prev'
+const KINDS: [Kind, string][] = [
+  ['mtd', 'Mês'], ['qtd', 'Trimestre'], ['ytd', 'Ano até hoje'], ['r3', '3 meses'], ['r6', '6 meses'],
+  ['r12', '12 meses'], ['ano', 'Ano completo'], ['n12', 'Próximos 12'],
+]
+const KIND_HINT: Record<Kind, string> = {
+  mtd: 'o mês de referência (MTD)', qtd: 'do início do trimestre até ao mês de referência (QTD)',
+  ytd: 'de janeiro até ao mês de referência (YTD)', r3: 'os últimos 3 meses', r6: 'os últimos 6 meses',
+  r12: 'os últimos 12 meses', ano: 'o ano inteiro, com a previsão dos meses que faltam', n12: 'os 12 meses seguintes ao de referência (previsão)',
+}
+const ix = (y: number, m: number) => y * 12 + m - 1
+const ym = (i: number) => ({ y: Math.floor(i / 12), m: (i % 12) + 1 })
+const label = (i: number) => { const { y, m } = ym(i); return `${MONTH_SHORT[m - 1]} ${String(y).slice(2)}` }
+const range = (a: number, b: number) => (b < a ? [] : Array.from({ length: b - a + 1 }, (_, k) => a + k))
+
+function windowOf(kind: Kind, a: number): [number, number] {
+  const { y, m } = ym(a)
+  switch (kind) {
+    case 'mtd': return [a, a]
+    case 'qtd': return [a - ((m - 1) % 3), a]
+    case 'ytd': return [ix(y, 1), a]
+    case 'r3': return [a - 2, a]
+    case 'r6': return [a - 5, a]
+    case 'r12': return [a - 11, a]
+    case 'ano': return [ix(y, 1), ix(y, 12)]
+    case 'n12': return [a + 1, a + 12]
+  }
+}
+const shift = (w: [number, number], cmp: Cmp): [number, number] => {
+  const n = cmp === 'yoy' ? 12 : w[1] - w[0] + 1
+  return [w[0] - n, w[1] - n]
+}
+const winLabel = (w: [number, number]) => (w[0] === w[1] ? label(w[0]) : `${label(w[0])} – ${label(w[1])}`)
+
+/* ------------------------------------------------------------------ values */
+
+/** What a month counts for. Real: what happened (future months count 0). With the forecast: the
+ *  current month counts the expected income and at least the average expense; future months the
+ *  forecast income and the Sumário's projected expense. */
+type Val = { income: number; expenses: number; regular: number; temporary: number; projected: boolean }
+function valueOf(m: AnalyticsMonth | undefined, forecast: boolean): Val {
+  if (!m) return { income: 0, expenses: 0, regular: 0, temporary: 0, projected: false }
+  if (m.is_future) {
+    if (!forecast) return { income: 0, expenses: 0, regular: 0, temporary: 0, projected: false }
+    return { income: m.income, expenses: m.expenses_projected, regular: m.expenses_projected - m.expenses_temporary, temporary: m.expenses_temporary, projected: true }
+  }
+  if (m.is_current && forecast) {
+    const exp = Math.max(m.expenses, m.expenses_forecast_avg ?? 0)
+    return { income: Math.max(m.income, m.income_expected), expenses: exp, regular: exp - m.expenses_temporary, temporary: m.expenses_temporary, projected: true }
+  }
+  return { income: m.income, expenses: m.expenses, regular: m.expenses_regular, temporary: m.expenses_temporary, projected: false }
+}
+
+type Agg = {
+  months: number; income: number; expenses: number; regular: number; temporary: number; balance: number
+  rate: number | null; avgExpense: number; nwStart: number | null; nwEnd: number | null; nwChange: number | null
+  byCat: Record<string, number>; byPerson: Record<string, number>; byOther: Record<string, number>
+  projectedMonths: number; hasData: boolean
+}
+const FORECAST_CAT = '__forecast'
+
+function aggregate(w: [number, number], by: Map<number, AnalyticsMonth>, forecast: boolean): Agg {
+  const a: Agg = {
+    months: 0, income: 0, expenses: 0, regular: 0, temporary: 0, balance: 0, rate: null, avgExpense: 0,
+    nwStart: null, nwEnd: null, nwChange: null, byCat: {}, byPerson: {}, byOther: {}, projectedMonths: 0, hasData: false,
+  }
+  const add = (o: Record<string, number>, k: string, v: number) => { o[k] = (o[k] ?? 0) + v }
+  for (const i of range(w[0], w[1])) {
+    const m = by.get(i)
+    a.months++
+    if (!m) continue
+    const v = valueOf(m, forecast)
+    if (m.is_future && !forecast) continue
+    a.hasData = true
+    a.income += v.income; a.expenses += v.expenses; a.regular += v.regular; a.temporary += v.temporary
+    if (v.projected) a.projectedMonths++
+    for (const [k, x] of Object.entries(m.by_category)) add(a.byCat, k, x)
+    const unexplained = v.expenses - m.expenses
+    if (unexplained > 0.005) add(a.byCat, FORECAST_CAT, unexplained)
+    const people = m.is_current && forecast ? null : m.by_person
+    if (people) for (const [k, x] of Object.entries(people)) add(a.byPerson, k, x)
+    for (const [k, x] of Object.entries(m.other_by_category)) add(a.byOther, k, x)
+  }
+  a.balance = a.income - a.expenses
+  a.rate = a.income > 0 ? a.balance / a.income : null
+  a.avgExpense = a.months ? a.expenses / a.months : 0
+  a.nwStart = by.get(w[0] - 1)?.net_worth ?? null
+  a.nwEnd = by.get(w[1])?.net_worth ?? null
+  a.nwChange = a.nwStart != null && a.nwEnd != null ? a.nwEnd - a.nwStart : null
+  return a
+}
+
+/* ------------------------------------------------------------------ small pieces */
+
+function Delta({ cur, cmp, goodUp = true, pct = true, asPoints = false }: { cur: number | null; cmp: number | null; goodUp?: boolean; pct?: boolean; asPoints?: boolean }) {
+  if (cur == null || cmp == null) return <span className="muted">—</span>
+  const d = cur - cmp
+  if (Math.abs(d) < 0.005) return <span className="muted">= igual</span>
+  const good = goodUp ? d > 0 : d < 0
+  const rel = pct && !asPoints && Math.abs(cmp) > 0.005 ? d / Math.abs(cmp) : null
+  return (
+    <span className={good ? 'up' : 'down'}>
+      {d > 0 ? '▲' : '▼'} {asPoints ? `${(Math.abs(d) * 100).toFixed(1).replace('.', ',')} p.p.` : fmt.eurShort(Math.abs(d))}
+      {rel != null && <small> ({rel > 0 ? '+' : '−'}{fmt.pct(Math.abs(rel))})</small>}
+    </span>
+  )
+}
+
+function Stat({ label: l, value, cmp, children, accent }: { label: string; value: string; cmp: ReactNode; children?: ReactNode; accent?: boolean }) {
+  return (
+    <div className={`card kpi${accent ? ' accent' : ''}`}>
+      <div className="label">{l}</div>
+      <div className="value">{value}</div>
+      <div className="foot">{children}</div>
+      <div className="foot cmp">{cmp}</div>
+    </div>
+  )
+}
+
+function Spark({ values, color, highlight }: { values: number[]; color: string; highlight: [number, number] }) {
+  const w = 84, h = 24
+  const max = Math.max(...values, 0.01), min = Math.min(...values, 0)
+  const x = (i: number) => (values.length < 2 ? w / 2 : (i / (values.length - 1)) * w)
+  const y = (v: number) => h - 2 - ((v - min) / (max - min || 1)) * (h - 4)
+  return (
+    <svg width={w} height={h} className="spark" aria-hidden>
+      <rect x={x(highlight[0]) - 2} y={0} width={Math.max(4, x(highlight[1]) - x(highlight[0]) + 4)} height={h} fill="var(--grid)" rx={2} />
+      <polyline points={values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke={color} strokeWidth={1.5} />
+      <circle cx={x(values.length - 1)} cy={y(values.at(-1) ?? 0)} r={2.5} fill={color} />
+    </svg>
+  )
+}
+
+const axis = { stroke: 'var(--text-secondary)', fontSize: 12, tickLine: false, axisLine: false } as const
+
+/* ------------------------------------------------------------------ page */
+
+/** Visão geral › Análise: any time window (MTD, QTD, YTD, rolling 3/6/12, the whole year, the next 12
+ *  months) against the same period last year or the period before, by category and by source, plus
+ *  the forecast to the end of the year. */
+export function AnalysisPage({ ws, year }: { ws: string; year: number }) {
+  const q = useQuery({ queryKey: [ws, 'analytics'], queryFn: () => api.analytics(ws) })
+  if (!q.data) return <div className="span-12 empty">{q.error ? String((q.error as Error).message) : 'A carregar a análise…'}</div>
+  return <Analysis key={year} a={q.data} year={year} />
+}
+
+function Analysis({ a, year }: { a: Analytics; year: number }) {
+  const color = useColor()
+  const today = new Date(a.today)
+  const nowIx = ix(today.getFullYear(), today.getMonth() + 1)
+  const by = useMemo(() => new Map(a.months.map((m) => [ix(m.year, m.month), m])), [a])
+  const first = ix(a.months[0].year, a.months[0].month), last = ix(a.months.at(-1)!.year, a.months.at(-1)!.month)
+  const [kind, setKind] = useState<Kind>('ytd')
+  const [cmp, setCmp] = useState<Cmp>('yoy')
+  const [anchor, setAnchor] = useState(() => (year === today.getFullYear() ? nowIx : Math.min(last, ix(year, 12))))
+  const [forecastPref, setForecast] = useState(false)
+  const forced = kind === 'ano' || kind === 'n12'
+  const forecast = forced || forecastPref
+  const w = windowOf(kind, anchor), wc = shift(w, cmp)
+  const cur = useMemo(() => aggregate(w, by, forecast), [w[0], w[1], by, forecast]) // eslint-disable-line react-hooks/exhaustive-deps
+  const prv = useMemo(() => aggregate(wc, by, forecast), [wc[0], wc[1], by, forecast]) // eslint-disable-line react-hooks/exhaustive-deps
+  const touchesFuture = w[1] > nowIx
+  const cmpName = cmp === 'yoy' ? 'mesmo período do ano anterior' : 'período anterior'
+
+  return (
+    <>
+      <section className="card span-12 analysis-bar">
+        <div className="analysis-controls">
+          <div>
+            <span className="ctl-label">Período</span>
+            <Segmented value={kind} onChange={setKind} options={KINDS} />
+          </div>
+          <div className="ctl-row">
+            <div>
+              <span className="ctl-label">Mês de referência</span>
+              <div className="anchor-pick">
+                <button type="button" className="icon" aria-label="Mês anterior" disabled={anchor <= first} onClick={() => setAnchor(anchor - 1)}>‹</button>
+                <select value={ym(anchor).m} aria-label="Mês" onChange={(e) => setAnchor(Math.min(last, Math.max(first, ix(ym(anchor).y, Number(e.target.value)))))}>
+                  {MONTH_SHORT.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}
+                </select>
+                <select value={ym(anchor).y} aria-label="Ano" onChange={(e) => setAnchor(Math.min(last, Math.max(first, ix(Number(e.target.value), ym(anchor).m))))}>
+                  {range(ym(first).y, ym(last).y).map((yy) => <option key={yy} value={yy}>{yy}</option>)}
+                </select>
+                <button type="button" className="icon" aria-label="Mês seguinte" disabled={anchor >= last} onClick={() => setAnchor(anchor + 1)}>›</button>
+                <button type="button" className="link today-btn" onClick={() => setAnchor(nowIx)} disabled={anchor === nowIx}>hoje</button>
+              </div>
+            </div>
+            <div>
+              <span className="ctl-label">Comparar com</span>
+              <Segmented value={cmp} onChange={setCmp} options={[['yoy', 'Ano anterior'], ['prev', 'Período anterior']]} />
+            </div>
+            <label className="check-inline" title={forced ? 'Este período inclui sempre a previsão' : 'Mês atual com a receita esperada e pelo menos a despesa média; meses futuros com a projeção do Sumário'}>
+              <input type="checkbox" checked={forecast} disabled={forced} onChange={(e) => setForecast(e.target.checked)} /> Incluir previsão
+            </label>
+          </div>
+        </div>
+        <p className="hint">
+          <b>{winLabel(w)}</b> ({KIND_HINT[kind]}) contra <b>{winLabel(wc)}</b> ({cmpName}).
+          {kind === 'mtd' && anchor === nowIx && ` O mês vai no dia ${today.getDate()}: o homólogo conta inteiro.`}
+          {cur.projectedMonths > 0 && ` ${cur.projectedMonths} mês(es) com previsão (às riscas nos gráficos).`}
+          {touchesFuture && !forecast && ' Os meses futuros contam 0 — liga “Incluir previsão” para os projetar.'}
+          {!prv.hasData && ' Sem dados no período de comparação.'}
+        </p>
+      </section>
+
+      <div className="span-12 kpis analysis-kpis">
+        <Stat accent label="Receita" value={fmt.eur(cur.income)} cmp={<Delta cur={cur.income} cmp={prv.hasData ? prv.income : null} />}>
+          antes {prv.hasData ? fmt.eurShort(prv.income) : '—'}
+        </Stat>
+        <Stat label="Despesa regular" value={fmt.eur(cur.regular)} cmp={<Delta cur={cur.regular} cmp={prv.hasData ? prv.regular : null} goodUp={false} />}>
+          antes {prv.hasData ? fmt.eurShort(prv.regular) : '—'}
+        </Stat>
+        <Stat label="Média regular / mês" value={fmt.eur(cur.months ? cur.regular / cur.months : 0)}
+          cmp={<Delta cur={cur.months ? cur.regular / cur.months : 0} cmp={prv.hasData && prv.months ? prv.regular / prv.months : null} goodUp={false} />}>
+          {cur.months} mês(es)
+        </Stat>
+        <Stat label="Despesa temporária" value={fmt.eur(cur.temporary)} cmp={<span className="muted">não comparável</span>}>
+          total com regulares {fmt.eurShort(cur.expenses)}
+        </Stat>
+        <Stat label="Poupança" value={fmt.eur(cur.balance)} cmp={<Delta cur={cur.balance} cmp={prv.hasData ? prv.balance : null} />}>
+          taxa {fmt.pct(cur.rate)}{prv.hasData ? ` (antes ${fmt.pct(prv.rate)})` : ''}
+        </Stat>
+        <Stat label="Património" value={cur.nwChange == null ? '—' : `${cur.nwChange >= 0 ? '+' : '−'}${fmt.eur(Math.abs(cur.nwChange))}`}
+          cmp={<Delta cur={cur.nwChange} cmp={prv.nwChange} />}>
+          {cur.nwEnd != null ? `${fmt.eurShort(cur.nwEnd)} em ${label(w[1])}` : 'sem Sumário'}
+        </Stat>
+      </div>
+
+      <Insights cur={cur} prv={prv} a={a} cmpName={cmpName} />
+
+      <Section title="Evolução" hint="Mês a mês e acumulado no ano.">
+        <section className="card span-12">
+          <MonthlyCompare w={w} wc={wc} by={by} forecast={forecast} cmpName={cmpName} />
+        </section>
+        <section className="card span-7 fill">
+          <YearToDate anchor={anchor} by={by} nowIx={nowIx} />
+        </section>
+        <section className="card span-5">
+          <SourcesTable a={a} cur={cur} prv={prv} cmpName={cmpName} color={color} />
+        </section>
+      </Section>
+
+      <Section title="Despesas regulares por categoria" hint={`Só as despesas regulares: as temporárias (compras pontuais, viagens…) não têm comparação de um ano para o outro. Período contra o ${cmpName}.`}>
+        <section className="card span-12">
+          <CategoryTable a={a} cur={cur} prv={prv} w={w} by={by} color={color} forecast={forecast} />
+        </section>
+      </Section>
+
+      <Section title="Futuro" hint="Receita esperada (inclui o que ainda está por receber este mês) e despesa projetada pelo Sumário. Não depende do período escolhido.">
+        <Future a={a} by={by} nowIx={nowIx} />
+      </Section>
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ insights */
+
+/** Regular categories that exist in both periods (a category with nothing to compare with is left out). */
+function regularKeys(a: Analytics, cur: Agg, prv: Agg) {
+  const regular = new Set(a.categories.filter((c) => c.section !== 'temporaria').map((c) => c.key))
+  return [...new Set([...Object.keys(cur.byCat), ...Object.keys(prv.byCat)])].filter((k) => regular.has(k))
+}
+
+function Insights({ cur, prv, a, cmpName }: { cur: Agg; prv: Agg; a: Analytics; cmpName: string }) {
+  if (!prv.hasData || !cur.hasData) return null
+  const name = (k: string) => a.categories.find((c) => c.key === k)?.category ?? k
+  const diffs = regularKeys(a, cur, prv).filter((k) => Math.abs(prv.byCat[k] ?? 0) > 0.005)
+    .map((k) => ({ k, d: (cur.byCat[k] ?? 0) - (prv.byCat[k] ?? 0) })).filter((x) => Math.abs(x.d) >= 1)
+  const up = [...diffs].sort((x, y) => y.d - x.d).filter((x) => x.d > 0).slice(0, 3)
+  const down = [...diffs].sort((x, y) => x.d - y.d).filter((x) => x.d < 0).slice(0, 3)
+  const items: ReactNode[] = []
+  const dExp = cur.regular - prv.regular
+  if (Math.abs(dExp) >= 1) items.push(<>Despesa regular <b className={dExp > 0 ? 'down' : 'up'}>{dExp > 0 ? 'mais' : 'menos'} {fmt.eur(Math.abs(dExp))}</b> do que no {cmpName}.</>)
+  if (up.length) items.push(<>Subiram mais: {up.map((x, i) => <span key={x.k}>{i ? ', ' : ''}<b>{name(x.k)}</b> <span className="down">+{fmt.eurShort(x.d)}</span></span>)}.</>)
+  if (down.length) items.push(<>Desceram mais: {down.map((x, i) => <span key={x.k}>{i ? ', ' : ''}<b>{name(x.k)}</b> <span className="up">−{fmt.eurShort(-x.d)}</span></span>)}.</>)
+  const dInc = cur.income - prv.income
+  if (Math.abs(dInc) >= 1) items.push(<>Receita <b className={dInc > 0 ? 'up' : 'down'}>{dInc > 0 ? 'mais' : 'menos'} {fmt.eur(Math.abs(dInc))}</b>{cur.rate != null && prv.rate != null ? <>; taxa de poupança {fmt.pct(prv.rate)} → <b>{fmt.pct(cur.rate)}</b></> : null}.</>)
+  if (cur.temporary > 0.005) items.push(<>Despesas temporárias no período: {fmt.eur(cur.temporary)} <span className="muted">(fora das comparações)</span>.</>)
+  if (!items.length) return null
+  return (
+    <section className="card span-12 insights">
+      <h3>Em resumo</h3>
+      <ul>{items.map((x, i) => <li key={i}>{x}</li>)}</ul>
+    </section>
+  )
+}
+
+/* ------------------------------------------------------------------ month by month */
+
+type MetricKey = 'income' | 'expenses' | 'regular' | 'balance'
+const METRICS: [MetricKey, string][] = [['regular', 'Despesa regular'], ['expenses', 'Despesa total'], ['income', 'Receita'], ['balance', 'Poupança']]
+const metricOf = (v: Val, k: MetricKey) => (k === 'balance' ? v.income - v.expenses : v[k])
+
+function MonthlyCompare({ w, wc, by, forecast, cmpName }: { w: [number, number]; wc: [number, number]; by: Map<number, AnalyticsMonth>; forecast: boolean; cmpName: string }) {
+  const [metric, setMetric] = useState<MetricKey>('regular')
+  // short windows are shown inside the 12 months around them (the window is shaded)
+  const span = w[1] - w[0] + 1
+  const view: [number, number] = span >= 6 ? w : [w[1] - 11, w[1]]
+  const off = w[0] - wc[0]
+  const col = metric === 'income' ? SERIES[0] : metric === 'balance' ? SERIES[2] : SERIES[1]
+  const data = range(view[0], view[1]).map((i) => {
+    const v = valueOf(by.get(i), forecast)
+    const c = valueOf(by.get(i - off), forecast)
+    const has = by.has(i) && !(by.get(i)!.is_future && !forecast)
+    return {
+      i, name: label(i), cmpName: label(i - off),
+      cur: has ? metricOf(v, metric) : null, cmp: by.has(i - off) ? metricOf(c, metric) : null, projected: v.projected,
+    }
+  })
+  const rows = [
+    { key: 'cur', label: 'Período', color: col },
+    { key: 'proj', label: 'Previsão', color: col, hatched: true },
+    { key: 'cmp', label: `Comparação (${cmpName})`, color: 'var(--text-secondary)' },
+  ]
+  return (
+    <>
+      <div className="card-head">
+        <div>
+          <h3>Mês a mês</h3>
+          <p className="hint">Barras: o período{span < 6 ? ' (sombreado) nos 12 meses até ele' : ''}. Linha tracejada: o mesmo mês no {cmpName}.</p>
+        </div>
+        <Segmented value={metric} onChange={setMetric} options={METRICS} />
+      </div>
+      <div className="chart-bar"><Legend rows={rows} /></div>
+      <ResponsiveContainer width="100%" height={280}>
+        <ComposedChart data={data} margin={{ top: 16, right: 8, left: 0, bottom: 0 }} barCategoryGap="22%">
+          <defs>
+            <pattern id="hatch-an" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="6" height="6" fill="var(--surface-1)" />
+              <line x1="0" y1="0" x2="0" y2="6" stroke={col} strokeWidth="2.5" />
+            </pattern>
+          </defs>
+          <CartesianGrid vertical={false} stroke="var(--grid)" />
+          <XAxis dataKey="name" {...axis} />
+          <YAxis {...axis} tickFormatter={fmt.eurShort} width={64} />
+          <ReferenceLine y={0} stroke="var(--text-secondary)" strokeOpacity={0.4} />
+          {span < 6 && <ReferenceArea x1={label(w[0])} x2={label(w[1])} fill="var(--accent)" fillOpacity={0.08} />}
+          <Tooltip cursor={{ fill: 'var(--grid)', opacity: 0.6 }} content={({ active, payload }) => {
+            const p = payload?.[0]?.payload as (typeof data)[number] | undefined
+            if (!active || !p) return null
+            const d = p.cur != null && p.cmp != null ? p.cur - p.cmp : null
+            return (
+              <div className="tooltip">
+                <div className="t">{p.name}{p.projected ? ' (previsão)' : ''}</div>
+                <div className="row"><span className="k">{p.name}</span><span>{fmt.eur(p.cur)}</span></div>
+                <div className="row"><span className="k">{p.cmpName}</span><span>{fmt.eur(p.cmp)}</span></div>
+                {d != null && <div className="row" style={{ fontWeight: 600 }}><span>Diferença</span><span>{d >= 0 ? '+' : '−'}{fmt.eur(Math.abs(d))}</span></div>}
+              </div>
+            )
+          }} />
+          <Bar dataKey="cur" radius={[4, 4, 0, 0]} isAnimationActive={false}>
+            {data.map((d) => <Cell key={d.i} fill={d.projected ? 'url(#hatch-an)' : col} stroke={d.projected ? col : undefined}
+              fillOpacity={span < 6 && (d.i < w[0] || d.i > w[1]) ? 0.35 : 1} />)}
+          </Bar>
+          <Line dataKey="cmp" stroke="var(--text-secondary)" strokeDasharray="5 4" strokeWidth={2} dot={{ r: 3, fill: 'var(--text-secondary)' }} isAnimationActive={false} connectNulls />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ year to date */
+
+function YearToDate({ anchor, by, nowIx }: { anchor: number; by: Map<number, AnalyticsMonth>; nowIx: number }) {
+  const [metric, setMetric] = useState<MetricKey>('balance')
+  const ytdMetrics: [MetricKey, string][] = [['balance', 'Poupança'], ['income', 'Receita'], ['regular', 'Despesa regular']]
+  const y = ym(anchor).y
+  const years = [y, y - 1, y - 2].filter((yy) => by.has(ix(yy, 12)) || by.has(ix(yy, 1)))
+  const cum = (yy: number, forecast: boolean) => {
+    let acc = 0
+    return range(1, 12).map((m) => {
+      const i = ix(yy, m), mo = by.get(i)
+      if (!mo) return null
+      if (!forecast && (mo.is_future || i > nowIx)) return null
+      acc += metricOf(valueOf(mo, forecast), metric)
+      return acc
+    })
+  }
+  const real = cum(y, false), proj = cum(y, true)
+  const prev = years.slice(1).map((yy) => cum(yy, false))
+  const lastReal = real.reduce<number>((k, v, i) => (v != null ? i : k), -1)
+  const data = range(1, 12).map((m, k) => ({
+    name: MONTH_SHORT[m - 1],
+    real: real[k],
+    proj: k >= lastReal ? proj[k] : null,
+    ...Object.fromEntries(prev.map((p, j) => [`y${j + 1}`, p[k]])),
+  }))
+  const colorOf = (j: number) => (j === 0 ? 'var(--text-secondary)' : 'color-mix(in srgb, var(--text-secondary) 45%, transparent)')
+  const rows = [
+    { key: 'real', label: `${y}`, color: 'var(--accent)' },
+    { key: 'proj', label: `${y} (previsão)`, color: 'var(--accent)', hatched: true },
+    ...years.slice(1).map((yy, j) => ({ key: `y${j + 1}`, label: `${yy}`, color: colorOf(j) })),
+  ]
+  const endProj = proj.filter((v) => v != null).at(-1) ?? null
+  const endPrev = prev[0]?.filter((v) => v != null).at(-1) ?? null
+  return (
+    <>
+      <h3>Acumulado no ano</h3>
+      <p className="hint">
+        {y} até agora contra os anos anteriores. Fim do ano previsto: <b>{fmt.eur(endProj)}</b>
+        {endPrev != null && <> ({y - 1}: {fmt.eur(endPrev)})</>}.
+      </p>
+      <div className="chart-bar">
+        <Legend rows={rows} />
+        <Segmented value={metric} onChange={setMetric} options={ytdMetrics} />
+      </div>
+      <div className="fill-chart"><ResponsiveContainer width="100%" height="100%">
+        <LineChart data={data} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
+          <CartesianGrid vertical={false} stroke="var(--grid)" />
+          <XAxis dataKey="name" {...axis} />
+          <YAxis {...axis} tickFormatter={fmt.eurShort} width={64} />
+          <Tooltip content={({ active, payload, label: l }) => !active || !payload?.length ? null : (
+            <div className="tooltip">
+              <div className="t">{l}</div>
+              {rows.filter((r) => payload.some((p) => p.dataKey === r.key && p.value != null)).map((r) => (
+                <div className="row" key={r.key}><span className="k"><i className={`swatch${r.hatched ? ' hatched' : ''}`} style={{ background: r.hatched ? undefined : r.color, color: r.color }} />{r.label}</span>
+                  <span>{fmt.eur(Number(payload.find((p) => p.dataKey === r.key)?.value))}</span></div>
+              ))}
+            </div>
+          )} />
+          {years.slice(1).map((_, j) => <Line key={j} dataKey={`y${j + 1}`} stroke={colorOf(j)} strokeWidth={2} dot={false} isAnimationActive={false} />).reverse()}
+          <Line dataKey="proj" stroke="var(--accent)" strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
+          <Line dataKey="real" stroke="var(--accent)" strokeWidth={2.5} dot={{ r: 3, fill: 'var(--accent)', stroke: 'var(--surface-1)', strokeWidth: 2 }} isAnimationActive={false} />
+        </LineChart>
+      </ResponsiveContainer></div>
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ future */
+
+function Future({ a, by, nowIx }: { a: Analytics; by: Map<number, AnalyticsMonth>; nowIx: number }) {
+  const { y } = ym(nowIx)
+  const restOfYear = aggregate([nowIx, ix(y, 12)], by, true)
+  const ytd = aggregate([ix(y, 1), nowIx - 1], by, false)
+  const lastYear = aggregate([ix(y - 1, 1), ix(y - 1, 12)], by, false)
+  const next12 = aggregate([nowIx + 1, nowIx + 12], by, true)
+  const last12 = aggregate([nowIx - 12, nowIx - 1], by, false)
+  const now = by.get(nowIx - 1) ?? by.get(nowIx)
+  const liquid = (now?.available ?? 0) + (now?.savings ?? 0)
+  const months = last12.avgExpense ? liquid / last12.avgExpense : null
+  const yearEnd = ytd.balance + restOfYear.balance
+  const nw12 = by.get(nowIx + 12)?.net_worth ?? null
+  if (!a.months.length) return null
+  const row = (k: string, v: ReactNode, d?: ReactNode, strong = false) => (
+    <div className="frow"><span>{k}</span><span className="num">{strong ? <b>{v}</b> : v}{d && <span className="d">{d}</span>}</span></div>
+  )
+  return (
+    <>
+      <section className="card span-4 future-card">
+        <h3>Até ao fim de {y}</h3>
+        {row('Receita que falta', fmt.eur(restOfYear.income))}
+        {row('Despesa prevista', fmt.eur(restOfYear.expenses))}
+        {row(`Poupança de ${y}`, fmt.eur(yearEnd), <Delta cur={yearEnd} cmp={lastYear.hasData ? lastYear.balance : null} />, true)}
+        <p className="hint">Real até agora + previsão; comparado com {y - 1}.</p>
+      </section>
+      <section className="card span-4 future-card">
+        <h3>Próximos 12 meses</h3>
+        {row('Receita', fmt.eur(next12.income), <Delta cur={next12.income} cmp={last12.income} />)}
+        {row('Despesa', fmt.eur(next12.expenses), <Delta cur={next12.expenses} cmp={last12.expenses} goodUp={false} />)}
+        {row('Poupança', fmt.eur(next12.balance), <Delta cur={next12.balance} cmp={last12.balance} />, true)}
+        <p className="hint">Comparado com os 12 meses anteriores.</p>
+      </section>
+      <section className="card span-4 future-card">
+        <h3>Margem de segurança</h3>
+        {row('Disponível + poupança', fmt.eur(liquid))}
+        {row('Cobrem', months == null ? '—' : `${months.toFixed(1).replace('.', ',')} meses`, undefined, true)}
+        {nw12 != null && row(`Património em ${label(nowIx + 12)}`, fmt.eur(nw12))}
+        <p className="hint">Meses de despesa média dos últimos 12 meses.</p>
+      </section>
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ categories */
+
+type SortKey = 'cur' | 'delta' | 'pct' | 'name'
+
+function CategoryTable({ a, cur, prv, w, by, color, forecast }: {
+  a: Analytics; cur: Agg; prv: Agg; w: [number, number]; by: Map<number, AnalyticsMonth>
+  color: ReturnType<typeof useColor>; forecast: boolean
+}) {
+  const [sort, setSort] = useState<SortKey>('delta')
+  const [query, setQuery] = useState('')
+  const spark = range(w[1] - 11, w[1])
+  const total = cur.regular || 1
+  const meta = new Map(a.categories.map((c) => [c.key, c]))
+  const keys = [...regularKeys(a, cur, prv), ...(cur.byCat[FORECAST_CAT] || prv.byCat[FORECAST_CAT] ? [FORECAST_CAT] : [])]
+  const rows = keys.map((k) => {
+    const c = meta.get(k)
+    const v = cur.byCat[k] ?? 0, p = prv.byCat[k] ?? 0
+    return {
+      k, name: k === FORECAST_CAT ? 'Previsão (média, não detalhada)' : c?.category ?? k, group: k === FORECAST_CAT ? 'Previsão' : c?.group ?? '—',
+      cur: v, cmp: p, d: Math.abs(p) > 0.005 ? v - p : null, pct: Math.abs(p) > 0.005 ? (v - p) / Math.abs(p) : null,
+      share: v / total, spark: spark.map((i) => by.get(i)?.by_category[k] ?? 0),
+    }
+  }).filter((r) => !query || `${r.name} ${r.group}`.toLowerCase().includes(query.toLowerCase()))
+    .filter((r) => Math.abs(r.cur) > 0.005 || Math.abs(r.cmp) > 0.005)
+  rows.sort((x, y) => sort === 'name' ? x.name.localeCompare(y.name) : sort === 'cur' ? y.cur - x.cur : sort === 'pct' ? (y.pct ?? -9e9) - (x.pct ?? -9e9) : Math.abs(y.d ?? 0) - Math.abs(x.d ?? 0))
+  const th = (k: SortKey, l: string, cls = 'num') => (
+    <th className={`${cls} sortable${sort === k ? ' on' : ''}`} onClick={() => setSort(k)} aria-sort={sort === k ? 'descending' : 'none'}>{l}{sort === k ? ' ▾' : ''}</th>
+  )
+  const sumCur = rows.reduce((s, r) => s + r.cur, 0), sumCmp = rows.reduce((s, r) => s + r.cmp, 0)
+  const fresh = rows.filter((r) => r.d == null && r.k !== FORECAST_CAT).length
+  return (
+    <>
+      <div className="card-head">
+        <p className="hint">
+          A linha mostra os 12 meses até ao fim do período (a parte sombreada é o período).
+          {fresh > 0 && ` ${fresh} categoria(s) sem valor no período de comparação ficam sem diferença.`}
+          {forecast && cur.byCat[FORECAST_CAT] ? ' A previsão dos meses futuros sem despesas lançadas fica numa linha à parte.' : ''}
+        </p>
+        <input type="search" placeholder="Procurar categoria…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Procurar categoria" />
+      </div>
+      <div className="table-wrap">
+        <table className="analysis-table">
+          <thead>
+            <tr>
+              {th('name', 'Categoria', '')}{th('cur', 'Período')}<th className="num">Comparação</th>{th('delta', 'Diferença')}{th('pct', '%')}
+              <th className="num">Peso</th><th>12 meses</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.k} className={r.k === FORECAST_CAT ? 'muted' : ''}>
+                <td><i className="swatch" style={{ background: color('categories', r.name, 'var(--text-secondary)') }} /> {r.name}
+                  <div className="sub muted">{r.group}</div></td>
+                <td className="num">{fmt.eur(r.cur)}</td>
+                <td className="num muted">{fmt.eur(r.cmp)}</td>
+                <td className="num"><span className={r.d == null || Math.abs(r.d) < 0.005 ? 'muted' : r.d > 0 ? 'down' : 'up'}>{r.d == null || Math.abs(r.d) < 0.005 ? '—' : `${r.d > 0 ? '+' : '−'}${fmt.eur(Math.abs(r.d))}`}</span></td>
+                <td className="num">{r.pct == null ? <span className="muted">—</span> : <span className={r.pct > 0 ? 'down' : 'up'}>{r.pct > 0 ? '+' : '−'}{fmt.pct(Math.abs(r.pct))}</span>}</td>
+                <td className="num"><span className="share"><i style={{ width: `${Math.max(0, Math.min(1, r.share)) * 100}%` }} /></span>{fmt.pct(r.share)}</td>
+                <td><Spark values={r.spark} color={SERIES[1]} highlight={[Math.max(0, 11 - (w[1] - w[0])), 11]} /></td>
+              </tr>
+            ))}
+            {!rows.length && <tr><td colSpan={7} className="empty">Sem despesas neste período.</td></tr>}
+          </tbody>
+          <tfoot>
+            <tr><td><b>Total</b></td><td className="num"><b>{fmt.eur(sumCur)}</b></td><td className="num muted">{fmt.eur(sumCmp)}</td>
+              <td className="num"><Delta cur={sumCur} cmp={sumCmp} goodUp={false} pct={false} /></td><td className="num">{Math.abs(sumCmp) > 0.005 ? fmt.pct((sumCur - sumCmp) / Math.abs(sumCmp)) : '—'}</td><td /><td /></tr>
+          </tfoot>
+        </table>
+      </div>
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ income sources */
+
+function SourcesTable({ a, cur, prv, cmpName, color }: { a: Analytics; cur: Agg; prv: Agg; cmpName: string; color: ReturnType<typeof useColor> }) {
+  const people = a.people.map((p, i) => ({ k: `p:${p}`, name: p, kind: 'vencimento líquido', cur: cur.byPerson[p] ?? 0, cmp: prv.byPerson[p] ?? 0, c: color('people', p, SERIES[i]) }))
+  const others = [...new Set([...Object.keys(cur.byOther), ...Object.keys(prv.byOther)])].map((k) => ({
+    k: `o:${k}`, name: k, kind: 'outras receitas', cur: cur.byOther[k] ?? 0, cmp: prv.byOther[k] ?? 0, c: SERIES[a.people.length],
+  })).filter((r) => Math.abs(r.cur) > 0.005 || Math.abs(r.cmp) > 0.005).sort((x, y) => y.cur - x.cur)
+  const rows = [...people, ...others]
+  return (
+    <>
+      <h3>Receitas por fonte</h3>
+      <p className="hint">Contra o {cmpName}. No mês atual com previsão, a parte por receber não é atribuída a ninguém.</p>
+      <div className="table-wrap">
+        <table className="analysis-table sources">
+          <thead><tr><th>Fonte</th><th className="num">Período</th><th className="num">Diferença</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.k}>
+                <td><i className="swatch" style={{ background: r.c }} /> {r.name}<div className="sub muted">{r.kind}</div></td>
+                <td className="num">{fmt.eur(r.cur)}<div className="sub muted">antes {fmt.eur(r.cmp)}</div></td>
+                <td className="num"><Delta cur={r.cur} cmp={r.cmp} pct={false} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )
+}

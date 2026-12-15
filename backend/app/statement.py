@@ -1,0 +1,685 @@
+"""Bank statement (PDF) import: parse transactions and reconcile them with the workbook.
+
+The parser is generic (no bank-specific layout): it reads the PDF's words, groups them into
+lines, takes lines that start with a date as transactions and the right-most amounts as
+movement/balance. The sign of a movement comes, in order of preference, from
+  1. the column it sits under ("Débito"/"Crédito" headers),
+  2. the change in the running balance,
+  3. an explicit "-" sign (statements with a single signed amount column).
+Lines without a date that follow a transaction are continuations of its description.
+
+Nothing is stored: the PDF is parsed in memory and only the expenses the user accepts are
+written to the workbook (with a note "dd/mm descrição").
+"""
+
+from __future__ import annotations
+
+import io
+import re
+from collections import Counter
+from dataclasses import asdict, dataclass, field
+from datetime import date
+
+from .parsing import normalize
+
+MONTHS = {
+    "jan": 1, "fev": 2, "feb": 2, "mar": 3, "abr": 4, "apr": 4, "mai": 5, "may": 5, "jun": 6,
+    "jul": 7, "ago": 8, "aug": 8, "set": 9, "sep": 9, "out": 10, "oct": 10, "nov": 11, "dez": 12, "dec": 12,
+}
+
+FULL_MONTHS = {"janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro",
+               "outubro", "novembro", "dezembro", "january", "february", "march", "april", "june", "july",
+               "august", "september", "october", "november", "december"}
+
+_DATE_FULL = re.compile(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$")
+_DATE_ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+_DATE_SHORT = re.compile(r"^(\d{1,2})[-/.](\d{1,2})$")
+_AMOUNT = re.compile(r"^[-+]?(?:\d{1,3}(?:[ .,]\d{3})+|\d+)[.,]\d{2}[-+]?$|^[-+]?\d+[.,]\d{2}(?:€|EUR)?$")
+_SKIP_LINE = re.compile(r"saldo (inicial|anterior|final|disponivel|contabilistico)|total (dos )?movimentos|^a transportar|^transporte")
+
+
+class StatementError(ValueError):
+    pass
+
+
+@dataclass
+class Transaction:
+    date: str  # ISO
+    description: str
+    amount: float  # negative = debit (money out)
+    balance: float | None = None
+    sign_source: str = ""  # column | balance | sign | default
+    page: int = 0
+    extra: dict = field(default_factory=dict)
+
+
+# ------------------------------------------------------------------ parsing helpers
+
+def parse_amount(text: str) -> float | None:
+    t = text.strip().replace("€", "").replace("EUR", "").replace(" ", " ").strip()
+    if not t or not _AMOUNT.match(t.replace(" ", "")) and not _AMOUNT.match(t):
+        return None
+    neg = t.startswith("-") or t.endswith("-")
+    t = t.strip("+-").replace(" ", "")
+    # decimal separator = last of . or , followed by exactly two digits
+    dec = t[-3]
+    if dec not in ".,":
+        return None
+    whole = re.sub(r"[.,]", "", t[:-3])
+    value = float(f"{whole}.{t[-2:]}")
+    return -value if neg else value
+
+
+def _parse_date_token(tokens: list[str], i: int, year_hint: int | None, month_first: bool = False):
+    """Return (date | (day, month), tokens consumed) for a date starting at tokens[i].
+
+    `month_first`: short dates are "mm.dd" (Millennium bcp prints "11.03" for 3 November)."""
+    t = tokens[i]
+    m = _DATE_ISO.match(t)
+    if m:
+        return date(int(m[1]), int(m[2]), int(m[3])), 1
+    m = _DATE_FULL.match(t)
+    if m:
+        y = int(m[3])
+        y = y + 2000 if y < 100 else y
+        try:
+            d = date(y, int(m[2]), int(m[1]))
+        except ValueError:
+            d = None
+        if len(m[3]) == 2 and year_hint and (d is None or abs(d.year - year_hint) > 1):
+            try:  # "yy/mm/dd" (e.g. "26/11/30" = 30 Nov 2026)
+                d = date(2000 + int(m[1]), int(m[2]), int(m[3]))
+            except ValueError:
+                d = None
+        return (d, 1) if d else (None, 0)
+    m = _DATE_SHORT.match(t)
+    if m:
+        a, b = int(m[1]), int(m[2])
+        day, mon = (b, a) if month_first else (a, b)
+        if 1 <= day <= 31 and 1 <= mon <= 12:
+            return (day, mon), 1
+    if t.isdigit() and 1 <= int(t) <= 31 and i + 1 < len(tokens):
+        name = normalize(tokens[i + 1]).rstrip(".")
+        mon = MONTHS.get(name[:3])
+        if mon and (len(name) <= 4 or name in FULL_MONTHS):
+            return (int(t), mon), 2
+    return None, 0
+
+
+def _lines(page) -> list[list[dict]]:
+    words = page.extract_words(keep_blank_chars=False, use_text_flow=False, x_tolerance=1.5)
+    words = [w for w in words if w.get("upright", True)]  # vertical margin text (legal notes) is not a line
+    rows: list[list[dict]] = []
+    for w in sorted(words, key=lambda w: (round(w["top"]), w["x0"])):
+        if rows and abs(rows[-1][0]["top"] - w["top"]) <= 2.5:
+            rows[-1].append(w)
+        else:
+            rows.append([w])
+    return [sorted(r, key=lambda w: w["x0"]) for r in rows]
+
+
+def _merge_amount_words(words: list[dict]) -> list[dict]:
+    """'1 234,56' may come as two words: join digit groups separated by a thin gap."""
+    out: list[dict] = []
+    for w in words:
+        if out and re.fullmatch(r"[-+]?\d{1,3}", out[-1]["text"]) and re.fullmatch(r"\d{3}[.,]\d{2}[-+]?", w["text"]) \
+                and w["x0"] - out[-1]["x1"] < 6:
+            out[-1] = out[-1] | {"text": out[-1]["text"] + " " + w["text"], "x1": w["x1"]}
+        else:
+            out.append(dict(w))
+    return out
+
+
+def _find_columns(line: list[dict]) -> dict[str, float] | None:
+    cols = {}
+    for w in line:
+        n = normalize(w["text"])
+        center = (w["x0"] + w["x1"]) / 2
+        if n.startswith("debito") or n in ("debit", "debitos", "saidas", "levantamentos"):
+            cols["debit"] = w["x1"]
+        elif n.startswith("credito") or n in ("credit", "creditos", "entradas", "depositos"):
+            cols["credit"] = w["x1"]
+        elif n.startswith("saldo") or n == "balance":
+            cols["balance"] = w["x1"]
+        elif n in ("montante", "valor", "importancia", "amount"):
+            cols["amount"] = w["x1"]
+        _ = center
+    return cols if ("debit" in cols or "credit" in cols or "amount" in cols) else None
+
+
+def _nearest(x: float, cols: dict[str, float]) -> str:
+    return min(cols, key=lambda k: abs(cols[k] - x))
+
+
+def _short_dates_month_first(pages) -> bool:
+    """Is the statement's short date "mm.dd"? Decided from the first tokens of all lines: a part
+    above 12 can only be the day."""
+    first = second = 0
+    for page in pages:
+        for line in page:
+            m = _DATE_SHORT.match(line[0]["text"]) if line else None
+            if m:
+                first += int(m[1]) > 12
+                second += int(m[2]) > 12
+    return second > 0 and first == 0
+
+
+def parse_pdf(data: bytes, password: str | None = None) -> dict:
+    import pdfplumber
+
+    try:
+        pdf = pdfplumber.open(io.BytesIO(data), password=password or "")
+    except Exception as exc:  # pdfminer raises several types for bad/encrypted files
+        msg = str(exc) or exc.__class__.__name__
+        if "password" in msg.lower() or "encrypt" in msg.lower() or exc.__class__.__name__ == "PDFPasswordIncorrect":
+            raise StatementError("O PDF está protegido: indica a palavra-passe")
+        raise StatementError(f"Não consegui ler o PDF: {msg}")
+
+    with pdf:
+        pages = [_lines(p) for p in pdf.pages]
+    text = " ".join(w["text"] for page in pages for line in page for w in line)
+    if not text.strip():
+        raise StatementError("O PDF não tem texto (é uma digitalização?). Usa o PDF original do banco.")
+    years = Counter(int(y) for y in re.findall(r"\b(20\d{2})\b", text))
+    year_hint = years.most_common(1)[0][0] if years else date.today().year
+    month_first = _short_dates_month_first(pages)
+
+    txs: list[Transaction] = []
+    warnings: list[str] = []
+    cols: dict[str, float] | None = None
+    prev_balance: float | None = None
+    last_month = None
+    year = year_hint
+    current: Transaction | None = None
+
+    for pno, page in enumerate(pages, 1):
+        for raw in page:
+            line = _merge_amount_words(raw)
+            joined = normalize(" ".join(w["text"] for w in line))
+            found = _find_columns(line)
+            if found and not _parse_date_token([w["text"] for w in line], 0, year, month_first)[0]:
+                cols = found
+                current = None
+                continue
+            if _SKIP_LINE.search(joined):
+                amounts = [parse_amount(w["text"]) for w in line]
+                amounts = [a for a in amounts if a is not None]
+                if amounts and re.search(r"saldo (inicial|anterior)", joined):
+                    prev_balance = amounts[-1]
+                current = None
+                continue
+            tokens = [w["text"] for w in line]
+            d, used = _parse_date_token(tokens, 0, year, month_first)
+            if not d:
+                # continuation of the previous description (no amounts on the line)
+                if current and line and all(parse_amount(t) is None for t in tokens) and len(joined) < 80:
+                    current.description = f"{current.description} {' '.join(tokens)}".strip()
+                continue
+            # a second date (data-valor) right after the first one
+            d2, used2 = _parse_date_token(tokens, used, year, month_first) if used < len(tokens) else (None, 0)
+            start = used + used2
+            if not any(parse_amount(w["text"]) is not None for w in line[start:]):
+                continue  # a date in a header ("26/11/30 CONTA: …"), not a movement
+            if isinstance(d, tuple):
+                day, mon = d
+                if last_month and mon < last_month - 6:
+                    year += 1
+                elif last_month and mon > last_month + 6:
+                    year -= 1
+                try:
+                    d = date(year, mon, day)
+                except ValueError:
+                    continue
+            else:
+                year = d.year
+            last_month = d.month
+
+            rest = line[start:]
+            amount_words = []
+            while rest and parse_amount(rest[-1]["text"]) is not None:
+                amount_words.insert(0, rest.pop())
+            if not amount_words:
+                continue
+            desc = " ".join(w["text"] for w in rest).strip()
+
+            values = [(parse_amount(w["text"]), w) for w in amount_words]
+            balance = None
+            movement = None
+            source = "default"
+            if cols and ("debit" in cols or "credit" in cols):
+                for v, w in values:
+                    kind = _nearest(w["x1"], cols)
+                    if kind == "balance":
+                        balance = v
+                    elif kind == "debit" and movement is None:
+                        movement, source = -abs(v), "column"
+                    elif kind == "credit" and movement is None:
+                        movement, source = abs(v), "column"
+                    elif kind == "amount" and movement is None:
+                        movement, source = v, "sign"
+            if movement is None:
+                if len(values) >= 2:
+                    balance = values[-1][0]
+                    v = values[-2][0]
+                else:
+                    v = values[0][0]
+                if v < 0 or amount_words[-1 if len(values) == 1 else -2]["text"].endswith("-"):
+                    movement, source = -abs(v), "sign"
+                elif balance is not None and prev_balance is not None:
+                    diff = round(balance - prev_balance, 2)
+                    if abs(abs(diff) - abs(v)) < 0.011:
+                        movement, source = (abs(v) if diff > 0 else -abs(v)), "balance"
+                if movement is None:
+                    movement = -abs(v) if source == "default" else v
+            if balance is not None and prev_balance is not None and source == "column":
+                if abs(round(prev_balance + movement - balance, 2)) > 0.011:
+                    warnings.append(f"{d.strftime('%d/%m')} {desc[:30]}: o saldo não bate com o movimento")
+            if balance is not None:
+                prev_balance = balance
+            current = Transaction(d.isoformat(), desc, round(movement, 2), balance, source, pno)
+            txs.append(current)
+
+    if not txs:
+        raise StatementError("Não encontrei movimentos no PDF (formato não reconhecido). "
+                             "Envia-me um exemplo do teu banco para afinar o leitor.")
+    defaults = sum(t.sign_source == "default" for t in txs)
+    if defaults:
+        warnings.append(f"{defaults} movimento(s) sem sinal claro foram tratados como débitos — confirma-os.")
+    ds = [t.date for t in txs]
+    return {"transactions": [asdict(t) for t in txs], "period": [min(ds), max(ds)], "warnings": warnings}
+
+
+# ------------------------------------------------------------------ categorisation
+
+BUILTIN_RULES: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
+    (("continente", "pingo doce", "lidl", "aldi", "mercadona", "intermarche", "minipreco", "auchan", "jumbo",
+      "el corte ingles supermercado", "spar", "froiz", "go natural"), ("supermercado", "supermercados", "alimentacao", "compras")),
+    (("galp", "repsol", "bp ", "cepsa", "prio", "shell", "combustivel"), ("combustivel", "gasolina", "gasoleo")),
+    (("via verde", "brisa", "portagem"), ("portagens", "via verde")),
+    (("navegante", "metro", "carris", "cp ", "comboios", "fertagus", "uber", "bolt"), ("passes", "transportes")),
+    (("farmacia", "wells", "hospital", "clinica", "cuf", "luz saude", "lusiadas", "dentist"), ("saude", "farmacia")),
+    (("netflix", "spotify", "disney", "hbo", "max.com", "prime video", "youtube", "apple.com", "icloud"), ("subscricoes", "streaming", "netflix", "spotify", "amazon prime")),
+    (("ginasio", "fitness", "holmes place", "solinca", "gym"), ("ginasio",)),
+    (("levantamento", "atm", "multibanco lev"), ("levantamentos", "dinheiro")),
+    (("edp", "endesa", "goldenergy", "iberdrola", "galp energia"), ("luz", "eletricidade", "luz e gas", "agua/luz/gas", "agua luz gas")),
+    (("epal", "aguas de", "smas", "indaqua"), ("agua", "agua/luz/gas")),
+    (("meo", "nos ", "vodafone", "nowo", "digi"), ("telemovel", "internet", "telecomunicacoes", "tv/internet")),
+    (("ikea", "leroy merlin", "aki", "worten", "fnac"), ("casa", "despesas gerais do lar")),
+    (("restaurante", "mcdonald", "burger king", "uber eats", "glovo", "bolt food", "pastelaria", "cafe"), ("restaurantes", "refeicoes fora", "jantares")),
+    (("seguro", "fidelidade", "allianz", "ageas", "tranquilidade", "ok! seguros"), ("seguros", "seguro")),
+    (("prestacao", "credito habitacao", "emprestimo"), ("credito", "credito habitacao", "casa", "prestacao")),
+]
+
+
+def merchant_key(description: str) -> str:
+    n = normalize(description)
+    n = re.sub(r"\b(compra|pagamento|pag\.?|trf|transf\w*|mb way|mbway|dd|debito direto|cartao|visa|elec|ref\w*|n[oº]?)\b", " ", n)
+    n = re.sub(r"[\d*/.,:#-]+", " ", n)
+    words = [w for w in n.split() if len(w) > 1]
+    return " ".join(words[:3])
+
+
+def suggest_category(description: str, categories: list[dict], rules: dict, notes_index: dict[str, dict]):
+    key = merchant_key(description)
+    if key and key in rules:
+        r = rules[key]
+        if any(c["category"] == r["category"] and c["section"] == r.get("section", "regular") for c in categories):
+            return r | {"source": "regra aprendida"}
+    norm_desc = normalize(description)
+    for token, cat in notes_index.items():
+        if token and token in norm_desc:
+            return cat | {"source": "nota anterior"}
+    regular = [c for c in categories if c["section"] == "regular"]
+
+    def names(c):  # "Portagens/Passes" answers to "portagens/passes", "portagens" and "passes"
+        n = normalize(c["category"])
+        return {n} | {p.strip() for p in re.split(r"[/,()]|\(p\.e\.", n) if p.strip()}
+
+    for keywords, targets in BUILTIN_RULES:
+        if any(k in f" {norm_desc} " for k in keywords):
+            for t in targets:
+                hit = next((c for c in regular if t in names(c)), None)
+                if hit:
+                    return {"category": hit["category"], "section": "regular", "source": "palavra-chave"}
+    return None
+
+
+def _account_moves(repo) -> list[dict]:
+    """Reforços of the accounts ('Movimentos contas'), when the workbook has them."""
+    from . import accounts as acc
+    try:
+        names = set(repo.tab_names())
+        values = {n: repo.raw_tab(n) for n in (acc.TYPES, acc.ACCOUNTS, acc.MOVES) if n in names}
+        return [m for m in acc.read_accounts(values)["movements"] if m["reforco"] and m.get("kind") in (None, "principal")]
+    except Exception:  # noqa: BLE001 — a malformed accounts tab must not break the statement
+        return []
+
+
+def _category_fit(description: str, categories: list[dict], rules: dict, notes_index: dict) -> set[tuple]:
+    """(section, category) pairs that fit the merchant: the suggestion, and categories whose
+    name (or a part of it, "Hospital/Dentista") appears in the description."""
+    out = set()
+    s = suggest_category(description, categories, rules, notes_index)
+    if s:
+        out.add((s["section"], s["category"]))
+    desc = f" {normalize(description)} "
+    for c in categories:
+        parts = {p.strip() for p in re.split(r"[/,()]|\(p\.e\.", normalize(c["category"])) if len(p.strip()) >= 4}
+        if any(f" {p} " in desc or (len(p) >= 6 and p in desc) for p in parts):
+            out.add((c["section"], c["category"]))
+    return out
+
+
+_NOISE = [
+    (r"^COMPRA\s+\d{4}\s+", ""), (r"^CRED\.?\s+\d{4}\s+", "Devolução "), (r"^LEV(ANTAMENTO)?\s+ATM\s+\d{4}\s+", "Levantamento "),
+    (r"^PAG\s+BXVAL-?\s*\d{4}\s+", ""), (r"^MBW\s+\d{4}\s+", "MB WAY "), (r"^TRF\s+MB\s+WAY\s+P/\s*", "MB WAY p/ "),
+    (r"^TRF\.?\s+P/O\s+", "Transf. de "), (r"^TRF\.?\s+P/\s*", "Transf. p/ "), (r"^DD\s+", ""), (r"^PAGSERV\s+", ""), (r"\bCONTACTLESS\b", ""),
+]
+
+
+def clean_description(description: str) -> str:
+    """A short, readable description for the sheet note: no card numbers, references or IBANs."""
+    d = re.sub(r"\s+", " ", description).strip()
+    for pat, rep in _NOISE:
+        d = re.sub(pat, rep, d, flags=re.I)
+    def noise(w):
+        digits = sum(ch.isdigit() for ch in w)
+        return (digits >= 4 or re.fullmatch(r"\d{4}-\d{3}", w)
+                or (len(w) >= 7 and digits >= 2 and re.fullmatch(r"[A-Z0-9]+", w) and not w.isdigit()))
+    words = [w for w in d.split() if not noise(w)]
+    d = " ".join(words).strip(" -/")
+    return (d or re.sub(r"\s+", " ", description).strip())[:50].strip()
+
+
+# ------------------------------------------------------------------ reconciliation
+
+def _near_turn(d: date, item_ym: tuple[int, int], days: int = 7) -> bool:
+    """A movement may belong to a sheet item of the month next to it only across the turn of the
+    month: the previous month's item for a movement of the first `days` days, the next month's
+    for one of the last `days` days. A mid-month 5,49 € is this month's subscription, not last
+    month's one."""
+    if item_ym < (d.year, d.month):
+        return d.day <= days
+    nxt = date(d.year + (d.month == 12), d.month % 12 + 1, 1)
+    return (nxt - d).days <= days
+
+
+def _month_distance(a: tuple[int, int], b: tuple[int, int]) -> int:
+    return abs((a[0] * 12 + a[1]) - (b[0] * 12 + b[1]))
+
+
+def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict | None = None) -> dict:
+    rules = rules or {}
+    income_rules = income_rules or {}
+    txs = parsed["transactions"]
+    years = sorted({int(t["date"][:4]) for t in txs})
+    near_years = sorted(set(years) | {y - 1 for y in years} | {y + 1 for y in years})
+
+    items: list[dict] = []
+    categories_by_year: dict[int, list[dict]] = {}
+    notes_index: dict[str, dict] = {}
+    for y in near_years:
+        exp = repo.expenses(y)
+        if not exp:
+            continue
+        categories_by_year[y] = exp.categories
+        for line in exp.lines:
+            for i, it in enumerate(line.items or []):
+                items.append({"year": y, "month": line.month, "section": line.section, "category": line.category,
+                              "index": i, "amount": it["amount"], "note": it.get("note")})
+                note = it.get("note")
+                if note:
+                    k = merchant_key(re.sub(r"^\d{1,2}/\d{1,2}\s*", "", note))
+                    if k:
+                        notes_index.setdefault(k.split()[0] if len(k.split()[0]) > 3 else k,
+                                               {"category": line.category, "section": line.section})
+    incomes: list[dict] = []
+    for y in near_years:
+        inc = repo.income(y)
+        if not inc:
+            continue
+        for p in inc.payslips:
+            if p.liquido:
+                incomes.append({"year": y, "month": p.month, "kind": "vencimento", "who": p.person, "amount": p.liquido})
+        for h in inc.household:  # each argument of the "Outras receitas" =SUM(...)
+            for it in h.items:
+                if it["amount"] > 0:
+                    incomes.append({"year": y, "month": h.month, "kind": "outras receitas", "who": None, "amount": it["amount"],
+                                    "index": it["index"], "note": it.get("note"), "category": it.get("category"),
+                                    "description": it.get("description")})
+
+    moves = _account_moves(repo)
+
+    # candidate pairs (score lower = better), then greedy one-to-one. Among equal amounts the
+    # item whose category fits the merchant wins (40 € at the hospital vs 40 € at the ATM).
+    pairs = []
+    for ti, t in enumerate(txs):
+        d = date.fromisoformat(t["date"])
+        ym = (d.year, d.month)
+        ddmm = (f"{d.day:02d}/{d.month:02d}", f"{d.day}/{d.month}")
+        pool = items if t["amount"] < 0 else incomes
+        fits = _category_fit(t["description"], categories_by_year.get(d.year) or [], rules, notes_index) if t["amount"] < 0 else set()
+        for ci, c in enumerate(pool):
+            if abs(abs(t["amount"]) - c["amount"]) > 0.005:
+                continue
+            dist = _month_distance(ym, (c["year"], c["month"]))
+            if dist > 1 or (dist == 1 and not _near_turn(d, (c["year"], c["month"]))):
+                continue
+            # an income note starts with "[Categoria] "; the "dd/mm" date comes after it
+            note = re.sub(r"^\[[^\]]*\]\s*", "", c.get("note") or "")
+            if note and re.match(r"^\d{1,2}/\d{1,2}\b", note) and not any(note.startswith(x) for x in ddmm):
+                continue  # the item already belongs to a movement of another day
+            base = (0 if any(x in note for x in ddmm) else 1) + dist * 2
+            fit = 0 if not fits or (c.get("section"), c.get("category")) in fits else 0.5
+            pairs.append((base + fit, base, ti, ci))
+        if t["amount"] < 0:  # an account reforço noted with this day ("23/06 …") is this movement
+            for mi, mv in enumerate(moves):
+                note = str(mv.get("note") or "")
+                if abs(abs(t["amount"]) - mv["reforco"]) <= 0.005 and _month_distance(ym, (mv["year"], mv["month"])) <= 1 \
+                        and any(note.startswith(x) for x in ddmm):
+                    pairs.append((-1, 0, ti, ("conta", mi)))
+    pairs.sort()
+    used_t, used_c, match = set(), set(), {}
+    for _, score, ti, ci in pairs:
+        key = (txs[ti]["amount"] < 0, ci)
+        if ti in used_t or key in used_c:
+            continue
+        used_t.add(ti)
+        used_c.add(key)
+        match[ti] = (score, ci)
+
+    out = []
+    for ti, t in enumerate(txs):
+        d = date.fromisoformat(t["date"])
+        row = dict(t, id=ti, year=d.year, month=d.month)
+        if ti in match:
+            score, ci = match[ti]
+            if isinstance(ci, tuple):
+                mv = moves[ci[1]]
+                row["status"] = "registada"
+                row["match"] = {"year": mv["year"], "month": mv["month"], "kind": "conta", "category": f"Reforço {mv['account']}",
+                                "amount": mv["reforco"], "note": mv.get("note")}
+            elif t["amount"] < 0:
+                row["status"] = "registada"
+                row["match"] = items[ci]
+                if not items[ci].get("note"):
+                    row["note_suggestion"] = note_for(t["date"], clean_description(t["description"]))
+            else:
+                row["status"] = "receita_registada"
+                row["match"] = incomes[ci]
+                if incomes[ci]["kind"] == "outras receitas" and not (incomes[ci].get("description") and incomes[ci].get("category")):
+                    row["note_suggestion"] = incomes[ci].get("description") or note_for(t["date"], clean_description(t["description"]))
+                    row["income_suggestion"] = incomes[ci].get("category") or suggest_income_category(t["description"], income_rules)
+            row["confidence"] = "alta" if score == 0 else "media" if score == 1 else "baixa"
+        elif t["amount"] > 0:
+            row["status"] = "receita"
+        else:
+            cats = categories_by_year.get(d.year)
+            if cats is None:
+                row["status"] = "sem_separador"
+            else:
+                row["status"] = "em_falta"
+                row["suggestion"] = suggest_category(t["description"], cats, rules, notes_index)
+                if re.search(r"transf|trf|mb way|mbway", normalize(t["description"])):
+                    row["hint"] = "Transferência — confirma se é despesa ou movimento entre contas"
+        row["merchant"] = merchant_key(t["description"])
+        out.append(row)
+    used_items = {ci for (is_debit, ci) in used_c if is_debit and not isinstance(ci, tuple)}
+    months = {(int(t["date"][:4]), int(t["date"][5:7])) for t in txs}
+    unmatched = _differences(out, items, used_items, months, categories_by_year, rules, notes_index)
+    for r in out:  # credits not in the sheet: suggest an other-income category and description
+        if r["status"] == "receita":
+            r["income_suggestion"] = suggest_income_category(r["description"], income_rules)
+            r["note_suggestion"] = note_for(r["date"], clean_description(r["description"]))
+            r["learned"] = r["merchant"] in income_rules
+            if re.search(r"poupanca|liq\w*\s+parcial|resgate|levantamento\s+deposito", normalize(r["description"])):
+                r["hint"] = "Resgate de uma poupança — normalmente é um reforço negativo dessa conta, não uma receita"
+    _suggest_income_moves(out, income_rules)
+    counts = Counter(r["status"] for r in out)
+    month_end: dict[tuple[int, int], dict] = {}
+    for i, t in enumerate(txs):  # statement order; the last balance of each month is its closing balance
+        if t.get("balance") is None:
+            continue
+        key = (int(t["date"][:4]), int(t["date"][5:7]))
+        cur = month_end.get(key)
+        if cur is None or (t["date"], i) >= (cur["date"], cur["_i"]):
+            month_end[key] = {"year": key[0], "month": key[1], "date": t["date"], "balance": t["balance"], "_i": i}
+    return {
+        "month_end": [{k: v for k, v in m.items() if k != "_i"} for _, m in sorted(month_end.items())],
+        "period": parsed["period"],
+        "warnings": parsed.get("warnings", []),
+        "counts": dict(counts),
+        "transactions": out,
+        "unmatched_items": unmatched,
+        "categories": {y: c for y, c in categories_by_year.items() if y in years},
+    }
+
+
+def _suggest_income_moves(rows: list[dict], income_rules: dict) -> None:
+    """A credit registered as a negative expense that isn't the refund of a purchase in the same
+    shop (an MB Way from a friend, an insurance reimbursement, a sale…) is usually income:
+    suggest moving it to "Outras receitas". A refund from the shop where the money was spent
+    stays a negative expense (it only reduces what was spent)."""
+    debits = [(date.fromisoformat(r["date"]), _merchant(r["description"])) for r in rows if r["amount"] < 0]
+    for r in rows:
+        if r["status"] != "devolucao_registada" or (r.get("match") or {}).get("amount", 0) >= 0:
+            continue
+        d, m = date.fromisoformat(r["date"]), _merchant(r["description"])
+        if m and any(dm == m and 0 <= (d - dd).days <= 60 for dd, dm in debits):
+            continue  # refund of a purchase in this statement
+        cat = suggest_income_category(r["description"], income_rules)
+        if cat == "Reembolsos" and not re.search(r"seguro|medis|multicare|advancecare|allianz|fidelidade|ageas|tranquilidade|ocidental",
+                                                normalize(r["description"])):
+            continue  # a shop's refund ("DEVOL …") is a negative expense
+        r["income_move"] = {"income_category": cat, "note": note_for(r["date"], clean_description(r["description"]))}
+
+
+def _merchant(description: str) -> str:
+    return merchant_key(re.sub(r"^\s*(cred|devol\w*)\.?\s+", "", description, flags=re.I))
+
+
+def _differences(rows, items, used, months, categories_by_year, rules, notes_index) -> list[dict]:
+    """After the exact one-to-one matching, explain what is left:
+
+    - a credit that is a refund already registered as a negative expense  → devolucao_registada
+    - a purchase minus its refund (same merchant, ≤30 days) = one expense  → com_devolucao (+ devolucao)
+    - a movement equal to the sum of 2–3 expenses of the month            → dividida
+    - a movement close to one expense of the month (≤ 1 € or 3 %)          → valor_diferente
+    Returns the sheet items of the statement's months that no movement explains.
+    Only expenses of the same month are combined, so a guess never crosses months."""
+    free = {i for i, c in enumerate(items) if i not in used and (c["year"], c["month"]) in months and c["amount"]}
+    ym = lambda r: (r["year"], r["month"])  # noqa: E731
+    same = lambda r, i: (items[i]["year"], items[i]["month"]) == ym(r)  # noqa: E731
+
+    def fit_rank(r, idxs):
+        fits = _category_fit(r["description"], categories_by_year.get(r["year"]) or [], rules, notes_index)
+        cats = {(items[i]["section"], items[i]["category"]) for i in idxs}
+        return (0 if cats <= fits else 1 if cats & fits else 2) if fits else (0 if len(cats) == 1 else 2)
+
+    # 1. refunds registered as a negative expense
+    for r in rows:
+        if r["status"] != "receita":
+            continue
+        cands = [i for i in free if items[i]["amount"] < 0 and abs(-items[i]["amount"] - r["amount"]) <= 0.005
+                 and _month_distance(ym(r), (items[i]["year"], items[i]["month"])) <= 1]
+        if cands:
+            i = min(cands, key=lambda i: (not same(r, i), fit_rank(r, [i])))
+            free.discard(i)
+            r.update(status="devolucao_registada", match=items[i])
+    # 2. purchase and its refund registered as one net expense
+    for r in rows:
+        if r["status"] != "em_falta":
+            continue
+        d = date.fromisoformat(r["date"])
+        for cr in rows:
+            if cr["status"] != "receita" or _merchant(cr["description"]) != _merchant(r["description"]):
+                continue
+            if not 0 <= (date.fromisoformat(cr["date"]) - d).days <= 30:
+                continue
+            net = round(-r["amount"] - cr["amount"], 2)
+            cands = [i for i in free if same(r, i) and abs(items[i]["amount"] - net) <= 0.005]
+            if cands:
+                i = min(cands, key=lambda i: fit_rank(r, [i]))
+                free.discard(i)
+                r.update(status="com_devolucao", match=items[i], refund={"id": cr["id"], "date": cr["date"], "amount": cr["amount"]})
+                cr.update(status="devolucao", refund_of={"id": r["id"], "date": r["date"], "amount": r["amount"]}, match=items[i])
+                break
+    # 3. one movement split over 2–3 expenses of the month
+    from itertools import combinations
+    for r in rows:
+        if r["status"] != "em_falta":
+            continue
+        a = -r["amount"]
+        cands = sorted(i for i in free if same(r, i) and 0 < items[i]["amount"] < a)[:40]
+        best = None
+        for n in (2, 3):
+            for combo in combinations(cands, n):
+                if abs(sum(items[i]["amount"] for i in combo) - a) <= 0.005:
+                    key = (fit_rank(r, combo), n)
+                    if best is None or key < best[0]:
+                        best = (key, combo)
+            if best:
+                break
+        if best:
+            for i in best[1]:
+                free.discard(i)
+            r.update(status="dividida", matches=[items[i] for i in best[1]])
+    # 4. close but different value
+    for r in rows:
+        if r["status"] != "em_falta":
+            continue
+        a = -r["amount"]
+        cands = [i for i in free if same(r, i) and items[i]["amount"] > 0 and abs(items[i]["amount"] - a) <= max(1.0, 0.03 * a)]
+        if cands:
+            i = min(cands, key=lambda i: (fit_rank(r, [i]), abs(items[i]["amount"] - a)))
+            free.discard(i)
+            r.update(status="valor_diferente", match=items[i], diff=round(items[i]["amount"] - a, 2))
+    return sorted((items[i] for i in free), key=lambda c: (c["year"], c["month"], c["category"]))
+
+
+_INCOME_KEYWORDS = [
+    (("juros", "dividend", "remuneracao", "interest"), "Juros e dividendos"),
+    (("reembolso irs", "autoridade tributaria", "at reemb", "reemb irs", "financas"), "Reembolso IRS"),
+    (("cashback",), "Cashback"),
+    (("vinted", "olx", "wallapop", "custojusto", "venda"), "Vendas"),
+    (("devol", "reembolso", "estorno", "refund", "cred "), "Reembolsos"),
+    (("mb way", "mbway", "trf", "transf"), "Transferências"),
+]
+
+
+def suggest_income_category(description: str, income_rules: dict | None = None) -> str | None:
+    """Learned rule (merchant → category) first, then keywords. None when unsure."""
+    key = merchant_key(description)
+    if income_rules and key in income_rules:
+        return income_rules[key]
+    n = normalize(description) + " "
+    for words, cat in _INCOME_KEYWORDS:
+        if any(w in n for w in words):
+            return cat
+    return None
+
+
+def note_for(tx_date: str, description: str, note: str | None = None) -> str:
+    d = date.fromisoformat(tx_date)
+    text = note if note is not None else re.sub(r"\s+", " ", description).strip()[:60]
+    return f"{d.day:02d}/{d.month:02d} {text}".strip()

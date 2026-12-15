@@ -1,0 +1,1 @@
+fpdf2>=2.7  # tests only: builds sample bank statements
