@@ -1,4 +1,4 @@
-"""Integration test against the real workbook (skipped when data/data.xlsx is absent)."""
+"""Integration tests: the synthetic workbook always; the real one (data/data.xlsx) too when present."""
 from datetime import date
 from pathlib import Path
 
@@ -7,13 +7,18 @@ import pytest
 from app.repository import LegacyRepository, build_summary
 from app.sources import XlsxSource
 
-XLSX = Path(__file__).resolve().parents[2] / "data" / "data.xlsx"
-pytestmark = pytest.mark.skipif(not XLSX.exists(), reason="data/data.xlsx missing")
+from tests.fixture_workbook import shared_path
+
+XLSX = shared_path()  # synthetic workbook (tests/fixture_workbook.py), never the real one
+
+REAL = Path(__file__).resolve().parents[2] / "data" / "data.xlsx"
+BOOKS = [pytest.param(XLSX, id="synthetic")] + ([pytest.param(REAL, id="real")] if REAL.exists() else [])
 
 
-@pytest.fixture(scope="module")
-def repo():
-    return LegacyRepository(XlsxSource(XLSX), today=date(2026, 12, 3))
+@pytest.fixture(scope="module", params=BOOKS)
+def repo(request):
+    """Read-only checks: also run on the real workbook when it is present locally (never in CI)."""
+    return LegacyRepository(XlsxSource(request.param), today=date(2026, 12, 3))
 
 
 def test_people_and_years(repo):

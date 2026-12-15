@@ -1,4 +1,4 @@
-"""Write operations on a copy of the real workbook (skipped when data/data.xlsx is absent)."""
+"""Write operations on a copy of the synthetic workbook (tests/fixture_workbook.py)."""
 import shutil
 import zipfile
 import xml.dom.minidom
@@ -12,9 +12,9 @@ from app.repository import LegacyRepository, build_summary
 from app.sources import XlsxSource
 from app.workbook_cache import forget
 
-XLSX = Path(__file__).resolve().parents[2] / "data" / "data.xlsx"
-pytestmark = pytest.mark.skipif(not XLSX.exists(), reason="data/data.xlsx missing")
+from tests.fixture_workbook import CHARTS, shared_path
 
+XLSX = shared_path()  # synthetic workbook (tests/fixture_workbook.py), never the real one
 
 @pytest.fixture(scope="module")
 def book(tmp_path_factory):
@@ -62,7 +62,7 @@ def test_event_goal_undo_and_file_integrity(book):
     forget(book)
     assert view(book) == a
     with zipfile.ZipFile(book) as z:
-        assert sum("charts/" in n for n in z.namelist()) == 15
+        assert sum("charts/" in n for n in z.namelist()) == CHARTS
         for n in z.namelist():
             if n.endswith((".xml", ".rels")):
                 xml.dom.minidom.parseString(z.read(n))
@@ -210,7 +210,7 @@ def test_categories_add_and_rename(tmp_path):
     assert groups["Filhos"] == ["Creche"]
     assert "Obras cozinha" in cats["temporary"][2026]
     repo = LegacyRepository(XlsxSource(p), today=date(2026, 12, 3))
-    for y in (2023, 2026, 2030):
+    for y in (2025, 2026, 2027):
         names = [c["category"] for c in repo.expenses(y).categories]
         assert "Educação" in names and "Creche" in names and "Ginásio e piscina" in names
         assert build_summary(y, repo.income(y), repo.expenses(y), repo.summary_sheet(), repo.today)["warnings"] == []
@@ -218,7 +218,7 @@ def test_categories_add_and_rename(tmp_path):
     s = build_summary(2026, *(lambda r: (r.income(2026), r.expenses(2026), r.summary_sheet(), r.today))(LegacyRepository(XlsxSource(p), today=date(2026, 12, 3))))
     assert s["warnings"] == [] and any(c["category"] == "Creche" and c["amount"] == 300 for c in s["expenses_by_category"])
     with zipfile.ZipFile(p) as z:
-        assert sum("charts/" in n for n in z.namelist()) == 15
+        assert sum("charts/" in n for n in z.namelist()) == CHARTS
     import openpyxl
     openpyxl.load_workbook(p)
     with pytest.raises(ops.OpError, match="Já existe"):
@@ -231,11 +231,8 @@ def test_future_payslips_become_pending(tmp_path):
     from app import formula, workbook_ops as ops
     from app.repository import LegacyRepository, timeline
     from app.sources import XlsxSource
-    src = Path(__file__).resolve().parents[2] / "data" / "data.xlsx"
-    if not src.exists():
-        pytest.skip("data.xlsx missing")
     p = tmp_path / "w.xlsx"
-    shutil.copy(src, p)
+    shutil.copy(XLSX, p)
     formula.TODAY_OVERRIDE = date(2026, 12, 3)
     try:
         before = [(r["year"], r["month"], r["income"]) for r in timeline(LegacyRepository(XlsxSource(p), today=date(2026, 12, 3)).summary_sheet(), date(2026, 12, 3))["rows"]]

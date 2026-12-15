@@ -10,9 +10,9 @@ from app.repository import LegacyRepository
 from app.sources import XlsxSource
 from app.workbook_cache import workbook_grids
 
-XLSX = Path(__file__).resolve().parents[2] / "data" / "data.xlsx"
-pytestmark = pytest.mark.skipif(not XLSX.exists(), reason="data/data.xlsx missing")
+from tests.fixture_workbook import shared_path
 
+XLSX = shared_path()  # synthetic workbook (tests/fixture_workbook.py), never the real one
 
 def _rules(person):
     return [dict(year=2022, month=11, person=person, situacao="nao_casado", dependentes=0),

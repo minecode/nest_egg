@@ -3,9 +3,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-XLSX = Path(__file__).resolve().parents[2] / "data" / "data.xlsx"
-pytestmark = pytest.mark.skipif(not XLSX.exists(), reason="data/data.xlsx missing")
+from tests.fixture_workbook import shared_path
 
+XLSX = shared_path()  # synthetic workbook (tests/fixture_workbook.py), never the real one
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
@@ -240,17 +240,19 @@ def test_savings_rule(client):
         client.post(f"/api/w/{wid}/accounts/enable")
         before = _totals(client, wid)
         rule = client.get(f"/api/w/{wid}/savings-rule").json()
-        assert rule["threshold"] == 4800 and rule["amount"] == 4000 and not rule["future_only"]
-        assert [(t["year"], t["month"]) for t in rule["past_transfers"]] == [(2022, 12), (2023, 4)]
+        # synthetic workbook: Configurações A5 = 6000 (threshold), B5 = 300 (amount)
+        assert rule["threshold"] == 6000 and rule["amount"] == 300 and not rule["future_only"]
+        past = [(t["year"], t["month"]) for t in rule["past_transfers"]]
+        assert past and all(ym <= (2026, 12) for ym in past)
         acc_before = client.get(f"/api/w/{wid}/accounts").json()["balances"]["Poupança"]
         r = client.post(f"/api/w/{wid}/savings-rule/future-only", json={"account": "Poupança"})
         assert r.status_code == 200, r.text
         assert _totals(client, wid) == before
         acc_after = client.get(f"/api/w/{wid}/accounts").json()["balances"]["Poupança"]
-        assert round(acc_after[-1]["saldo"] - acc_before[-1]["saldo"], 2) == 8000
+        assert round(acc_after[-1]["saldo"] - acc_before[-1]["saldo"], 2) == 300 * len(past)
         rule = client.get(f"/api/w/{wid}/savings-rule").json()
         assert rule["future_only"] and not rule["past_transfers"] and rule["future_count"] > 0
-        client.put(f"/api/w/{wid}/savings-rule", json={"threshold": 4800, "amount": 4000, "active": False})
+        client.put(f"/api/w/{wid}/savings-rule", json={"threshold": 6000, "amount": 300, "active": False})
         off = _totals(client, wid)
         assert [x for x in off if (x[0], x[1]) <= (2026, 12)] == [x for x in before if (x[0], x[1]) <= (2026, 12)]
         assert off[-1][3] < before[-1][3]  # future savings drop without the rule
