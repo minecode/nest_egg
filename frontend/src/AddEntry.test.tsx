@@ -5,7 +5,7 @@ import { AddEntryDialog } from './AddEntry'
 import { api, type Meta } from './api'
 
 const meta = (today: string, years: number[]) =>
-  ({ today, years, tabs: [], people: ['A'], workspace: { settings: {} } }) as unknown as Meta
+  ({ today, years, tabs: [], people: ['A'], workspace: { settings: {} }, salary_mode: 'bruto' }) as unknown as Meta
 
 function renderDialog(m: Meta) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })

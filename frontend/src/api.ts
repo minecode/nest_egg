@@ -107,12 +107,14 @@ export type Workspace = {
   created_at: string
   updated_at: string
   original_filename: string | null
-  settings: { irs_profiles?: Record<string, IrsProfile>; colors?: ColorMap }
+  settings: { irs_profiles?: Record<string, IrsProfile>; colors?: ColorMap; salary_mode?: SalaryMode }
 }
 
 export type ColorKind = 'people' | 'accounts' | 'types' | 'groups' | 'categories' | 'temporary'
 export type ColorMap = Partial<Record<ColorKind, Record<string, string>>>
-export type Meta = { workspace: Workspace; years: number[]; tabs: string[]; people: string[]; today: string }
+/** 'bruto': gross pay with IRS tables; 'liquido': net pay only, no IRS anywhere in the UI. */
+export type SalaryMode = 'bruto' | 'liquido'
+export type Meta = { workspace: Workspace; years: number[]; tabs: string[]; people: string[]; today: string; salary_mode: SalaryMode }
 
 export type Situacao = 'nao_casado' | 'casado_dois_titulares' | 'casado_unico_titular'
 
@@ -382,6 +384,7 @@ export const api = {
     send<WriteResult & { added: unknown[] }>('POST', `/api/w/${ws}/statement/apply`, { items }),
   setSalaryExtras: (ws: string, body: { year: number; month: number; person_index: number; extras: SalaryExtra[] }) =>
     send<WriteResult>('POST', `/api/w/${ws}/income/extras`, body),
+  setSalaryMode: (ws: string, mode: SalaryMode) => send<WriteResult & { salary_mode: SalaryMode }>('PUT', `/api/w/${ws}/salary-mode`, { mode }),
   setSalary: (ws: string, body: Record<string, unknown>) => send<WriteResult & { irs: IrsResult | null }>('POST', `/api/w/${ws}/income/salary`, body),
   categories: (ws: string) => get<Categories>(`/api/w/${ws}/categories`),
   addCategory: (ws: string, body: { name: string; section: 'regular' | 'temporaria'; group?: string; new_group?: string; year?: number }) =>

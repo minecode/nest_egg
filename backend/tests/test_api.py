@@ -510,3 +510,14 @@ def test_statement_apply_with_rules_is_one_save(client, tmp_path):
     assert r.status_code == 200, r.text
     assert _backups(tmp_path, wid) == n + 1
     assert client.get(f"/api/w/{wid}/meta").json()["workspace"]["settings"]["import_rules"]
+
+
+def test_salary_mode_api(client):
+    wid = _ws(client, "V")
+    assert client.get(f"/api/w/{wid}/meta").json()["salary_mode"] == "bruto"
+    assert client.put(f"/api/w/{wid}/salary-mode", json={"mode": "outro"}).status_code == 422
+    assert client.put(f"/api/w/{wid}/salary-mode", json={"mode": "liquido"}).json()["salary_mode"] == "liquido"
+    meta = client.get(f"/api/w/{wid}/meta").json()
+    assert meta["salary_mode"] == "liquido" and meta["workspace"]["settings"]["salary_mode"] == "liquido"
+    r = client.post(f"/api/w/{wid}/income/salary", json={"year": 2026, "month": 11, "person_index": 0, "mode": "bruto", "gross": 3000})
+    assert r.status_code == 400 and "Definições" in r.json()["detail"]

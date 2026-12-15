@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isYearly, parseHash, routeHash } from './routing'
+import { isYearly, parseHash, routeHash, subsFor } from './routing'
 
 describe('parseHash', () => {
   it('defaults to the dashboard and its first sub-page', () => {
@@ -52,5 +52,18 @@ describe('isYearly', () => {
     expect(isYearly('dashboard', 'ano')).toBe(true)
     expect(isYearly('dashboard', 'geral')).toBe(false)
     expect(isYearly('definicoes', 'categorias')).toBe(false)
+  })
+})
+
+describe('subsFor (salary mode)', () => {
+  const keys = (p: Parameters<typeof subsFor>[0], m: Parameters<typeof subsFor>[1]) => subsFor(p, m)?.map(([k]) => k)
+  it('net mode hides every IRS tab', () => {
+    expect(keys('receitas', 'liquido')).not.toContain('irs')
+    expect(keys('definicoes', 'liquido')).not.toContain('irs')
+    expect(keys('definicoes', 'liquido')).toContain('vencimento')
+  })
+  it('gross mode keeps them', () => {
+    expect(keys('receitas', 'bruto')).toContain('irs')
+    expect(keys('definicoes', 'bruto')).toContain('irs')
   })
 })

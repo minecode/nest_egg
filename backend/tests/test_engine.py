@@ -95,3 +95,29 @@ def test_timeline_and_goals(wb):
     wb.set_projection({"until": 2030, "income_growth": 0, "expense_growth": 0, "return_savings": 0, "return_investments": 0})
     assert wb.timeline()["rows"][-1]["year"] == 2030
     assert wb.goals() == {"goals": []}
+
+
+def test_salary_mode_defaults_switches_and_guards_gross_writes(wb, tmp_path):
+    assert wb.salary_mode() == "bruto"  # the synthetic workbook has gross bases
+    gross = {"year": 2026, "month": 11, "person_index": 0, "mode": "bruto", "gross": 3000}
+    n = backups(wb)
+    assert wb.set_salary_mode("liquido")["salary_mode"] == "liquido" and backups(wb) == n + 1
+    with pytest.raises(OpError, match="líquido"):
+        wb.set_salary(gross)
+    before = wb.repo.income(2026).payslips
+    wb.set_salary({"year": 2026, "month": 11, "person_index": 0, "mode": "liquido", "net": 2000})
+    slip = next(s for s in wb.repo.income(2026).payslips if s.month == 11 and s.person == "Ana")
+    assert slip.liquido == 2000
+    # gross data of other months is untouched, so going back restores the IRS view
+    assert [s.base for s in wb.repo.income(2026).payslips if s.month != 11] == [s.base for s in before if s.month != 11]
+    wb.set_salary_mode("bruto")
+    assert wb.set_salary(gross)["irs"]
+    with pytest.raises(OpError):
+        wb.set_salary_mode("outro")
+
+
+def test_salary_mode_is_net_for_a_workbook_without_gross_bases(wb, monkeypatch):
+    from types import SimpleNamespace as NS
+    fake = NS(years=lambda: [2026], income=lambda y: NS(payslips=[NS(base=None), NS(base=0)]))
+    monkeypatch.setattr(type(wb), "repo", property(lambda self: fake))
+    assert wb.salary_mode() == "liquido"

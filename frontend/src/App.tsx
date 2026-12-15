@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AddEntryDialog, type Kind } from './AddEntry'
 import { AlertsBanner } from './AlertsBanner'
 import { api } from './api'
@@ -8,7 +8,7 @@ import { ColorsProvider } from './colorsContext'
 import { ErrorBoundary } from './ErrorBoundary'
 import { PageBody } from './Pages'
 import { qk } from './queryKeys'
-import { ADD_KINDS, ADD_LABEL, isYearly, SUBS, TITLES, useRoute } from './routing'
+import { ADD_KINDS, ADD_LABEL, isYearly, subsFor, TITLES, useRoute } from './routing'
 import { Sidebar } from './Sidebar'
 import { useTheme } from './themePref'
 import { useUndo } from './useUndo'
@@ -46,7 +46,12 @@ export default function App() {
   const addKinds = ADD_KINDS[page]
   const [title, desc] = TITLES[page]
   const yearly = isYearly(page, sub)
-  const subs = SUBS[page]
+  const salaryMode = meta.data?.salary_mode
+  const subs = subsFor(page, salaryMode)
+  // an IRS link while in net mode (old bookmark, mode just switched): go to the first tab
+  const hidden = !!subs && !!meta.data && !subs.some(([k]) => k === sub)
+  useEffect(() => { if (hidden && subs) go(page, subs[0][0]) }, [hidden, subs, go, page])
+  const shownDesc = salaryMode === 'liquido' && page === 'receitas' ? 'Vencimentos e outras receitas de cada mês.' : desc
 
   return (
     <ColorsProvider value={{ map: meta.data?.workspace.settings.colors ?? {}, ws }}>
@@ -58,7 +63,7 @@ export default function App() {
         <header className="page-head">
           <div className="page-title">
             <h1>{title}{yearly && year != null && <span className="title-year"> {year}</span>}</h1>
-            <p>{desc}</p>
+            <p>{shownDesc}</p>
           </div>
           <div className="controls">
             {yearly && (

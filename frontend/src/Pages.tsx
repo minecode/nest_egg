@@ -60,7 +60,7 @@ export function PageBody({ ws, meta, year, route: { page, sub }, focus, go, noti
     case 'receitas':
       body = sub === 'vencimentos'
         ? income.data
-          ? <Payslips d={income.data} ws={ws} focus={focus} todayIso={meta.today} onDone={notify} onEdit={onEditSalary} />
+          ? <Payslips d={income.data} ws={ws} focus={focus} todayIso={meta.today} gross={meta.salary_mode === 'bruto'} onDone={notify} onEdit={onEditSalary} />
           : <div className="grid"><QueryState query={income}>{() => null}</QueryState></div>
         : (
           <div className="grid">

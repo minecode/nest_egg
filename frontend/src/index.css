@@ -687,3 +687,7 @@ table.other-income td:last-child { text-align: right; }
 .row-5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 .projection-pick { flex: 0 0 auto; gap: 10px; align-items: center; }
 .projection-pick select { width: auto; }
+fieldset.choice-list { border: 0; padding: 0; min-width: 0; }
+fieldset.choice-list legend { padding: 0; margin-bottom: 4px; }
+.choice-list label.choice > span { display: flex; flex-direction: column; gap: 2px; }
+.choice-list label.choice:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }

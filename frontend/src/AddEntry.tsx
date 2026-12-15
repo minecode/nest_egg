@@ -163,7 +163,9 @@ function SalaryForm({ ws, meta, year, month, initialPerson, onDone }: { ws: stri
   const [person, setPerson] = useState(initialPerson ?? 0)
   const personName = meta.people[person] ?? `Pessoa ${person + 1}`
   const profile = meta.workspace.settings.irs_profiles?.[personName]
-  const [mode, setMode] = useState<'liquido' | 'bruto'>('bruto')
+  // net salary mode (Definições › Vencimento): only the net, no IRS fields at all
+  const netOnly = meta.salary_mode === 'liquido'
+  const [mode, setMode] = useState<'liquido' | 'bruto'>(netOnly ? 'liquido' : 'bruto')
   const [net, setNet] = useState('')
   const [gross, setGross] = useState(profile?.gross ? String(profile.gross) : '')
   const [situacao, setSituacao] = useState<Situacao>(profile?.situacao ?? situationOfTable(profile?.table))
@@ -264,15 +266,17 @@ function SalaryForm({ ws, meta, year, month, initialPerson, onDone }: { ws: stri
             {meta.people.map((p, i) => <option key={p} value={i}>{p}</option>)}
           </select>
         </Field>
-        <Field label="Introduzir">
-          <Segmented value={mode} onChange={setMode} options={[['bruto', 'Bruto (IRS Portugal)'], ['liquido', 'Só o líquido']]} />
-        </Field>
+        {!netOnly && (
+          <Field label="Introduzir">
+            <Segmented value={mode} onChange={setMode} options={[['bruto', 'Bruto (IRS Portugal)'], ['liquido', 'Só o líquido']]} />
+          </Field>
+        )}
       </div>
 
       <div className="current-slip">
         {incomeQ.isLoading ? 'A carregar o valor atual…' : currentSlip ? (
           <>Atual em {MONTH_SHORT[month - 1]} {year}: líquido <b>{fmt.eur(currentSlip.liquido)}</b>
-            {currentSlip.base ? <> · bruto {fmt.eur(currentSlip.base)}</> : null}
+            {currentSlip.base && !netOnly ? <> · bruto {fmt.eur(currentSlip.base)}</> : null}
             {currentSlip.taxa_irs != null ? <> · IRS {fmt.pct2(currentSlip.taxa_irs)}</> : null}
             {currentSlip.recebido === false ? <> · <span className="badge pending">por receber</span></> : null}</>
         ) : <>Sem vencimento registado para {personName} em {MONTH_SHORT[month - 1]} {year}.</>}

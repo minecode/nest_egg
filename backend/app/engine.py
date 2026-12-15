@@ -109,7 +109,27 @@ class Workbook:
         tl = self.timeline(r)
         return {"goals": items if tl is None else goals_status(items, tl, r.today)}
 
+    def salary_mode(self) -> str:
+        """'bruto' (gross pay, IRS tables and withholding) or 'liquido' (net pay only, no IRS).
+        The setting wins; without one, a workbook that already has gross bases is 'bruto' (nothing
+        changes for it) and any other is 'liquido'."""
+        mode = self.settings().get("salary_mode")
+        if mode:
+            return mode
+        r = self.repo
+        for y in r.years():
+            inc = r.income(y)
+            if inc and any(s.base for s in inc.payslips):
+                return "bruto"
+        return "liquido"
+
     # ------------------------------------------------------------ settings-only actions
+
+    def set_salary_mode(self, mode: str) -> dict:
+        """Switching never rewrites payslips already in the sheet, so switching back restores
+        everything."""
+        result = self.save_settings(salary_mode=mode)
+        return {"salary_mode": self.salary_mode(), **result}
 
     def set_projection(self, cfg: dict) -> dict:
         self.save_settings(projection=cfg)
@@ -164,6 +184,8 @@ class Workbook:
         uy, um = data.pop("until_year", None), data.pop("until_month", None)
         data["until"] = (uy, um or 12) if uy else None
         mode, year, month, index = data["mode"], data["year"], data["month"], data["person_index"]
+        if mode == "bruto" and self.salary_mode() == "liquido":
+            raise OpError("Estás a usar o vencimento líquido. Para calcular a partir do bruto, muda o modo nas Definições.")
         situation_changed = False
         with self.transaction() as tx:
             if mode == "bruto":

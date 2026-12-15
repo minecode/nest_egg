@@ -9,9 +9,10 @@ import { ColorsSettings, SavingsRuleSettings } from './SettingsMore'
 import { ProjectionSettings } from './Projection'
 import { PeopleSettings } from './SettingsMore'
 import { IrsTablesSettings } from './IrsTables'
+import { SalaryModeSettings } from './SalaryModeSettings'
 import { ErrorText } from './ui'
 
-export type SettingsSection = 'categorias' | 'contas' | 'pessoas' | 'irs' | 'projecao' | 'aparencia'
+export type SettingsSection = 'categorias' | 'contas' | 'pessoas' | 'vencimento' | 'irs' | 'projecao' | 'aparencia'
 
 type Rename = { old: string; section: 'regular' | 'temporaria'; year?: number }
 
@@ -47,6 +48,7 @@ export function SettingsPage({ ws, years, defaultYear, onDone, section = 'catego
 
   if (section === 'contas') return <div className="grid"><AccountsSettings ws={ws} onDone={onDone} /><SavingsRuleSettings ws={ws} onDone={onDone} /></div>
   if (section === 'pessoas') return <div className="grid"><PeopleSettings ws={ws} onDone={onDone} /></div>
+  if (section === 'vencimento') return <div className="grid"><SalaryModeSettings ws={ws} onDone={onDone} /></div>
   if (section === 'irs') return <div className="grid"><IrsTablesSettings ws={ws} onDone={onDone} /></div>
   if (section === 'projecao') return <div className="grid"><ProjectionSettings ws={ws} onDone={onDone} /></div>
   if (section === 'aparencia') return <div className="grid">{appearance}<ColorsSettings ws={ws} years={years} defaultYear={defaultYear} /></div>

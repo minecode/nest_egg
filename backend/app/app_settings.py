@@ -23,7 +23,9 @@ from .xlsx_writer import cell_ref
 SHEET = "_app"
 HEADER = ["Chave", "Valor (JSON)"]
 CHUNK = 30000  # Excel allows 32,767 characters per cell
-KEYS = ("colors", "projection", "irs_profiles", "irs_periods", "income_rules", "import_rules", "income_categories")
+KEYS = ("colors", "projection", "irs_profiles", "irs_periods", "income_rules", "import_rules", "income_categories",
+        "salary_mode")
+SALARY_MODES = ("bruto", "liquido")
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 log = logging.getLogger(__name__)
@@ -53,6 +55,8 @@ def _clean(key: str, value):
             return {}
         return {str(kind): {str(n): c for n, c in bucket.items() if isinstance(c, str) and _COLOR.match(c)}
                 for kind, bucket in value.items() if isinstance(bucket, dict)}
+    if key == "salary_mode":
+        return value if value in SALARY_MODES else None
     return value
 
 
@@ -64,7 +68,9 @@ def read(values) -> dict:
     out = {}
     for _, key, text in _rows(values):
         try:
-            out[key] = _clean(key, json.loads(text))
+            value = _clean(key, json.loads(text))
+            if value is not None:
+                out[key] = value
         except (ValueError, TypeError):
             log.warning("Definição '%s' ilegível na folha %s; ignorada", key, SHEET)
     return out
@@ -104,4 +110,6 @@ def write(path: Path, **changes) -> dict:
     unknown = set(changes) - set(KEYS)
     if unknown:
         raise _ops().OpError(f"Definição desconhecida: {', '.join(sorted(unknown))}")
+    if changes.get("salary_mode") not in (None, *SALARY_MODES):
+        raise _ops().OpError("O modo de vencimento é 'bruto' ou 'liquido'")
     return _ops()._commit(path, lambda doc, ctx: edit_settings(doc, ctx, changes) or {})

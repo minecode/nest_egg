@@ -14,9 +14,10 @@ const SLIP_STATUS = {
   por_receber: { cls: 'pending', label: '◷ por receber' },
 } as const
 
-/** Receitas › Vencimentos: one payslip table per person, as in the sheet. */
-export function Payslips({ d, ws, todayIso, onDone, onEdit, focus }: {
-  d: IncomeDetail; ws: string; todayIso: string; onDone: (msg: string) => void; onEdit: (month: number, person: number) => void
+/** Receitas › Vencimentos: one payslip table per person, as in the sheet. With `gross` false (net
+ *  salary mode) only the net side is shown: no IRS, Social Security or gross base. */
+export function Payslips({ d, ws, todayIso, gross = true, onDone, onEdit, focus }: {
+  d: IncomeDetail; ws: string; todayIso: string; gross?: boolean; onDone: (msg: string) => void; onEdit: (month: number, person: number) => void
   focus?: AlertTarget | null
 }) {
   const qc = useQueryClient()
@@ -30,8 +31,9 @@ export function Payslips({ d, ws, todayIso, onDone, onEdit, focus }: {
   })
   const [extrasOf, setExtrasOf] = useState<{ month: number; person: number } | null>(null)
   const [irsOf, setIrsOf] = useState<{ month: number; person: number } | null>(null)
-  const check = useQuery({ queryKey: qk.irsCheck(ws), queryFn: () => api.irsCheck(ws) })
-  const tables = useQuery({ queryKey: qk.irsTables(ws), queryFn: () => api.irsTables(ws) })
+  const check = useQuery({ queryKey: qk.irsCheck(ws), queryFn: () => api.irsCheck(ws), enabled: gross })
+  const tables = useQuery({ queryKey: qk.irsTables(ws), queryFn: () => api.irsTables(ws), enabled: gross })
+  const cols = gross ? 12 : 5
   const checkOf = (month: number, person: string) => check.data?.months.find((m) => m.year === d.year && m.month === month && m.person === person)
   const today = new Date(todayIso)
   const futureReceived = d.payslips.filter((s) => s.status === 'recebido' && s.liquido &&
@@ -64,7 +66,9 @@ export function Payslips({ d, ws, todayIso, onDone, onEdit, focus }: {
             <div className="table-wrap">
               <table className="slips">
                 <thead>
-                  <tr><th>Mês</th><th>Situação IRS</th><th>Base</th><th>Taxa IRS</th><th title="Carrega no valor para registar um acerto (recibo ≠ tabela)">Retenção</th><th>Taxa SS</th><th>SS</th><th>Extras</th><th>Líquido</th><th>Duod.</th><th>Estado</th><th aria-label="Ações" /></tr>
+                  {gross
+                    ? <tr><th>Mês</th><th>Situação IRS</th><th>Base</th><th>Taxa IRS</th><th title="Carrega no valor para registar um acerto (recibo ≠ tabela)">Retenção</th><th>Taxa SS</th><th>SS</th><th>Extras</th><th>Líquido</th><th>Duod.</th><th>Estado</th><th aria-label="Ações" /></tr>
+                    : <tr><th>Mês</th><th>Extras</th><th>Líquido</th><th>Estado</th><th aria-label="Ações" /></tr>}
                 </thead>
                 <tbody>
                   {slips.map((s) => {
@@ -79,7 +83,7 @@ export function Payslips({ d, ws, todayIso, onDone, onEdit, focus }: {
                       <Fragment key={s.month}>
                       <tr>
                         <td>{MONTH_SHORT[s.month - 1]}</td>
-                        {(() => {
+                        {gross && <>{(() => {
                           const c = checkOf(s.month, p)
                           const prev = checkOf(s.month - 1, p)
                           const changed = c?.situation && (!prev?.situation || situationShort(prev.situation) !== situationShort(c.situation))
@@ -113,6 +117,7 @@ export function Payslips({ d, ws, todayIso, onDone, onEdit, focus }: {
                         </td>
                         <td className="muted">{fmt.pct(s.taxa_ss)}</td>
                         <td className="muted">{fmt.eur(s.contribuicao_ss)}</td>
+                        </>}
                         <td>
                           <button className={`link extras-cell${focus === 'extras_sem_nota' && s.extra_items.some((x) => !x.note) ? ' unnamed' : ''}`} disabled={s.liquido == null}
                             title={s.extra_items.length ? s.extra_items.map((x) => `${fmt.eur(x.amount)}${x.note ? ` — ${x.note}` : ''}`).join('\n') : 'Adicionar subsídio, prémio ou acerto'}
@@ -121,7 +126,7 @@ export function Payslips({ d, ws, todayIso, onDone, onEdit, focus }: {
                           </button>
                         </td>
                         <td>{fmt.eur(s.liquido)}</td>
-                        <td>{s.duodecimos == null ? '—' : s.duodecimos ? 'sim' : 'não'}</td>
+                        {gross && <td>{s.duodecimos == null ? '—' : s.duodecimos ? 'sim' : 'não'}</td>}
                         <td>
                           <button className={`badge badge-btn ${st.cls}`} disabled={busy}
                             title={`Na folha: ${s.recebido === false ? 'n' : 'y'} — clica para marcar como ${next ? 'recebido (y)' : 'por receber (n)'}`}
@@ -131,13 +136,13 @@ export function Payslips({ d, ws, todayIso, onDone, onEdit, focus }: {
                         </td>
                         <td><button className="link" onClick={() => onEdit(s.month, i)}>Editar</button></td>
                       </tr>
-                      {irsOpen && cm && (
-                        <tr className="extras-tr"><td colSpan={12}>
+                      {gross && irsOpen && cm && (
+                        <tr className="extras-tr"><td colSpan={cols}>
                           <IrsAdjustEditor ws={ws} c={cm} onClose={() => setIrsOf(null)} onDone={onDone} />
                         </td></tr>
                       )}
                       {open && (
-                        <tr className="extras-tr"><td colSpan={12}>
+                        <tr className="extras-tr"><td colSpan={cols}>
                           <ExtrasEditor ws={ws} year={d.year} month={s.month} personIndex={i} person={p} items={s.extra_items}
                             onClose={() => setExtrasOf(null)} onDone={onDone} />
                         </td></tr>
@@ -152,7 +157,7 @@ export function Payslips({ d, ws, todayIso, onDone, onEdit, focus }: {
         )
       })}
       {toggle.error && <div className="span-12"><ErrorText error={toggle.error} /></div>}
-      {d.irs_table.length > 0 && (
+      {gross && d.irs_table.length > 0 && (
         <section className="card span-6">
           <h3>Tabela de retenção no separador</h3>
           <p className="hint">Lida do fundo do separador “{d.tab}”.</p>

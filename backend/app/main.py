@@ -149,6 +149,7 @@ def meta(ws_id: str):
     r = repo(ws_id)
     return {
         "workspace": store().get(ws_id) | {"settings": wb(ws_id).settings()},
+        "salary_mode": wb(ws_id).salary_mode(),
         "years": r.years(),
         "tabs": r.tab_names(),
         "people": r.people(),
@@ -327,6 +328,16 @@ class SalaryIn(BaseModel):
     profile_person: str | None = None  # remember these IRS options for this person
     extras: list["ExtraIn"] | None = None  # subsídios/prémios (net); None keeps what the sheet has
     extras_all_months: bool = False
+
+
+class SalaryModeIn(BaseModel):
+    mode: Literal["bruto", "liquido"]
+
+
+@app.put("/api/w/{ws_id}/salary-mode")
+def set_salary_mode(ws_id: str, body: SalaryModeIn):
+    """Gross pay with IRS tables, or net pay only (no IRS). A permanent setting kept in the workbook."""
+    return _done(ws_id, wb(ws_id).set_salary_mode(body.mode))
 
 
 @app.post("/api/w/{ws_id}/income/salary")

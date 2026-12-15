@@ -24,7 +24,7 @@ export const SUBS: Partial<Record<Page, [string, string][]>> = {
   dashboard: [['geral', 'Geral'], ['ano', 'Ano'], ['analise', 'Análise']],
   receitas: [['resumo', 'Resumo'], ['vencimentos', 'Vencimentos'], ['outras', 'Outras receitas'], ['irs', 'IRS']],
   despesas: [['tabela', 'Mês a mês'], ['analise', 'Análise']],
-  definicoes: [['categorias', 'Categorias'], ['contas', 'Contas e poupança'], ['pessoas', 'Pessoas'], ['irs', 'Tabelas de IRS'], ['projecao', 'Projeção'], ['aparencia', 'Aparência']],
+  definicoes: [['categorias', 'Categorias'], ['contas', 'Contas e poupança'], ['pessoas', 'Pessoas'], ['vencimento', 'Vencimento'], ['irs', 'Tabelas de IRS'], ['projecao', 'Projeção'], ['aparencia', 'Aparência']],
 }
 export const TITLES: Record<Page, [string, string]> = {
   dashboard: ['Visão geral', 'Onde está o dinheiro, como evoluiu e o ano em números.'],
@@ -44,6 +44,10 @@ export const isYearly = (page: Page, sub: string) =>
   (page === 'dashboard' && sub === 'ano') || (page === 'receitas' && sub !== 'irs') || page === 'despesas' || page === 'contas'
 
 const defaultSub = (page: Page) => SUBS[page]?.[0][0] ?? ''
+
+/** Sub-pages shown for a salary mode: in net mode ('liquido') there is no IRS anywhere. */
+export const subsFor = (page: Page, salaryMode: 'bruto' | 'liquido' | undefined) =>
+  SUBS[page]?.filter(([k]) => salaryMode !== 'liquido' || k !== 'irs')
 
 /** Route of a location hash ('#receitas/irs'), including the redirects of old links. */
 export function parseHash(hash: string): Route {
