@@ -1,0 +1,243 @@
+# Catálogo de mensagens a mudar — Pé-de-meia (DW-1)
+
+> Para: frontend (FE-0, FE-1, FE-7) e backend/motor. Estado: **proposta**; linhas lidas em `main` a 2026-12-15 (o frontend está a ser refeito em paralelo — procurar pelo texto, não só pela linha).
+> Termos: [glossario.md](glossario.md) · Regras: [voz.md](voz.md) · Privacidade e estados de armazenamento: [privacidade.md](privacidade.md).
+
+**Prioridade**
+- **P0** — engana o utilizador, contraria a promessa de privacidade, ou bloqueia quem é novo.
+- **P1** — jargão ou interior do ficheiro no texto por omissão.
+- **P2** — polimento (plurais, verbo dos botões, consistência).
+
+Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado › Onde fica no ficheiro (pode manter detalhe técnico, em pt-PT).
+
+---
+
+## 1. Frontend (`frontend/src`)
+
+### 1.1 Toasts de sucesso
+
+Regra geral: **retirar sempre** `· {n} fórmulas recalculadas` e `→ {cell}`. O toast diz o que mudou em linguagem da casa e oferece **Desfazer** dessa ação.
+
+| Ficheiro:linha | Texto atual | Proposta | Motivo | P |
+|---|---|---|---|---|
+| AddEntry.tsx:40 | `{msg} · {n} fórmulas recalculadas` (sufixo em todas as escritas do diálogo Adicionar) | `{msg}` | Detalhe de engenharia; não ajuda a decidir nada | P1 |
+| AddEntry.tsx:87 | `Despesa de {valor} adicionada a {categoria} ({mês} {ano}) → {cell}` | `Despesa de {valor} adicionada a {categoria}, {mês} de {ano}.` | Referência de célula | P1 |
+| AddEntry.tsx:215 | `Vencimento de {pessoa} {quando} gravado: líquido {valor}` | `Salário de {pessoa} guardado: {valor} líquido {quando}.` | Glossário (salário, guardar) | P2 |
+| AddEntry.tsx:338 | `Receita de {valor} adicionada ({mês} {ano})` | `Receita de {valor} adicionada a {mês} de {ano}.` | Formato de data | P2 |
+| AddEntry.tsx:361 | `Evento “{texto}” em {mês} {ano}` / `Evento de … removido` | `Acontecimento «{texto}» adicionado a {mês} de {ano}.` / `Acontecimento de {mês} de {ano} apagado.` | Glossário | P2 |
+| Expenses.tsx:117 | `{msg} · {n} fórmulas recalculadas` | `{msg}` | idem AddEntry:40 | P1 |
+| Accounts.tsx:27 | `Contas ativadas · {n} fórmulas recalculadas` | `Pronto. Agora acompanhas cada conta em separado. Os totais não mudaram.` | Jargão + tranquiliza | P1 |
+| Accounts.tsx:55 | `{n} movimento(s) gravados em “Movimentos contas” · {n} fórmulas recalculadas` | `{n} alterações guardadas nas contas.` (plural correto) | Nome de separador + fórmulas | P1 |
+| AccountsExtra.tsx:175 | `Liquidação removida` | `Saída apagada.` | Glossário (liquidação) | P1 |
+| AccountsExtra.tsx:264-265 | `Liquidação atualizada: {valor} de {conta} ({tipo}) em {mês} {ano}` | `Saída de {valor} de {conta} guardada ({mês} de {ano}).` | idem | P1 |
+| Statement.tsx:70 | `{n} despesa(s) do extrato adicionadas · {n} fórmulas recalculadas` | `{n} despesas do extrato adicionadas.` | Fórmulas + plural | P1 |
+| Statement.tsx:83 | `Descrição adicionada a {n} despesa(s) · {k} ignorada(s) porque mudaram na folha` | `Descrição adicionada a {n} despesas. {k} não foram alteradas porque mudaram entretanto.` | "folha" + plural | P1 |
+| Statement.tsx:102 | `{n} receita(s) adicionada(s) a “Outras receitas” · {k} categorizada(s)` | `{n} receitas adicionadas. {k} ficaram com categoria.` | Plural | P2 |
+| Statement.tsx:122 | `{categoria} de {mês}: {antes} → {depois}` | `{categoria}, {mês}: valor corrigido de {antes} para {depois}.` | Seta é código, não frase | P2 |
+| Statement.tsx:240 | `{n} valor(es) passaram de despesa negativa para “Outras receitas” · total de despesas e de receitas sobem o mesmo, a poupança não muda` | `{n} reembolsos passaram a receitas. A tua poupança não muda.` | Longo, jargão | P1 |
+| Payslips.tsx:27 | `{pessoa} · {mês} {ano}: marcado como recebido (y)` / `por receber (n)` | `Salário de {pessoa} de {mês} marcado como recebido.` / `…como por receber.` | `y`/`n` são da folha | P1 |
+| Payslips.tsx:40 | `{n} vencimento(s) futuros marcados como por receber (n) — as projeções não mudam` | `{n} salários futuros marcados como por receber. A previsão não muda.` | idem | P1 |
+| IrsSituation.tsx:34 | `Situação IRS gravada no separador “Situação IRS”` | `Situação familiar guardada.` | Nome de separador | P1 |
+| IrsSituation.tsx:109-110 | `Acerto registado em {n} mês(es): a retenção e o líquido ficaram iguais` / `{n} mês(es) com a retenção da tabela; o líquido acompanha` | `Diferenças registadas em {n} meses. O IRS descontado e o líquido não mudaram.` / `IRS de {n} meses atualizado pela tabela oficial. O líquido foi ajustado.` | Jargão fiscal + plural | P1 |
+| IrsTables.tsx:47 | `Tabela “{nome}” criada: … Usa “Aplicar aos vencimentos” para a escrever na folha.` | `Tabela «{nome}» criada. Para a usar nos salários, escolhe Aplicar aos salários.` | "folha" | P1 |
+| IrsTables.tsx:146 | `Escalões de “{nome}” gravados … — usa “Aplicar aos vencimentos” para os escrever na folha` | `Escalões de «{nome}» guardados. Para os usar, escolhe Aplicar aos salários.` | idem | P1 |
+| IrsTables.tsx:173 | `“{nome}” aplicada a {n} vencimento(s) · {k} com retenção e líquido diferentes` / `· valores da folha iguais` | `Tabela aplicada a {n} salários. {k} mudaram de valor líquido.` / `…Nenhum valor mudou.` | idem | P1 |
+| SettingsMore.tsx:29 | `“{nome}” adicionada aos separadores de receitas` | `{nome} faz agora parte do agregado.` | Separadores; evita género | P1 |
+| SettingsMore.tsx:123 | `Regra da poupança atualizada (Configurações A5/B5/C5) — a projeção foi recalculada` | `Poupança automática atualizada.` | Referências de célula | P1 |
+| Reconciliation.tsx:24 / :89 | `Saldo do banco gravado para {n} mês(es)` / `Saldo final de {n} mês(es) gravado como saldo real da conta principal` | `Saldo do banco guardado para {n} meses.` | Plural, glossário | P2 |
+| App.tsx:127 | `Última alteração desfeita.` | `Desfeito: {descrição da ação}.` (quando FE-7 tiver undo por ação) | Nomeia a ação (DW-7) | P2 |
+
+### 1.2 Erros e avisos
+
+| Ficheiro:linha | Texto atual | Proposta | Motivo | P |
+|---|---|---|---|---|
+| App.tsx:290 | `Não foi possível ligar ao backend: {erro}` | Em produção não há backend. Mapear por código (§3): `engine_crash` → "A app teve um problema e foi reiniciada. As tuas alterações guardadas estão seguras. [Recarregar]" | Inglês + engenharia; erro bloqueante para todos | P0 |
+| App.tsx:139 | estado de carregamento mostra `{error.message}` cru | `<QueryState>` (FE-0): "Não foi possível mostrar esta página. [Tentar outra vez]" + detalhes para o suporte | Mensagens técnicas cruas | P1 |
+| App.tsx:293 | `Diferenças entre o total da folha e o calculado: {…}` | `Alguns totais do ficheiro não batem certo com a soma das despesas ({meses}). [Ver onde]` — e só em Avançado se for raro | "folha" | P1 |
+| api.ts:331 | lança `detail` do servidor ou `res.statusText` (inglês: "Internal Server Error") | Transporte devolve `EngineError{code, params}` e o frontend mostra o texto de §3; `statusText` nunca chega ao ecrã | Inglês; sem códigos | P0 |
+| Accounts.tsx:127 / Reconciliation.tsx:49 | `Há valores inválidos` | `Há valores que não são números. Corrige os campos assinalados.` + marcar campos | Diz o que fazer | P2 |
+| IrsSituation.tsx:58 | `Há duas alterações da mesma pessoa no mesmo mês` | `{pessoa} tem duas alterações em {mês}. Apaga uma delas.` | Diz o que fazer | P2 |
+| Income.tsx:104 | `Indica um valor diferente de 0` | `Escreve um valor diferente de 0.` | Consistência ("Escreve" para campos) | P2 |
+| Expenses.tsx:132 | `a célula tem uma fórmula que não é =SUM(valores) — edita-a na folha` | `Este valor foi escrito à mão no ficheiro e não dá para dividir em compras. Para o alterar, abre o ficheiro de dados no Excel.` (Avançado: célula) | Sintaxe de fórmula | P1 |
+| Dashboard.tsx:214-215 | `Ainda não há separador “Despesas <ano>” na fonte de dados. Exporta-o para a pasta data/ ou liga a app ao Google Sheets.` | `Ainda não há despesas em {ano}. [Adicionar despesa]` — se o ano não existir: `{ano} ainda não está preparado. [Preparar {ano}]` (P0-12) | Instruções erradas (não existe "ligar ao Google Sheets"); bloqueia novos utilizadores | P0 |
+| Statement.tsx:18 | estado `Ano sem separador` | `Ano ainda não preparado` | Glossário | P1 |
+
+### 1.3 Pastas (antes Workspaces) — `Workspaces.tsx`
+
+O diálogo é substituído pelo fluxo de pastas (DW-3). Textos de referência:
+
+| Ficheiro:linha | Texto atual | Proposta | Motivo | P |
+|---|---|---|---|---|
+| Workspaces.tsx:47 / App.tsx:217,221 | `Workspaces` · `Gerir workspaces` · `Workspaces: criar, renomear, descarregar ou substituir ficheiros` | `Pastas` · `Mudar de pasta` · tooltip: `Mudar de pasta ou adicionar outra casa` | Inglês | P0 |
+| Workspaces.tsx:48 | `Cada workspace é um ficheiro .xlsx com o template do “Balanço financeiro”. A app lê e escreve nesse ficheiro; descarrega-o para o abrires no Excel ou importares no Google Sheets.` | `Cada pasta guarda os dados de uma casa. Podes abrir o ficheiro de dados no Excel ou no Google Sheets.` | Inglês, "template", nome interno | P0 |
+| Workspaces.tsx:61 | badge `ativo` | `aberta` | Concordância (pasta) | P2 |
+| Workspaces.tsx:63 | `{original_filename ?? 'xlsx'} · atualizado {data}` | `Guardado {tempo relativo}` (ver voz §3) | "xlsx" | P1 |
+| Workspaces.tsx:70-73 | `Substituir ficheiro` + confirm `Substituir o ficheiro de “X” por Y? As alterações feitas na app que não estejam nesse ficheiro deixam de aparecer (fica uma cópia de segurança).` | *(remover)* — substituído pelo estado **Alterado fora da app** (privacidade §7, estado 8) | ADR-001: o ficheiro já está na pasta | P0 |
+| Workspaces.tsx:77 | `Apagar` + confirm `Apagar o workspace “X”? O ficheiro vai para a pasta .trash.` | `Esquecer esta pasta` + diálogo: **Esquecer «X»?** "A pasta deixa de aparecer no Pé-de-meia. Os ficheiros continuam no teu computador." [Esquecer pasta] [Cancelar] | Nunca apagar ficheiros do utilizador; ".trash" é interno | P0 |
+| Workspaces.tsx:86,95 | `Novo workspace` · `Criar workspace` · `A validar…` | `Adicionar outra casa` · `Escolher pasta` · `A abrir…` | Inglês | P0 |
+| Workspaces.tsx:88 | placeholder `ex.: Casa, Empresa, Simulação 2027` | `ex.: Casa Silva` | "Empresa" foge ao público; simulação = futuro | P2 |
+| Workspaces.tsx:89 | `Ficheiro .xlsx` · `Tem de seguir o template (Sumário, Receitas AA, Despesas AA).` | Primeira vez: **Começar do zero** (modelo vazio, P0-1) ou **Já tenho um ficheiro do Pé-de-meia**. Erro de ficheiro: ver §3 `file_invalid` | Bloqueia novos utilizadores (não têm template) | P0 |
+| Workspaces.tsx:22-23 | `Criado “X”: anos …; pessoas …. Avisos: …` | `Pasta «X» pronta: dados de {ano inicial} a {ano final}, {n} pessoas.` Avisos → lista legível | Formato de sistema | P2 |
+| Workspaces.tsx:33 | `Ficheiro de “X” substituído (o anterior ficou numa cópia de segurança).` | *(remover com a função)* | — | — |
+
+### 1.4 Formulários e dicas (texto por omissão)
+
+| Ficheiro:linha | Texto atual | Proposta | Motivo | P |
+|---|---|---|---|---|
+| AddEntry.tsx:108 | `Nota (opcional)` · dica `Fica na folha como +N("nota"), sem mudar o total.` | `Descrição (opcional)` · dica `Ex.: Pingo Doce. Ajuda-te a lembrar o que foi.` | Sintaxe de fórmula | P1 |
+| AddEntry.tsx:93 | `Tipo: Regular / Temporária` | `Categoria habitual` / `Despesa pontual` + Dica "Pontuais são gastos que não se repetem (ex.: obras). Ficam fora das médias." | Jargão | P1 |
+| AddEntry.tsx:102 | `+ Nova categoria temporária…` | `Nova categoria pontual…` | idem | P1 |
+| AddEntry.tsx:95 | `Já registado neste mês: {valor} ({n} movimento(s))` | `Já tens {valor} neste mês ({n} compras).` | Plural, "movimento" | P2 |
+| AddEntry.tsx:107 | `Negativo para reembolsos.` | `Se for um reembolso, escreve com sinal menos (ex.: −20).` | Clareza | P2 |
+| AddEntry.tsx:228 | `Introduzir: Bruto (IRS Portugal) / Só o líquido` (bruto por omissão) | Por omissão: campo **Salário líquido (o que recebes)**; link `Calcular a partir do bruto` abre o resto (DW-10) | Mostra IRS a quem não precisa | P0 |
+| AddEntry.tsx:246 | `Até dezembro de {ano} (último separador de Receitas).` | `Até dezembro de {ano} (o último ano preparado).` | Separador | P1 |
+| AddEntry.tsx:263 | `Escreve o mesmo vencimento em cada mês do intervalo nos separadores “Receitas” (…). O “Já recebido” só se aplica ao primeiro mês. As colunas “Salário base” do Sumário não são alteradas.` | `Guarda o mesmo salário em todos os meses escolhidos. O IRS é calculado mês a mês. Só o primeiro mês fica marcado como recebido.` | Separadores, Sumário | P1 |
+| AddEntry.tsx:266 | `Vencimento líquido (€)` · `Substitui o “Vencimento líquido” na folha.` | `Salário líquido (€)` · `Substitui o valor deste mês.` | "folha" | P1 |
+| AddEntry.tsx:272 | `Vencimento base bruto (€)` | `Salário bruto (€)` + Dica "O valor do contrato, antes de IRS e Segurança Social." | Glossário | P1 |
+| AddEntry.tsx:273 | dica `Tabela {I-VII} — {nome} · {período} · fator {x}` | Esconder; mostrar só em Avançado | Interno fiscal | P1 |
+| AddEntry.tsx:122-124 | `Não casado(a)` · `Casado(a), dois titulares` · `Casado(a), único titular` | Ver glossário §5 ("…os dois têm salário ou pensão") ⚖ validar | Jargão IRS; falta "união de facto" | P1 |
+| AddEntry.tsx:280 | `Abate à retenção por cada dependente; 3 ou mais baixa a taxa 1 p.p.` | `Cada dependente baixa o IRS descontado.` (o resto em "Saber mais") | Jargão | P1 |
+| AddEntry.tsx:284 | `Dependentes com deficiência` · `Incapacidade ≥ 60%.` | `Dependentes com incapacidade de 60% ou mais` | Linguagem respeitosa e clara | P2 |
+| AddEntry.tsx:288 | `Taxa SS (%)` | `Segurança Social (%)` · Dica "Normalmente 11%." | Sigla | P1 |
+| AddEntry.tsx:302 | `Valores extra no vencimento` · `… Somam ao líquido e ficam com a descrição na fórmula da folha.` | `Outros valores do recibo` · `Ex.: subsídio de refeição, prémios. Negativo para descontos.` | Fórmula | P1 |
+| AddEntry.tsx:311 | `Retenção IRS` | `IRS descontado` | Glossário | P1 |
+| AddEntry.tsx:319 | `Grava na folha o bruto, a taxa, a retenção, a SS e os duodécimos desse mês, e o líquido como fórmula. As opções ficam guardadas para {pessoa}.` | `Guardamos o bruto, os descontos e o líquido deste mês. Da próxima vez, os dados de {pessoa} já aparecem preenchidos.` | Fórmula, jargão | P1 |
+| AddEntry.tsx:350 | `Junta-se à linha “Outras receitas” do mês como valor+N("[Categoria] descrição").` | *(remover)* | Sintaxe de fórmula | P1 |
+| AddEntry.tsx:365 | label `Evento` · `Grava na coluna “Eventos” do Sumário; aparece nos gráficos. Deixa vazio para remover.` | `Acontecimento` · `Aparece nos gráficos, neste mês. Ex.: Carro novo.` (apagar com botão próprio) | Sumário; "vazio para remover" é escondido | P1 |
+| Accounts.tsx:32-34 | `Hoje tudo o que está fora da conta principal entra no Sumário como “Investimento” e “Poupança”. Ativar as contas cria os separadores “Tipos de conta”, “Contas” e “Movimentos contas”, passa os reforços/juros já escritos para movimentos (investimento → Trade Republic, poupança → conta “Poupança”) e põe o Sumário a somá-los. …` | **Acompanhar cada conta em separado?** "Hoje vês um total para Poupança e outro para Investimento. Se quiseres, passas a ver o saldo de cada conta. Primeiro diz-nos que contas tens; os totais não mudam e podes desfazer." [Escolher as minhas contas] | Nomeia corretoras do autor (P0-7), separadores, Sumário | P0 |
+| Accounts.tsx:10-12 | `coluna “Investimento” do Sumário` (e Poupança, Outras contas) | `Conta para o total de Investimento` (etc.) | Sumário | P1 |
+| Accounts.tsx:36 | `A migrar…` / `Ativar contas` | `A preparar…` / `Escolher as minhas contas` | Jargão | P1 |
+| Accounts.tsx:113-116 | `Reforço = dinheiro que sai da conta principal … Cada célula é uma linha do separador “Movimentos contas”; o Sumário soma-as por tipo de conta.` | `Posto: dinheiro que passaste da conta principal para esta conta. Ganhos: juros, dividendos ou valorização (negativo se perdeu valor).` | Separador, célula | P1 |
+| Accounts.tsx:97 | aria-label `Reforço/Rendimento {conta} {mês}` | `Posto/Ganhos em {conta}, {mês}` | Glossário (leitores de ecrã também leem) | P2 |
+| Accounts.tsx:178-179 | `… Na Poupança o Sumário soma ainda a transferência automática configurada em “Configurações” (A5/B5), que não aparece aqui.` | `A poupança automática não aparece nesta lista, mas conta para o total de Poupança.` | Célula | P1 |
+| Accounts.tsx:207 | `Cada tipo agrega numa coluna do Sumário: … Separador “Tipos de conta”.` | `O tipo diz em que total entra a conta: Poupança, Investimento ou Outra.` | idem | P1 |
+| Accounts.tsx:242 / :322 | `A conta principal é o “Disponível” do Sumário …` / `“Disponível” do Sumário` | `A conta principal é onde recebes o salário; o saldo dela é o Disponível.` / `Conta principal` | Sumário | P1 |
+| AccountsExtra.tsx:150 | `Receita recebida` · `Reforço noutra conta` · `Levantamento direto` · `Conta principal` | `Já o registei como receita` · `Passou para outra conta` · `Gastei-o ou levantei-o diretamente` · `Voltou para a conta principal` | Glossário (liquidação) | P1 |
+| AccountsExtra.tsx:152-156 | dicas com "reforço negativo", "Disponível não volta a subir" | Uma frase de efeito por destino, ex.: `Passou para outra conta`: "O total não muda: sai desta e entra na outra." | Jargão | P1 |
+| AccountsExtra.tsx:194 | `Dinheiro que sai de uma conta … Cada liquidação é uma linha própria em “Movimentos contas” (colunas “Liquidação” e “Ligado a”).` | `Tiraste dinheiro desta conta? Diz para onde foi, para os totais ficarem certos.` | Separador, colunas | P1 |
+| Statement.tsx:137 | `Lê os movimentos de um extrato em PDF e compara cada débito com as despesas já registadas na folha (mesmo valor, … “dd/mm” dá confiança alta). O PDF é lido em memória e não fica guardado.` | `Escolhe o PDF do extrato. Mostramos o que já está registado e o que falta. O PDF é lido no teu navegador e não é guardado nem enviado.` ⚖ | Algoritmo no ecrã; reforçar privacidade | P1 |
+| Statement.tsx:196 / :203 / :210 / :283 | `… como valor+N("[Categoria] dd/mm descrição") …`, `Tira o −X da despesa e junta X+N(…)…` | Remover a sintaxe; ficar só a frase de efeito, ex.: `A categoria fica memorizada para a próxima vez.` | Sintaxe de fórmula | P1 |
+| Statement.tsx:193 | `… ou valor próximo mas diferente (≤ 1 € ou 3 %). Só combina despesas do mesmo mês.` | `Movimentos que correspondem a mais do que uma compra, a devoluções ou a valores quase iguais.` | Algoritmo | P2 |
+| Statement.tsx:250-252 | `Estes créditos estão na folha como despesa negativa …` | `Estas entradas estão registadas como reembolsos, mas parecem receitas (transferências de amigos, vendas…). Passá-las para receitas não muda a tua poupança.` | "folha", "crédito" | P1 |
+| Statement.tsx:298-299 | `Na folha sem movimento neste extrato ({n})` | `Registadas, mas não aparecem neste extrato ({n})` | "folha" | P1 |
+| Statement.tsx:13-24 | estados `Em falta` · `Dividida na folha` · `Ano sem separador` | `Por registar` · `Dividido em várias compras` · `Ano ainda não preparado` | Glossário | P1 |
+| Payslips.tsx:45-47 | `Recibo de vencimento mês a mês, tal como está no separador “{tab}”. O estado alterna entre recebido (y) e por receber (n) …` | `Os teus salários, mês a mês. Carrega no estado para marcar como recebido ou por receber. Os meses futuros contam sempre para a previsão.` | Separador, y/n | P1 |
+| Payslips.tsx:51 | `{n} vencimento(s) de meses futuros estão marcados como recebidos (“y” na folha). …` | `{n} salários de meses futuros estão marcados como recebidos. Marca-os como por receber; continuam a contar para a previsão.` | y/n, folha | P1 |
+| Payslips.tsx:89 / :126 | títulos `(na folha {valor})` · `Na folha: y — clica para marcar como recebido (y)` | `(no recibo: {valor})` · `Recebido. Carrega para marcar como por receber.` | idem | P1 |
+| Payslips.tsx:156-157 | `Tabela de retenção no separador` · `Lida do fundo do separador “{tab}”.` | Mover para Avançado | Separador | P1 |
+| Expenses.tsx:75 | `Clica num valor para ver, editar, mover ou remover as compras que o compõem (os argumentos de =SUM(…) na folha) …` | `Carrega num valor para ver as compras desse mês, ou num espaço vazio para adicionar.` | Fórmula; também deve funcionar por teclado (FE-0) | P1 |
+| Expenses.tsx:82 | `Espelho do separador “{tab}”, valores em €.` | *(remover)* | Separador | P1 |
+| Expenses.tsx:133 | `{n} movimento(s) lidos da fórmula da célula` | `{n} compras` | Fórmula, célula | P1 |
+| Expenses.tsx:154 | confirm `Remover {valor} ({nota}) de {onde}?` | Sem confirmação; toast `Compra de {valor} apagada. Desfazer` (voz §6) | Confirmação desnecessária | P2 |
+| Dashboard.tsx:72 | `Do separador Sumário; depois de “hoje” é a projeção da própria folha (despesa = média dos últimos 12 meses) …` | `Depois de hoje é uma previsão, com base nos últimos 12 meses.` | Sumário | P1 |
+| Dashboard.tsx:80 | `{mês} {ano}, colunas do Sumário.` | `Em {mês} de {ano}.` | idem | P1 |
+| Dashboard.tsx:205 | `Todos os anos da folha … os meses futuros do Sumário …` | `Todos os anos registados. A parte às riscas é previsão.` | idem | P1 |
+| Dashboard.tsx:305 / :320 | KPI `Temporárias` · `Fora do “Total” da folha` | `Pontuais` · `Não entram nas médias` | Glossário, folha | P1 |
+| Settings.tsx:76 | `… Definidas no separador “Template despesas” e usadas por todos os separadores “Despesas AA”. …` | `As categorias valem para todos os anos. Renomear muda o nome em todos.` | Separadores, template | P1 |
+| Settings.tsx:121 | `Fora do “Total” da folha; cada ano tem as suas.` | `Cada ano tem as suas categorias pontuais.` | idem | P1 |
+| SettingsMore.tsx:24 | `Titulares de vencimento. Adicionar insere uma coluna em cada mês de todos os separadores “Receitas AA” …` | `Pessoas do agregado que recebem salário ou pensão.` | Titulares, separadores | P1 |
+| SettingsMore.tsx:50 | confirm `Remover “X”? A coluna de X é apagada em todos os separadores de receitas (dá para desfazer).` | **Apagar {X}?** "Os salários de {X} em todos os anos deixam de contar. Podes desfazer logo a seguir." [Apagar {X}] [Cancelar] | Coluna/separador | P1 |
+| SettingsMore.tsx:57 | `A reorganizar as colunas e a recalcular a folha…` | `A atualizar…` | Interno | P1 |
+| SettingsMore.tsx:143-144 | `Na projeção do Sumário … Fica no separador “Configurações” (A5, B5 e C5 = ativa).` | `Quando a conta principal passa de {limite}, {valor} vão para a poupança nesse mês (só na previsão).` | Células | P1 |
+| SettingsMore.tsx:158 / :165-166 | `… (n até ao fim do Sumário)` · `Essas transferências estão na Poupança do Sumário mas em nenhuma conta …` | `… até onde vão os teus dados` · `Estas transferências contam para a Poupança mas não estão em nenhuma conta. [Associar a uma conta]` | Sumário | P1 |
+| IrsTables.tsx:58-63 | `… As oficiais vêm dos despachos. … Ficam guardadas no workspace, não no ficheiro; na folha fica o resultado (“tabela + acerto”).` | (Avançado) `As tabelas oficiais vêm dos despachos publicados. Se alterares uma, guardamos uma cópia tua; podes voltar à oficial.` | workspace, folha | P1 |
+| IrsTables.tsx:124 | `Repor a tabela oficial “X”? As tuas alterações perdem-se.` | Manter (bom) com diálogo próprio: **Voltar à tabela oficial?** [Voltar à oficial] | Já segue a voz; trocar o `confirm()` | P2 |
+| IrsTables.tsx:193 / :207 | `Manter os valores da folha …` · `Nenhum valor da folha muda.` | `Manter os valores dos recibos …` · `Nenhum valor muda.` | folha | P1 |
+| IrsSituation.tsx:50 | `… Fica no separador “Situação IRS” da folha …` | `Uma linha por mudança (casamento, filho…). Vale a partir desse mês.` | Separador | P1 |
+| IrsSituation.tsx:126 | `Compara a retenção de cada mês na folha com a das tabelas em vigor …` | `Confirma se o IRS descontado em cada recibo bate certo com a tabela oficial.` | Jargão | P1 |
+| IrsAdjust.tsx:56 / :62 | `na folha hoje: {valor}` · `Valor da folha ({x})` | `no recibo: {valor}` · `Valor do recibo ({x})` | folha | P1 |
+| Goals.tsx:56 | `Guardados no separador “Objetivos” do ficheiro. O ritmo é quanto o valor subiu em média nos últimos 12 meses.` | `O ritmo é quanto juntaste, em média, por mês nos últimos 12 meses.` | Separador | P1 |
+| Income.tsx:32 / :67 / :144 | `… em todos os separadores “Receitas” …` · `A categoria fica na nota de cada valor na folha` · `Cada valor da linha “Outras receitas” da folha …` | `Salários e outras receitas de todos os anos.` · *(remover)* · `Tudo o que entrou além dos salários, mês a mês.` | Separadores, folha | P1 |
+| Projection.tsx:27 / :64-66 / :74 / :90 | `fim da folha ({ano})` · `O Sumário projeta até … sem escrever nada no ficheiro: os últimos 12 meses da folha repetem-se …` | `até onde vão os teus dados ({ano})` · `Depois de {mês} de {ano}, a previsão repete os últimos 12 meses. Podes acrescentar subidas abaixo.` | Sumário, folha | P1 |
+| charts.tsx:260 / :276 / :329 / :465 | `(projeção da app)` / `(projeção da folha)` · `tracejado: projeção da folha` · `fim da folha` · `Projeção (folha e app)` | `(previsão)` · `tracejado: previsão` · `fim dos dados` · `Previsão` | A distinção folha/app não interessa ao utilizador | P1 |
+| Analysis.tsx:206 / :239 / :263 | `… meses futuros com a projeção do Sumário` · `sem Sumário` · `… despesa projetada pelo Sumário` | `… meses futuros com a previsão` · `sem dados` · `… despesa prevista` | Sumário | P1 |
+| Reconciliation.tsx:40 / :53 / :98 / :103 | `… se bate com o “Disponível” da folha` · `Disponível na folha` · `… (separador Contas)` · `Saldo na folha` | `… se bate com o Disponível` · `Disponível no Pé-de-meia` · *(remover)* · `Saldo no Pé-de-meia` | folha, separador | P1 |
+| App.tsx:46 | `Lê o PDF do banco, compara-o com a folha e lança o que falta.` | `Lê o extrato do banco e mostra o que falta registar.` | folha | P1 |
+| App.tsx:195 | `… Fica guardado neste browser.` | `… Fica guardado neste navegador.` | Inglês | P1 |
+| App.tsx:260 / :263 | tooltips `Desfazer: repor o ficheiro como estava antes da última alteração` · `Voltar a ler o ficheiro` (aria `Atualizar`) | `Desfazer {ação}` · `Ler o ficheiro outra vez` (aria igual ao texto) | Undo por ação; aria ≠ título | P2 |
+| (vários) | botões `Gravar …` (AddEntry:114,325,369; Accounts; IrsTables…) | `Guardar …` | Consistência (voz §5) | P2 |
+| (vários) | `+ Nova tabela`, `+ Nova categoria…` | `Adicionar tabela`, `Adicionar categoria` | voz §5 | P2 |
+| (vários) | plurais `(s)` / `(es)` / `(a)` em ~25 sítios | `plural()` | voz §3 | P2 |
+| index.html:2 | `<html lang="pt">` | `lang="pt-PT"` (leitores de ecrã, hifenização) | Acessibilidade | P2 |
+
+## 2. Motor (`backend/app`) — mensagens que chegam ao ecrã
+
+Hoje `main.py:57-60` devolve `str(exc)` de `OpError`/`WorkspaceError` como `detail` (HTTP 400) e o frontend mostra-o tal e qual. Proposta: cada `raise` passa a levar um **código** (§3) e parâmetros; o texto abaixo é o que o frontend mostra.
+
+| Ficheiro:linha | Texto atual | Código | Proposta (ecrã) | P |
+|---|---|---|---|---|
+| statement.py:283-284 | `Não encontrei movimentos no PDF (formato não reconhecido). Envia-me um exemplo do teu banco para afinar o leitor.` | `pdf_unrecognized` | `Não encontrámos movimentos neste PDF. O formato do teu banco pode ainda não ser reconhecido. [Diz-nos qual é o teu banco]` — **o formulário não aceita anexos** | **P0** — convida a enviar um extrato, contra a promessa de privacidade |
+| statement.py:175 | `O PDF está protegido: indica a palavra-passe` | `pdf_protected` | `Este PDF tem palavra-passe. Escreve-a no campo Palavra-passe e tenta outra vez.` | P2 |
+| statement.py:176 | `Não consegui ler o PDF: {msg}` | `pdf_unreadable` | `Não foi possível ler este PDF. Confirma que é o extrato original do banco.` (msg só em detalhes) | P1 |
+| statement.py:182 | `O PDF não tem texto (é uma digitalização?). Usa o PDF original do banco.` | `pdf_no_text` | `Este PDF parece ser uma digitalização. Descarrega o extrato original no site do teu banco.` | P2 |
+| statement.py:287 | `{n} movimento(s) sem sinal claro foram tratados como débitos — confirma-os.` | (aviso) | `Em {n} movimentos não deu para saber se eram entradas ou saídas. Considerámo-los saídas; confirma-os.` | P2 |
+| statement.py:524 | `Transferência — confirma se é despesa ou movimento entre contas` | (dica) | `Transferência: confirma se foi uma despesa ou se passaste dinheiro entre as tuas contas.` | P2 |
+| main.py:950 | `O ficheiro não é um PDF` | `validation` (`file_type`) | `Escolhe um ficheiro PDF.` | P2 |
+| workspaces.py:34 | `Não é um ficheiro .xlsx válido ({ExceptionClass})` | `file_invalid` | `Este ficheiro não é um ficheiro de dados do Pé-de-meia nem do Excel.` | P0 (nome de classe Python no ecrã) |
+| workspaces.py:59 + 41-53 | `O ficheiro não segue o template: falta o separador 'Sumário'; não há separadores 'Receitas AA'…` | `file_invalid` (`reason: not_template`) | `Este ficheiro do Excel não foi criado pelo Pé-de-meia. Começa do zero ou abre um ficheiro de dados do Pé-de-meia.` [Começar do zero] (detalhe em Avançado) | P0 (bloqueia novos) |
+| workspaces.py:91 (e 129,143,166,175) | `Workspace '{id}' não existe` | `not_found` (`entity: folder`) | `Esta pasta já não está disponível. Escolhe-a outra vez.` | P1 |
+| workspaces.py:102 / :106 | `Dá um nome ao workspace` / `Já existe um workspace chamado 'X'` | `validation` (`name_empty` / `name_duplicate`) | `Dá um nome a esta casa.` / `Já tens uma pasta chamada «X».` | P1 |
+| main.py:90 | `Escolhe um ficheiro .xlsx` | `validation` | *(desaparece com a escolha de pasta)* | — |
+| workbook_ops.py:156 | `Não há alterações para desfazer` | `nothing_to_undo` | `Não há nada para desfazer.` | P2 |
+| workbook_ops.py:174 | `O ficheiro não tem o separador '{Despesas} {26}'` | `year_missing` | `{ano} ainda não está preparado. [Preparar {ano}]` | P0 (P0-12) |
+| workbook_ops.py:180 / :184 / :256 / :373 / :552 / :677 / :708 / :731 / :736 | `'{sheet}' não tem cabeçalho de meses` · `… não tem linha 'Total'` · `O Sumário não tem a coluna 'Eventos'` … | `file_damaged` | `O ficheiro de dados tem uma parte que o Pé-de-meia não reconhece ({o quê, em palavras}). Se o alteraste no Excel, repõe uma cópia de segurança. [Ver cópias]` | P1 |
+| workbook_ops.py:189 / xlsx_writer.py:69 | `Valor inválido: {x}` / `Valor numérico inválido para a folha: {x}` | `validation` (`amount_invalid`) | `Escreve um número, por exemplo 12,50.` | P1 |
+| workbook_ops.py:208 | `A célula {sheet}!{F12} tem uma fórmula que não é =SUM(valores): {fórmula}` | `cell_not_editable` | `Este valor foi escrito à mão no ficheiro e não dá para o alterar aqui. Abre o ficheiro de dados no Excel para o mudar.` (célula em Avançado) | P1 |
+| workbook_ops.py:262 | `Categoria 'X' não existe em {sheet}` | `not_found` (`category`) | `A categoria «X» não existe em {ano}. Escolhe outra ou cria-a nas Definições.` | P1 |
+| workbook_ops.py:275 / :379 / main.py:291 | `O valor não pode ser 0` | `validation` (`amount_zero`) | `Escreve um valor diferente de 0.` | P2 |
+| workbook_ops.py:325 / :454 | `O valor não pode ser 0 (usa Remover)` | `validation` (`amount_zero_use_delete`) | `Escreve um valor diferente de 0. Para tirar esta compra, usa Apagar.` | P2 |
+| workbook_ops.py:312 / :417 / :446 | `A despesa mudou entretanto na folha — atualiza a página e tenta de novo` | `conflict` | `Esta despesa foi alterada entretanto (noutra janela ou no Excel). Mostramos agora a versão mais recente; tenta outra vez.` (o frontend recarrega sozinho) | P1 |
+| workbook_ops.py:290 / :340 / :430 / :471 / main.py:847,940 | `Nada para adicionar` / `Nada para gravar` | `validation` (`nothing_selected`) | `Escolhe pelo menos um item.` (melhor: botão desativado com esta razão) | P2 |
+| workbook_ops.py:500 | `Âmbito inválido (usa 'mes' ou 'a_partir')` | `engine_bug` | (nunca devia chegar ao ecrã) → texto de `engine_crash` | P1 |
+| workbook_ops.py:546 / :681 / :712 | `Pessoa {n} não existe em {sheet}` | `not_found` (`person`) | `Esta pessoa não está registada em {ano}.` | P1 |
+| workbook_ops.py:666 | `Os vencimentos líquidos já estão arredondados ao cêntimo` | (informação) | `Os salários já estão arredondados ao cêntimo. Não há nada a mudar.` | P2 |
+| workbook_ops.py:763 | `Data do objetivo deve ser AAAA, AAAA-MM ou AAAA-MM-DD` | `validation` (`date_format`) | `Escolhe uma data.` (usar seletor de mês/ano, não texto livre) | P1 |
+| workbook_ops.py:794 / :821 | `Métrica desconhecida: {x}` | `engine_bug` | → `engine_crash` | P1 |
+| workbook_ops.py:927 | `A folha não tem 'Template despesas' e separadores 'Despesas AA' — não é possível gerir categorias` | `file_damaged` | ver linha `file_damaged` acima | P1 |
+| workbook_ops.py:983 / :1068 / :1110 etc. | `Já existe 'X'` / `Já existe 'X' em {tab}` | `validation` (`name_duplicate`) | `Já existe uma categoria chamada «X».` | P2 |
+| accounts.py:230 | (por omissão) `investment_accounts=("Trade Republic", "Scrambleup", "Revolut", "XTB")` | — | Remover; perguntar as contas ao utilizador (P0-7). Texto do UI em §1.4 Accounts.tsx:32-34 | P0 |
+| accounts.py:236 | `As contas já estão ativas neste ficheiro` | `conflict` | `Já acompanhas cada conta em separado.` | P2 |
+| accounts.py:367 | `As contas ainda não estão ativas — ativa-as nas Definições` | `precondition` | `Primeiro escolhe as tuas contas. [Escolher contas]` | P1 |
+| accounts.py:382 | `'Agrega em' tem de ser um de: Investimento, Poupança, Outras contas` | `validation` | `Escolhe em que total entra: Poupança, Investimento ou Outra.` | P1 |
+| accounts.py:433 | `O tipo 'X' está em uso por: A, B` | `validation` (`in_use`) | `Não dá para apagar o tipo «X»: as contas A e B usam-no. Muda-lhes o tipo primeiro.` | P2 |
+| accounts.py:606 / :616 / :654 | `Indica o valor a liquidar` · `Escolhe a receita recebida a que a liquidação corresponde` · `Liquidação não encontrada` | `validation` / `not_found` | `Escreve quanto tiraste.` · `Escolhe a receita onde já registaste este dinheiro.` · `Esta saída já não existe.` | P1 |
+| people.py:121 / :197 | `'{tab}' tem {w} colunas por mês mas o Sumário tem {n} pessoas` | `file_damaged` | ver `file_damaged` | P1 |
+| people.py:190 | `Tem de ficar pelo menos uma pessoa` | `validation` | `O agregado precisa de pelo menos uma pessoa.` | P2 |
+| savings_rule.py:109 | `A folha não tem o separador 'Configurações'` | `file_damaged` | ver `file_damaged` | P1 |
+| irs_situation.py:178 | `Não há tabelas de IRS para {mm/aaaa}: cria uma em Definições → Tabelas de IRS` | `irs_table_missing` | `Ainda não temos as tabelas de IRS de {mês} de {ano}. Escreve o salário líquido ou cria uma tabela em Definições › Avançado.` | P1 |
+| main.py:1079-1087 | `Tabela {id}: o último escalão tem de ser 'sem limite'` … | `validation` | (Avançado; manter, em pt-PT, com o nome da tabela) | P2 |
+| xlsx_writer.py:294 | `Gravação recusada: a parte {name} do ficheiro ficaria inválida ({e})` | `write_refused` | `Não guardámos esta alteração porque podia estragar o ficheiro de dados. Nada foi alterado. [Detalhes para o suporte]` | P1 |
+| main.py:63-68 (422) | mensagens de validação do FastAPI em inglês (`field required`…) | `validation` | Texto genérico: `Falta preencher um campo.` (só no harness; em produção não existe FastAPI) | P2 |
+
+## 3. Códigos de erro do motor
+
+Contrato proposto para FE-1 (`EngineError`): `{ code, params?, field?, detail? }`. O frontend escolhe o texto pelo `code`; `detail` (técnico, pt-PT ou inglês) só aparece em **Detalhes para o suporte**, junto com a versão. O motor **nunca** devolve nomes de classes, caminhos, células ou fórmulas fora de `detail`.
+
+| Código | Quando | Texto no ecrã (título · corpo) | Ação principal | Onde aparece | Desfazer? |
+|---|---|---|---|---|---|
+| `validation` | Dados do formulário inválidos (`params.rule`: `amount_zero`, `amount_invalid`, `name_empty`, `name_duplicate`, `date_format`, `nothing_selected`, `in_use`, `file_type`…) | Texto por regra, junto ao campo (ver §2). Genérico: "Há um campo por corrigir." | Foco no campo | Inline no formulário | — |
+| `conflict` | O item mudou desde que o ecrã foi lido (outra janela, Excel) | **Isto mudou entretanto.** Mostramos agora a versão mais recente. Tenta outra vez. | (recarrega sozinho) | Toast | — |
+| `not_found` | Item, conta, categoria, pessoa ou pasta já não existe (`params.entity`) | **«{nome}» já não existe.** Pode ter sido apagado noutra janela. | Fechar | Toast / inline | — |
+| `precondition` | Falta um passo antes (ex.: contas não escolhidas) | **Falta um passo.** {o quê} | Botão para o passo | Inline | — |
+| `year_missing` | Escrever num ano que não existe (P0-12) | **{ano} ainda não está preparado.** Antes de registar despesas de {ano}, prepara o ano novo. | **Preparar {ano}** | Diálogo | — |
+| `permission_lost` | O navegador perdeu acesso à pasta | **Sem acesso à pasta «{pasta}».** As alterações que ainda não foram guardadas continuam aqui. | **Dar acesso outra vez** | Estado de armazenamento (7) + toast | — |
+| `external_change` | O ficheiro foi alterado fora da app desde a última leitura | **O ficheiro foi alterado noutro programa.** Para não perderes nada, vamos usar a versão do ficheiro. | **Usar a versão do ficheiro** | Estado (8) | — |
+| `locked_elsewhere` | Outra janela/separador tem a pasta aberta para escrita | **Esta pasta está aberta noutra janela.** Só uma janela pode guardar de cada vez. | **Usar aqui** | Estado (9) | — |
+| `read_only` | Subscrição terminada (`params.reason: subscription`) ou ficheiro mais recente que a app (`reason: newer_file`) | Subscrição: **Só leitura.** A tua subscrição terminou; podes ver e descarregar tudo. · Ficheiro: **Este ficheiro precisa de uma versão mais recente da app.** | **Renovar subscrição** / **Recarregar** | Estado (12/13); botão de escrita desativado com a razão | — |
+| `writes_paused` | Kill switch remoto (P0-8) | **Alterações em pausa.** Estamos a corrigir um problema; os teus dados estão como estavam. Tenta daqui a pouco. ⚖ | — | Banner | — |
+| `write_failed` | Erro ao gravar (`params.reason`: `disk_full`, `io`, `unknown`) | **Não foi possível guardar.** {O disco está cheio. \| —} As tuas alterações continuam aqui. | **Tentar outra vez** · Descarregar ficheiro | Estado (6) + toast persistente | — |
+| `write_refused` | O motor recusou gravar porque o ficheiro ficaria inválido | **Não guardámos esta alteração.** Podia estragar o ficheiro de dados; nada foi alterado. | Detalhes para o suporte | Toast persistente | — |
+| `file_invalid` | Ficheiro escolhido não é xlsx ou não é do Pé-de-meia (`reason`: `not_xlsx`, `not_template`) | **Este ficheiro não é do Pé-de-meia.** Começa do zero ou abre um ficheiro de dados do Pé-de-meia. | **Começar do zero** | Onboarding / diálogo | — |
+| `file_damaged` | Falta uma parte esperada (separador, linha Total, cabeçalho de meses…) | **Há uma parte do ficheiro que não reconhecemos.** Se o alteraste no Excel, repõe uma cópia de segurança. | **Ver cópias de segurança** | Banner na página afetada | — |
+| `cell_not_editable` | Valor escrito à mão que não é uma soma simples | **Este valor só pode ser alterado no Excel.** Foi escrito à mão no ficheiro. | Ver onde fica (Avançado) | Painel do item | — |
+| `too_large` | Ficheiro ou PDF acima do limite (`params.limit`) | **Este ficheiro é demasiado grande ({tamanho}).** O máximo é {limite}. | — | Inline | — |
+| `pdf_protected` / `pdf_no_text` / `pdf_unreadable` / `pdf_unrecognized` | Importar extrato | Ver §2 (statement.py) | — | Inline | — |
+| `irs_table_missing` | Sem tabela de IRS para o mês | Ver §2 (irs_situation.py:178) | **Escrever o líquido** | Inline | — |
+| `nothing_to_undo` | Desfazer sem histórico | **Não há nada para desfazer.** | — | Toast | — |
+| `offline` | Pedido aos servidores (conta, subscrição) sem rede | **Sem ligação à internet.** Continuas a poder trabalhar; os dados são guardados na pasta. | — | Estado (11) | — |
+| `session_expired` | Sessão da conta expirou | **A tua sessão terminou.** Entra outra vez; os teus dados continuam na pasta. | **Entrar** | Diálogo | — |
+| `unsupported_browser` | Sem File System Access | Ver privacidade §6 (modo limitado) | **Continuar em modo limitado** | Ecrã de entrada | — |
+| `engine_crash` | O worker/motor terminou ou rebentou (inclui `engine_bug`: erros "impossíveis") | **A app teve um problema e foi reiniciada.** O que já estava guardado está seguro. Se a última alteração não aparecer, volta a fazê-la. | **Recarregar** · Detalhes para o suporte | Banner (FE-1) | — |
+| `unknown` | Qualquer erro sem código (fallback) | **Algo correu mal.** Tenta outra vez. Se continuar, envia-nos os detalhes para o suporte. | **Tentar outra vez** | Toast | — |
+
+**Detalhes para o suporte** (texto copiável, nunca com dados financeiros): `Código: {code} · Versão: {versão} · {data/hora}`. ⚖ confirmar que `detail` nunca inclui valores, nomes ou descrições antes de o tornar copiável.

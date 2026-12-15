@@ -1,0 +1,130 @@
+# Glossário pt-PT — Pé-de-meia (DW-1)
+
+> Para: dono do produto e programadores do frontend. Estado: **proposta para aprovação**.
+> Regra-mãe: o ecrã fala da vida da família (dinheiro, contas, salários), nunca do ficheiro por dentro (separadores, células, fórmulas).
+> Ver também: [voz.md](voz.md), [privacidade.md](privacidade.md), [mensagens.md](mensagens.md).
+
+**Como ler a coluna "Ajuda"**
+- **—**: o termo explica-se sozinho.
+- **Dica**: tooltip curto (ícone ⓘ ou sublinhado pontilhado), uma frase.
+- **Glossário**: popover com a definição e um exemplo, ligado a "O que quer dizer?" — usar a primeira vez que o termo aparece em cada página.
+
+---
+
+## 1. Pasta, ficheiro e cópias (modelo ADR-001)
+
+Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o ficheiro de dados e as cópias de segurança. O Pé-de-meia não guarda cópia nenhuma.
+
+| Conceito | Usar na UI | Evitar | Definição simples | Ajuda |
+|---|---|---|---|---|
+| Conjunto de dados de um agregado (antes "workspace") | **pasta** (mostrar o nome do agregado: "Casa Silva") | workspace, espaço de trabalho, projeto, conta, base de dados | A pasta do teu computador onde estão os dados de uma casa. | Dica, no seletor |
+| `data.xlsx` | **ficheiro de dados** | data.xlsx (no texto por omissão), livro, folha, folha de cálculo, xlsx, template, fonte de dados | O ficheiro onde ficam todos os teus números. Abre no Excel ou no Google Sheets. | Dica |
+| `backups/` e cada ficheiro lá dentro | **cópias de segurança** / **uma cópia** | backups, snapshots, versões, .trash | Cópias automáticas do ficheiro de dados, feitas antes de cada alteração, na mesma pasta. | Glossário (dizer que ficam no mesmo disco) |
+| Escolher a pasta (`showDirectoryPicker`) | **Escolher pasta** / **Criar pasta nova** | ligar, montar, importar workspace, upload | — | — |
+| Retirar a pasta da app | **Esquecer esta pasta** | Apagar workspace, remover, eliminar | A app deixa de a mostrar. Os ficheiros ficam onde estão. | Dica obrigatória: "Não apaga nada do teu computador." |
+| Autorização do navegador para a pasta | **dar acesso à pasta** / **autorizar** | permissão FSA, handle, re-grant | O navegador pergunta se o Pé-de-meia pode abrir e guardar ficheiros nesta pasta. | — |
+| Guardar alterações | **Guardar** / **guardado** | Gravar, escrever na folha, commit, persistir | — | — |
+| Exportar o ficheiro (modo limitado ou para partilhar) | **Descarregar ficheiro** | Download, exportar xlsx | — | — |
+| Substituir ficheiro (`PUT /file`) | *(desaparece)* — em vez disso a app deteta **alterado fora da app** | Substituir ficheiro, upload | — | — |
+| Repor uma cópia | **Repor esta cópia** | restaurar backup, rollback | Volta a pôr os dados como estavam nessa altura. Antes faz-se uma cópia do estado atual. | Dica |
+| Editar o ficheiro no Excel | **Abrir no Excel** (texto: "podes abrir o ficheiro de dados no Excel") | editar a folha, mexer no xlsx | — | — |
+| Modo do Safari/Firefox | **modo limitado** | modo degradado, fallback, read-write em memória | Neste navegador a app não consegue guardar na pasta. Trabalhas e no fim descarregas o ficheiro. | Glossário |
+| Ano de dados (separadores `Receitas AA`/`Despesas AA`) | **ano** ("2027 ainda não está preparado") | separador, tab, sheet, "Despesas 26" | — | — |
+| Preparar um ano novo (P0-2) | **Preparar 2027** | criar separador, novo template | — | — |
+
+> `separador` só pode aparecer na área **Avançado › Onde fica no ficheiro**, porque é o nome que o Excel usa ("separador Despesas 26, célula F12"). Nunca no texto por omissão.
+> Para as abas de navegação da própria app, a documentação usa **secções**; na UI não precisam de nome.
+
+## 2. A app e o serviço
+
+| Conceito | Usar | Evitar | Definição simples | Ajuda |
+|---|---|---|---|---|
+| Servidores da empresa | **os servidores do Pé-de-meia** | backend, cloud, nuvem, API, SaaS | — | — |
+| Motor de cálculo no navegador | *(não nomear)*; em erros: **a app** | engine, worker, Pyodide, motor | — | — |
+| Navegador | **navegador** (1.ª vez: "navegador (Chrome ou Edge)") | browser | — | — |
+| Conta de utilizador | **conta** (email + plano) | perfil, login, utilizador | — | — |
+| Subscrição | **plano** / **subscrição** | entitlement, licença, tier | — | — |
+| Sem subscrição ativa | **só leitura** | read-only, bloqueado, expirado | Podes ver e descarregar tudo, mas não alterar. | Dica |
+| Versão da app | **versão** ("versão 2027.01.3") | build, release, hash | — | — |
+| Recalcular | *(não dizer)* — o resultado aparece | fórmulas recalculadas, recalcular a folha, reprocessar | — | — |
+| Recarregar dados | **Ler o ficheiro outra vez** | Atualizar, refresh | — | — |
+
+## 3. Dinheiro do dia a dia
+
+| Conceito | Usar | Evitar | Definição simples | Ajuda |
+|---|---|---|---|---|
+| Despesa | **despesa** | gasto (aceitável em texto corrido), movimento | — | — |
+| Itens que somam uma despesa do mês (argumentos do `=SUM`) | **compras** / **cada compra** | argumentos, `=SUM(…)`, movimentos lidos da fórmula, célula | — | — |
+| Nota de uma compra (`+N("nota")`) | **descrição** | nota, `+N("nota")`, comentário | — | — |
+| Categoria regular | **categoria** (sem adjetivo); quando é preciso distinguir: **habitual** | Regular (aceitável), linha do template | — | — |
+| Categoria temporária / "Despesas temporárias" | **pontual** ("despesa pontual", "categorias pontuais") | Temporária, fora do Total, secção temporária | Gastos que não se repetem, só deste ano (ex.: obras, casamento). Ficam fora das médias. | Glossário |
+| Grupo de categorias | **grupo** | — | — | — |
+| Reembolso (despesa negativa) | **reembolso** / **devolução** | despesa negativa, `−X` | — | Dica: "Escreve o valor com sinal menos." |
+| Receita (qualquer entrada) | **receita** / **dinheiro que entrou** | rendimento | — | — |
+| Outras receitas | **outras receitas** | linha "Outras receitas" da folha | Tudo o que entra além dos salários (vendas, reembolsos, juros…). | — |
+| Evento no gráfico | **acontecimento** | evento, coluna Eventos do Sumário | Um marco que queres ver nos gráficos (ex.: "Carro novo"). | — |
+| Objetivo | **objetivo** | meta (aceitável), métrica | — | — |
+| Métrica do objetivo | **o que queres acompanhar** (património, poupança…) | métrica | — | — |
+| Previsão / projeção | **previsão** (meses futuros); **projeção** só no gráfico de longo prazo | projeção da folha, extrapolação, fim da folha | Uma estimativa feita a partir dos últimos 12 meses. | Dica |
+| Fim dos dados registados (`sheet_end`) | **até onde vão os teus dados** | fim da folha, última linha do Sumário | — | — |
+| Disponível | **Disponível** | "Disponível" do Sumário | O que tens na conta principal, já descontadas despesas e o que puseste de parte. | Glossário |
+| Património | **Património** | Sumário, colunas do Sumário | Tudo o que tens: conta principal + poupanças + investimentos. | Dica |
+| Alertas "por nomear" | **por descrever** / **sem categoria** | sem nota, por nomear | — | — |
+
+## 4. Contas, poupança e investimento
+
+| Conceito | Usar | Evitar | Definição simples | Ajuda |
+|---|---|---|---|---|
+| Conta principal | **conta principal** | Disponível do Sumário, conta à ordem principal | A conta onde recebes o salário e de onde pagas o dia a dia. | Dica |
+| Tipo de conta + "Agrega em" | **tipo** + **conta como**: Poupança · Investimento · Outra | Agrega em, bucket, coluna do Sumário | Diz em que total do património entra esta conta. | Dica |
+| Reforço | **dinheiro posto** (coluna "Posto") / verbo **pôr dinheiro** | reforço, aporte, depósito | Dinheiro que passaste da conta principal para esta conta. | Glossário |
+| Rendimento (de uma conta) | **ganhos** (coluna "Ganhos/perdas") | rendimento, juros (só quando são juros), valorização | Juros, dividendos ou valorização no mês. Negativo se perdeu valor. | Glossário |
+| Liquidação | **tirar dinheiro** (ação "Tirar dinheiro da conta"; registo: **saída**) | liquidação, liquidar, resgate, levantamento direto | Dinheiro que saiu desta conta. Dizes para onde foi, para os totais ficarem certos. | Glossário |
+| Destino: "Receita recebida" | **Já o registei como receita** | Receita recebida | — | Dica (evita contar duas vezes) |
+| Destino: "Reforço noutra conta" | **Passou para outra conta** | Reforço noutra conta, transferência (técnico) | — | — |
+| Destino: "Levantamento direto" | **Gastei-o ou levantei-o diretamente** | Levantamento direto | — | — |
+| Destino: "Conta principal" | **Voltou para a conta principal** | Conta principal (sozinho) | — | — |
+| Ativar contas (migração) | **Acompanhar cada conta em separado** | Ativar contas, migrar, criar separadores | — | — |
+| Saldo real / reconciliação | **saldo no banco** / **Confirmar com o banco** | reconciliação, saldo real, bate certo na folha | — | — |
+| Regra automática da poupança | **poupança automática** | Configurações A5/B5/C5, limiar | Quando a conta principal passa de um valor, uma parte vai para a poupança. | Dica |
+
+## 5. Salários e IRS
+
+Princípio (DW-10): por omissão o utilizador indica só o **líquido**. Os termos abaixo aparecem apenas em "Calcular a partir do bruto" e na secção IRS.
+
+| Conceito | Usar | Evitar | Definição simples | Ajuda |
+|---|---|---|---|---|
+| Vencimento | **salário** (documento: **recibo de vencimento**) | vencimento (como título), ordenado | — | — |
+| Líquido | **líquido (o que recebes)** | — | O valor que chega à conta. | Dica |
+| Bruto | **bruto (antes de descontos)** | vencimento base bruto | O valor do contrato, antes de IRS e Segurança Social. | Dica |
+| Retenção na fonte | **IRS descontado** | retenção, retenção IRS, taxa de retenção (por omissão) | O IRS que a entidade patronal desconta todos os meses. No recibo aparece como "retenção na fonte". | Glossário |
+| Taxa SS | **Segurança Social (%)** | Taxa SS, SS | — | Dica: "Normalmente 11%." |
+| Duodécimos | **subsídios pagos aos bocados** → label: "Recebes os subsídios de férias e de Natal repartidos pelos meses?" | duodécimos (como label) | Os subsídios de férias e de Natal divididos pelos 12 meses, em vez de pagos de uma vez. | Glossário (mencionar que o recibo lhes chama "duodécimos") |
+| Extras do recibo | **outros valores do recibo** (subsídio de refeição, prémios…) | Extras, valores extra, acertos no fim da fórmula | — | Dica |
+| Situação familiar "Não casado" | **Solteiro(a), divorciado(a) ou viúvo(a)** | Não casado | — | — |
+| "Casado, dois titulares" | **Casado(a) ou em união de facto — os dois têm salário ou pensão** | dois titulares, titulares | — | Glossário (termo oficial: "dois titulares") ⚠ validar com especialista fiscal |
+| "Casado, único titular" | **Casado(a) ou em união de facto — só um tem salário ou pensão** | único titular | — | idem |
+| Dependentes | **filhos ou outros dependentes a cargo** | dependentes (sozinho) | — | Dica |
+| Deficiência ≥ 60% | **com incapacidade de 60% ou mais** | deficiência ≥ 60%, c/ deficiência | — | — |
+| Tabela I–VII | *(esconder)*; em Avançado: **tabela de retenção** | Tabela III, período, fator, despacho | — | Glossário (só em Avançado) |
+| Tabelas de IRS (Definições) | **Tabelas de IRS** (em Avançado) | escalões, parcela a abater (por omissão) | — | — |
+| Acerto de IRS | **diferença para a tabela** | acerto, tabela + acerto | Diferença de cêntimos entre o recibo e a tabela oficial. Fica registada para os números baterem certo. | Dica |
+| Verificação do IRS | **Confirmar o IRS dos recibos** | Verificação, retenção da folha vs tabela | — | — |
+| Recebido (s/n) | **Recebido** / **Por receber** | y / n, (y), (n), Recebido (s/n) | — | — |
+| "Deste mês em diante" | **Este mês e os seguintes** | a_partir, deste mês em diante (aceitável) | — | — |
+
+## 6. Importar extrato
+
+| Conceito | Usar | Evitar | Definição simples | Ajuda |
+|---|---|---|---|---|
+| Extrato | **extrato do banco (PDF)** | statement | — | — |
+| Movimento do extrato | **movimento** | transação, linha | — | — |
+| Débito / crédito | **saída** / **entrada** | débito, crédito (aceitáveis em Avançado) | — | — |
+| Em falta | **Por registar** | Em falta | — | — |
+| Já registada | **Já registado** | — | — | — |
+| Ano sem separador | **Ano ainda não preparado** | Ano sem separador | — | — |
+| Dividida na folha | **Dividido em várias compras** | Dividida na folha | — | — |
+| Confiança alta/baixa | **Correspondência certa / provável** | confiança | — | Dica |
+| Ordenante | **quem enviou** | ordenante | — | — |
+| Comerciante | **loja ou entidade** | comerciante, merchant | — | — |
+| Regra aprendida | **"Da próxima vez sugerimos esta categoria"** | regra, income_rules | — | — |

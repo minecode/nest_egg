@@ -281,7 +281,8 @@ def parse_pdf(data: bytes, password: str | None = None) -> dict:
 
     if not txs:
         raise StatementError("Não encontrei movimentos no PDF (formato não reconhecido). "
-                             "Envia-me um exemplo do teu banco para afinar o leitor.")
+                             "Por agora só leio extratos de alguns bancos. Não envies o teu extrato a ninguém: "
+                             "diz-nos só qual é o teu banco.")
     defaults = sum(t.sign_source == "default" for t in txs)
     if defaults:
         warnings.append(f"{defaults} movimento(s) sem sinal claro foram tratados como débitos — confirma-os.")
