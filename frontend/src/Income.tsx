@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Fragment, useState } from 'react'
 import type { AlertTarget } from './AlertsBanner'
 import { api, fmt, MONTH_SHORT, type IncomeHistory, type OtherIncomeItem } from './api'
+import { qk } from './queryKeys'
 import { IncomeYearsChart } from './charts'
 import { IrsCheckCard, IrsSituationCard } from './IrsSituation'
 import { ErrorText } from './ui'
@@ -15,7 +16,7 @@ const num = (s: string) => {
 }
 
 function useHistory(ws: string) {
-  return useQuery({ queryKey: [ws, 'income-history'], queryFn: () => api.incomeHistory(ws) })
+  return useQuery({ queryKey: qk.incomeHistory(ws), queryFn: () => api.incomeHistory(ws) })
 }
 const Loading = ({ error }: { error: unknown }) => (
   <section className="card span-12">{error ? <ErrorText error={error} /> : <div className="empty">A carregar…</div>}</section>
@@ -97,7 +98,7 @@ function OtherIncomeYear({ ws, h, year, onDone, initialFilter = '' }: { ws: stri
   const [editing, setEditing] = useState<string | null>(null)  // `${month}-${index}` or `new-${month}`
   const [draft, setDraft] = useState<Draft>({ amount: '', category: '', note: '', month: 1 })
   const [catFilter, setCatFilter] = useState<string>(initialFilter)
-  const done = async (msg: string) => { await qc.invalidateQueries({ queryKey: [ws] }); setEditing(null); onDone(msg) }
+  const done = async (msg: string) => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); setEditing(null); onDone(msg) }
   const save = useMutation({
     mutationFn: (it: OtherIncomeItem | null) => {
       const amount = num(draft.amount)

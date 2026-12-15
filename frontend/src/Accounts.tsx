@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Fragment, useMemo, useState } from 'react'
 import { api, fmt, MONTH_SHORT, SERIES, type Accounts, type Bucket } from './api'
+import { qk } from './queryKeys'
 import { Donut } from './charts'
-import { ColorPick, useColor } from './colors'
+import { ColorPick } from './colors'
+import { useColor } from './colorsContext'
 import { AccountsEvolution, Liquidations } from './AccountsExtra'
 import { ErrorText } from './ui'
 
@@ -24,7 +26,7 @@ export function EnableAccounts({ ws, onDone }: { ws: string; onDone: (msg: strin
   const qc = useQueryClient()
   const m = useMutation({
     mutationFn: () => api.enableAccounts(ws),
-    onSuccess: async (r) => { await qc.invalidateQueries({ queryKey: [ws] }); onDone(`Contas ativadas · ${r.recalculated} fórmulas recalculadas`) },
+    onSuccess: async (r) => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); onDone(`Contas ativadas · ${r.recalculated} fórmulas recalculadas`) },
   })
   return (
     <div className="notice" style={{ display: 'flex', gap: 16, alignItems: 'center', justifyContent: 'space-between' }}>
@@ -44,13 +46,13 @@ type Edit = { reforco?: string; rendimento?: string }
 export function AccountsPage({ ws, year, onDone }: { ws: string; year: number; onDone: (msg: string) => void }) {
   const qc = useQueryClient()
   const color = useColor()
-  const q = useQuery({ queryKey: [ws, 'accounts'], queryFn: () => api.accounts(ws) })
+  const q = useQuery({ queryKey: qk.accounts(ws), queryFn: () => api.accounts(ws) })
   const [edits, setEdits] = useState<Record<string, Edit>>({})  // `${account}|${month}`
   const [showInactive, setShowInactive] = useState(false)
   const save = useMutation({
     mutationFn: (items: Parameters<typeof api.setMovements>[1]) => api.setMovements(ws, items),
     onSuccess: async (r, items) => {
-      await qc.invalidateQueries({ queryKey: [ws] })
+      await qc.invalidateQueries({ queryKey: qk.ws(ws) })
       setEdits({})
       onDone(`${items.length} movimento(s) gravados em “Movimentos contas” · ${r.recalculated} fórmulas recalculadas`)
     },
@@ -186,12 +188,12 @@ export function AccountsPage({ ws, year, onDone }: { ws: string; year: number; o
 /** Settings: account types (with the Sumário bucket) and accounts. */
 export function AccountsSettings({ ws, onDone }: { ws: string; onDone: (msg: string) => void }) {
   const qc = useQueryClient()
-  const q = useQuery({ queryKey: [ws, 'accounts'], queryFn: () => api.accounts(ws) })
+  const q = useQuery({ queryKey: qk.accounts(ws), queryFn: () => api.accounts(ws) })
   const [typeForm, setTypeForm] = useState<{ old?: string; name: string; bucket: Bucket } | null>(null)
   const [accForm, setAccForm] = useState<{ old?: string; name: string; type: string; initial: string; note: string } | null>(null)
   const run = useMutation({
     mutationFn: async (f: () => Promise<unknown>) => f(),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: [ws] }); setTypeForm(null); setAccForm(null) },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); setTypeForm(null); setAccForm(null) },
   })
   const go = (f: () => Promise<unknown>, msg: string) => run.mutate(async () => { await f(); onDone(msg) })
   if (q.isLoading) return <section className="card span-12"><div className="empty">A carregar…</div></section>

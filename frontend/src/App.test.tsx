@@ -1,0 +1,46 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from './App'
+import { api, type ExpensesDetail, type Meta } from './api'
+import { ToastProvider } from './Toast'
+
+const pending = () => new Promise<never>(() => {})
+const ws = { id: 'w1', name: 'Casa', created_at: '', updated_at: '', original_filename: null, settings: {} }
+const meta = { workspace: ws, years: [2025, 2026], tabs: [], people: ['A'], today: '2027-01-10' } as Meta
+const expenses: ExpensesDetail = {
+  year: 2026, tab: 'Despesas 26',
+  rows: [{ section: 'regular', group: 'Casa', category: 'Renda', total: 100, months: { 1: { amount: 100, items: [{ expr: '100', amount: 100, note: 'jan' }] } } }],
+} as unknown as ExpensesDetail
+
+function renderApp() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={qc}><ToastProvider><App /></ToastProvider></QueryClientProvider>)
+}
+
+describe('App shell (smoke)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    history.replaceState(null, '', '/#despesas')
+    vi.spyOn(api, 'workspaces').mockResolvedValue({ workspaces: [ws] } as Awaited<ReturnType<typeof api.workspaces>>)
+    vi.spyOn(api, 'meta').mockResolvedValue(meta)
+    vi.spyOn(api, 'expenses').mockResolvedValue(expenses)
+    for (const k of ['summary', 'incomeHistory', 'income', 'categories'] as const) vi.spyOn(api, k).mockReturnValue(pending())
+  })
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('shows the last year with a notice when the current year has no tab', async () => {
+    renderApp()
+    expect(await screen.findByText(/O ano 2027 ainda não existe no ficheiro: estás a ver 2026/)).toBeTruthy()
+    expect((screen.getByLabelText('Ano') as HTMLSelectElement).value).toBe('2026')
+  })
+
+  it('expense matrix cells are buttons that open the cell panel', async () => {
+    renderApp()
+    const cell = await screen.findByRole('button', { name: /^Renda, jan: 100/ })
+    expect(screen.getAllByRole('button', { name: /^Renda, / })).toHaveLength(12)
+    fireEvent.click(cell)
+    expect(cell.getAttribute('aria-pressed')).toBe('true')
+    expect(await screen.findByText(/Renda · jan 2026/)).toBeTruthy()
+  })
+})

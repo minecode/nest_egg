@@ -1,40 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, fmt, MONTH_SHORT, type Goal, type GoalMetric, type TimelineRow } from './api'
-import { GoalPlanChart, goalField, goalPlan, type GoalPlan } from './charts'
+import { qk } from './queryKeys'
+import { GoalPlanChart } from './charts'
+import { goalField, goalPlan, type GoalPlan } from './goalPlan'
+import { goalBadge, goalDateLabel, months, verdict, ymLabel } from './goalText'
 import { ErrorText, Field, Segmented } from './ui'
-
-const months = (n: number) => `${n} ${n === 1 ? 'mês' : 'meses'}`
-const ymLabel = (y: number, m: number) => `${MONTH_SHORT[m - 1]} ${y}`
-
-/** The badge follows the verdict (pace of the last 12 months), so the two never disagree. */
-export function goalBadge(g: Goal, p: GoalPlan) {
-  if (p.current != null && p.current >= g.value) return { label: 'Atingido', icon: '✓', cls: 'ok' }
-  if (p.monthsLeft <= 0) return { label: 'Prazo passou', icon: '✕', cls: 'bad' }
-  const v = verdict(g, p)
-  return v.tone === 'ok' ? { label: 'No caminho', icon: '↗', cls: 'ok' }
-    : v.tone === 'pending' ? { label: 'Atrasado', icon: '!', cls: 'pending' } : { label: 'Fora do caminho', icon: '✕', cls: 'bad' }
-}
-
-export function goalDateLabel(g: Pick<Goal, 'target_date' | 'precision'>) {
-  const d = new Date(g.target_date)
-  if (g.precision === 'ano') return String(d.getFullYear())
-  if (g.precision === 'mes') return `${MONTH_SHORT[d.getMonth()]} ${d.getFullYear()}`
-  return d.toLocaleDateString('pt-PT')
-}
-
-/** The verdict in one line, and its tone: are we getting there in time? */
-function verdict(g: Goal, p: GoalPlan): { tone: 'ok' | 'pending' | 'bad'; text: string } {
-  if (p.current != null && p.current >= g.value) return { tone: 'ok', text: 'Objetivo atingido.' }
-  if (p.monthsLeft <= 0) return { tone: 'bad', text: 'O prazo já passou.' }
-  if (p.pace == null || p.pace <= 0) return { tone: 'bad', text: `Nos últimos 12 meses o valor não subiu: a este ritmo não chegas lá.` }
-  if (p.paceEta && p.paceEtaDiff != null) {
-    const when = ymLabel(p.paceEta.y, p.paceEta.m)
-    if (p.paceEtaDiff <= 0) return { tone: 'ok', text: `Ao ritmo atual chegas lá em ${when}${p.paceEtaDiff < 0 ? `, ${months(-p.paceEtaDiff)} antes do prazo` : ', no prazo'}.` }
-    return { tone: 'pending', text: `Ao ritmo atual só chegas lá em ${when}, ${months(p.paceEtaDiff)} depois do prazo. Faltam ${fmt.eur((p.needed ?? 0) - p.pace)}/mês.` }
-  }
-  return { tone: 'pending', text: 'Ao ritmo atual não chegas lá.' }
-}
 
 export function GoalsPanel({ ws, goals, rows, today }: { ws: string; goals: Goal[]; rows: TimelineRow[]; today: string }) {
   const qc = useQueryClient()
@@ -43,7 +14,7 @@ export function GoalsPanel({ ws, goals, rows, today }: { ws: string; goals: Goal
   const [open, setOpen] = useState<number | null>(goals[0]?.row ?? null)
   const del = useMutation({
     mutationFn: (row: number) => api.deleteGoal(ws, row),
-    onSuccess: () => qc.invalidateQueries({ queryKey: [ws] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.ws(ws) }),
   })
   const selected = goals.find((g) => g.row === open) ?? goals[0]
   const plans = new Map(goals.map((g) => [g.row, goalPlan(g, rows, today)]))
@@ -149,7 +120,7 @@ function GoalForm({ ws, goal, onDone }: { ws: string; goal?: Goal; onDone: () =>
       const body = { name, value: Number(value.replace(/\s/g, '').replace(',', '.')), when, metric, note: note || undefined }
       return goal ? api.updateGoal(ws, goal.row, body) : api.addGoal(ws, body)
     },
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: [ws] }); onDone() },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); onDone() },
   })
   return (
     <form className="form goal-form" onSubmit={(e) => { e.preventDefault(); mut.mutate() }} onClick={(e) => e.stopPropagation()}>

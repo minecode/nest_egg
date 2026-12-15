@@ -1,45 +1,33 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, fmt, MONTH_SHORT, type IrsCheckMonth, type IrsSituation, type Situacao } from './api'
+import { qk } from './queryKeys'
+import { situationShort } from './irsSituationText'
 import { ErrorText } from './ui'
 
-export const SITUACAO_LABEL: Record<Situacao, string> = {
+const SITUACAO_LABEL: Record<Situacao, string> = {
   nao_casado: 'Não casado(a)',
   casado_dois_titulares: 'Casado(a), dois titulares',
   casado_unico_titular: 'Casado(a), único titular',
 }
-const SHORT: Record<Situacao, string> = { nao_casado: 'Não casado', casado_dois_titulares: 'Casado 2 tit.', casado_unico_titular: 'Casado 1 tit.' }
-
-/** Short label of a situation: "Casado 2 tit. · 1 dep. · T. I". */
-export function situationShort(s: Pick<IrsSituation, 'situacao' | 'dependentes' | 'deficiencia'> & { table?: string }) {
-  return `${SHORT[s.situacao]}${s.dependentes ? ` · ${s.dependentes} dep.` : ''}${s.deficiencia ? ' · def.' : ''}${s.table ? ` · T. ${s.table}` : ''}`
-}
-
-/** The situation of `person` in force in (year, month). */
-export function situationAt(entries: IrsSituation[], person: string, year: number, month: number) {
-  return entries.filter((e) => e.person === person && e.year * 12 + e.month <= year * 12 + month)
-    .sort((a, b) => a.year * 12 + a.month - (b.year * 12 + b.month)).at(-1) ?? null
-}
-
 type Row = IrsSituation & { key: number }
 let seq = 0
 
 /** Receitas tab: the household's IRS situation over time (tab "Situação IRS"), one row per change. */
 export function IrsSituationCard({ ws, onDone }: { ws: string; onDone: (msg: string) => void }) {
   const qc = useQueryClient()
-  const q = useQuery({ queryKey: [ws, 'irs-situation'], queryFn: () => api.irsSituation(ws) })
+  const q = useQuery({ queryKey: qk.irsSituation(ws), queryFn: () => api.irsSituation(ws) })
   const [rows, setRows] = useState<Row[] | null>(null)
   const save = useMutation({
     mutationFn: (r: Row[]) => api.setIrsSituation(ws, r.map(({ key: _k, row: _r, table: _t, ...e }) => e)),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: [ws] }); setRows(null); onDone('Situação IRS gravada no separador “Situação IRS”') },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); setRows(null); onDone('Situação IRS gravada no separador “Situação IRS”') },
   })
   if (!q.data) return <section className="card span-12">{q.isLoading ? <div className="empty">A carregar…</div> : <ErrorText error={q.error} />}</section>
   const people = q.data.people
   const list: Row[] = rows ?? q.data.entries.map((e) => ({ ...e, key: ++seq }))
   const edit = (k: number, patch: Partial<IrsSituation>) => setRows(list.map((r) => (r.key === k ? { ...r, ...patch } : r)))
-  const now = new Date()
-  const add = () => setRows([...list, { key: ++seq, year: now.getFullYear(), month: now.getMonth() + 1, person: people[0] ?? '', situacao: 'nao_casado',
-    dependentes: 0, dependentes_deficiencia: 0, deficiencia: false, conjuge_deficiencia: false, note: '' }])
+  const add = () => { const now = new Date(); setRows([...list, { key: ++seq, year: now.getFullYear(), month: now.getMonth() + 1, person: people[0] ?? '', situacao: 'nao_casado',
+    dependentes: 0, dependentes_deficiencia: 0, deficiencia: false, conjuge_deficiencia: false, note: '' }]) }
   const sorted = [...list].sort((a, b) => a.person.localeCompare(b.person) || a.year * 12 + a.month - (b.year * 12 + b.month))
   const dup = new Set(sorted.filter((r, i) => sorted.findIndex((x) => x.person === r.person && x.year === r.year && x.month === r.month) !== i).map((r) => r.key))
   return (
@@ -98,13 +86,13 @@ const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmt.eur(Math
  *  or removed by using the tables' amount. */
 export function IrsCheckCard({ ws, onDone }: { ws: string; onDone: (msg: string) => void }) {
   const qc = useQueryClient()
-  const q = useQuery({ queryKey: [ws, 'irs-check'], queryFn: () => api.irsCheck(ws) })
+  const q = useQuery({ queryKey: qk.irsCheck(ws), queryFn: () => api.irsCheck(ws) })
   const [show, setShow] = useState<'pendentes' | 'acertos'>('pendentes')
   const fix = useMutation({
     mutationFn: ({ items, mode, acerto }: { items: IrsCheckMonth[]; mode: 'acerto' | 'tabela'; acerto?: number }) =>
       api.irsRecalc(ws, items.map((m) => ({ year: m.year, month: m.month, person_index: m.person_index, person: m.person, acerto })), mode),
     onSuccess: async (r, v) => {
-      await qc.invalidateQueries({ queryKey: [ws] })
+      await qc.invalidateQueries({ queryKey: qk.ws(ws) })
       onDone(v.mode === 'acerto'
         ? `Acerto registado em ${r.recalculated_months.length} mês(es): a retenção e o líquido ficaram iguais`
         : `${r.recalculated_months.length} mês(es) com a retenção da tabela; o líquido acompanha`)

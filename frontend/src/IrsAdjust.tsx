@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, fmt, MONTH_SHORT, type IrsCheckMonth } from './api'
+import { qk } from './queryKeys'
 import { ErrorText } from './ui'
 
 const num = (s: string) => {
@@ -21,7 +22,7 @@ export function IrsAdjustEditor({ ws, c, onClose, onDone }: { ws: string; c: Irs
   const save = useMutation({
     mutationFn: (acerto: number) => api.irsRecalc(ws, [{ year: c.year, month: c.month, person_index: c.person_index, person: c.person, acerto, note: note.trim() || undefined }]),
     onSuccess: async (_r, acerto) => {
-      await qc.invalidateQueries({ queryKey: [ws] })
+      await qc.invalidateQueries({ queryKey: qk.ws(ws) })
       onDone(acerto ? `${label}: acerto de IRS ${signed(acerto)} registado` : `${label}: acerto de IRS removido`)
       onClose()
     },

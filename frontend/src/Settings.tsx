@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { AccountsSettings } from './Accounts'
 import { api } from './api'
-import { ColorPick, usePalette } from './colors'
+import { qk } from './queryKeys'
+import { ColorPick } from './colors'
+import { usePalette } from './colorsContext'
 import { ColorsSettings, SavingsRuleSettings } from './SettingsMore'
 import { ProjectionSettings } from './Projection'
 import { PeopleSettings } from './SettingsMore'
@@ -18,7 +20,7 @@ export function SettingsPage({ ws, years, defaultYear, onDone, section = 'catego
 }) {
   const qc = useQueryClient()
   const palette = usePalette()
-  const cats = useQuery({ queryKey: [ws, 'categories'], queryFn: () => api.categories(ws) })
+  const cats = useQuery({ queryKey: qk.categories(ws), queryFn: () => api.categories(ws) })
   const [renaming, setRenaming] = useState<Rename | null>(null)
   const [renameTo, setRenameTo] = useState('')
   const [adding, setAdding] = useState<string | null>(null)  // group name, '__group__' or '__temp__'
@@ -27,7 +29,7 @@ export function SettingsPage({ ws, years, defaultYear, onDone, section = 'catego
   const [tempYear, setTempYear] = useState(defaultYear)
 
   const after = async (msg: string) => {
-    await qc.invalidateQueries({ queryKey: [ws] })
+    await qc.invalidateQueries({ queryKey: qk.ws(ws) })
     setRenaming(null); setAdding(null); setNewName(''); setNewGroup('')
     onDone(msg)
   }

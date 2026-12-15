@@ -1,249 +1,58 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState, type ReactNode } from 'react'
-import { AccountsPage } from './Accounts'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { AddEntryDialog, type Kind } from './AddEntry'
-import { AlertsBanner, type AlertTarget } from './AlertsBanner'
+import { AlertsBanner } from './AlertsBanner'
 import { api } from './api'
-import { BRAND, Icon, Logo, type IconName } from './Brand'
-import { ColorsProvider } from './colors'
-import { AnalysisPage } from './Analysis'
-import { DashboardGeneral, DashboardYear, ExpenseAnalysis, IncomeSummary } from './Dashboard'
-import { ExpensesMatrix } from './Expenses'
-import { GoalsPanel } from './Goals'
-import { IncomeHistoryCards, IrsPage, OtherIncomePage } from './Income'
-import { Payslips } from './Payslips'
-import { SettingsPage, type SettingsSection } from './Settings'
-import { StatementImport } from './Statement'
-import { ThemeSwitch, useTheme } from './theme'
+import { Icon } from './Brand'
+import { ColorsProvider } from './colorsContext'
+import { ErrorBoundary } from './ErrorBoundary'
+import { PageBody } from './Pages'
+import { qk } from './queryKeys'
+import { ADD_KINDS, ADD_LABEL, isYearly, SUBS, TITLES, useRoute } from './routing'
+import { Sidebar } from './Sidebar'
+import { useTheme } from './themePref'
+import { useUndo } from './useUndo'
+import { useWorkspace } from './useWorkspace'
 import { WorkspacesDialog } from './Workspaces'
 
-type Page = 'dashboard' | 'objetivos' | 'receitas' | 'despesas' | 'contas' | 'extrato' | 'definicoes'
-type NavItem = { page: Page; label: string; icon: IconName }
-const NAV: { title?: string; items: NavItem[] }[] = [
-  { items: [{ page: 'dashboard', label: 'Visão geral', icon: 'dashboard' }, { page: 'objetivos', label: 'Objetivos', icon: 'objetivos' }] },
-  { title: 'Dinheiro', items: [
-    { page: 'receitas', label: 'Receitas', icon: 'receitas' },
-    { page: 'despesas', label: 'Despesas', icon: 'despesas' },
-    { page: 'contas', label: 'Contas', icon: 'contas' },
-  ] },
-  { title: 'Ferramentas', items: [{ page: 'extrato', label: 'Importar extrato', icon: 'extrato' }] },
-]
-const PAGES: Page[] = ['dashboard', 'objetivos', 'receitas', 'despesas', 'contas', 'extrato', 'definicoes']
+const addParam = () => new URLSearchParams(location.search).get('add') as Kind | null
 
-/** Sub-pages, shown as tabs under the page title. The first is the default. */
-const SUBS: Partial<Record<Page, [string, string][]>> = {
-  dashboard: [['geral', 'Geral'], ['ano', 'Ano'], ['analise', 'Análise']],
-  receitas: [['resumo', 'Resumo'], ['vencimentos', 'Vencimentos'], ['outras', 'Outras receitas'], ['irs', 'IRS']],
-  despesas: [['tabela', 'Mês a mês'], ['analise', 'Análise']],
-  definicoes: [['categorias', 'Categorias'], ['contas', 'Contas e poupança'], ['pessoas', 'Pessoas'], ['irs', 'Tabelas de IRS'], ['projecao', 'Projeção'], ['aparencia', 'Aparência']],
-}
-const TITLES: Record<Page, [string, string]> = {
-  dashboard: ['Visão geral', 'Onde está o dinheiro, como evoluiu e o ano em números.'],
-  objetivos: ['Objetivos', 'Metas de património com a data e o caminho para lá chegar.'],
-  receitas: ['Receitas', 'Vencimentos, outras receitas e o IRS de cada mês.'],
-  despesas: ['Despesas', 'As despesas do agregado, categoria a categoria.'],
-  contas: ['Contas', 'Saldos, reforços e rendimentos de cada conta.'],
-  extrato: ['Importar extrato', 'Lê o PDF do banco, compara-o com a folha e lança o que falta.'],
-  definicoes: ['Definições', 'Categorias, contas, pessoas, IRS, projeção e aparência.'],
-}
-/** What "+ Adicionar" offers on each page (nothing elsewhere). */
-const ADD_KINDS: Partial<Record<Page, Kind[]>> = { despesas: ['despesa'], receitas: ['salario', 'outra'], dashboard: ['evento'] }
-const ADD_LABEL: Record<Kind, string> = { despesa: 'Despesa', extrato: 'Extrato', salario: 'Vencimento', outra: 'Outra receita', evento: 'Evento' }
-/** Pages (and sub-pages) that depend on the selected year: only these show the year selector. */
-const isYearly = (page: Page, sub: string) =>
-  (page === 'dashboard' && sub === 'ano') || (page === 'receitas' && sub !== 'irs') || page === 'despesas' || page === 'contas'
-const WS_KEY = 'financial-tool:workspace'
-
-type Route = { page: Page; sub: string }
-function parseHash(): Route {
-  const [p, s] = location.hash.slice(1).split('/')
-  if (p === 'patrimonio') return { page: 'dashboard', sub: '' }
-  if (p === 'dashboard' && s === 'resumo') return { page: 'dashboard', sub: 'geral' }
-  if (p === 'vencimentos') return { page: 'receitas', sub: 'vencimentos' }
-  const page = PAGES.includes(p as Page) ? p as Page : 'dashboard'
-  const subs = SUBS[page]
-  return { page, sub: subs ? (subs.some(([k]) => k === s) ? s : subs[0][0]) : '' }
-}
-
+/** Layout and route switch. State lives in hooks (useWorkspace, useRoute, useUndo) and providers
+ *  (main.tsx), so the Phase 2 Folder/Engine/Session providers slot in without growing this file. */
 export default function App() {
   const qc = useQueryClient()
   const [theme, setTheme] = useTheme()
-  const workspaces = useQuery({ queryKey: ['workspaces'], queryFn: api.workspaces })
-  const [ws, setWsState] = useState<string | null>(() => new URLSearchParams(location.search).get('ws') ?? localStorage.getItem(WS_KEY))
-  const setWs = (id: string) => { localStorage.setItem(WS_KEY, id); setWsState(id); setYear(null) }
-  const [year, setYear] = useState<number | null>(null)
-  const [route, setRouteState] = useState<Route>(parseHash)
-  const [focus, setFocus] = useState<AlertTarget | null>(null)
-  const go = (page: Page, sub?: string, f: AlertTarget | null = null) => {
-    const r = { page, sub: sub ?? SUBS[page]?.[0][0] ?? '' }
-    setRouteState(r); setFocus(f)
-    history.replaceState(null, '', `#${page}${r.sub && r.sub !== SUBS[page]?.[0][0] ? `/${r.sub}` : ''}`)
-    window.scrollTo({ top: 0 })
-  }
-  useEffect(() => {
-    const on = () => setRouteState(parseHash())
-    window.addEventListener('hashchange', on)
-    return () => window.removeEventListener('hashchange', on)
-  }, [])
+  const { workspaces, ws, setWs, meta, year, setYear } = useWorkspace()
+  const [add] = useState(addParam)
+  const { route, focus, go } = useRoute(add)
   const { page, sub } = route
-  const addParam = new URLSearchParams(location.search).get('add') as Kind | null
-  const [dialog, setDialog] = useState<'workspaces' | 'add' | null>(addParam && addParam !== 'extrato' ? 'add' : null)
-  const [toast, setToast] = useState<string | null>(null)
+  const [dialog, setDialog] = useState<'workspaces' | 'add' | null>(add && add !== 'extrato' ? 'add' : null)
   const [salaryEdit, setSalaryEdit] = useState<{ month: number; person: number } | null>(null)
-  useEffect(() => { if (addParam === 'extrato') go('extrato') }, [])  // eslint-disable-line react-hooks/exhaustive-deps
+  const { undo, undoPending, notifyWrite } = useUndo(ws)
 
-  // pick a valid workspace
-  useEffect(() => {
-    const list = workspaces.data?.workspaces
-    if (!list) return
-    if (!list.length) { setDialog('workspaces'); return }
-    if (!ws || !list.some((w) => w.id === ws)) setWs(list[0].id)
-  }, [workspaces.data, ws])
-
-  const meta = useQuery({ queryKey: [ws, 'meta'], queryFn: () => api.meta(ws!), enabled: !!ws })
-  useEffect(() => {
-    if (year == null && meta.data?.years.length) {
-      const current = new Date(meta.data.today).getFullYear()
-      setYear(meta.data.years.includes(current) ? current : meta.data.years.at(-1)!)
-    }
-  }, [meta.data, year])
-
-  const on = !!ws && year != null
-  const summary = useQuery({ queryKey: [ws, 'summary', year], queryFn: () => api.summary(ws!, year!), enabled: on })
-  const income = useQuery({ queryKey: [ws, 'income', year], queryFn: () => api.income(ws!, year!), enabled: on && page === 'receitas' && sub === 'vencimentos' })
-  const expenses = useQuery({ queryKey: [ws, 'expenses', year], queryFn: () => api.expenses(ws!, year!), enabled: on && page === 'despesas' })
-  const wide = page === 'dashboard' || page === 'objetivos'
-  const timeline = useQuery({ queryKey: [ws, 'timeline'], queryFn: () => api.timeline(ws!), enabled: !!ws && wide })
-  const goals = useQuery({ queryKey: [ws, 'goals'], queryFn: () => api.goals(ws!), enabled: !!ws && wide })
-  const accounts = useQuery({ queryKey: [ws, 'accounts'], queryFn: () => api.accounts(ws!), enabled: !!ws && page === 'dashboard' })
-  const addKinds = ADD_KINDS[page]
+  // no workspace yet: open the dialog to create one (once per list received; it can be closed)
+  const list = workspaces.data?.workspaces
+  const [setupFor, setSetupFor] = useState<typeof list>(undefined)
+  if (list && list !== setupFor) {
+    setSetupFor(list)
+    if (!list.length) setDialog('workspaces')
+  }
 
   const refresh = useMutation({
     mutationFn: () => api.refresh(ws!),
-    onSuccess: () => qc.invalidateQueries({ queryKey: [ws] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.ws(ws) }),
   })
-  const undo = useMutation({
-    mutationFn: () => api.undo(ws!),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: [ws] }); setToast('Última alteração desfeita.') },
-    onError: (e) => setToast(e instanceof Error ? e.message : String(e)),
-  })
-  useEffect(() => {
-    if (!toast) return
-    const t = setTimeout(() => setToast(null), 7000)
-    return () => clearTimeout(t)
-  }, [toast])
 
+  const addKinds = ADD_KINDS[page]
   const [title, desc] = TITLES[page]
   const yearly = isYearly(page, sub)
   const subs = SUBS[page]
-  const loading = (q: { error: unknown }) => <div className="span-12 empty">{q.error ? String((q.error as Error).message) : 'A carregar…'}</div>
-
-  let body: ReactNode = null
-  if (ws && meta.data) {
-    const s = summary.data
-    switch (page) {
-      case 'dashboard':
-        body = sub === 'analise'
-          ? <div className="grid"><AnalysisPage ws={ws} year={new Date(meta.data.today).getFullYear()} /></div>
-          : sub === 'ano'
-            ? (s ? <DashboardYear s={s} /> : loading(summary))
-            : <DashboardGeneral t={timeline.data} goals={goals.data?.goals ?? []} acc={accounts.data} ws={ws} onGoals={() => go('objetivos')} onProjection={() => go('definicoes', 'projecao')} />
-        break
-      case 'objetivos':
-        body = (
-          <div className="grid">
-            {timeline.data
-              ? <GoalsPanel key={ws} ws={ws} goals={goals.data?.goals ?? []} rows={timeline.data.rows} today={timeline.data.today} />
-              : loading(timeline)}
-          </div>
-        )
-        break
-      case 'receitas':
-        body = (
-          <div className="grid">
-            {sub === 'resumo' && <>{s ? <IncomeSummary s={s} /> : loading(summary)}<IncomeHistoryCards ws={ws} /></>}
-            {sub === 'outras' && <OtherIncomePage key={focus ?? ''} ws={ws} year={year!} onDone={setToast} focus={focus} />}
-            {sub === 'irs' && <IrsPage ws={ws} onDone={setToast} />}
-            {sub === 'vencimentos' && !income.data && loading(income)}
-          </div>
-        )
-        if (sub === 'vencimentos' && income.data) body = (
-          <Payslips d={income.data} ws={ws} focus={focus} todayIso={meta.data.today} onDone={setToast}
-            onEdit={(month, person) => { setSalaryEdit({ month, person }); setDialog('add') }} />
-        )
-        break
-      case 'despesas':
-        body = sub === 'analise'
-          ? <div className="grid">{s ? <ExpenseAnalysis s={s} /> : loading(summary)}</div>
-          : expenses.data
-            ? <ExpensesMatrix key={focus ?? ''} d={expenses.data} ws={ws} onDone={setToast} highlight={focus === 'despesas_sem_nota'} />
-            : loading(expenses)
-        break
-      case 'contas':
-        body = year != null && <AccountsPage key={ws} ws={ws} year={year} onDone={setToast} />
-        break
-      case 'extrato':
-        body = <StatementImport ws={ws} onDone={setToast} />
-        break
-      case 'definicoes':
-        body = (
-          <SettingsPage key={ws} ws={ws} years={meta.data.years} defaultYear={year ?? new Date().getFullYear()} onDone={setToast}
-            section={sub as SettingsSection}
-            appearance={
-              <section className="card span-12">
-                <h3>Tema</h3>
-                <p className="hint">Claro, escuro ou igual ao do sistema operativo. Fica guardado neste browser.</p>
-                <ThemeSwitch pref={theme} onChange={setTheme} labels />
-              </section>
-            } />
-        )
-        break
-    }
-  }
 
   return (
     <ColorsProvider value={{ map: meta.data?.workspace.settings.colors ?? {}, ws }}>
     <div className="shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <Logo />
-          <div>
-            <div className="brand-name">{BRAND.name}</div>
-            <div className="brand-tag">{BRAND.tagline}</div>
-          </div>
-        </div>
-
-        <div className="ws-switch">
-          <label className="sr-only" htmlFor="ws-select">Workspace</label>
-          <select id="ws-select" value={ws ?? ''} onChange={(e) => setWs(e.target.value)}>
-            {workspaces.data?.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </select>
-          <button className="icon-btn" onClick={() => setDialog('workspaces')} title="Workspaces: criar, renomear, descarregar ou substituir ficheiros" aria-label="Gerir workspaces">
-            <Icon name="folder" />
-          </button>
-        </div>
-        {meta.data?.people.length ? <div className="ws-people">{meta.data.people.join(' & ')}</div> : null}
-
-        <nav className="nav" aria-label="Páginas">
-          {NAV.map((g, gi) => (
-            <div className="nav-group" key={gi}>
-              {g.title && <div className="nav-title">{g.title}</div>}
-              {g.items.map((it) => (
-                <button key={it.page} className={`nav-item${page === it.page ? ' active' : ''}`} aria-current={page === it.page ? 'page' : undefined} onClick={() => go(it.page)}>
-                  <Icon name={it.icon} /><span>{it.label}</span>
-                </button>
-              ))}
-            </div>
-          ))}
-        </nav>
-
-        <div className="sidebar-foot">
-          <button className={`nav-item${page === 'definicoes' ? ' active' : ''}`} aria-current={page === 'definicoes' ? 'page' : undefined} onClick={() => go('definicoes')}>
-            <Icon name="definicoes" /><span>Definições</span>
-          </button>
-          <ThemeSwitch pref={theme} onChange={setTheme} />
-        </div>
-      </aside>
+      <Sidebar workspaces={list} ws={ws} onSelectWs={setWs} onManage={() => setDialog('workspaces')} people={meta.data?.people}
+        page={page} go={go} theme={theme} setTheme={setTheme} />
 
       <main className="main">
         <header className="page-head">
@@ -257,7 +66,7 @@ export default function App() {
                 {meta.data?.years.map((y) => <option key={y} value={y}>{y}</option>)}
               </select>
             )}
-            <button className="icon-btn" onClick={() => undo.mutate()} disabled={!ws || undo.isPending} title="Desfazer: repor o ficheiro como estava antes da última alteração" aria-label="Desfazer">
+            <button className="icon-btn" onClick={undo} disabled={!ws || undoPending} title="Desfazer: repor o ficheiro como estava antes da última alteração" aria-label="Desfazer">
               <Icon name="undo" />
             </button>
             <button className={`icon-btn${refresh.isPending ? ' spinning' : ''}`} onClick={() => refresh.mutate()} disabled={!ws || refresh.isPending} title="Voltar a ler o ficheiro" aria-label="Atualizar">
@@ -289,27 +98,23 @@ export default function App() {
         )}
         {workspaces.error && <div className="notice">Não foi possível ligar ao backend: {String(workspaces.error.message)}</div>}
         {meta.error && <div className="notice">{String(meta.error.message)}</div>}
-        {page === 'dashboard' && sub === 'ano' && summary.data && summary.data.warnings.length > 0 && (
-          <div className="notice">Diferenças entre o total da folha e o calculado: {summary.data.warnings.join(' · ')}</div>
+        {ws && meta.data && (
+          <ErrorBoundary key={`${page}|${ws}`}>
+            <PageBody ws={ws} meta={meta.data} year={year} route={route} focus={focus} go={go} notify={notifyWrite}
+              onEditSalary={(month, person) => { setSalaryEdit({ month, person }); setDialog('add') }}
+              theme={theme} setTheme={setTheme} />
+          </ErrorBoundary>
         )}
-        {body}
       </main>
 
-      {dialog === 'workspaces' && workspaces.data && (
-        <WorkspacesDialog workspaces={workspaces.data.workspaces} current={ws} onSelect={setWs} onClose={() => setDialog(null)} />
+      {dialog === 'workspaces' && list && (
+        <WorkspacesDialog workspaces={list} current={ws} onSelect={setWs} onClose={() => setDialog(null)} />
       )}
       {dialog === 'add' && meta.data && ws && (salaryEdit || addKinds) && (
-        <AddEntryDialog ws={ws} meta={meta.data} defaultYear={year ?? new Date().getFullYear()}
-          kinds={salaryEdit ? ['salario'] : addKinds!} initialKind={salaryEdit ? 'salario' : addParam ?? undefined}
+        <AddEntryDialog ws={ws} meta={meta.data} initialYear={salaryEdit ? year ?? undefined : undefined}
+          kinds={salaryEdit ? ['salario'] : addKinds!} initialKind={salaryEdit ? 'salario' : add ?? undefined}
           initialMonth={salaryEdit?.month} initialPerson={salaryEdit?.person}
-          onClose={() => setDialog(null)} onDone={(msg) => setToast(msg)} />
-      )}
-      {toast && (
-        <div className="toast" role="status">
-          <span>{toast}</span>
-          {!toast.startsWith('Última') && <button className="link" onClick={() => { setToast(null); undo.mutate() }}>Desfazer</button>}
-          <button className="icon" onClick={() => setToast(null)} aria-label="Fechar">✕</button>
-        </div>
+          onClose={() => setDialog(null)} onDone={notifyWrite} />
       )}
     </div>
     </ColorsProvider>

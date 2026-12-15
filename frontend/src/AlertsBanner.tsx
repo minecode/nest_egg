@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, fmt } from './api'
+import { qk } from './queryKeys'
 
 export type AlertTarget = 'despesas_sem_nota' | 'receitas_sem_categoria' | 'receitas_sem_descricao' | 'extras_sem_nota'
 
@@ -9,9 +10,9 @@ export type AlertTarget = 'despesas_sem_nota' | 'receitas_sem_categoria' | 'rece
 export function AlertsBanner({ ws, year, today, onGo }: { ws: string; year: number; today: string; onGo: (t: AlertTarget) => void }) {
   const t = new Date(today)
   const past = (m: number) => year < t.getFullYear() || (year === t.getFullYear() && m <= t.getMonth() + 1)
-  const exp = useQuery({ queryKey: [ws, 'expenses', year], queryFn: () => api.expenses(ws, year), retry: false })
-  const hist = useQuery({ queryKey: [ws, 'income-history'], queryFn: () => api.incomeHistory(ws) })
-  const inc = useQuery({ queryKey: [ws, 'income', year], queryFn: () => api.income(ws, year), retry: false })
+  const exp = useQuery({ queryKey: qk.expenses(ws, year), queryFn: () => api.expenses(ws, year), retry: false })
+  const hist = useQuery({ queryKey: qk.incomeHistory(ws), queryFn: () => api.incomeHistory(ws) })
+  const inc = useQuery({ queryKey: qk.income(ws, year), queryFn: () => api.income(ws, year), retry: false })
   const [hidden, setHidden] = useState<string | null>(null)
 
   let expN = 0, expSum = 0

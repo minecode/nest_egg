@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Fragment, useState } from 'react'
 import type { AlertTarget } from './AlertsBanner'
 import { api, fmt, MONTH_SHORT, SERIES, type IncomeDetail } from './api'
-import { useColor } from './colors'
-import { situationShort } from './IrsSituation'
+import { qk } from './queryKeys'
+import { useColor } from './colorsContext'
+import { situationShort } from './irsSituationText'
 import { IrsAdjustEditor } from './IrsAdjust'
 import { ExtrasEditor } from './SalaryExtras'
 import { ErrorText } from './ui'
@@ -23,21 +24,21 @@ export function Payslips({ d, ws, todayIso, onDone, onEdit, focus }: {
   const toggle = useMutation({
     mutationFn: (b: { month: number; person_index: number; recebido: boolean }) => api.setReceived(ws, { year: d.year, ...b }),
     onSuccess: async (_, b) => {
-      await qc.invalidateQueries({ queryKey: [ws] })
+      await qc.invalidateQueries({ queryKey: qk.ws(ws) })
       onDone(`${d.people[b.person_index]} · ${MONTH_SHORT[b.month - 1]} ${d.year}: marcado como ${b.recebido ? 'recebido (y)' : 'por receber (n)'}`)
     },
   })
   const [extrasOf, setExtrasOf] = useState<{ month: number; person: number } | null>(null)
   const [irsOf, setIrsOf] = useState<{ month: number; person: number } | null>(null)
-  const check = useQuery({ queryKey: [ws, 'irs-check'], queryFn: () => api.irsCheck(ws) })
-  const tables = useQuery({ queryKey: [ws, 'irs-tables'], queryFn: () => api.irsTables(ws) })
+  const check = useQuery({ queryKey: qk.irsCheck(ws), queryFn: () => api.irsCheck(ws) })
+  const tables = useQuery({ queryKey: qk.irsTables(ws), queryFn: () => api.irsTables(ws) })
   const checkOf = (month: number, person: string) => check.data?.months.find((m) => m.year === d.year && m.month === month && m.person === person)
   const today = new Date(todayIso)
   const futureReceived = d.payslips.filter((s) => s.status === 'recebido' && s.liquido &&
     (d.year > today.getFullYear() || (d.year === today.getFullYear() && s.month > today.getMonth() + 1))).length
   const fix = useMutation({
     mutationFn: () => api.markFuturePending(ws),
-    onSuccess: async (r) => { await qc.invalidateQueries({ queryKey: [ws] }); onDone(`${r.changed} vencimento(s) futuros marcados como por receber (n) — as projeções não mudam`) },
+    onSuccess: async (r) => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); onDone(`${r.changed} vencimento(s) futuros marcados como por receber (n) — as projeções não mudam`) },
   })
   return (
     <div className="grid">

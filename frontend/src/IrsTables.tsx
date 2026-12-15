@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, fmt, MONTH_SHORT, type IrsBracket, type IrsCheckMonth, type IrsPeriod } from './api'
+import { qk } from './queryKeys'
 import { ErrorText, Field } from './ui'
 
 type Form = { id?: string; name: string; from: string; to: string; factor: string; exceptLast: boolean; copy: string }
@@ -23,14 +24,14 @@ const num = (s: string) => {
  *  applies to; "Aplicar aos vencimentos" writes it into the payslips of that window. */
 export function IrsTablesSettings({ ws, onDone }: { ws: string; onDone: (msg: string) => void }) {
   const qc = useQueryClient()
-  const q = useQuery({ queryKey: [ws, 'irs-tables'], queryFn: () => api.irsTables(ws) })
-  const check = useQuery({ queryKey: [ws, 'irs-check'], queryFn: () => api.irsCheck(ws) })
+  const q = useQuery({ queryKey: qk.irsTables(ws), queryFn: () => api.irsTables(ws) })
+  const check = useQuery({ queryKey: qk.irsCheck(ws), queryFn: () => api.irsCheck(ws) })
   const [form, setForm] = useState<Form | null>(null)
   const [brackets, setBrackets] = useState<Brackets | null>(null)
   const [applying, setApplying] = useState<string | null>(null)
   const m = useMutation({
     mutationFn: async ({ run }: { run: () => Promise<unknown>; msg: string }) => run(),
-    onSuccess: async (_r, v) => { await qc.invalidateQueries({ queryKey: [ws] }); setForm(null); setBrackets(null); setApplying(null); onDone(v.msg) },
+    onSuccess: async (_r, v) => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); setForm(null); setBrackets(null); setApplying(null); onDone(v.msg) },
   })
   const periods = Object.values(q.data ?? {}).sort((a, b) => b.effective_from.localeCompare(a.effective_from))
   const months = check.data?.months ?? []
@@ -134,7 +135,7 @@ export function IrsTablesSettings({ ws, onDone }: { ws: string; onDone: (msg: st
       </section>
 
       {applying && q.data?.[applying] && (
-        <ApplyPanel ws={ws} p={q.data[applying]} months={usedBy(applying)} today={new Date()}
+        <ApplyPanel ws={ws} p={q.data[applying]} months={usedBy(applying)}
           onClose={() => setApplying(null)} onDone={(msg) => { setApplying(null); onDone(msg) }} />
       )}
       {brackets && q.data?.[brackets.id] && (
@@ -151,9 +152,10 @@ export function IrsTablesSettings({ ws, onDone }: { ws: string; onDone: (msg: st
   )
 }
 
-function ApplyPanel({ ws, p, months, today, onClose, onDone }: {
-  ws: string; p: IrsPeriod; months: IrsCheckMonth[]; today: Date; onClose: () => void; onDone: (msg: string) => void
+function ApplyPanel({ ws, p, months, onClose, onDone }: {
+  ws: string; p: IrsPeriod; months: IrsCheckMonth[]; onClose: () => void; onDone: (msg: string) => void
 }) {
+  const [today] = useState(() => new Date())  // when the panel opened
   const qc = useQueryClient()
   const [mode, setMode] = useState<'acerto' | 'tabela'>('acerto')
   const [futureTable, setFutureTable] = useState(true)
@@ -169,7 +171,7 @@ function ApplyPanel({ ws, p, months, today, onClose, onDone }: {
       if (future.length) await api.irsRecalc(ws, future.map(item), 'tabela')
     },
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: [ws] })
+      await qc.invalidateQueries({ queryKey: qk.ws(ws) })
       onDone(`“${p.name}” aplicada a ${months.length} vencimento(s)${netChanges.length ? ` · ${netChanges.length} com retenção e líquido diferentes` : ' · valores da folha iguais'}`)
     },
   })

@@ -2,9 +2,10 @@ import {
   Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, LineChart, Pie, PieChart, ReferenceDot, ReferenceLine,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
-import { useColor, usePalette } from './colors'
+import { useColor, usePalette } from './colorsContext'
 import { useState } from 'react'
-import { fmt, MONTH_SHORT, SERIES, type Goal, type GoalMetric, type IncomeHistory, type Summary, type TimelineRow } from './api'
+import { fmt, MONTH_SHORT, SERIES, type Goal, type IncomeHistory, type Summary, type TimelineRow } from './api'
+import { goalPlan, mix } from './goalPlan'
 import { Segmented } from './ui'
 
 const axis = { stroke: 'var(--text-secondary)', fontSize: 12, tickLine: false, axisLine: false } as const
@@ -388,48 +389,6 @@ export function Donut({ slices, center, height = 220, limit = 7 }: { slices: Sli
   )
 }
 
-const GOAL_FIELDS: Record<GoalMetric, keyof TimelineRow> = {
-  total: 'total', poupanca: 'savings', investimento: 'investments', disponivel: 'available', outras_contas: 'other_accounts',
-}
-export const goalField = (m: GoalMetric) => GOAL_FIELDS[m]
-const mix = (i: number) => ({ y: Math.floor(i / 12), m: (i % 12) + 1 })
-
-export type GoalPlan = {
-  current: number | null; missing: number; monthsLeft: number; needed: number | null; pace: number | null
-  nowIx: number; targetIx: number
-  paceEta: { y: number; m: number } | null; paceEtaDiff: number | null
-  sheetEta: { y: number; m: number } | null
-}
-
-/** Where a goal stands today, from the Sumário timeline: what is missing, the monthly amount that
- *  reaches it on time, the pace of the last 12 months and when each path gets there. */
-export function goalPlan(g: Goal, rows: TimelineRow[], today: string): GoalPlan {
-  const f = GOAL_FIELDS[g.metric]
-  const num = (r?: TimelineRow) => (r ? (r[f] as number | null) : null)
-  const past = rows.filter((r) => !r.is_future && num(r) != null)
-  const last = past.at(-1)
-  const t = new Date(today)
-  const nowIx = last ? last.year * 12 + last.month - 1 : t.getFullYear() * 12 + t.getMonth()
-  const d = new Date(g.target_date)
-  const targetIx = d.getFullYear() * 12 + d.getMonth()
-  const current = num(last)
-  const back = past.length > 1 ? past[Math.max(0, past.length - 13)] : undefined
-  const span = back && last ? (last.year * 12 + last.month) - (back.year * 12 + back.month) : 0
-  const pace = span >= 3 && current != null ? (current - (num(back) ?? 0)) / span : null
-  const missing = Math.max(0, g.value - (current ?? 0))
-  const monthsLeft = targetIx - nowIx
-  const needed = monthsLeft > 0 ? missing / monthsLeft : null
-  let paceEtaIx: number | null = null
-  if (current != null && current >= g.value) paceEtaIx = nowIx
-  else if (pace && pace > 0) paceEtaIx = nowIx + Math.ceil(missing / pace)
-  const hit = rows.find((r) => r.year * 12 + r.month - 1 >= nowIx && (num(r) ?? -Infinity) >= g.value)
-  return {
-    current, missing, monthsLeft, needed, pace, nowIx, targetIx,
-    paceEta: paceEtaIx != null ? mix(paceEtaIx) : null, paceEtaDiff: paceEtaIx != null ? paceEtaIx - targetIx : null,
-    sheetEta: hit ? { y: hit.year, m: hit.month } : null,
-  }
-}
-
 /** A goal from today to its deadline: where the value has been, the sheet's projection, the pace of
  *  the last 12 months carried forward and the steady path that reaches the target on time. */
 export function GoalPlanChart({ g, rows, today, field, height = 300 }: { g: Goal; rows: TimelineRow[]; today: string; field: keyof TimelineRow; height?: number }) {
@@ -442,16 +401,20 @@ export function GoalPlanChart({ g, rows, today, field, height = 300 }: { g: Goal
   const end = Math.min(p.nowIx + 480, Math.max(p.targetIx, etaIx, sheetIx) + 3)
   const reached = p.current != null && p.current >= g.value
   const lab = (i: number) => `${MONTH_SHORT[mix(i).m - 1]} ${String(mix(i).y).slice(2)}`
-  let paceDone = false
+  const paceOf = (i: number) => p.current! + p.pace! * (i - p.nowIx)
+  const showPace = !reached && !!p.pace && p.pace > 0 && p.current != null
+  // the pace line runs from today to the first month it reaches the target (inclusive)
+  let paceEnd = Infinity
+  if (showPace) {
+    for (let i = Math.max(start, p.nowIx); i <= end; i++) {
+      if (paceOf(i) >= g.value) { paceEnd = i; break }
+    }
+  }
   const data = Array.from({ length: Math.max(0, end - start + 1) }, (_, k) => {
     const i = start + k
     const r = byIx.get(i)
     const v = r ? (r[field] as number | null) : null
-    let pace: number | null = null
-    if (!reached && p.pace && p.pace > 0 && i >= p.nowIx && !paceDone && p.current != null) {
-      pace = p.current + p.pace * (i - p.nowIx)
-      if (pace >= g.value) paceDone = true
-    }
+    const pace = showPace && i >= p.nowIx && i <= paceEnd ? paceOf(i) : null
     return {
       i, x: lab(i), name: `${MONTH_SHORT[mix(i).m - 1]} ${mix(i).y}`,
       real: i <= p.nowIx ? v : null,

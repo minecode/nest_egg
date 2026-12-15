@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, fmt, MONTH_SHORT } from './api'
+import { qk } from './queryKeys'
 import { ErrorText } from './ui'
 
 function parse(text: string): number | null {
@@ -14,12 +15,12 @@ function parse(text: string): number | null {
  *  "Disponível" matches what the bank shows. Stored in the "Saldos reais" tab. */
 export function Reconciliation({ ws, year, onDone }: { ws: string; year: number; onDone: (msg: string) => void }) {
   const qc = useQueryClient()
-  const q = useQuery({ queryKey: [ws, 'reconciliation'], queryFn: () => api.reconciliation(ws) })
+  const q = useQuery({ queryKey: qk.reconciliation(ws), queryFn: () => api.reconciliation(ws) })
   const [drafts, setDrafts] = useState<Record<number, string>>({})
   const save = useMutation({
     mutationFn: (items: Parameters<typeof api.setRealBalances>[1]) => api.setRealBalances(ws, items),
     onSuccess: async (_, items) => {
-      await qc.invalidateQueries({ queryKey: [ws] })
+      await qc.invalidateQueries({ queryKey: qk.ws(ws) })
       setDrafts({})
       onDone(`Saldo do banco gravado para ${items.length} mês(es)`)
     },
@@ -83,10 +84,10 @@ export function StatementMonthEnd({ ws, monthEnd, onDone }: {
   ws: string; monthEnd: { year: number; month: number; date: string; balance: number }[]; onDone: (msg: string) => void
 }) {
   const qc = useQueryClient()
-  const rec = useQuery({ queryKey: [ws, 'reconciliation'], queryFn: () => api.reconciliation(ws) })
+  const rec = useQuery({ queryKey: qk.reconciliation(ws), queryFn: () => api.reconciliation(ws) })
   const save = useMutation({
     mutationFn: () => api.setRealBalances(ws, monthEnd.map((m) => ({ year: m.year, month: m.month, account: 'Conta principal', real: m.balance, note: `extrato (${m.date})` }))),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: [ws] }); onDone(`Saldo final de ${monthEnd.length} mês(es) gravado como saldo real da conta principal`) },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); onDone(`Saldo final de ${monthEnd.length} mês(es) gravado como saldo real da conta principal`) },
   })
   if (!monthEnd.length) return null
   const sheet = (y: number, m: number) => rec.data?.rows[rec.data.main].find((r) => r.year === y && r.month === m)?.sheet

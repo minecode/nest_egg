@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
@@ -12,5 +13,10 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/api': apiTarget },
     watch: process.env.VITE_USE_POLLING ? { usePolling: true, interval: 300 } : undefined,
+  },
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.ts'],
+    include: ['src/**/*.test.{ts,tsx}'],
   },
 })

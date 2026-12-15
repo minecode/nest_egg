@@ -1,28 +1,4 @@
-import { useEffect, useState } from 'react'
-
-export type ThemePref = 'light' | 'dark' | 'system'
-const KEY = 'financial-tool:theme'
-const media = () => window.matchMedia('(prefers-color-scheme: dark)')
-
-/** The resolved theme goes on <html data-theme>; index.html sets it before the first paint. */
-function apply(pref: ThemePref) {
-  const dark = pref === 'dark' || (pref === 'system' && media().matches)
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-}
-
-export function useTheme() {
-  const [pref, setPref] = useState<ThemePref>(() => (localStorage.getItem(KEY) as ThemePref) || 'system')
-  useEffect(() => {
-    apply(pref)
-    localStorage.setItem(KEY, pref)
-    if (pref !== 'system') return
-    const m = media()
-    const on = () => apply('system')
-    m.addEventListener('change', on)
-    return () => m.removeEventListener('change', on)
-  }, [pref])
-  return [pref, setPref] as const
-}
+import type { ThemePref } from './themePref'
 
 const OPTIONS: [ThemePref, string, string][] = [
   ['light', 'Claro', 'M12 4V2m0 20v-2m8-8h2M2 12h2m13.66-5.66 1.41-1.41M4.93 19.07l1.41-1.41m0-11.32L4.93 4.93m14.14 14.14-1.41-1.41M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z'],

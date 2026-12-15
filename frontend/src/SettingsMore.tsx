@@ -1,18 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, fmt, MONTH_SHORT, SERIES } from './api'
-import { ColorPick, usePalette } from './colors'
+import { qk } from './queryKeys'
+import { ColorPick } from './colors'
+import { usePalette } from './colorsContext'
 import { ErrorText } from './ui'
 
 /** People with income (one column per person in each 'Receitas AA' month). */
 export function PeopleSettings({ ws, onDone }: { ws: string; onDone: (msg: string) => void }) {
   const qc = useQueryClient()
-  const q = useQuery({ queryKey: [ws, 'people'], queryFn: () => api.people(ws) })
+  const q = useQuery({ queryKey: qk.people(ws), queryFn: () => api.people(ws) })
   const [editing, setEditing] = useState<string | null>(null)  // '' = new
   const [name, setName] = useState('')
   const m = useMutation({
     mutationFn: async (f: () => Promise<unknown>) => f(),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: [ws] }); await qc.invalidateQueries({ queryKey: ['workspaces'] }); setEditing(null) },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); await qc.invalidateQueries({ queryKey: qk.workspaces() }); setEditing(null) },
   })
   const go = (f: () => Promise<unknown>, msg: string) => m.mutate(async () => { await f(); onDone(msg) })
   const people = q.data?.people ?? []
@@ -63,9 +65,9 @@ export function PeopleSettings({ ws, onDone }: { ws: string; onDone: (msg: strin
 /** Every colour in one place. Saved per workspace (not in the xlsx). */
 export function ColorsSettings({ ws, years, defaultYear }: { ws: string; years: number[]; defaultYear: number }) {
   const palette = usePalette()
-  const cats = useQuery({ queryKey: [ws, 'categories'], queryFn: () => api.categories(ws) })
-  const people = useQuery({ queryKey: [ws, 'people'], queryFn: () => api.people(ws) })
-  const acc = useQuery({ queryKey: [ws, 'accounts'], queryFn: () => api.accounts(ws) })
+  const cats = useQuery({ queryKey: qk.categories(ws), queryFn: () => api.categories(ws) })
+  const people = useQuery({ queryKey: qk.people(ws), queryFn: () => api.people(ws) })
+  const acc = useQuery({ queryKey: qk.accounts(ws), queryFn: () => api.accounts(ws) })
   const tempYears = years.filter((y) => String(y) in (cats.data?.temporary ?? {}))
   const [year, setYear] = useState(tempYears.includes(defaultYear) ? defaultYear : tempYears.at(-1) ?? defaultYear)
   const groups = (cats.data?.groups ?? []).filter((g) => g.name)
@@ -114,10 +116,10 @@ export function ColorsSettings({ ws, years, defaultYear }: { ws: string; years: 
 /** Configurações A5/B5: the automatic transfer to savings, for the projection. */
 export function SavingsRuleSettings({ ws, onDone }: { ws: string; onDone: (msg: string) => void }) {
   const qc = useQueryClient()
-  const q = useQuery({ queryKey: [ws, 'savings-rule'], queryFn: () => api.savingsRule(ws) })
+  const q = useQuery({ queryKey: qk.savingsRule(ws), queryFn: () => api.savingsRule(ws) })
   const [form, setForm] = useState<{ threshold: string; amount: string; active: boolean } | null>(null)
   const [account, setAccount] = useState<string | null>(null)
-  const after = async (msg: string) => { await qc.invalidateQueries({ queryKey: [ws] }); setForm(null); onDone(msg) }
+  const after = async (msg: string) => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); setForm(null); onDone(msg) }
   const save = useMutation({
     mutationFn: (b: { threshold: number; amount: number; active: boolean }) => api.updateSavingsRule(ws, b),
     onSuccess: () => after('Regra da poupança atualizada (Configurações A5/B5/C5) — a projeção foi recalculada'),

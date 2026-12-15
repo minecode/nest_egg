@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { api, fmt, MONTH_SHORT, type StatementItem, type StatementResult, type StatementStatus, type StatementTx } from './api'
+import { qk } from './queryKeys'
 import { StatementMonthEnd } from './Reconciliation'
 import { ErrorText, Field, Segmented } from './ui'
 
@@ -33,7 +34,7 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
   const [choices, setChoices] = useState<Record<number, Choice>>({})
   const [notes, setNotes] = useState<Record<number, NoteChoice>>({})
   const [incomes, setIncomes] = useState<Record<number, IncomeChoice>>({})
-  const history = useQuery({ queryKey: [ws, 'income-history'], queryFn: () => api.incomeHistory(ws) })
+  const history = useQuery({ queryKey: qk.incomeHistory(ws), queryFn: () => api.incomeHistory(ws) })
   const incomeCats = history.data?.categories ?? []
 
   const read = useMutation({
@@ -66,7 +67,7 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
       return { date: t.date, description: t.description, amount: t.amount, year: t.year, month: c.month, category, section, note: c.note }
     })),
     onSuccess: async (r) => {
-      await qc.invalidateQueries({ queryKey: [ws] })
+      await qc.invalidateQueries({ queryKey: qk.ws(ws) })
       onDone(`${r.added.length} despesa(s) do extrato adicionadas · ${r.recalculated} fórmulas recalculadas`)
       read.mutate()  // re-reconcile: the added ones now show as registered
     },
@@ -79,7 +80,7 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
       category: t.match!.category!, index: t.match!.index!, expected: t.match!.amount, note: notes[t.id].note.trim(),
     }))),
     onSuccess: async (r) => {
-      await qc.invalidateQueries({ queryKey: [ws] })
+      await qc.invalidateQueries({ queryKey: qk.ws(ws) })
       onDone(`Descrição adicionada a ${r.updated} despesa(s)${r.skipped.length ? ` · ${r.skipped.length} ignorada(s) porque mudaram na folha` : ''}`)
       read.mutate()
     },
@@ -98,7 +99,7 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
       }),
     }),
     onSuccess: async (r) => {
-      await qc.invalidateQueries({ queryKey: [ws] })
+      await qc.invalidateQueries({ queryKey: qk.ws(ws) })
       onDone(`${r.added?.length ?? 0} receita(s) adicionada(s) a “Outras receitas”${r.updated ? ` · ${r.updated} categorizada(s)` : ''}`)
       read.mutate()
     },
@@ -118,7 +119,7 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
       category: t.match!.category!, index: t.match!.index!, expected: t.match!.amount, amount: Math.abs(t.amount),
     }),
     onSuccess: async (_r, t) => {
-      await qc.invalidateQueries({ queryKey: [ws] })
+      await qc.invalidateQueries({ queryKey: qk.ws(ws) })
       onDone(`${t.match!.category} de ${MONTH_SHORT[t.match!.month - 1]}: ${fmt.eur(t.match!.amount)} → ${fmt.eur(Math.abs(t.amount))}`)
       read.mutate()
     },
@@ -236,7 +237,7 @@ function IncomeMoves({ ws, res, cats, onDone }: { ws: string; res: StatementResu
       income_category: sel[t.id].cat || undefined, merchant: t.merchant,
     }))),
     onSuccess: async (r) => {
-      await qc.invalidateQueries({ queryKey: [ws] })
+      await qc.invalidateQueries({ queryKey: qk.ws(ws) })
       onDone(`${r.moved.length} valor(es) passaram de despesa negativa para “Outras receitas” · total de despesas e de receitas sobem o mesmo, a poupança não muda`)
     },
   })

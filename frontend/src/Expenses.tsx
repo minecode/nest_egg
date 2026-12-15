@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { api, fmt, MONTH_SHORT, type ExpensesDetail, type WriteResult } from './api'
+import { qk } from './queryKeys'
 import { ErrorText } from './ui'
 
 type Section = 'regular' | 'temporaria'
@@ -45,10 +46,12 @@ export function ExpensesMatrix({ d, ws, onDone, highlight = false }: { d: Expens
             const c = r.months[String(m)]
             const isSel = sel?.cat === r.category && sel.section === section && sel.month === m
             return (
-              <td key={m} className={`cell${!c ? ' zero' : ''}${c && c.amount < 0 ? ' neg' : ''}${isSel ? ' sel' : ''}${mark && unnamed(c) ? ` unnamed${unnamed(c) === c!.items!.length ? ' all' : ''}` : ''}`}
-                onClick={() => setSel({ cat: r.category, section, month: m })}
-                title={c?.items ? `${c.items.length} movimento(s)${unnamed(c) ? ` · ${unnamed(c)} sem nota/referência — clica para a juntar` : ''}` : 'Clica para adicionar'}>
-                {c ? fmt.num(c.amount) : '—'}
+              <td key={m} className={`cell${!c ? ' zero' : ''}${c && c.amount < 0 ? ' neg' : ''}${isSel ? ' sel' : ''}${mark && unnamed(c) ? ` unnamed${unnamed(c) === c!.items!.length ? ' all' : ''}` : ''}`}>
+                <button type="button" className="cell-btn" onClick={() => setSel({ cat: r.category, section, month: m })} aria-pressed={isSel}
+                  aria-label={`${r.category}, ${MONTH_SHORT[m - 1]}: ${c ? fmt.num(c.amount) : 'sem valor'}`}
+                  title={c?.items ? `${c.items.length} movimento(s)${unnamed(c) ? ` · ${unnamed(c)} sem nota/referência — clica para a juntar` : ''}` : 'Clica para adicionar'}>
+                  {c ? fmt.num(c.amount) : '—'}
+                </button>
               </td>
             )
           })}
@@ -111,7 +114,7 @@ function CellPanel({ ws, d, sel, group, amount, items, onDone, onClose }: {
   const [adding, setAdding] = useState(!items?.length)
   const where = `${sel.cat} · ${MONTH_SHORT[sel.month - 1]} ${d.year}`
   const finish = async (msg: string, r: WriteResult) => {
-    await qc.invalidateQueries({ queryKey: [ws] })
+    await qc.invalidateQueries({ queryKey: qk.ws(ws) })
     setEditing(null)
     setCopying(null)
     onDone(`${msg} · ${r.recalculated} fórmulas recalculadas`)

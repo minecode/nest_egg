@@ -4,7 +4,8 @@ import {
   Bar, CartesianGrid, Cell, ComposedChart, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import { api, fmt, MONTH_SHORT, SERIES, type Analytics, type AnalyticsMonth } from './api'
-import { useColor } from './colors'
+import { qk } from './queryKeys'
+import { useColor } from './colorsContext'
 import { Legend } from './charts'
 import { Section } from './Dashboard'
 import { Segmented } from './ui'
@@ -153,7 +154,7 @@ const axis = { stroke: 'var(--text-secondary)', fontSize: 12, tickLine: false, a
  *  months) against the same period last year or the period before, by category and by source, plus
  *  the forecast to the end of the year. */
 export function AnalysisPage({ ws, year }: { ws: string; year: number }) {
-  const q = useQuery({ queryKey: [ws, 'analytics'], queryFn: () => api.analytics(ws) })
+  const q = useQuery({ queryKey: qk.analytics(ws), queryFn: () => api.analytics(ws) })
   if (!q.data) return <div className="span-12 empty">{q.error ? String((q.error as Error).message) : 'A carregar a análise…'}</div>
   return <Analysis key={year} a={q.data} year={year} />
 }

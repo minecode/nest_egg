@@ -1,5 +1,3 @@
-export const BRAND = { name: 'Pé-de-meia', tagline: 'Finanças da casa' }
-
 /** The mark: three rising coins inside a rounded square, in the accent colour. */
 export function Logo({ size = 32 }: { size?: number }) {
   return (

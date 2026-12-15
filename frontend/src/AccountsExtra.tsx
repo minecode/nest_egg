@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, fmt, MONTH_SHORT, SERIES, type Accounts, type LiqKind, type Movement, type OtherIncomeItem } from './api'
+import { qk } from './queryKeys'
 import { Legend } from './charts'
-import { useColor } from './colors'
+import { useColor } from './colorsContext'
 import { ErrorText, Field, Segmented } from './ui'
 
 const axis = { stroke: 'var(--text-secondary)', fontSize: 12, tickLine: false, axisLine: false } as const
@@ -62,11 +63,8 @@ export function AccountsEvolution({ acc, year }: { acc: Accounts; year: number }
   } else {
     const a = acc.accounts.find((x) => x.name === sel)!
     const pts = acc.balances[a.name] ?? []
-    let capital = a.initial
-    const all = pts.map((p) => {
-      capital += p.reforco + p.liquidacao
-      return { ...p, capital }
-    })
+    const all: (typeof pts[number] & { capital: number })[] = []
+    for (const p of pts) all.push({ ...p, capital: (all.at(-1)?.capital ?? a.initial) + p.reforco + p.liquidacao })
     const own = Math.min(...pts.filter((p) => p.saldo || p.reforco || p.rendimento || p.liquidacao).map((p) => ixOf(p.year, p.month)), nowIx)
     const data = all.filter((p) => inRange(p.year, p.month) && ixOf(p.year, p.month) >= own - 1).map((p) => ({
       x: lab(p.year, p.month), name: `${MONTH_SHORT[p.month - 1]} ${p.year}`,
@@ -172,7 +170,7 @@ export function Liquidations({ acc, ws, year, onDone }: { acc: Accounts; ws: str
   const [draft, setDraft] = useState<LiqDraft | null>(null)
   const del = useMutation({
     mutationFn: (row: number) => api.deleteLiquidation(ws, row),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: [ws] }); onDone('Liquidação removida') },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); onDone('Liquidação removida') },
   })
   // a transfer is shown once, from its source (the row with the negative reforço)
   const list = acc.movements.filter((m) => m.kind && m.year === year && !(m.kind === 'transferencia' && m.reforco > 0))
@@ -241,7 +239,7 @@ function LiqForm({ acc, ws, year, init, onDone, onClose }: {
   const [target, setTarget] = useState(init.target)
   const [link, setLink] = useState(init.link)
   const [note, setNote] = useState(init.note)
-  const hist = useQuery({ queryKey: [ws, 'income-history'], queryFn: () => api.incomeHistory(ws), enabled: kind === 'receita' })
+  const hist = useQuery({ queryKey: qk.incomeHistory(ws), queryFn: () => api.incomeHistory(ws), enabled: kind === 'receita' })
   const items = (hist.data?.items ?? []).filter((i) => i.year === year && !i.is_future && i.amount > 0)
     .sort((a, b) => Math.abs(a.month - month) - Math.abs(b.month - month) || b.amount - a.amount)
   const itemText = (i: OtherIncomeItem) => `${MONTH_SHORT[i.month - 1]} · ${[i.category, i.description ?? i.note].filter(Boolean).join(' · ') || 'sem descrição'} · ${fmt.eur(i.amount)}`
@@ -260,7 +258,7 @@ function LiqForm({ acc, ws, year, init, onDone, onClose }: {
       return editing ? api.updateLiquidation(ws, init.row!, body) : api.addLiquidation(ws, body)
     },
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: [ws] })
+      await qc.invalidateQueries({ queryKey: qk.ws(ws) })
       onDone(editing
         ? `Liquidação atualizada: ${fmt.eur(value)} de ${account} (${KIND_LABEL[kind].toLowerCase()}) em ${MONTH_SHORT[month - 1]} ${year}`
         : `${fmt.eur(value)} liquidados de ${account} (${KIND_LABEL[kind].toLowerCase()}) em ${MONTH_SHORT[month - 1]} ${year}`)

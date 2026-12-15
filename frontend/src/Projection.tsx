@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, MONTH_SHORT, type Projection, type Timeline } from './api'
+import { qk } from './queryKeys'
 import { ErrorText, Field } from './ui'
 
 const HORIZONS = [2035, 2040, 2045, 2050, 2060, 2070]
@@ -9,7 +10,7 @@ function useSaveProjection(ws: string, onDone?: () => void) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (p: Projection) => api.setProjection(ws, p),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: [ws] }); onDone?.() },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); onDone?.() },
   })
 }
 
@@ -39,7 +40,7 @@ const num = (s: string) => Number(s.replace(/\s|%/g, '').replace(',', '.'))
 
 /** Definições › Projeção: horizon and the yearly assumptions after the end of the sheet. */
 export function ProjectionSettings({ ws, onDone }: { ws: string; onDone: (msg: string) => void }) {
-  const q = useQuery({ queryKey: [ws, 'timeline'], queryFn: () => api.timeline(ws) })
+  const q = useQuery({ queryKey: qk.timeline(ws), queryFn: () => api.timeline(ws) })
   const [form, setForm] = useState<Record<string, string> | null>(null)
   const save = useSaveProjection(ws, () => { setForm(null); onDone('Projeção atualizada') })
   const t = q.data

@@ -1,22 +1,11 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, fmt, type SalaryExtra } from './api'
+import { qk } from './queryKeys'
+import { fromRows, toRows, type ExtraRow } from './salaryExtraRows'
 import { ErrorText } from './ui'
 
-export type ExtraRow = { amount: string; note: string }
-
-export const toRows = (items: SalaryExtra[]): ExtraRow[] =>
-  items.map((i) => ({ amount: String(i.amount).replace('.', ','), note: i.note ?? '' }))
-
-const num = (s: string) => {
-  const n = Number(s.replace(/\s/g, '').replace(',', '.'))
-  return Number.isFinite(n) ? n : null
-}
-
-export const fromRows = (rows: ExtraRow[]): SalaryExtra[] =>
-  rows.map((r) => ({ amount: num(r.amount) ?? 0, note: r.note.trim() || null })).filter((r) => r.amount !== 0)
-
-export const SUGGESTIONS = ['Subsídio de refeição', 'Subsídio de férias', 'Subsídio de Natal', 'Prémio', 'Horas extra', 'Acerto']
+const SUGGESTIONS = ['Subsídio de refeição', 'Subsídio de férias', 'Subsídio de Natal', 'Prémio', 'Horas extra', 'Acerto']
 
 /** List editor for the extra amounts of a payslip (subsídios, prémios, acertos). */
 export function ExtrasList({ rows, onChange }: { rows: ExtraRow[]; onChange: (rows: ExtraRow[]) => void }) {
@@ -47,7 +36,7 @@ export function ExtrasEditor({ ws, year, month, personIndex, person, items, onCl
   const m = useMutation({
     mutationFn: () => api.setSalaryExtras(ws, { year, month, person_index: personIndex, extras: fromRows(rows) }),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: [ws] })
+      await qc.invalidateQueries({ queryKey: qk.ws(ws) })
       onDone(`${person}: valores extra gravados (${fmt.eur(total)})`)
       onClose()
     },

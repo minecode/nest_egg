@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { api, fmt, MONTH_SHORT, periodFor, type Meta, type Situacao, type WriteResult } from './api'
-import { situationAt } from './IrsSituation'
-import { ExtrasList, fromRows, toRows, type ExtraRow } from './SalaryExtras'
+import { qk } from './queryKeys'
+import { situationAt } from './irsSituationText'
+import { defaultEntryPeriod, entryYearOptions } from './period'
+import { fromRows, toRows, type ExtraRow } from './salaryExtraRows'
+import { ExtrasList } from './SalaryExtras'
 import { StatementImport } from './Statement'
 import { ErrorText, Field, Modal, Segmented } from './ui'
 
@@ -25,18 +28,21 @@ function num(text: string): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-export function AddEntryDialog({ ws, meta, defaultYear, kinds, initialKind, initialMonth, initialPerson, onClose, onDone }: {
-  ws: string; meta: Meta; defaultYear: number; kinds: Kind[]; initialKind?: Kind; initialMonth?: number; initialPerson?: number
+/** `initialYear`/`initialMonth` are an explicit choice (editing a payslip of the year on screen);
+ *  otherwise a new entry goes to the current month of the current year (defaultEntryPeriod). */
+export function AddEntryDialog({ ws, meta, initialYear, kinds, initialKind, initialMonth, initialPerson, onClose, onDone }: {
+  ws: string; meta: Meta; initialYear?: number; kinds: Kind[]; initialKind?: Kind; initialMonth?: number; initialPerson?: number
   onClose: () => void; onDone: (message: string) => void
 }) {
-  const today = new Date(meta.today)
+  const [start] = useState(() => defaultEntryPeriod(meta.today, meta.years, { year: initialYear, month: initialMonth }))
   const [kind, setKind] = useState<Kind>(initialKind && kinds.includes(initialKind) ? initialKind : kinds[0])
-  const [year, setYear] = useState(defaultYear)
-  const [month, setMonth] = useState(initialMonth ?? (defaultYear === today.getFullYear() ? today.getMonth() + 1 : 1))
+  const [year, setYear] = useState(start.year)
+  const [month, setMonth] = useState(start.month)
+  const yearExists = meta.years.includes(year)
   const qc = useQueryClient()
 
   const done = async (msg: string, r?: WriteResult) => {
-    await qc.invalidateQueries({ queryKey: [ws] })
+    await qc.invalidateQueries({ queryKey: qk.ws(ws) })
     onDone(msg + (r ? ` · ${r.recalculated} fórmulas recalculadas` : ''))
     onClose()
   }
@@ -48,7 +54,9 @@ export function AddEntryDialog({ ws, meta, defaultYear, kinds, initialKind, init
       {kind !== 'extrato' && <div className="row-2" style={{ marginTop: 14 }}>
         <Field label="Ano">
           <select value={year} onChange={(e) => setYear(Number(e.target.value))}>
-            {meta.years.map((y) => <option key={y} value={y}>{y}</option>)}
+            {entryYearOptions(meta.years, start.year).map((y) => (
+              <option key={y} value={y}>{y}{meta.years.includes(y) ? '' : ' (não existe no ficheiro)'}</option>
+            ))}
           </select>
         </Field>
         <Field label="Mês">
@@ -57,18 +65,32 @@ export function AddEntryDialog({ ws, meta, defaultYear, kinds, initialKind, init
           </select>
         </Field>
       </div>}
+      {kind !== 'extrato' && !yearExists && <MissingYear year={year} lastYear={meta.years.at(-1)} />}
+      {kind !== 'extrato' && yearExists && <>
       {kind === 'despesa' && <ExpenseForm ws={ws} year={year} month={month} onDone={done} />}
       {kind === 'salario' && <SalaryForm ws={ws} meta={meta} year={year} month={month} initialPerson={initialPerson} onDone={done} />}
       {kind === 'outra' && <OtherIncomeForm ws={ws} year={year} month={month} onDone={done} />}
       {kind === 'evento' && <EventForm ws={ws} year={year} month={month} onDone={done} />}
+      </>}
     </Modal>
+  )
+}
+
+/** Writing is blocked for a year the file has no tabs for: never redirected to another year (P0-12). */
+function MissingYear({ year, lastYear }: { year: number; lastYear?: number }) {
+  return (
+    <div className="notice" role="alert" style={{ marginTop: 14 }}>
+      <b>O ano {year} ainda não existe no ficheiro.</b> Para registar movimentos de {year}, acrescenta ao ficheiro os
+      separadores de {year}{lastYear ? ` (por exemplo, a partir dos de ${lastYear})` : ''} e carrega em Atualizar.
+      Para registar noutro ano, escolhe-o acima.
+    </div>
   )
 }
 
 type Done = (msg: string, r?: WriteResult) => void
 
 function ExpenseForm({ ws, year, month, onDone }: { ws: string; year: number; month: number; onDone: Done }) {
-  const detail = useQuery({ queryKey: [ws, 'expenses', year], queryFn: () => api.expenses(ws, year) })
+  const detail = useQuery({ queryKey: qk.expenses(ws, year), queryFn: () => api.expenses(ws, year) })
   const [section, setSection] = useState<'regular' | 'temporaria'>('regular')
   const [category, setCategory] = useState('')
   const [newCat, setNewCat] = useState('')
@@ -76,7 +98,11 @@ function ExpenseForm({ ws, year, month, onDone }: { ws: string; year: number; mo
   const [note, setNote] = useState('')
   const rows = useMemo(() => detail.data?.rows.filter((r) => r.section === section) ?? [], [detail.data, section])
   const groups = useMemo(() => [...new Set(rows.map((r) => r.group ?? ''))], [rows])
-  useEffect(() => { setCategory(rows[0]?.category ?? '') }, [rows])
+  const [rowsSeen, setRowsSeen] = useState<typeof rows | null>(null)
+  if (rowsSeen !== rows) {  // the list changed (data loaded, other section): start at its first category
+    setRowsSeen(rows)
+    setCategory(rows[0]?.category ?? '')
+  }
   const current = rows.find((r) => r.category === category)?.months[String(month)]
 
   const m = useMutation({
@@ -154,41 +180,55 @@ function SalaryForm({ ws, meta, year, month, initialPerson, onDone }: { ws: stri
   const [untilOn, setUntilOn] = useState(false)
   const [untilYear, setUntilYear] = useState(year)
   const [untilMonth, setUntilMonth] = useState(12)
-  useEffect(() => { if (untilYear < year) setUntilYear(year) }, [year, untilYear])
-  const incomeQ = useQuery({ queryKey: [ws, 'income', year], queryFn: () => api.income(ws, year) })
+  if (untilYear < year) setUntilYear(year)
+  const incomeQ = useQuery({ queryKey: qk.income(ws, year), queryFn: () => api.income(ws, year) })
   const currentSlip = incomeQ.data?.payslips.find((p) => p.month === month && p.person === personName)
   const lastYear = Math.max(...meta.years)
-  useEffect(() => {  // start from what the sheet has for this person/month
-    if (!currentSlip) return
-    setRecebido(currentSlip.recebido !== false)
-    setNet(currentSlip.liquido != null ? String(currentSlip.liquido).replace('.', ',') : '')
-    if (currentSlip.base) setGross(String(currentSlip.base).replace('.', ','))
-    if (currentSlip.duodecimos != null) setDuodecimos(currentSlip.duodecimos)
-    if (currentSlip.taxa_ss != null) setTaxaSs(String(Math.round(currentSlip.taxa_ss * 10000) / 100))
-    setExtras(toRows(currentSlip.extra_items ?? []))
-  }, [currentSlip?.month, currentSlip?.person, currentSlip?.liquido, currentSlip?.recebido])
+  // State adjusted while rendering when its source changes (instead of effects: no extra render pass).
+  // The blocks keep the order the effects had, so on the first render the profile wins over the slip.
+  const slipKey = `${currentSlip?.month}|${currentSlip?.person}|${currentSlip?.liquido}|${currentSlip?.recebido}`
+  const [slipSeen, setSlipSeen] = useState<string | null>(null)
+  if (slipSeen !== slipKey) {  // start from what the sheet has for this person/month
+    setSlipSeen(slipKey)
+    if (currentSlip) {
+      setRecebido(currentSlip.recebido !== false)
+      setNet(currentSlip.liquido != null ? String(currentSlip.liquido).replace('.', ',') : '')
+      if (currentSlip.base) setGross(String(currentSlip.base).replace('.', ','))
+      if (currentSlip.duodecimos != null) setDuodecimos(currentSlip.duodecimos)
+      if (currentSlip.taxa_ss != null) setTaxaSs(String(Math.round(currentSlip.taxa_ss * 10000) / 100))
+      setExtras(toRows(currentSlip.extra_items ?? []))
+    }
+  }
 
-  useEffect(() => {  // load the saved profile when switching person
-    const p = meta.workspace.settings.irs_profiles?.[personName]
-    if (!p) return
-    setGross(p.gross ? String(p.gross) : '')
-    setSituacao(p.situacao ?? situationOfTable(p.table)); setDeficiencia(p.deficiencia ?? ['IV', 'V', 'VI', 'VII'].includes(p.table ?? ''))
-    setDependentes(p.dependentes); setDepDef(p.dependentes_deficiencia ?? 0); setConjDef(p.conjuge_deficiencia ?? false)
-    setDuodecimos(p.duodecimos); setTaxaSs(String(p.taxa_ss * 100))
-  }, [personName, meta.workspace.settings.irs_profiles])
+  const profiles = meta.workspace.settings.irs_profiles
+  const [profileSeen, setProfileSeen] = useState<{ person: string; profiles: typeof profiles } | null>(null)
+  if (!profileSeen || profileSeen.person !== personName || profileSeen.profiles !== profiles) {  // load the saved profile when switching person
+    setProfileSeen({ person: personName, profiles })
+    const p = profiles?.[personName]
+    if (p) {
+      setGross(p.gross ? String(p.gross) : '')
+      setSituacao(p.situacao ?? situationOfTable(p.table)); setDeficiencia(p.deficiencia ?? ['IV', 'V', 'VI', 'VII'].includes(p.table ?? ''))
+      setDependentes(p.dependentes); setDepDef(p.dependentes_deficiencia ?? 0); setConjDef(p.conjuge_deficiencia ?? false)
+      setDuodecimos(p.duodecimos); setTaxaSs(String(p.taxa_ss * 100))
+    }
+  }
 
   // the situation in force this month (tab "Situação IRS") wins over the saved profile
-  const sitQ = useQuery({ queryKey: [ws, 'irs-situation'], queryFn: () => api.irsSituation(ws) })
+  const sitQ = useQuery({ queryKey: qk.irsSituation(ws), queryFn: () => api.irsSituation(ws) })
   const inForce = sitQ.data ? situationAt(sitQ.data.entries, personName, year, month) : null
-  useEffect(() => {
-    if (!inForce) return
-    setSituacao(inForce.situacao); setDeficiencia(inForce.deficiencia); setDependentes(inForce.dependentes)
-    setDepDef(inForce.dependentes_deficiencia); setConjDef(inForce.conjuge_deficiencia)
-  }, [inForce?.year, inForce?.month, inForce?.person, sitQ.dataUpdatedAt])
+  const inForceKey = `${inForce?.year}|${inForce?.month}|${inForce?.person}|${sitQ.dataUpdatedAt}`
+  const [inForceSeen, setInForceSeen] = useState<string | null>(null)
+  if (inForceSeen !== inForceKey) {
+    setInForceSeen(inForceKey)
+    if (inForce) {
+      setSituacao(inForce.situacao); setDeficiencia(inForce.deficiencia); setDependentes(inForce.dependentes)
+      setDepDef(inForce.dependentes_deficiencia); setConjDef(inForce.conjuge_deficiencia)
+    }
+  }
   const situationEdited = !!inForce && (inForce.situacao !== situacao || inForce.dependentes !== dependentes || inForce.deficiencia !== deficiencia
     || inForce.dependentes_deficiencia !== Math.min(depDef, dependentes) || (situacao === 'casado_unico_titular' && inForce.conjuge_deficiencia !== conjDef))
 
-  const tables = useQuery({ queryKey: [ws, 'irs-tables'], queryFn: () => api.irsTables(ws) })
+  const tables = useQuery({ queryKey: qk.irsTables(ws), queryFn: () => api.irsTables(ws) })
   const period = tables.data ? periodFor(tables.data, year, month) : null
   const extraItems = fromRows(extras)
   const extraTotal = extraItems.reduce((a, x) => a + x.amount, 0)
@@ -197,7 +237,7 @@ function SalaryForm({ ws, meta, year, month, initialPerson, onDone }: { ws: stri
     conjuge_deficiencia: situacao === 'casado_unico_titular' && conjDef }
   const simInput = useDebounced({ gross: num(gross), year, month, ...irsOpts, duodecimos, taxa_ss: (num(taxaSs) ?? 11) / 100, outros: extraTotal, ws })
   const sim = useQuery({
-    queryKey: ['simulate', simInput],
+    queryKey: qk.simulate(simInput),
     queryFn: () => api.simulate(simInput),
     enabled: mode === 'bruto' && !!simInput.gross && simInput.gross > 0,
   })
@@ -332,7 +372,7 @@ function OtherIncomeForm({ ws, year, month, onDone }: { ws: string; year: number
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
   const [category, setCategory] = useState('')
-  const history = useQuery({ queryKey: [ws, 'income-history'], queryFn: () => api.incomeHistory(ws) })
+  const history = useQuery({ queryKey: qk.incomeHistory(ws), queryFn: () => api.incomeHistory(ws) })
   const m = useMutation({
     mutationFn: () => api.addOtherIncome(ws, { year, month, amount: num(amount)!, note: note || undefined, category: category || undefined }),
     onSuccess: (r) => onDone(`Receita de ${fmt.eur(num(amount))} adicionada (${MONTH_SHORT[month - 1]} ${year})`, r),

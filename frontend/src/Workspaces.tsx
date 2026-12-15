@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, type Workspace } from './api'
+import { qk } from './queryKeys'
 import { ErrorText, Field, Modal } from './ui'
 
 export function WorkspacesDialog({ workspaces, current, onSelect, onClose }: {
@@ -13,7 +14,13 @@ export function WorkspacesDialog({ workspaces, current, onSelect, onClose }: {
   const [editName, setEditName] = useState('')
   const [info, setInfo] = useState<string | null>(null)
 
-  const refresh = () => qc.invalidateQueries()
+  // Every query key starts with 'workspaces', a workspace id or 'simulate' (queryKeys.ts): refetch the
+  // list, everything of the workspace whose file changed, and simulations (they read its IRS tables).
+  const refresh = (id?: string) => Promise.all([
+    qc.invalidateQueries({ queryKey: qk.workspaces() }),
+    qc.invalidateQueries({ queryKey: qk.simulateAll() }),
+    ...(id ? [qc.invalidateQueries({ queryKey: qk.ws(id) })] : []),
+  ])
   const create = useMutation({
     mutationFn: () => api.createWorkspace(name, file!),
     onSuccess: async (ws) => {
@@ -26,16 +33,16 @@ export function WorkspacesDialog({ workspaces, current, onSelect, onClose }: {
   })
   const rename = useMutation({
     mutationFn: ({ id, n }: { id: string; n: string }) => api.renameWorkspace(id, n),
-    onSuccess: () => { setEditing(null); refresh() },
+    onSuccess: (_, { id }) => { setEditing(null); refresh(id) },
   })
   const replace = useMutation({
     mutationFn: ({ id, f }: { id: string; f: File }) => api.replaceWorkspaceFile(id, f),
-    onSuccess: (ws) => { setInfo(`Ficheiro de “${ws.name}” substituído (o anterior ficou numa cópia de segurança).`); refresh() },
+    onSuccess: (ws, { id }) => { setInfo(`Ficheiro de “${ws.name}” substituído (o anterior ficou numa cópia de segurança).`); refresh(id) },
   })
   const remove = useMutation({
     mutationFn: (id: string) => api.deleteWorkspace(id),
     onSuccess: async (_, id) => {
-      await refresh()
+      await refresh(id)
       if (id === current) {
         const next = workspaces.find((w) => w.id !== id)
         if (next) onSelect(next.id)

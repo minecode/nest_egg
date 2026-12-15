@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { api, fmt, MONTH_SHORT, SERIES, type Accounts, type Goal, type Summary, type Timeline } from './api'
-import { useColor, usePalette } from './colors'
+import { qk } from './queryKeys'
+import { useColor, usePalette } from './colorsContext'
 import { ProjectionPicker } from './Projection'
-import { CategoryBars, CumulativeChart, Donut, IncomeBySourceChart, IncomeVsExpensesChart, NetWorthChart, YearsChart, goalPlan, type Slice, type YearPoint } from './charts'
-import { goalBadge, goalDateLabel } from './Goals'
+import { CategoryBars, CumulativeChart, Donut, IncomeBySourceChart, IncomeVsExpensesChart, NetWorthChart, YearsChart, type Slice, type YearPoint } from './charts'
+import { goalPlan } from './goalPlan'
+import { goalBadge, goalDateLabel } from './goalText'
 
 export function Kpi({ label, value, foot, tone, accent = false }: { label: string; value: string; foot?: ReactNode; tone?: 'good' | 'bad'; accent?: boolean }) {
   return (
@@ -128,12 +130,12 @@ export function DashboardYear({ s }: { s: Summary }) {
 }
 
 /** Receita do ano: recebida até ao mês atual; nos meses futuros conta o que se espera receber. */
-export function incomeLabel(s: Summary) {
+function incomeLabel(s: Summary) {
   const t = s.totals
   return t.income_forecast && t.income_forecast >= t.income - 0.005 ? `Receita prevista ${s.year}`
     : t.income_forecast ? `Receita ${s.year}` : `Receita recebida ${s.year}`
 }
-export function incomeFoot(s: Summary, pastMonths?: number) {
+function incomeFoot(s: Summary, pastMonths?: number) {
   const t = s.totals
   const parts = []
   if (t.income_forecast && t.income_forecast < t.income - 0.005) parts.push(`Recebida ${fmt.eurShort(t.income - t.income_forecast)} · prevista ${fmt.eurShort(t.income_forecast)}`)
@@ -181,7 +183,7 @@ function YearsSection({ t, ws }: { t: Timeline; ws: string }) {
   const today = new Date(t.today)
   const cy = today.getFullYear()
   // income still to be received this year (months up to today marked "n") is part of the projection
-  const current = useQuery({ queryKey: [ws, 'summary', cy], queryFn: () => api.summary(ws, cy) })
+  const current = useQuery({ queryKey: qk.summary(ws, cy), queryFn: () => api.summary(ws, cy) })
   const pending = current.data?.totals.pending ?? 0
   const byYear = new Map<number, typeof t.rows>()
   for (const r of t.rows) byYear.set(r.year, [...(byYear.get(r.year) ?? []), r])
