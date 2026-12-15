@@ -4,8 +4,8 @@ from app.irs import resolve_table, withholding
 
 
 def test_matches_spreadsheet_january_2026():
-    # Base 3150 with duodécimos in January 2026. A sheet table with parcela 488,66 gives IRS -839;
-    # the official 2026 parcela is 487,66 -> 840.
+    # Base 3150 with duodécimos in January 2026. A sheet table with parcela 488,66 gives one euro
+    # less (839); the official 2026 parcela is 487,66 -> 840.
     r = withholding(3150, year=2026, month=1, table="I", duodecimos=True)
     assert r.taxa == pytest.approx(0.3836)
     assert r.parcela == pytest.approx(487.66)
