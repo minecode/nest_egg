@@ -5,6 +5,9 @@
 > Base: [investigacao.md](investigacao.md) (UX research, mesma data), `barra-topo.md`, `direcoes.md` (B, Aurora), `tokens-proposta.md`, `movimento.md`, `ligar-pasta.md`, `glossario.md`, `voz.md`, `mensagens.md`. Código lido: `Dashboard.tsx`, `Analysis.tsx`, `Expenses.tsx`, `Income.tsx`, `Accounts*.tsx`, `Goals.tsx`, `Statement.tsx`, `Settings.tsx`, `Payslips.tsx`, `styles/tokens.css`.
 > **Sem dados reais.** Todos os números da maqueta são sintéticos, com a forma da `fixture_workbook.py` e do `make_demo` (pessoas «Ana» e «Bruno», pasta «Casa Silva»).
 
+> **Decisão do dono (2026-12-16, painel lateral)**: prevalece sobre o que está abaixo dela, incluindo a decisão 26 e o `barra-topo.md` §1.2.
+> 36. **O painel lateral não é modal.** Abre à direita sem véu, o Disponível continua visível e a página por trás continua utilizável. Esc fecha e devolve o foco a quem o abriu; F6 (ou o atalho documentado na §5.1) alterna o foco entre o painel e a página. O painel tem `role="complementary"` com nome, não `aria-modal`.
+
 > **Decisão do dono (2026-12-16, validação)**: prevalece sobre o que está abaixo dela.
 > 35. **Não há sessões com o agregado.** O modelo segue sem esse teste; o protocolo da §11 e o `investigacao.md` ficam como referência, e o que for hipótese continua marcado como tal. A modalidade do painel lateral (decisão 26), que esperava pela tarefa D6, passa a ser decidida pelo dono sem o teste.
 

@@ -4,6 +4,8 @@
 > Maqueta: [barra-topo.html](barra-topo.html). Abre-se sem servidor e sem rede. A barra escura não faz parte do produto: muda a largura, o tema, as animações, a língua, o estado da pasta e o assistente, e mostra a ordem do Tab. Também tem endereços antigos para testar.
 > Base: [direcoes.md](direcoes.md) (B, Aurora), [tokens-proposta.md](tokens-proposta.md), [movimento.md](movimento.md) #3 e #16, [ultimas-alteracoes.md](ultimas-alteracoes.md) §3, [../ligar-pasta/ligar-pasta.md](../ligar-pasta/ligar-pasta.md) §5 e §7. Código de partida: `routing.ts` (`NAV`, `SUBS`, `ADD_KINDS`, `parseHash`), `Sidebar.tsx`, `App.tsx`, `primitives/Popover.tsx` (`Tooltip kind="label"`).
 
+> **Decisão do dono (2026-12-16, painel lateral)**: prevalece sobre a §1.2 e sobre a decisão 26. O painel lateral **não é modal**: abre à direita sem véu, sem prender o foco, e a página por trás continua visível e utilizável. Esc fecha e devolve o foco a quem o abriu. Pormenor em `painel/painel.md` (decisão 36, §5.1).
+
 > **Decisões do dono (2026-12-16)**: prevalecem sobre o resto deste documento e sobre a proposta que lhe deu origem.
 > 1. Páginas, por esta ordem: **Visão geral · Despesas · Receitas · Contas · Planear** (Planear tem as secções Objetivos · Simular · Autonomia). As **Definições** são um ícone de roda dentada no fim da barra. A secção «Análise» das Despesas passa a chamar-se «Por categoria». Os endereços antigos redirecionam.
 > 2. O **tema** só se muda em Definições › Aparência. Não há nenhum controlo de tema na barra.
