@@ -7,5 +7,5 @@
  */
 export type KnownA11y = { id: string; rule: string; target: RegExp; pages: RegExp }
 
-// QA-D1 (sidebar group title contrast) was fixed in 80f7ab2 and pruned from this list.
+// QA-D1 (sidebar group title contrast) was fixed in 7fb2451 and pruned from this list.
 export const KNOWN_A11Y: KnownA11y[] = []
