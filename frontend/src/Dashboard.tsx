@@ -75,17 +75,17 @@ export function DashboardGeneral({ t, goals, acc, ws, onGoals, onProjection }: {
           </div>
           <ProjectionPicker ws={ws} t={t} onSettings={onProjection} />
         </div>
-        <NetWorthChart rows={t.rows} today={t.today} goals={goals} sheetEnd={t.sheet_end} />
+        <NetWorthChart rows={t.rows} today={t.today} goals={goals} sheetEnd={t.sheet_end} title="Evolução do património" />
       </section>
       <section className="card span-6">
         <h3>Onde está</h3>
         <p className="hint">{now ? `${MONTH_SHORT[now.month - 1]} ${now.year}, colunas do Sumário.` : ''}</p>
-        <Donut slices={where} center="património" />
+        <Donut slices={where} center="património" title="Onde está o património" />
       </section>
       <section className="card span-6">
         <h3>Por conta</h3>
         <p className="hint">{acc?.enabled ? 'Conta principal (o Disponível) e o saldo de cada conta (inicial + reforços + rendimentos − liquidações).' : 'Ativa as contas para ver o investimento e a poupança por conta.'}</p>
-        {acc?.enabled ? <Donut slices={perAccount} center="em contas" /> : <div className="empty">Contas por ativar.</div>}
+        {acc?.enabled ? <Donut slices={perAccount} center="em contas" title="Património por conta" /> : <div className="empty">Contas por ativar.</div>}
       </section>
       {goals.length > 0 && <GoalsStrip goals={goals} onOpen={onGoals} t={t} />}
       <YearsSection t={t} ws={ws} />
@@ -104,7 +104,7 @@ export function DashboardYear({ s }: { s: Summary }) {
       <div className="span-12 kpis">
         <Kpi accent label={incomeLabel(s)} value={fmt.eur(tot.income)} foot={incomeFoot(s, pastMonths)} />
         <Kpi label={`Despesas ${s.year}`} value={s.has_expenses ? fmt.eur(tot.expenses) : '—'}
-          foot={s.has_expenses ? `Regulares ${fmt.eurShort(tot.expenses_regular)} · temporárias ${fmt.eurShort(tot.expenses_temporary)}` : 'Separador de despesas não encontrado'} />
+          foot={s.has_expenses ? `Regulares ${fmt.eurShort(tot.expenses_regular)} · extraordinárias ${fmt.eurShort(tot.expenses_temporary)}` : 'Separador de despesas não encontrado'} />
         <Kpi label={tot.income_forecast ? `Poupança prevista ${s.year}` : `Poupado em ${s.year}`} value={s.has_expenses ? fmt.eur(tot.balance) : '—'} tone={s.has_expenses ? (tot.balance >= 0 ? 'good' : 'bad') : undefined}
           foot={s.has_expenses ? `Taxa de poupança ${fmt.pct(tot.savings_rate)}` : 'Requer despesas'} />
         <Kpi label="Despesa média / mês" value={s.has_expenses ? fmt.eur(tot.expenses / withExp) : '—'}
@@ -116,14 +116,14 @@ export function DashboardYear({ s }: { s: Summary }) {
         </div>
       )}
       <section className="card span-7">
-        <h3>Receitas vs despesas</h3>
-        <p className="hint">Até ao mês atual conta a receita marcada como recebida; nos meses futuros, a prevista. Despesas temporárias empilhadas sobre as regulares.</p>
-        {s.has_expenses ? <IncomeVsExpensesChart s={s} /> : <NoExpenses />}
+        <h3>Receitas e despesas</h3>
+        <p className="hint">Até ao mês atual conta a receita marcada como recebida; nos meses futuros, a prevista. Despesas extraordinárias empilhadas sobre as regulares.</p>
+        {s.has_expenses ? <IncomeVsExpensesChart s={s} title="Receitas e despesas" /> : <NoExpenses />}
       </section>
       <section className="card span-5">
         <h3>Saldo acumulado</h3>
         <p className="hint">Receitas menos despesas, acumulado ao longo do ano.</p>
-        {s.has_expenses ? <CumulativeChart s={s} /> : <NoExpenses />}
+        {s.has_expenses ? <CumulativeChart s={s} title="Saldo acumulado" /> : <NoExpenses />}
       </section>
     </div>
   )
@@ -204,8 +204,8 @@ function YearsSection({ t, ws }: { t: Timeline; ws: string }) {
   return (
     <section className="card span-12">
       <h3>Por ano</h3>
-      <p className="hint">Todos os anos da folha{t.rows.some((r) => r.extrapolated) ? ' e da projeção da app' : ''}. A parte às riscas é projeção: os meses futuros do Sumário e, em {cy}, o que ainda está por receber ({fmt.eur(pending)}). Passa o rato por um ano para ver o balanço, a taxa de poupança e o património no fim do ano.</p>
-      <YearsChart data={data} />
+      <p className="hint">Todos os anos registados. A parte às riscas é previsão.</p>
+      <YearsChart data={data} title="Receitas e despesas por ano" />
     </section>
   )
 }
@@ -237,12 +237,12 @@ export function IncomeSummary({ s }: { s: Summary }) {
       <section className="card span-8">
         <h3>Receitas mensais por fonte</h3>
         <p className="hint">Vencimento líquido por pessoa, outras receitas e o que ainda está por receber. Nos meses futuros os valores são o previsto.</p>
-        <IncomeBySourceChart s={s} />
+        <IncomeBySourceChart s={s} title="Receitas mensais por fonte" />
       </section>
       <section className="card span-4">
         <h3>Por fonte</h3>
         <p className="hint">Líquido de {s.year}{tot.income_forecast ? ' (meses futuros: previsto)' : ' recebido'}.</p>
-        <Donut slices={slices} center="recebido" height={180} />
+        <Donut slices={slices} center="recebido" height={180} title="Receitas por fonte" />
       </section>
       <section className="card span-12">
         <h3>Do bruto ao líquido</h3>
@@ -292,11 +292,11 @@ export function ExpenseAnalysis({ s }: { s: Summary }) {
   if (!s.has_expenses) return <section className="card span-12"><NoExpenses /></section>
   const groups = new Map<string, number>()
   for (const c of s.expenses_by_category) {
-    const k = c.section === 'temporaria' ? 'Temporárias' : c.group ?? 'Sem grupo'
+    const k = c.section === 'temporaria' ? 'Extraordinárias' : c.group ?? 'Sem grupo'
     groups.set(k, (groups.get(k) ?? 0) + c.amount)
   }
   const slices: Slice[] = [...groups.entries()].map(([k, v]) => ({
-    key: k, label: k, value: v, color: k === 'Temporárias' ? 'var(--text-secondary)' : palette.group(k),
+    key: k, label: k, value: v, color: k === 'Extraordinárias' ? 'var(--text-secondary)' : palette.group(k),
   }))
   const past = s.months.filter((m) => !m.is_future).length || 1
   return (
@@ -304,13 +304,13 @@ export function ExpenseAnalysis({ s }: { s: Summary }) {
       <div className="span-12 kpis">
         <Kpi accent label={`Despesas ${s.year}`} value={fmt.eur(tot.expenses)} foot={`${fmt.eur(tot.expenses / past)} por mês em média`} />
         <Kpi label="Regulares" value={fmt.eur(tot.expenses_regular)} />
-        <Kpi label="Temporárias" value={fmt.eur(tot.expenses_temporary)} foot="Fora do “Total” da folha" />
+        <Kpi label="Extraordinárias" value={fmt.eur(tot.expenses_temporary)} foot="Não contam no total das despesas regulares" />
         <Kpi label="Taxa de poupança" value={fmt.pct(tot.savings_rate)} tone={tot.balance >= 0 ? 'good' : 'bad'} foot={`Poupado ${fmt.eur(tot.balance)}`} />
       </div>
       <section className="card span-5">
         <h3>Por grupo</h3>
-        <p className="hint">Grupos do template de despesas; as temporárias num só bloco.</p>
-        <Donut slices={slices} center="despesas" />
+        <p className="hint">Despesas regulares por grupo; as extraordinárias num só bloco.</p>
+        <Donut slices={slices} center="despesas" title="Despesas por grupo" />
       </section>
       <section className="card span-7">
         <h3>Regulares por categoria</h3>
@@ -318,8 +318,8 @@ export function ExpenseAnalysis({ s }: { s: Summary }) {
         <CategoryBars s={s} section="regular" />
       </section>
       <section className="card span-12">
-        <h3>Temporárias</h3>
-        <p className="hint">Fora do “Total” da folha; total do ano: {fmt.eur(tot.expenses_temporary)}.</p>
+        <h3>Extraordinárias</h3>
+        <p className="hint">Não contam no total das despesas regulares; total do ano: {fmt.eur(tot.expenses_temporary)}.</p>
         <CategoryBars s={s} section="temporaria" />
       </section>
     </>

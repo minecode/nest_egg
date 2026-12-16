@@ -135,6 +135,12 @@ export function toTs(tokens) {
   })
   const durations = [...tokens.values()].filter((t) => t.type === 'duration')
     .map((t) => `  ${q(t.name)}: ${Number.parseFloat(resolveValue(tokens, t.name, 'light'))},`)
+  // small, unthemed maps for JS animations: importing them does not pull tokenValues into the
+  // initial bundle (FE-3 budget)
+  const easings = [...tokens.values()].filter((t) => t.type === 'cubicBezier')
+    .map((t) => `  ${q(t.name)}: ${q(resolveValue(tokens, t.name, 'light'))},`)
+  const spaces = [...tokens.values()].filter((t) => t.type === 'dimension' && /^space-\d+$/.test(t.name))
+    .map((t) => `  ${q(t.name)}: ${q(resolveValue(tokens, t.name, 'light'))},`)
   return [
     `// ${HEADER}`,
     '',
@@ -155,6 +161,16 @@ export function toTs(tokens) {
     '/** Motion durations in milliseconds (JS animations, Recharts). */',
     'export const durationMs = {',
     ...durations,
+    '} as const',
+    '',
+    '/** Motion easings (WAAPI `easing`). */',
+    'export const easings = {',
+    ...easings,
+    '} as const',
+    '',
+    '/** The spacing scale (WAAPI keyframes, which cannot read var()). */',
+    'export const spaces = {',
+    ...spaces,
     '} as const',
     '',
   ].join('\n')

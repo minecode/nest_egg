@@ -1,0 +1,70 @@
+/* ChartFrame (src/ChartFrame.tsx; redesign M3, fundacao-frontend.md §2.3 and §4.1): the theme of every
+   Recharts chart as CSS on Recharts' own classes (CSS beats SVG presentation attributes), the table
+   toggle, the alternative data table, the placeholder while Recharts loads and the shared patterns.
+   Tokens only; both themes through light-dark(). */
+@layer components {
+  .chart-frame { margin: 0; min-inline-size: 0; }
+  /* legend on the left (it may wrap onto several lines), actions on the right in one row */
+  .chart-frame__bar {
+    display: flex; justify-content: space-between; align-items: center; gap: var(--space-3);
+    margin-block-end: var(--space-1);
+  }
+  .chart-frame__legend { flex: 1 1 auto; min-inline-size: 0; }
+  .chart-frame__legend .legend { margin: 0; }
+  .chart-frame__actions { flex: none; display: flex; align-items: center; gap: var(--space-2); margin-inline-start: auto; }
+  .chart-frame__toggle {
+    display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap;
+    min-block-size: var(--size-control-sm); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill);
+    background: transparent; box-shadow: none; color: var(--color-link); font: inherit;
+    font-size: var(--text-sm-size); font-weight: 700; cursor: pointer;
+  }
+  .chart-frame__toggle:hover { background: var(--color-primary-soft); }
+  .chart-frame__toggle:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
+
+  /* axes, grid and labels (they used to be ~60 props in charts.tsx) */
+  .chart-frame .recharts-cartesian-grid line { stroke: var(--color-chart-grid); }
+  .chart-frame .recharts-cartesian-axis-tick-value { fill: var(--color-text-muted); font-size: var(--text-xs-size); }
+  .chart-frame .recharts-label { font-size: var(--text-xs-size); }
+  .chart-frame .recharts-surface:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
+  .chart-frame .recharts-wrapper:focus, .chart-frame .recharts-surface:focus:not(:focus-visible) { outline: none; }
+
+  /* a chart that fills its card (Análise › Acumulado no ano) */
+  .card.fill .fill-chart-frame { flex: 1 1 auto; display: flex; flex-direction: column; min-block-size: calc(var(--space-10) * 4 - var(--space-5)); }
+  .chart-frame__plot--fill { flex: 1 1 auto; min-block-size: 0; position: relative; }
+  .chart-frame__plot--fill > * { position: absolute; inset: 0; }
+
+  /* while Recharts loads: a still block of the plot's height, shown only if loading takes > 300 ms */
+  .chart-frame__placeholder { animation: chart-placeholder-in var(--motion-duration-fade) linear 300ms both; }
+  .chart-frame__placeholder svg { display: block; }
+  .chart-frame__placeholder rect { fill: var(--color-skeleton); rx: var(--radius-cell); }
+  @keyframes chart-placeholder-in { from { opacity: 0; } }
+
+  .chart-frame__error {
+    display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-5) 0;
+    color: var(--color-text); font-size: var(--text-sm-size);
+  }
+
+  /* the data table (FE-7): its own scroll region with a sticky header */
+  .chart-frame__table { margin-block-start: var(--space-3); }
+  .chart-frame__scroll {
+    max-block-size: calc(var(--space-10) * 4); overflow: auto; border: 1px solid var(--color-border); border-radius: var(--radius-control);
+  }
+  .chart-frame__scroll:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
+  .chart-table { inline-size: 100%; border-collapse: collapse; font-size: var(--text-sm-size); font-variant-numeric: tabular-nums; }
+  .chart-table th, .chart-table td {
+    padding: var(--space-2) var(--space-3); border-block-end: 1px solid var(--color-border); text-align: start; white-space: nowrap;
+  }
+  .chart-table thead th {
+    position: sticky; inset-block-start: 0; background: var(--color-grid-head); color: var(--color-text);
+    font-weight: 700; font-size: var(--text-xs-size);
+  }
+  .chart-table tbody th { font-weight: 500; color: var(--color-text); font-size: var(--text-sm-size); text-transform: none; letter-spacing: normal; }
+  .chart-table .num { text-align: end; }
+  .chart-table tbody tr:last-child > * { border-block-end: 0; }
+
+  /* the hatch patterns live in an SVG of no size (display:none would stop some browsers painting them) */
+  .chart-defs { position: absolute; inline-size: 0; block-size: 0; overflow: hidden; }
+
+  /* donut: the frame takes the old .donut-chart box (legacy layout) */
+  .donut .chart-frame.donut-chart { position: relative; }
+}

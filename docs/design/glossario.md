@@ -12,6 +12,10 @@
 ---
 
 
+> **Decisões do dono do produto (2026-12-16)** — prevalecem sobre as propostas abaixo:
+> - **Saldo do mês/ano = receitas − despesas.** Em todo o lado (gráficos, tabelas, dicas) chama-se **«Saldo»**, nunca «Balanço». O «saldo» de uma conta continua a ser o dinheiro que lá está; o contexto distingue os dois.
+> - O KPI **«Poupado em {ano}»** pode ficar como título de destaque.
+
 > **Decisões do dono do produto (2026-12-15)** — prevalecem sobre as propostas abaixo:
 > - Frase de privacidade com **"não são enviados"** (não "nunca").
 > - Categorias temporárias passam a **"Extraordinária"** ("despesa extraordinária", "categorias extraordinárias").

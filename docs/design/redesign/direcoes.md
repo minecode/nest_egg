@@ -86,7 +86,7 @@ Critérios usados para avaliar as direções: (1) calma e legibilidade, (2) conf
 | **Escala** | corpo 16 · pequeno 14 · legenda 13 · h2 19 (800) · h1 30 (800) · destaque 60 |
 | **Cor (claro)** | fundo `#F4F5FB`, superfície `#FFFFFF`, texto `#15152B`, secundário `#55576F`, primária violeta `#5135D6`, destaque em gradiente `#4326C2 → #1A4CB8` com texto branco, positivo/menta `#0B7F60`, negativo `#C42A45` |
 | **Cor (escuro)** | fundo `#0D0E19`, superfície `#171828`, texto `#EDEDF8`, secundário `#A9ABC6`, primária `#AB9CFF`, gradiente `#3A22A6 → #17429E`, menta `#4FE0B5`, negativo `#FF8DA0` |
-| **Espaço / raios / elevação** | raios 14 / 28 / 32, pílulas em botões e navegação; sombras coloridas (violeta) no claro; vidro (branco 8–10 %) dentro do destaque |
+| **Espaço / raios / elevação** | raios 14 / 28 / 32, pílulas em botões e navegação; sombras coloridas (violeta) no claro; vidro (branco 8–10%) dentro do destaque |
 | **Iconografia** | traço 2 px, redondo, mais "cheio" visualmente; marca num quadrado com gradiente |
 | **Ilustração / estados vazios** | formas 3D suaves / gradientes abstratos (bolhas, moedas estilizadas); mais "marketing" |
 | **Personalidade do movimento** | rápido e com mola nos elementos pequenos (toast, visto, pílula): `cubic-bezier(.34,1.45,.64,1)`; entradas 260 ms; contagem 650 ms; a pílula da navegação desliza entre itens |
@@ -177,11 +177,11 @@ Calculado com a fórmula de luminância relativa da WCAG sobre os **valores reai
 | **Pior não-texto** | 3,40 | 3,98 | 3,60 | 3,66 | 3,83 | 3,54 |
 
 Específicos de B: texto branco no gradiente 9,15 (início) / 7,58 (fim); texto secundário no cartão de vidro 5,41 (claro) / 6,36 (escuro); barra branca sobre o trilho 9,57 / 11,02. **Antes do ajuste** o vidro dava 3,60 e a barra 2,85 — falhavam; corrigido escurecendo o fim do gradiente e trocando o trilho branco por um escuro.
-Específico de C: o amarelo `#E2AE22` dá 1,88:1 sobre branco → **proibido como texto ou como única pista**; só decorativo. Para texto usa-se `#8C6500` (ou a etiqueta `#6B4D00` sobre `#FBF1D3`). Navegação branca a 86 % sobre a barra cobalto: 6,87.
+Específico de C: o amarelo `#E2AE22` dá 1,88:1 sobre branco → **proibido como texto ou como única pista**; só decorativo. Para texto usa-se `#8C6500` (ou a etiqueta `#6B4D00` sobre `#FBF1D3`). Navegação branca a 86% sobre a barra cobalto: 6,87.
 
 Também verificado: **axe-core 4.14.1** (regras WCAG 2.0/2.1/2.2 A e AA) sem violações nas três direções, em claro (visão geral) e em escuro (visão geral e grelha); nenhum pedido de rede durante o percurso completo; nenhum erro de consola.
 
-Não verificado (fica para a implementação): leitores de ecrã reais (VoiceOver/NVDA), zoom a 200/400 %, modo de contraste forçado do Windows além da regra básica incluída, tipos de letra finais auto-alojados (o protótipo usa substitutos de sistema).
+Não verificado (fica para a implementação): leitores de ecrã reais (VoiceOver/NVDA), zoom a 200/400%, modo de contraste forçado do Windows além da regra básica incluída, tipos de letra finais auto-alojados (o protótipo usa substitutos de sistema).
 
 ---
 
@@ -247,5 +247,5 @@ Ficou de B: cantos muito redondos (28–32 px), navegação em pílula que desli
 - Contraste: 49 pares por tema calculados sobre os valores do protótipo, incluindo cores compostas (vidro sobre gradiente, trilho translúcido): **0 falhas**; pior texto 4,76 (claro) / 6,01 (escuro); pior não-texto 3,60 / 3,38. Tabela completa em [tokens-proposta.md](tokens-proposta.md) §1.8.
 - axe-core 4.14.1 (WCAG 2.0/2.1/2.2 A e AA): **0 violações** na Visão geral (claro e escuro), Definições (claro e escuro), confirmação de reposição, estados vazio/a carregar/erro do histórico e grelha (escuro).
 - Fluxos automatizados (Chrome sem interface): contagem a partir de 0; adicionar → popover com a alteração → repor para antes de uma alteração → desfazer a reposição → refazer, com os valores certos em cada passo; "Animações: Reduzidas" sobrevive a recarregar e os valores aparecem logo; nenhum pedido de rede; nenhum erro de consola.
-- Não verificado: leitores de ecrã reais, zoom a 200/400 %, a fonte final autoalojada (o protótipo usa a pilha de sistema), `tnum` na Plus Jakarta Sans.
+- Não verificado: leitores de ecrã reais, zoom a 200/400%, a fonte final autoalojada (o protótipo usa a pilha de sistema), `tnum` na Plus Jakarta Sans.
 

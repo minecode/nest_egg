@@ -32,7 +32,7 @@ export function IncomeHistoryCards({ ws }: { ws: string }) {
       <section className="card span-12">
         <h3>Receitas por ano</h3>
         <p className="hint">Vencimentos líquidos de cada pessoa e outras receitas, em todos os separadores “Receitas”. A parte às riscas é o que ainda está por receber ou é projeção.</p>
-        <IncomeYearsChart h={q.data} />
+        <IncomeYearsChart h={q.data} title="Receitas por ano" />
       </section>
       <OtherByCategory h={q.data} />
     </>

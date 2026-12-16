@@ -242,7 +242,7 @@ guardado.
 Em **Diferenças**, o que sobra depois da comparação exata é explicado (sempre dentro do mesmo mês):
 movimento dividido por 2–3 despesas (crédito auto = Carro 612,35 + 9,40), compra com a devolução descontada
 (mesmo comerciante, ≤ 30 dias), devolução registada como despesa negativa, e valor próximo mas
-diferente (≤ 1 € ou 3 %) com botão "Corrigir" (só muda esse item). Por baixo, as despesas da folha
+diferente (≤ 1 € ou 3%) com botão "Corrigir" (só muda esse item). Por baixo, as despesas da folha
 desses meses sem movimento no extrato.
 
 **Despesas negativas que parecem receitas**: quando um crédito bate com uma despesa negativa (−X numa

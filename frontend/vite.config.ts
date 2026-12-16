@@ -1,6 +1,8 @@
 /// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
-import { defineConfig, type Plugin } from 'vite'
+import { existsSync, readFileSync } from 'node:fs'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
+import { assertSameOriginBase, engineFilePath } from './src/engine/paths.ts'
 
 // API_PROXY_TARGET: where /api goes. Default is the local backend; docker-compose.yml points it
 // at the backend container. VITE_USE_POLLING=1 helps when file events don't reach a container.
@@ -23,9 +25,45 @@ function preloadAppFont(): Plugin {
   }
 }
 
+// Worker mode (VITE_ENGINE=worker, `npm run build:worker` / `dev:worker`): start downloading the engine's
+// biggest files while the HTML is parsed, before any JS runs (FE-3). The engine worker fetches them
+// itself a moment later and gets them from the HTTP cache. Same origin only, <link> tags (no inline
+// script, strict CSP); `as="fetch"` + `crossorigin` match the worker's own fetch() so the cache is shared.
+// The names come from public/engine/manifest.json (`npm run engine`), the file the worker reads.
+function preloadEngine(): Plugin {
+  let base = '/'
+  let worker = false
+  return {
+    name: 'pdm-preload-engine',
+    configResolved(config) {
+      base = config.base
+      assertSameOriginBase(base)  // fail the build, not the worker at runtime
+      worker = loadEnv(config.mode, process.cwd(), 'VITE_').VITE_ENGINE === 'worker' || process.env.VITE_ENGINE === 'worker'
+    },
+    transformIndexHtml() {
+      if (!worker) return []
+      const manifestPath = 'public/engine/manifest.json'
+      if (!existsSync(manifestPath)) throw new Error('preloadEngine: run `npm run engine` first (public/engine/manifest.json is missing)')
+      const m = JSON.parse(readFileSync(manifestPath, 'utf8')) as { pyodide: string; engine: string }
+      // same rules as the worker (src/engine/paths.ts): a same-origin base, names inside engine/
+      const files = [`${m.pyodide}pyodide.asm.wasm`, `${m.pyodide}python_stdlib.zip`, m.engine]
+      return files.map((f) => ({ tag: 'link', injectTo: 'head' as const, attrs: { rel: 'preload', as: 'fetch', crossorigin: '', href: engineFilePath(base, f) } }))
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), preloadAppFont()],
+  plugins: [react(), preloadAppFont(), preloadEngine()],
   build: {
+    // scripts/bundle/check.mjs reads the chunk graph from .vite/manifest.json (initial JS budget, FE-3)
+    manifest: true,
+    rolldownOptions: {
+      output: {
+        // Recharts (and what only it uses) is the chunk behind ChartFrame: name it, so the budget check
+        // and a reader of dist/ can find it
+        chunkFileNames: (chunk) => (chunk.facadeModuleId?.includes('/node_modules/recharts/') ? 'assets/recharts-[hash].js' : 'assets/[name]-[hash].js'),
+      },
+    },
     // The design tokens use light-dark() (src/styles/tokens.css). With an older target Lightning CSS
     // rewrites it into a --lightningcss-light/dark polyfill that only tracks color-scheme rules it can
     // see. These are the first versions with native light-dark(); the app targets desktop Chrome/Edge.

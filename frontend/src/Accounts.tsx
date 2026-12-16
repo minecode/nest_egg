@@ -350,7 +350,7 @@ function Balances({ acc }: { acc: Accounts }) {
       <section className="card span-4">
         <h2>Por tipo de conta</h2>
         <p className="hint">Sem a conta principal. Os tipos e as cores configuram-se nas Definições.</p>
-        <Donut slices={types} center="em contas" />
+        <Donut slices={types} center="em contas" title="Por tipo de conta" />
       </section>
     </>
   )

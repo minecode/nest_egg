@@ -3,6 +3,7 @@
 > Para: frontend. Estado: **final para implementação (M1)**. Decisão do dono do produto em 2026-12-15: **Direção B — Aurora**, com **Plus Jakarta Sans** em tudo (títulos e logótipo incluídos, sem serifa). O cartão de destaque foi suavizado para não parecer uma app de investimento ou de cripto (§1.4 e [direcoes.md](direcoes.md) §10).
 > Cada nome corresponde 1:1 a uma propriedade CSS (`--color-surface-raised`) e a um caminho em `tokens.json` (`color.surface-raised`; ver §9). Os valores são os de `direcao-b.html`: as tabelas de cor foram **geradas a partir do próprio protótipo** por script, para não haver diferenças.
 > Convenção: `--{categoria}-{papel}[-{variante}]`. Os componentes usam só papéis (nunca hex). Tema em `html[data-theme="light|dark"]`; movimento em `html[data-motion="full|reduced"]`; ambos são preferências **deste dispositivo** (Definições › Aparência neste computador), guardadas no navegador e não no ficheiro de dados. Por omissão: **Sistema**.
+> **Alterações de 2026-12-16 (revisão de design do M3):** novo `--color-on-brand` (`#FFFFFF` nos dois temas: moedas do logótipo sobre o gradiente `brand-*`); `--motion-duration-page` passa de 300ms para **250ms**; novo `--motion-duration-chart` (**400ms**: entrada dos gráficos do Recharts). Prevalecem sobre o resto do texto.
 
 ## 1. Cor
 
@@ -42,6 +43,7 @@ Regras que valem para todos os tokens de cor:
 | `--color-highlight` | `#E3DCFF` | `#3A2F7A` | realce temporário "isto mudou" |
 | `--color-brand-start` | `#5135D6` | `#6A50F0` | marca (quadrado do logótipo): início |
 | `--color-brand-end` | `#1E5BCC` | `#2C6BDB` | marca: fim — **só** no logótipo |
+| `--color-on-brand` | `#FFFFFF` | `#FFFFFF` | moedas do logótipo sobre o gradiente `brand-*` |
 
 ### 1.3 Semântica (sempre com ícone e/ou sinal, nunca só cor)
 
@@ -293,16 +295,16 @@ Personalidade B: rápido, com **mola curta só em elementos pequenos** (toast, v
 | `--motion-duration-fade` | 140ms | | `--motion-duration-count` | 650ms |
 | `--motion-duration-exit` | 160ms | | `--motion-duration-draw` | 900ms |
 | `--motion-duration-enter` | 260ms | | `--motion-duration-stagger` | 50ms |
-| `--motion-duration-page` | 300ms | | `--motion-duration-theme` | 240ms |
+| `--motion-duration-page` | 250ms | | `--motion-duration-theme` | 240ms |
 | `--motion-duration-move` | 340ms | | `--motion-duration-toast` | 5000ms |
-| | | | `--motion-duration-toast-undo` | 10000ms |
+| `--motion-duration-chart` | 400ms | | `--motion-duration-toast-undo` | 10000ms |
 
 | Token | Valor |
 |---|---|
 | `--motion-easing-enter` | `cubic-bezier(.2,.8,.2,1)` |
 | `--motion-easing-exit` | `cubic-bezier(.4,0,1,1)` |
 | `--motion-easing-move` | `cubic-bezier(.5,0,.15,1)` |
-| `--motion-easing-pop` | `cubic-bezier(.34,1.45,.64,1)` (mola curta, ~6 % de ressalto) |
+| `--motion-easing-pop` | `cubic-bezier(.34,1.45,.64,1)` (mola curta, ~6% de ressalto) |
 | `--motion-easing-draw` | `cubic-bezier(.6,0,.2,1)` |
 | `--motion-distance-enter` | 14px |
 | `--motion-scale-dialog` | .92 |
@@ -383,6 +385,7 @@ Conversão: `--color-surface-raised` ↔ `color.surface-raised`; `--motion-durat
     "hero-meter": {"$type":"color","$value":"#5135D6","$extensions":{"pdm.theme":{"dark":"#AB9CFF"}}},
     "brand-start": {"$type":"color","$value":"#5135D6","$extensions":{"pdm.theme":{"dark":"#6A50F0"}}},
     "brand-end": {"$type":"color","$value":"#1E5BCC","$extensions":{"pdm.theme":{"dark":"#2C6BDB"}}},
+    "on-brand": {"$type":"color","$value":"#FFFFFF","$extensions":{"pdm.theme":{"dark":"#FFFFFF"}}},
     "illu-line": {"$type":"color","$value":"#55576F","$extensions":{"pdm.theme":{"dark":"#A9ABC6"}}},
     "illu-blob": {"$type":"color","$value":"#ECE8FF","$extensions":{"pdm.theme":{"dark":"#21223A"}}},
     "illu-paper": {"$type":"color","$value":"#FFFFFF","$extensions":{"pdm.theme":{"dark":"#171828"}}},

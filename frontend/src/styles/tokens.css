@@ -111,6 +111,7 @@
   --color-highlight: light-dark(var(--p-violet-100), var(--p-violet-850));
   --color-brand-start: light-dark(var(--p-violet-600), var(--p-violet-550));
   --color-brand-end: light-dark(var(--p-blue-650), var(--p-blue-550));
+  --color-on-brand: light-dark(var(--p-white), var(--p-white));
   --color-positive: light-dark(var(--p-green-700), var(--p-green-300));
   --color-positive-strong: light-dark(var(--p-green-700), var(--p-green-300));
   --color-on-positive: light-dark(var(--p-white), var(--p-green-950));
@@ -177,11 +178,12 @@
   --motion-duration-fade: 140ms;
   --motion-duration-exit: 160ms;
   --motion-duration-enter: 260ms;
-  --motion-duration-page: 300ms;
+  --motion-duration-page: 250ms;
   --motion-duration-move: 340ms;
   --motion-duration-draw-short: 300ms;
   --motion-duration-count: 650ms;
   --motion-duration-draw: 900ms;
+  --motion-duration-chart: 400ms;
   --motion-duration-stagger: 50ms;
   --motion-duration-theme: 240ms;
   --motion-duration-toast: 5000ms;

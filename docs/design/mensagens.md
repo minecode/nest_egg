@@ -13,6 +13,10 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 ---
 
 
+> **Decisão do dono do produto (2026-12-16, M3)** — prevalece sobre o texto abaixo:
+> - Novo código `engine_load_failed` (§3): o motor não chegou a carregar ao abrir a app. Texto: «Não foi possível preparar a app. Recarrega a página para tentar outra vez.», com o botão **Recarregar**. Aparece no ecrã de arranque e no ecrã de entrada da pasta e, quando nenhum JS chega a correr, no ecrã de arranque estático (`index.html`, ao fim de 20 s).
+> - Percentagens sem espaço antes de `%` («60%»), como em [voz.md](voz.md): «A preparar a app… 60%».
+
 > **Decisões de 2026-12-16 (STMT-1)** — prevalecem sobre o texto abaixo:
 > - `year_missing` na importação de extratos (STMT-1): aparece **inline, no passo do período** (logo ao escolher um ano ainda não preparado), e não num diálogo. O botão de leitura fica desativado com «Prepara {ano} para continuar.». A ação **Preparar {ano}** só aparece quando existir a ação de preparar o ano (P0-2); até lá, mostra-se só a mensagem.
 > - Abertura da importação de extratos (§1.4, Statement.tsx): «… O PDF é lido no teu navegador e não é guardado nem enviado para os servidores do Pé-de-meia.» Só prometemos o que controlamos (privacidade.md).
@@ -130,7 +134,7 @@ O diálogo é substituído pelo fluxo de pastas (DW-3). Textos de referência:
 | AccountsExtra.tsx:194 | `Dinheiro que sai de uma conta … Cada liquidação é uma linha própria em “Movimentos contas” (colunas “Liquidação” e “Ligado a”).` | `Tiraste dinheiro desta conta? Diz para onde foi, para os totais ficarem certos.` | Separador, colunas | P1 |
 | Statement.tsx:137 | `Lê os movimentos de um extrato em PDF e compara cada débito com as despesas já registadas na folha (mesmo valor, … “dd/mm” dá confiança alta). O PDF é lido em memória e não fica guardado.` | `Escolhe o PDF do extrato. Mostramos o que já está registado e o que falta. O PDF é lido no teu navegador e não é guardado nem enviado.` ⚖ — **2026-12-16 (STMT-1):** `Escolhe o período e o PDF do extrato. Mostramos o que já está registado e o que falta. O PDF é lido no teu navegador e não é guardado nem enviado para os servidores do Pé-de-meia.` (só prometemos o que controlamos, como em privacidade.md) | Algoritmo no ecrã; reforçar privacidade | P1 |
 | Statement.tsx:196 / :203 / :210 / :283 | `… como valor+N("[Categoria] dd/mm descrição") …`, `Tira o −X da despesa e junta X+N(…)…` | Remover a sintaxe; ficar só a frase de efeito, ex.: `A categoria fica memorizada para a próxima vez.` | Sintaxe de fórmula | P1 |
-| Statement.tsx:193 | `… ou valor próximo mas diferente (≤ 1 € ou 3 %). Só combina despesas do mesmo mês.` | `Movimentos que correspondem a mais do que uma compra, a devoluções ou a valores quase iguais.` | Algoritmo | P2 |
+| Statement.tsx:193 | `… ou valor próximo mas diferente (≤ 1 € ou 3%). Só combina despesas do mesmo mês.` | `Movimentos que correspondem a mais do que uma compra, a devoluções ou a valores quase iguais.` | Algoritmo | P2 |
 | Statement.tsx:250-252 | `Estes créditos estão na folha como despesa negativa …` | `Estas entradas estão registadas como reembolsos, mas parecem receitas (transferências de amigos, vendas…). Passá-las para receitas não muda a tua poupança.` | "folha", "crédito" | P1 |
 | Statement.tsx:298-299 | `Na folha sem movimento neste extrato ({n})` | `Registadas, mas não aparecem neste extrato ({n})` | "folha" | P1 |
 | Statement.tsx:13-24 | estados `Em falta` · `Dividida na folha` · `Ano sem separador` | `Por registar` · `Dividido em várias compras` · `Ano ainda não preparado` | Glossário | P1 |
@@ -250,6 +254,7 @@ Contrato proposto para FE-1 (`EngineError`): `{ code, params?, field?, detail? }
 | `offline` | Pedido aos servidores (conta, subscrição) sem rede | **Sem ligação à internet.** Continuas a poder trabalhar; os dados são guardados na pasta. | — | Estado (11) | — |
 | `session_expired` | Sessão da conta expirou | **A tua sessão terminou.** Entra outra vez; os teus dados continuam na pasta. | **Entrar** | Diálogo | — |
 | `unsupported_browser` | Sem File System Access | Ver privacidade §6 (modo limitado) | **Continuar em modo limitado** | Ecrã de entrada | — |
+| `engine_load_failed` | O motor não carregou ao abrir a app (worker recusado, ficheiros do motor em falta ou corrompidos, sem rede na primeira visita) | Não foi possível preparar a app. Recarrega a página para tentar outra vez. | **Recarregar** | Ecrã de arranque e ecrã de entrada da pasta | — |
 | `engine_crash` | O worker/motor terminou ou rebentou (inclui `engine_bug`: erros "impossíveis") | **A app teve um problema e foi reiniciada.** O que já estava guardado está seguro. Se a última alteração não aparecer, volta a fazê-la. | **Recarregar** · Detalhes para o suporte | Banner (FE-1) | — |
 | `unknown` | Qualquer erro sem código (fallback) | **Algo correu mal.** Tenta outra vez. Se continuar, envia-nos os detalhes para o suporte. | **Tentar outra vez** | Toast | — |
 

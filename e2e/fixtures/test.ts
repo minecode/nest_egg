@@ -65,6 +65,10 @@ export const test = base.extend<Fixtures & Options>({
         )
       }
       await use(guards)
+      // The app keeps fetching its chunks (idle prefetch) after a short test ends: a CSP handler still
+      // waiting on route.fetch() when the page closes would throw «Fetch response has been disposed».
+      // Unroute first, ignoring the errors of handlers caught mid-flight by the teardown.
+      if (injectCsp) await context.unrouteAll({ behavior: 'ignoreErrors' })
       const csp: unknown[] = []
       for (const p of context.pages()) if (!p.isClosed()) csp.push(...(await cspViolations(p).catch(() => [])))
       expect.soft(guards.network, 'requests outside the allow-list').toEqual([])
@@ -102,6 +106,17 @@ export const test = base.extend<Fixtures & Options>({
 
   axeCheck: async ({}, use, testInfo) => {
     await use(async (page, label) => {
+      // check the settled page: a dialog or a page still fading in has blended (lighter) colours that
+      // say nothing about the real contrast. Finite animations only (spinners and skeletons loop), and
+      // never longer than ANIMATIONS_MS: an animation that does not end is a finding of its own.
+      const ANIMATIONS_MS = 3000
+      const settled = await page.evaluate((ms) => Promise.race([
+        Promise.all(document.getAnimations()
+          .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity))
+          .map((a) => a.finished.catch(() => undefined))).then(() => true),
+        new Promise<false>((ok) => setTimeout(() => ok(false), ms)),
+      ]), ANIMATIONS_MS)
+      expect(settled, `axe on ${label}: finite animations still running after ${ANIMATIONS_MS} ms`).toBe(true)
       const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
       const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
       await testInfo.attach(`axe-${label}.json`, {

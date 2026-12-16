@@ -21,11 +21,12 @@
 | `--motion-duration-fade` | 140 ms | trocas de opacidade, hover, cor de borda; base do modo reduzido |
 | `--motion-duration-exit` | 160 ms | saídas (diálogo, toast, página que sai) — sempre mais curtas que as entradas |
 | `--motion-duration-enter` | 260 ms | entradas (diálogo, toast, linha nova, popover, estado vazio) |
-| `--motion-duration-page` | 300 ms | página que entra |
+| `--motion-duration-page` | 250 ms | página que entra (2026-12-16: era 300 ms; teto de 250 ms da fundação) |
 | `--motion-duration-move` | 340 ms | algo que muda de sítio/forma (FLIP, último ponto do gráfico, barra de progresso, pílula) |
 | `--motion-duration-draw-short` | 300 ms | vistos ("Adicionada", "Reposto", "Guardado") |
 | `--motion-duration-count` | 650 ms | contagem de números (de 0 ou de antigo → novo) |
 | `--motion-duration-draw` | 900 ms | desenho da linha do gráfico ao carregar a página |
+| `--motion-duration-chart` | 400 ms | entrada dos gráficos do Recharts, só na primeira montagem (2026-12-16) |
 | `--motion-duration-stagger` | 50 ms | atraso entre blocos na entrada da visão geral (máx. 3 blocos → 100 ms) |
 | `--motion-duration-theme` | 240 ms | cruzamento claro/escuro (View Transitions) |
 | `--motion-duration-toast` | 5000 ms | toast informativo |
@@ -33,7 +34,7 @@
 | `--motion-easing-enter` | `cubic-bezier(.2,.8,.2,1)` | desaceleração rápida |
 | `--motion-easing-exit` | `cubic-bezier(.4,0,1,1)` | aceleração para sair |
 | `--motion-easing-move` | `cubic-bezier(.5,0,.15,1)` | deslocações |
-| `--motion-easing-pop` | `cubic-bezier(.34,1.45,.64,1)` | **mola curta** (~6 % de ressalto): diálogo, toast, popover, pílula, vistos |
+| `--motion-easing-pop` | `cubic-bezier(.34,1.45,.64,1)` | **mola curta** (~6% de ressalto): diálogo, toast, popover, pílula, vistos |
 | `--motion-easing-draw` | `cubic-bezier(.6,0,.2,1)` | traços |
 | contagem | `easeOutCubic` em JS (`1-(1-t)^3`) | números — **sem** mola |
 
@@ -58,9 +59,9 @@ Distâncias: entradas deslocam **10–14 px** (`--motion-distance-enter: 14px`),
 
 | # | Interação | O que anima | Porquê | Propriedades | Duração / curva | Reduzido |
 |---|---|---|---|---|---|---|
-| 1 | **Visão geral carrega** | Destaque e cartões entram em cascata (3 blocos); Património, Saldo, Disponível e "Gastaste" contam de 0; a barra do mês cresce; a linha do gráfico desenha-se; área e ponto final aparecem no fim | Hierarquia (Património primeiro) e orientação | `opacity`, `translateY(10px→0)`; texto; `scaleX` da barra; `stroke-dashoffset` | enter 260 + stagger 50; count 650; draw 900 | Tudo já no estado final |
+| 1 | **Visão geral carrega** | Destaque e cartões entram em cascata (3 blocos); Património, Saldo, Disponível e "Gastaste" contam de 0; a barra do mês cresce; a linha do gráfico desenha-se; área e ponto final aparecem no fim | Hierarquia (Património primeiro) e orientação | `opacity`, `translateY(10px→0)`; texto; `scaleX` da barra; `stroke-dashoffset` | enter 260 + stagger 50; count 650; draw 900 (nos gráficos do Recharts, a entrada dura `chart` 400) | Tudo já no estado final |
 | 2 | **Despesas carrega** | Grelha entra por opacidade; "Dezembro até hoje" conta de 0 | Orientação | `opacity`; texto | enter 260; count 650 | Aparece; valor final |
-| 3 | **Mudar de página** | Atual sai (opacidade + 7 px para cima); nova entra (opacidade + 14 px de baixo); a **pílula da navegação desliza** para o novo item; foco no `h1` | Continuidade espacial | `opacity`, `transform`; `transform`+`width` da pílula | exit 160 → page 300; pílula move 340 *pop* | Cruzamento de opacidade 70 + 140 ms; pílula salta |
+| 3 | **Mudar de página** | Atual sai (opacidade + 7 px para cima); nova entra (opacidade + 14 px de baixo); a **pílula da navegação desliza** para o novo item; foco no `h1` | Continuidade espacial | `opacity`, `transform`; `transform`+`width` da pílula | exit 160 → page 250; pílula move 340 *pop* | Cruzamento de opacidade 70 + 140 ms; pílula salta |
 | 4 | **Abrir diálogo** (adicionar, repor) | Fundo escurece; cartão sobe 24 px e cresce de .92 para 1 com mola curta | Hierarquia | `opacity`, `transform` | enter 260 *pop* | Só opacidade 140 ms |
 | 5 | **Fechar diálogo** | Cartão desce 6 px e desvanece; foco volta ao elemento que o abriu | Continuidade | `opacity`, `transform` | exit 160 | Só opacidade |
 | 6 | **Erro de validação** | Borda 2 px + mensagem com ícone; abanão de 3 px, 1×, 180 ms | Feedback "é aqui" | `translateX(±3px)` | 180 ms | Sem abanão |
@@ -78,7 +79,7 @@ Distâncias: entradas deslocam **10–14 px** (`--motion-distance-enter: 14px`),
 | 18 | **Tema claro/escuro** | Cruzamento da página (View Transitions) | Mesma página | `::view-transition-*` | theme 240 | Troca imediata |
 | 19 | **Gráfico — rato/teclado** | Cursor e tooltip aparecem; tooltip segue o mês | Leitura | `opacity`, `translate` | fade 140 | Igual |
 | 20 | **Hover/foco/premir** | Cor de fundo em hover; anel de foco instantâneo; botão premido .95 | Affordance | `background-color`, `transform` | fade 140; press 90 | Sem escala; anel igual |
-| 21 | **Carregar o motor** (não prototipado) | Barra de progresso determinada + texto "A preparar a app… 60 %"; esqueleto dos cartões | Espera longa | `scaleX`, `opacity` | contínuo; brilho 1,6 s | Barra mantém-se; sem brilho |
+| 21 | **Carregar o motor** (não prototipado) | Barra de progresso determinada + texto "A preparar a app… 60%"; esqueleto dos cartões | Espera longa | `scaleX`, `opacity` | contínuo; brilho 1,6 s | Barra mantém-se; sem brilho |
 
 ## 5. Definição "Animações" (decisão do dono do produto)
 

@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { URL_ALLOW, URL_RULES } from '../scripts/network/urlRules.mjs'
 
 // Guard for the product promise: no financial data leaves the browser (CLAUDE.md, "Nada de rede").
 // Static scan of the app's own code (src/ without tests, index.html, public/ without the copied
@@ -24,15 +25,8 @@ const RULES: Rule[] = [
   { name: 'WebSocket', re: /\bWebSocket\b/g, code: true },
   { name: 'EventSource', re: /\bEventSource\b/g, code: true },
   { name: 'navigator.sendBeacon', re: /\bsendBeacon\b/g, code: true },
-  // import('https://…'), import(/* @vite-ignore */ '//cdn…'), import(`wss://…`)
-  { name: 'import() of an absolute URL', code: true, re: /\bimport\s*\(\s*(?:\/\*[\s\S]*?\*\/\s*)?['"`](?:[a-z][a-z0-9+.-]*:)?\/\//gi },
-  { name: 'external URL', re: /\b(?:https?|wss?|ftp):\/\/[^\s'"`)<>\]]+/gi },
-  // protocol-relative references in markup and CSS: src="//cdn…", url(//cdn…)
-  { name: 'protocol-relative URL', re: /(?:\b(?:src|href|action|srcset)\s*=\s*["']|\burl\(\s*["']?)\/\//gi },
+  ...URL_RULES,  // shared with scripts/bundle/check.mjs, which applies them to the build
 ]
-
-// URLs that are identifiers, not requests: XML/SVG namespaces.
-const URL_ALLOW = [/^http:\/\/www\.w3\.org\//]
 
 /** Per-file exceptions. Each one says why it is safe; anything else is a failure. */
 const FILE_EXCEPTIONS: Record<string, { rules: string[]; why: string; require?: (src: string) => string | null }> = {

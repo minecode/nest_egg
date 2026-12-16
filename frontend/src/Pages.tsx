@@ -1,22 +1,32 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { AccountsPage } from './Accounts'
-import { AnalysisPage } from './Analysis'
 import { api, type Meta } from './api'
-import { DashboardGeneral, DashboardYear, ExpenseAnalysis, IncomeSummary } from './Dashboard'
-import { ExpensesMatrix } from './Expenses'
-import { GoalsPanel } from './Goals'
-import { IncomeHistoryCards, IrsPage, OtherIncomePage } from './Income'
-import { Payslips } from './Payslips'
+import { lazyNamed, PAGE_MODULES } from './lazyPage'
 import { missingCurrentYear, ymOf } from './period'
 import { QueryState } from './QueryState'
 import { qk } from './queryKeys'
 import { isYearly, type Go, type Route } from './routing'
-import { SettingsPage, type SettingsSection } from './Settings'
-import { StatementImport } from './Statement'
+import type { SettingsSection } from './Settings'
 import { MotionSwitch, ThemeSwitch } from './theme'
 import type { ThemePref } from './themePref'
 import type { AlertTarget } from './AlertsBanner'
+
+const load = PAGE_MODULES
+
+const AccountsPage = lazyNamed(load.accounts, 'AccountsPage')
+const AnalysisPage = lazyNamed(load.analysis, 'AnalysisPage')
+const DashboardGeneral = lazyNamed(load.dashboard, 'DashboardGeneral')
+const DashboardYear = lazyNamed(load.dashboard, 'DashboardYear')
+const ExpenseAnalysis = lazyNamed(load.dashboard, 'ExpenseAnalysis')
+const IncomeSummary = lazyNamed(load.dashboard, 'IncomeSummary')
+const ExpensesMatrix = lazyNamed(load.expenses, 'ExpensesMatrix')
+const GoalsPanel = lazyNamed(load.goals, 'GoalsPanel')
+const IncomeHistoryCards = lazyNamed(load.income, 'IncomeHistoryCards')
+const IrsPage = lazyNamed(load.income, 'IrsPage')
+const OtherIncomePage = lazyNamed(load.income, 'OtherIncomePage')
+const Payslips = lazyNamed(load.payslips, 'Payslips')
+const SettingsPage = lazyNamed(load.settings, 'SettingsPage')
+const StatementImport = lazyNamed(load.statement, 'StatementImport')
 
 export type PageProps = {
   ws: string; meta: Meta; year: number | null; route: Route; focus: AlertTarget | null; go: Go
