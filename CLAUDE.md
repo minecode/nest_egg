@@ -43,7 +43,7 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 | Frontend | `cd frontend && npm run lint && npm run build && npm test` (só o `build` corre o `tsc`) |
 | Arrancar em dev (agentes) | `cd backend && .venv/bin/python -m scripts.make_demo && WORKSPACES_DIR=$(mktemp -d) SEED_XLSX=../data/demo.xlsx .venv/bin/python -m uvicorn app.main:app --port 8765` + `cd frontend && npm run dev` → http://localhost:5180 |
 | Docker | `docker compose up --build`: usa os dados reais, só a pedido do dono |
-| Quadro do plano no GitHub | `python3 scripts/sync_plan_board.py` (dry-run): atualiza Status, «Commit» e «Data do commit» das issues referidas por `Refs`/`Closes #N` e lista commits sem issue; `--apply` só depois de um push e a pedido do dono |
+| Quadro do plano no GitHub | `python3 scripts/sync_plan_board.py` (dry-run): atualiza Status, «Commit» e «Commit date» das issues referidas pelo `#N` do assunto ou por `Refs`/`Closes #N`, e lista commits sem issue; `--apply` depois de um merge e a pedido do dono |
 
 ## Testes e validação
 | Se mexeste em… | Corre |
@@ -61,7 +61,7 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 - **Pronto** quer dizer: as suites da matriz passaram sem skips novos, a resposta lista os comandos corridos e o número de testes passados e saltados, e diz o que ficou por validar. Se mexeste na escrita, explica porque o livro não pode ficar corrompido; se mexeste na leitura, explica a compatibilidade com livros antigos.
 
 ## Língua e texto da interface
-- **UI e mensagens para o utilizador:** português de Portugal, tratando o utilizador por «tu». **Identificadores:** inglês, com os conceitos de domínio em português sem acentos (`situacao`, `reforco`, `vencimento`); não traduzir os que já existem. **Comentários e commits:** inglês; commits no imperativo, com o ID do item entre parênteses (`… (DW-3)`) e, no corpo, a ligação à issue desse item: `Refs #N` (avança) ou `Closes #N` (conclui). Cada item do plano é uma issue no Project «Pé-de-meia — plano»; um item novo entra primeiro como issue.
+- **UI e mensagens para o utilizador:** português de Portugal, tratando o utilizador por «tu». **Identificadores:** inglês, com os conceitos de domínio em português sem acentos (`situacao`, `reforco`, `vencimento`); não traduzir os que já existem. **Comentários, commits, issues e PRs:** inglês (ver «Fluxo no GitHub»).
 - Fontes canónicas em `docs/design/`: `glossario.md` (termos), `voz.md` (tom e formatação), `privacidade.md`, `mensagens.md` (catálogo e códigos de erro). `glossario.md`, `voz.md` e `mensagens.md` estão aprovados (2026-12-15); mudanças entram como **decisões datadas do dono** no topo, que prevalecem sobre o resto do texto.
 - Regras-chave:
   - na UI escreve-se «pasta», nunca «workspace»;
@@ -98,4 +98,11 @@ Se encontrares um conflito entre o código e os documentos de design, assinala-o
 ## Roadmap e decisões
 - Decisões de arquitetura versionadas: [docs/adr/](docs/adr/README.md) (ADR-0001..0005). Uma decisão nova ou alterada entra lá.
 - O plano de trabalho (fases, P0–P3, pacotes FE/DW, progresso, decisões do dono) vive fora do repositório, em `~/.claude/plans/pasted-content-id-2945-i-want-toasty-lemur.md`, com uma cópia `.pt.md` que tem de se manter sincronizada. Os IDs P0-x, FE-x e DW-x que aparecem nos commits e nos comentários vêm daí.
-- Não faças commit nem push sem pedido explícito. O `main` já está no remoto privado `minecode/nest_egg` (`origin`), com um quadro do plano no GitHub (Project «Pé-de-meia — plano»); antes de um push, confirma com `git status -sb` o que ainda é só local.
+- Não faças commit, push nem PR sem pedido explícito. O `main` está no remoto privado `minecode/nest_egg` (`origin`), com o quadro do plano no GitHub (Project «Pé-de-meia — plano»).
+
+## Fluxo no GitHub
+- **Tudo em inglês:** issues, commits e PRs.
+- **1 issue → 1 ramo → 1 PR → 1 commit.** O ramo chama-se `<N>-<slug>`. A PR entra no `main` só por **squash and merge** (o repositório só permite este tipo de merge e apaga o ramo depois). Nunca fazer push direto para o `main`: o GitHub não o impede neste plano, por isso a regra é nossa.
+- **O commit e o título da PR começam pelo número da issue:** `#51 Make undo atomic`, no imperativo, com o ID do plano entre parênteses no fim quando existir (`… (P0-4)`). O corpo da PR leva `Closes #N` (conclui) ou `Refs #N` (avança).
+- **Cada item do plano é uma issue**, criada antes do trabalho, com o template `.github/ISSUE_TEMPLATE/plan-item.md`: `## Description`, `## Current behavior`, `## Expected behavior`. Título `<ID do plano> · <título>`.
+- **Agrupamento:** labels `team: DEV|DESIGN|QA|COPY|INFRA` e `domain: backend|frontend` (as duas, se tocar nos dois); o **tipo é o campo nativo da issue** (Feature, Bug ou Task, para melhorias); a **milestone é a fase** do roteiro (`Phase N — …`; o backlog fica sem milestone). No quadro, os campos Team, Domain e Plan ID repetem isto para agrupar.

@@ -2,13 +2,14 @@
 """Keep the GitHub plan board in step with the commits on origin/main.
 
 Every plan item (P0-1, FE-3, QA-D2, R-7, …) is one issue in minecode/nest_egg,
-on the org Project "Pé-de-meia — plano", with its ID in the "ID do plano" field
-and as a label. Commits link to their item's issue with "Refs #N" (work towards
-it) or "Closes #N" (finishes it) in the message; GitHub then lists the commit in
-the issue and closes it on "Closes".
+on the org Project "Pé-de-meia — plano", with its ID in the "Plan ID" field.
+Work reaches main as one squash-merged PR per issue, so each commit subject
+starts with its issue number ("#51 Make undo atomic (#170)"; the trailing
+"(#170)" is the PR and is ignored). "Refs #N" / "Closes #N" lines in the body
+add more references; GitHub closes the issue on "Closes".
 
 For every issue referenced by a commit on origin/main, this script:
-- sets the board fields "Commit" and "Data do commit" to its latest commit;
+- sets the board fields "Commit" and "Commit date" to its latest commit;
 - moves Status from "Todo" to "In Progress" while the issue is open, and to
   "Done" once it is closed;
 - reports commits that reference no issue and references to unknown issues.
@@ -31,6 +32,7 @@ OWNER = "minecode"
 PROJECT_TITLE = "Pé-de-meia — plano"
 REV = "origin/main"
 
+SUBJECT_RE = re.compile(r"^#(\d+) ")
 REF_RE = re.compile(r"\b(?:Refs|Closes|Fixes|Resolves)\b:?\s+((?:#\d+[,\s]*)+)", re.I)
 NUM_RE = re.compile(r"#(\d+)")
 
@@ -54,9 +56,10 @@ def commits(root):
         if not rec:
             continue
         full, short, date, subject, body = rec.split("\x1f")
-        refs = []
+        m = SUBJECT_RE.match(subject)
+        refs = [int(m.group(1))] if m else []
         for m in REF_RE.finditer(body):
-            refs += [int(n) for n in NUM_RE.findall(m.group(1))]
+            refs += [int(n) for n in NUM_RE.findall(m.group(1)) if int(n) not in refs]
         yield {"full": full, "short": short, "date": date, "subject": subject, "refs": refs}
 
 
@@ -68,7 +71,7 @@ def board():
     num = str(proj["number"])
     fields = {f["name"]: f for f in gh_json(["project", "field-list", num, "--owner", OWNER,
                                              "--limit", "100", "--format", "json"])["fields"]}
-    for name in ("Status", "Commit", "Data do commit", "ID do plano"):
+    for name in ("Status", "Commit", "Commit date", "Plan ID"):
         if name not in fields:
             sys.exit(f"Project field «{name}» is missing.")
     items = gh_json(["project", "item-list", num, "--owner", OWNER, "--limit", "5000",
@@ -116,8 +119,8 @@ def main():
         edits = []
         if item.get("commit") != c["short"]:
             edits.append((fields["Commit"]["id"], ["--text", c["short"]], f"Commit={c['short']}"))
-        if item.get("data do commit") != c["date"]:
-            edits.append((fields["Data do commit"]["id"], ["--date", c["date"]], f"Data={c['date']}"))
+        if item.get("commit date") != c["date"]:
+            edits.append((fields["Commit date"]["id"], ["--date", c["date"]], f"Data={c['date']}"))
         status = item.get("status")
         if issues[n]["state"] == "CLOSED":
             want = "Done"
@@ -136,7 +139,7 @@ def main():
     for n, c in off_board:
         print(f"  ! #{n} is referenced by {c['short']} but is not on the board")
     for c in unlinked:
-        print(f"  ? {c['short']} {c['subject'][:70]}: no 'Refs #N' / 'Closes #N'")
+        print(f"  ? {c['short']} {c['subject'][:70]}: subject does not start with '#N' and no 'Refs #N'")
     for c, n in unknown:
         print(f"  ! {c['short']} references #{n}, which does not exist")
     unpushed = run(["git", "rev-list", "--count", f"{REV}..HEAD"], cwd=root).strip()
