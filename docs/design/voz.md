@@ -5,6 +5,7 @@
 
 **Decisões do dono**
 - **2026-12-16: separador de milhares.** No dinheiro, os milhares separam-se com o espaço que não parte a linha (U+00A0, o que o `Intl` pt-PT já produz) e agrupam-se sempre, mesmo com 4 dígitos (`1 234,50 €`). Substitui o «espaço fino» da tabela de formatos. Medido com a Plus Jakarta Sans: o espaço fino (U+202F) cola os algarismos, e o U+2009 deixa partir um valor entre linhas.
+- **2026-12-16: listas.** Nas listas de nomes, os itens separam-se por vírgulas e o último entra com «e», sem vírgula antes do «e»: «Ana, Bruno e Carla». Monta-se sempre com `Intl.ListFormat('pt-PT', { type: 'conjunction' })`, nunca à mão.
 
 ## 1. Quem somos a falar
 
