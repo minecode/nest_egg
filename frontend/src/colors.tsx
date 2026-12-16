@@ -7,8 +7,17 @@ import { qk } from './queryKeys'
 /** '#rrggbb' for a CSS colour or `var(--x)` (the colour input only takes hex). */
 function toHex(c: string): string {
   let v = c
-  const m = /^var\((--[\w-]+)\)$/.exec(c)
-  if (m) v = getComputedStyle(document.documentElement).getPropertyValue(m[1]).trim()
+  if (/^var\(--[\w-]+\)$/.test(c)) {
+    // Tokens are light-dark() chains of var(): only a used colour resolves them to rgb() for the
+    // current theme, so paint a hidden probe and read it back (reading the custom property itself
+    // returns the unresolved light-dark() text).
+    const probe = document.createElement('i')
+    probe.hidden = true
+    probe.style.color = c
+    document.body.append(probe)
+    v = getComputedStyle(probe).color
+    probe.remove()
+  }
   if (/^#[0-9a-f]{6}$/i.test(v)) return v.toLowerCase()
   if (/^#[0-9a-f]{3}$/i.test(v)) return '#' + [...v.slice(1)].map((x) => x + x).join('').toLowerCase()
   const rgb = /rgba?\((\d+)\D+(\d+)\D+(\d+)/.exec(v)

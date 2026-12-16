@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contrastRatio, parseColor } from './contrast'
+import { contrastRatio, flatten, parseColor } from './contrast'
 
 describe('parseColor', () => {
   it.each([
@@ -37,5 +37,21 @@ describe('contrastRatio', () => {
 
   it('throws on colours it cannot parse', () => {
     expect(() => contrastRatio('blue', '#fff')).toThrow(/unsupported colour/)
+  })
+})
+
+describe('flatten', () => {
+  it('paints each colour over the one below it, nearest first', () => {
+    expect(flatten(['#123456'])).toBe('rgb(18 52 86)')
+    // 50% white over 50% black over white: black over white is #808080-ish, then white over that
+    const out = parseColor(flatten(['rgb(255 255 255 / .5)', 'rgb(0 0 0 / .5)', '#ffffff']))!
+    expect(out[0]).toBeCloseTo(191.25, 5)
+    expect(out[3]).toBe(1)
+  })
+
+  it('rejects a translucent bottom and unknown colours', () => {
+    expect(() => flatten(['rgb(0 0 0 / .5)'])).toThrow(/must be opaque/)
+    expect(() => flatten(['blue', '#fff'])).toThrow(/unsupported/)
+    expect(() => flatten([])).toThrow(/empty/)
   })
 })
