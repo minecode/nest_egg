@@ -102,6 +102,11 @@ def _parse_date_token(tokens: list[str], i: int, year_hint: int | None, month_fi
         name = normalize(tokens[i + 1]).rstrip(".")
         mon = MONTHS.get(name[:3])
         if mon and (len(name) <= 4 or name in FULL_MONTHS):
+            if i + 2 < len(tokens) and re.fullmatch(r"20\d{2}", tokens[i + 2]):  # "3 nov 2026"
+                try:
+                    return date(int(tokens[i + 2]), mon, int(t)), 3
+                except ValueError:
+                    return None, 0
             return (int(t), mon), 2
     return None, 0
 
@@ -119,10 +124,11 @@ def _lines(page) -> list[list[dict]]:
 
 
 def _merge_amount_words(words: list[dict]) -> list[dict]:
-    """'1 234,56' may come as two words: join digit groups separated by a thin gap."""
+    """'1 234,56' may come as two words: join digit groups separated by a thin gap ('€2' + '999.99' too)."""
     out: list[dict] = []
     for w in words:
-        if out and re.fullmatch(r"[-+]?\d{1,3}", out[-1]["text"]) and re.fullmatch(r"\d{3}[.,]\d{2}[-+]?", w["text"]) \
+        if out and re.fullmatch(r"[-+]?€?\d{1,3}", out[-1]["text"]) \
+                and re.fullmatch(r"\d{3}[.,]\d{2}(?:€|EUR)?[-+]?", w["text"]) \
                 and w["x0"] - out[-1]["x1"] < 6:
             out[-1] = out[-1] | {"text": out[-1]["text"] + " " + w["text"], "x1": w["x1"]}
         else:
@@ -130,25 +136,59 @@ def _merge_amount_words(words: list[dict]) -> list[dict]:
     return out
 
 
-def _find_columns(line: list[dict]) -> dict[str, float] | None:
-    cols = {}
+_HEADER_GAP = 15  # points between the lines of a header wrapped over two lines
+_HEADER_MAX_WORDS = 12  # a column header is short; legal small print that says "crédito" is not one
+
+
+def _find_columns(line: list[dict]) -> dict[str, tuple[float, float]] | None:
+    """Column words in a header line, or a fragment of one ("Entrada de" wrapped onto its own line).
+    None for anything that cannot be a header: long text, or a line with amounts."""
+    if len(line) > _HEADER_MAX_WORDS or any(parse_amount(w["text"]) is not None for w in line):
+        return None
+    cols: dict[str, tuple[float, float]] = {}  # kind -> (x0, x1) of the column's title
+    kind = None  # the column being named: "Saída de dinheiro" ends where "dinheiro" ends
+    prev = None
     for w in line:
-        n = normalize(w["text"])
-        center = (w["x0"] + w["x1"]) / 2
-        if n.startswith("debito") or n in ("debit", "debitos", "saidas", "levantamentos"):
-            cols["debit"] = w["x1"]
-        elif n.startswith("credito") or n in ("credit", "creditos", "entradas", "depositos"):
-            cols["credit"] = w["x1"]
-        elif n.startswith("saldo") or n == "balance":
-            cols["balance"] = w["x1"]
-        elif n in ("montante", "valor", "importancia", "amount"):
-            cols["amount"] = w["x1"]
-        _ = center
-    return cols if ("debit" in cols or "credit" in cols or "amount" in cols) else None
+        found = _column_kind(normalize(w["text"]))
+        if found:
+            kind = found
+            starts_phrase = prev and not _column_kind(normalize(prev["text"])) and w["x0"] - prev["x1"] < 6
+            cols[kind] = (prev["x0"] if starts_phrase else w["x0"], w["x1"])  # "Dinheiro retirado"
+        elif kind and w["x0"] - cols[kind][1] < 6:
+            cols[kind] = (cols[kind][0], w["x1"])
+        else:
+            kind = None
+        prev = w
+    return cols or None
 
 
-def _nearest(x: float, cols: dict[str, float]) -> str:
-    return min(cols, key=lambda k: abs(cols[k] - x))
+def _column_kind(n: str) -> str | None:
+    if n.startswith("debito") or n in ("debit", "debitos", "saida", "saidas", "levantamentos", "retirado"):
+        return "debit"
+    if n.startswith("credito") or n in ("credit", "creditos", "entrada", "entradas", "depositos", "recebido"):
+        return "credit"
+    if n.startswith("saldo") or n == "balance":
+        return "balance"
+    if n in ("montante", "valor", "importancia", "amount"):
+        return "amount"
+    return None
+
+
+def _is_header(cols: dict) -> bool:
+    """A full header names the movement column(s) and one more column, or a single signed amount."""
+    return "amount" in cols or (("debit" in cols or "credit" in cols) and len(cols) >= 2)
+
+
+def _nearest(word: dict, cols: dict[str, tuple[float, float]]) -> str:
+    """The column an amount sits under: the title it overlaps most (amounts may be left- or
+    right-aligned), else the title whose right edge is closest."""
+    def overlap(k):
+        x0, x1 = cols[k]
+        return min(x1, word["x1"]) - max(x0, word["x0"])
+    best = max(cols, key=overlap)
+    if overlap(best) > 0:
+        return best
+    return min(cols, key=lambda k: abs(cols[k][1] - word["x1"]))
 
 
 def _short_dates_month_first(pages) -> bool:
@@ -186,19 +226,33 @@ def parse_pdf(data: bytes, password: str | None = None) -> dict:
 
     txs: list[Transaction] = []
     warnings: list[str] = []
-    cols: dict[str, float] | None = None
+    cols: dict[str, tuple[float, float]] | None = None
     prev_balance: float | None = None
     last_month = None
     year = year_hint
     current: Transaction | None = None
+    opening: float | None = None  # "Saldo inicial", when the statement prints it before the first movement
+    fragment: tuple[float, dict] | None = None  # (top, columns) of a header piece on its own line
+    header_top: float | None = None
 
     for pno, page in enumerate(pages, 1):
+        fragment = header_top = None  # positions only compare within a page
         for raw in page:
             line = _merge_amount_words(raw)
             joined = normalize(" ".join(w["text"] for w in line))
             found = _find_columns(line)
             if found and not _parse_date_token([w["text"] for w in line], 0, year, month_first)[0]:
-                cols = found
+                top = line[0]["top"]
+                near = fragment and abs(top - fragment[0]) < _HEADER_GAP
+                if _is_header(found):  # a header wrapped over two lines: join the piece above
+                    cols = (fragment[1] | found) if near else found
+                    header_top, fragment = top, None
+                elif cols and header_top is not None and 0 < top - header_top < _HEADER_GAP:
+                    cols = found | cols  # the piece below the header
+                elif near and _is_header(fragment[1] | found):
+                    cols, header_top, fragment = fragment[1] | found, top, None
+                else:
+                    fragment = (top, found)
                 current = None
                 continue
             if _SKIP_LINE.search(joined):
@@ -248,7 +302,7 @@ def parse_pdf(data: bytes, password: str | None = None) -> dict:
             source = "default"
             if cols and ("debit" in cols or "credit" in cols):
                 for v, w in values:
-                    kind = _nearest(w["x1"], cols)
+                    kind = _nearest(w, cols)
                     if kind == "balance":
                         balance = v
                     elif kind == "debit" and movement is None:
@@ -271,9 +325,8 @@ def parse_pdf(data: bytes, password: str | None = None) -> dict:
                         movement, source = (abs(v) if diff > 0 else -abs(v)), "balance"
                 if movement is None:
                     movement = -abs(v) if source == "default" else v
-            if balance is not None and prev_balance is not None and source == "column":
-                if abs(round(prev_balance + movement - balance, 2)) > 0.011:
-                    warnings.append(f"{d.strftime('%d/%m')} {desc[:30]}: o saldo não bate com o movimento")
+            if opening is None and not txs:
+                opening = prev_balance
             if balance is not None:
                 prev_balance = balance
             current = Transaction(d.isoformat(), desc, round(movement, 2), balance, source, pno)
@@ -283,11 +336,27 @@ def parse_pdf(data: bytes, password: str | None = None) -> dict:
         raise StatementError("Não encontrei movimentos no PDF (formato não reconhecido). "
                              "Por agora só leio extratos de alguns bancos. Não envies o teu extrato a ninguém: "
                              "diz-nos só qual é o teu banco.")
+    warnings += _balance_warnings(txs, opening)
     defaults = sum(t.sign_source == "default" for t in txs)
     if defaults:
         warnings.append(f"{defaults} movimento(s) sem sinal claro foram tratados como débitos — confirma-os.")
     ds = [t.date for t in txs]
     return {"transactions": [asdict(t) for t in txs], "period": [min(ds), max(ds)], "warnings": warnings}
+
+
+def _balance_warnings(txs: list[Transaction], opening: float | None) -> list[str]:
+    """Movements read from a column whose running balance does not add up. Some statements list
+    the newest movement first: check them in date order."""
+    newest_first = len(txs) > 1 and txs[0].date > txs[-1].date
+    prev = None if newest_first else opening
+    out = []
+    for t in (reversed(txs) if newest_first else txs):
+        if t.balance is not None and prev is not None and t.sign_source == "column" \
+                and abs(round(prev + t.amount - t.balance, 2)) > 0.011:
+            out.append(f"{t.date[8:]}/{t.date[5:7]} {t.description[:30]}: o saldo não bate com o movimento")
+        if t.balance is not None:
+            prev = t.balance
+    return out
 
 
 # ------------------------------------------------------------------ categorisation

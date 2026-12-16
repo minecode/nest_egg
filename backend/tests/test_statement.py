@@ -229,3 +229,76 @@ def test_near_turn_of_month():
     assert stmt._near_turn(d(2026, 11, 3), (2026, 10)) and not stmt._near_turn(d(2026, 11, 10), (2026, 10))
     assert stmt._near_turn(d(2025, 12, 29), (2026, 1)) and not stmt._near_turn(d(2025, 12, 29), (2025, 11))
     assert not stmt._near_turn(d(2025, 12, 12), (2025, 11)) and not stmt._near_turn(d(2025, 12, 12), (2026, 1))
+
+
+def _placed(pages, line_gap=4):
+    """A PDF with text at given x positions (mm): pages -> lines -> [(x, text)]. Lines are
+    `line_gap` mm apart (4 mm ≈ 11 pt, the gap of a header wrapped over two lines)."""
+    pdf = fpdf.FPDF()
+    pdf.set_font("Helvetica", size=8)
+    for lines in pages:
+        pdf.add_page()
+        y = 20
+        for line in lines:
+            for x, text in line:
+                pdf.text(x, y, text)
+            y += line_gap
+    return bytes(pdf.output())
+
+
+SMALL_PRINT = [(15, "Este extrato não substitui o contrato de crédito nem as condições gerais "
+                    "aplicáveis à sua conta e aos seus cartões em vigor")]
+
+
+def test_left_aligned_columns_titled_in_a_phrase_over_several_pages():
+    """Amounts left-aligned under "Dinheiro retirado"/"Dinheiro recebido", the header wrapped over
+    two lines, small print that says "crédito", and the same layout on every page. A short
+    amount under "recebido" ends nearer the right edge of "retirado": it is still money in."""
+    header = [[(15, "Data"), (170, "Saldo")],
+              [(40, "Descrição"), (100, "Dinheiro retirado"), (130, "Dinheiro recebido")]]
+    page1 = header + [
+        [(15, "03/01/2026"), (40, "PADARIA CENTRAL"), (100, "4,20"), (170, "995,80")],
+        [(15, "04/01/2026"), (40, "JUROS"), (130, "9,99"), (170, "1.005,79")],
+        [], SMALL_PRINT]
+    page2 = header + [
+        [(15, "05/01/2026"), (40, "TRANSFERENCIA RECEBIDA"), (130, "250,00"), (170, "1.255,79")],
+        [(15, "06/01/2026"), (40, "FARMACIA"), (100, "12,30"), (170, "1.243,49")],
+        [], SMALL_PRINT]
+    p = stmt.parse_pdf(_placed([page1, page2]))
+    assert [(x["amount"], x["balance"], x["sign_source"]) for x in p["transactions"]] == [
+        (-4.20, 995.80, "column"), (9.99, 1005.79, "column"),
+        (250.00, 1255.79, "column"), (-12.30, 1243.49, "column")]
+    assert p["warnings"] == []
+
+
+def test_wrapped_money_in_out_header_newest_first_and_split_thousands():
+    """"Entrada de / dinheiro" wrapped around the header line, "" before the amount, thousands
+    split from the "2", "20 nov 2026" dates, newest movement first, and a summary above."""
+    rows = [
+        [(15, "Saída de dinheiro"), (60, "17.50")],
+        [(15, "Entrada de dinheiro"), (60, "0.00")],
+        [],
+        [(130, "Entrada de")],
+        [(15, "Data"), (40, "Descrição"), (100, "Saída de dinheiro"), (165, "Saldo")],
+        [(130, "dinheiro")],
+        [(15, "20 nov 2026"), (40, "Comissão"), (100, "5.00"), (160, "2 982.50")],
+        [(15, "02 nov 2026"), (40, "Pagamento"), (100, "12.50"), (160, "2 987.50")],
+        [], SMALL_PRINT]
+    p = stmt.parse_pdf(_placed([rows]))
+    assert [(x["date"], x["description"], x["amount"], x["balance"]) for x in p["transactions"]] == [
+        ("2026-11-20", "Comissão", -5.00, 2982.50), ("2026-11-02", "Pagamento", -12.50, 2987.50)]
+    assert p["warnings"] == []
+
+
+def test_currency_before_split_thousands():
+    words = [{"text": "€5.00", "x0": 100, "x1": 112}, {"text": "€2", "x0": 160, "x1": 165},
+             {"text": "982.50", "x0": 166.5, "x1": 178}]
+    merged = stmt._merge_amount_words(words)
+    assert [w["text"] for w in merged] == ["€5.00", "€2 982.50"]
+    assert [stmt.parse_amount(w["text"]) for w in merged] == [5.00, 2982.50]
+    assert stmt.parse_amount("1.005,79€") == 1005.79
+
+
+def test_small_print_is_not_a_header():
+    assert stmt._find_columns([{"text": t, "x0": i * 10.0, "x1": i * 10.0 + 8} for i, t in
+                               enumerate(SMALL_PRINT[0][1].split())]) is None
