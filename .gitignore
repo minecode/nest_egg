@@ -8,3 +8,6 @@ config/*.json
 *.sqlite
 data/*.xlsx
 workspaces/
+
+# macOS
+.DS_Store
