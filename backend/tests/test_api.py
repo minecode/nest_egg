@@ -68,7 +68,8 @@ def test_statement_import_flow(client):
         ["02-12-2026", "02-12-2026", "COMPRA LIDL LISBOA", "17,89", "", "941,55"],   # missing
     ]
     pdf = _pdf(rows, PT_HEADER)
-    r = client.post(f"/api/w/{ws['id']}/statement", files={"file": ("e.pdf", pdf, "application/pdf")})
+    dec = {"year": "2026", "month": "12"}
+    r = client.post(f"/api/w/{ws['id']}/statement", data=dec, files={"file": ("e.pdf", pdf, "application/pdf")})
     assert r.status_code == 200, r.text
     txs = r.json()["transactions"]
     assert [t["status"] for t in txs] == ["registada", "em_falta"]
@@ -78,13 +79,53 @@ def test_statement_import_flow(client):
         "date": t["date"], "description": t["description"], "amount": t["amount"], "year": 2026, "month": 12,
         "category": "Supermercados"}]})
     assert r.status_code == 200, r.text
-    again = client.post(f"/api/w/{ws['id']}/statement", files={"file": ("e.pdf", pdf, "application/pdf")}).json()
+    again = client.post(f"/api/w/{ws['id']}/statement", data=dec, files={"file": ("e.pdf", pdf, "application/pdf")}).json()
     assert [x["status"] for x in again["transactions"]] == ["registada", "registada"]
     assert again["transactions"][1]["confidence"] == "alta"  # the note carries dd/mm
     detail = client.get(f"/api/w/{ws['id']}/expenses/2026").json()
     sup = next(x for x in detail["rows"] if x["category"] == "Supermercados")
     assert sup["months"]["12"]["items"][-1]["note"] == "02/12 COMPRA LIDL LISBOA"
-    assert client.post(f"/api/w/{ws['id']}/statement", files={"file": ("e.pdf", b"nope", "application/pdf")}).status_code == 400
+    assert client.post(f"/api/w/{ws['id']}/statement", data=dec, files={"file": ("e.pdf", b"nope", "application/pdf")}).status_code == 400
+
+
+def test_statement_period_is_the_users(client):
+    """STMT-1: a December statement that starts in November records only December (apply writes
+    it there) and lists November as excluded; a yearly one keeps each movement's month; a period
+    with no movement is not an error; the period is required."""
+    pytest.importorskip("fpdf")
+    from tests.test_statement import PT_HEADER, _pdf
+
+    wid = _ws(client, "Periodo")
+    rows = [["28-11-2026", "28-11-2026", "COMPRA PADARIA", "4,20", "", ""],
+            ["02-12-2026", "02-12-2026", "COMPRA LIVRARIA", "12,00", "", ""]]
+    pdf = {"file": ("e.pdf", _pdf(rows, PT_HEADER), "application/pdf")}
+    r = client.post(f"/api/w/{wid}/statement", data={"year": "2026", "month": "12"}, files=pdf)
+    assert r.status_code == 200, r.text
+    res = r.json()
+    assert res["assigned_period"] == {"year": 2026, "month": 12}
+    assert res["period"] == ["2026-11-28", "2026-12-02"]
+    assert [(t["date"], t["year"], t["month"]) for t in res["transactions"]] == [("2026-12-02", 2026, 12)]
+    assert res["excluded"] == [{"date": "2026-11-28", "description": "COMPRA PADARIA", "amount": -4.2,
+                                "reason": "outside_period"}]
+    t = res["transactions"][0]
+    r = client.post(f"/api/w/{wid}/statement/apply", json={"items": [{
+        "date": t["date"], "description": t["description"], "amount": t["amount"], "year": t["year"],
+        "month": t["month"], "category": "Supermercados"}]})
+    assert r.status_code == 200, r.text
+    sup = next(x for x in client.get(f"/api/w/{wid}/expenses/2026").json()["rows"] if x["category"] == "Supermercados")
+    assert sup["months"]["12"]["items"][-1]["note"] == "02/12 COMPRA LIVRARIA"
+
+    yearly = client.post(f"/api/w/{wid}/statement", data={"year": "2026", "month": ""}, files=pdf).json()
+    assert yearly["assigned_period"] == {"year": 2026, "month": None} and yearly["excluded"] == []
+    assert [(t["year"], t["month"]) for t in yearly["transactions"]] == [(2026, 11), (2026, 12)]
+
+    none = client.post(f"/api/w/{wid}/statement", data={"year": "2026", "month": "3"}, files=pdf)
+    assert none.status_code == 200 and none.json()["transactions"] == [] and len(none.json()["excluded"]) == 2
+
+    for form in ({}, {"month": "12"}, {"year": "2026", "month": "13"}, {"year": "2026", "month": "0"},
+                 {"year": "abc"}, {"year": "1999"}):
+        bad = client.post(f"/api/w/{wid}/statement", data=form, files=pdf)
+        assert bad.status_code == 422 and bad.json()["code"] == "validation", form
 
 
 def test_statement_adds_descriptions_to_registered_expenses(client):
@@ -95,7 +136,8 @@ def test_statement_adds_descriptions_to_registered_expenses(client):
     rows = [["", "", "Saldo anterior", "", "", "1.000,00"],
             ["01-12-2026", "01-12-2026", "COMPRA 1111 LIDL LISBOA CONTACTLESS", "38,95", "", "961,05"]]
     pdf = _pdf(rows, PT_HEADER)
-    t = client.post(f"/api/w/{wid}/statement", files={"file": ("e.pdf", pdf, "application/pdf")}).json()["transactions"][0]
+    dec = {"year": "2026", "month": "12"}
+    t = client.post(f"/api/w/{wid}/statement", data=dec, files={"file": ("e.pdf", pdf, "application/pdf")}).json()["transactions"][0]
     assert t["status"] == "registada" and t["note_suggestion"] == "01/12 LIDL LISBOA"
     m = t["match"]
     before = _totals(client, wid)
@@ -104,7 +146,7 @@ def test_statement_adds_descriptions_to_registered_expenses(client):
     r = client.post(f"/api/w/{wid}/statement/notes", json={"items": [item]})
     assert r.status_code == 200 and r.json()["updated"] == 1, r.text
     assert _totals(client, wid) == before  # a note never changes a value
-    again = client.post(f"/api/w/{wid}/statement", files={"file": ("e.pdf", pdf, "application/pdf")}).json()["transactions"][0]
+    again = client.post(f"/api/w/{wid}/statement", data=dec, files={"file": ("e.pdf", pdf, "application/pdf")}).json()["transactions"][0]
     assert again["confidence"] == "alta" and "note_suggestion" not in again
     stale = client.post(f"/api/w/{wid}/statement/notes", json={"items": [item | {"expected": 1.23}]}).json()
     assert stale["updated"] == 0 and stale["skipped"]
@@ -570,7 +612,9 @@ def test_error_answers_are_identical_on_both_transports(tmp_path, monkeypatch):
             ("post", f"{w}/expenses", {"json": {"year": 1999, "month": 1, "category": "Farmácia", "amount": 1}}),  # 400 year_missing
             ("patch", "/api/workspaces/nao-existe", {"json": {"name": "X"}}),          # 400 not_found
             ("post", "/api/workspaces", {"data": {"name": "Mau"}, "files": {"file": ("x.txt", b"x")}}),  # 400 file_invalid
-            ("post", f"{w}/statement", {"files": {"file": ("x.pdf", b"not a pdf")}}),  # 400 validation
+            ("post", f"{w}/statement", {"data": {"year": "2026"}, "files": {"file": ("x.pdf", b"not a pdf")}}),  # 400 validation
+            ("post", f"{w}/statement", {"files": {"file": ("x.pdf", b"%PDF-")}}),  # 422 no year
+            ("post", f"{w}/statement", {"data": {"year": "2026", "month": "13"}, "files": {"file": ("x.pdf", b"%PDF-")}}),  # 422 month
         ]
         return [(m, p.replace(wid, "WID"), (r := getattr(c, m)(p, **kw)).status_code, r.json()) for m, p, kw in calls]
 
@@ -583,6 +627,7 @@ def test_error_answers_are_identical_on_both_transports(tmp_path, monkeypatch):
         (422, "validation"), (422, "validation"), (400, "validation"), (400, "nothing_to_undo"),
         (422, "validation"), (404, "not_found"), (405, "unknown"), (404, "not_found"),
         (400, "not_found"), (400, "year_missing"), (400, "not_found"), (400, "file_invalid"), (400, "validation"),
+        (422, "validation"), (422, "validation"),
     ]
     assert all(set(body) == {"detail", "code"} for *_, body in routed)
 

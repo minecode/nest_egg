@@ -38,7 +38,7 @@ PT_ROWS = [
 
 
 def test_parse_pt_columns():
-    p = stmt.parse_pdf(_pdf(PT_ROWS, PT_HEADER))
+    p = stmt.parse_pdf(_pdf(PT_ROWS, PT_HEADER), year=2026, month=11)
     t = p["transactions"]
     assert [x["amount"] for x in t] == [-45.30, 1500.0, -60.0, -11.49]
     assert t[0]["description"].startswith("COMPRA CONTINENTE LISBOA") and "CARTAO 1234" in t[0]["description"]
@@ -47,7 +47,7 @@ def test_parse_pt_columns():
     assert p["warnings"] == []
 
 
-def test_parse_signed_short_dates_and_year_rollover():
+def test_parse_signed_short_dates_and_the_turn_of_the_year():
     rows = [
         ["28.12", "PINGO DOCE PORTO", "-23,45", "977,00"],
         ["30.12", "REEMBOLSO", "+10,00", "987,00"],
@@ -55,9 +55,10 @@ def test_parse_signed_short_dates_and_year_rollover():
     ]
     pdf = _pdf(rows, ["Data", "Descrição", "Montante", "Saldo"], widths=(20, 90, 30, 30),
                preamble=["Extrato de 2026-12-01 a 2027-01-05"])
-    t = stmt.parse_pdf(pdf)["transactions"]
-    assert [(x["date"], x["amount"]) for x in t] == [
-        ("2026-12-28", -23.45), ("2026-12-30", 10.0), ("2027-01-03", -4.10)]
+    p = stmt.parse_pdf(pdf, year=2026, month=12)
+    assert [(x["date"], x["amount"]) for x in p["transactions"]] == [("2026-12-28", -23.45), ("2026-12-30", 10.0)]
+    assert p["excluded"] == [{"date": "2027-01-03", "description": "VIA VERDE PORTUGAL", "amount": -4.10,
+                              "reason": "outside_period"}]
 
 
 def test_sign_from_balance_without_header():
@@ -66,16 +67,16 @@ def test_sign_from_balance_without_header():
         ["01/03/2026", "", "LIDL", "20,00", "80,00"],
         ["02/03/2026", "", "DEPOSITO", "50,00", "130,00"],
     ]
-    t = stmt.parse_pdf(_pdf(rows, widths=(22, 10, 80, 25, 25)))["transactions"]
+    t = stmt.parse_pdf(_pdf(rows, widths=(22, 10, 80, 25, 25)), year=2026, month=3)["transactions"]
     assert [(x["amount"], x["sign_source"]) for x in t] == [(-20.0, "balance"), (50.0, "balance")]
 
 
 def test_password_protected():
     data = _pdf(PT_ROWS, PT_HEADER, password="1234")
     with pytest.raises(stmt.StatementError, match="palavra-passe") as err:
-        stmt.parse_pdf(data)
+        stmt.parse_pdf(data, year=2026, month=11)
     assert err.value.code == "pdf_protected"
-    assert len(stmt.parse_pdf(data, "1234")["transactions"]) == 4
+    assert len(stmt.parse_pdf(data, "1234", year=2026, month=11)["transactions"]) == 4
 
 
 def test_parse_amount():
@@ -107,7 +108,7 @@ class FakeRepo:
 
 
 def test_reconcile_matches_and_suggests():
-    parsed = stmt.parse_pdf(_pdf(PT_ROWS, PT_HEADER))
+    parsed = stmt.parse_pdf(_pdf(PT_ROWS, PT_HEADER), year=2026, month=11)
     r = stmt.reconcile(parsed, FakeRepo())
     by = {t["description"].split()[1] if t["description"].startswith(("COMPRA", "TRF")) else t["description"].split()[0]: t
           for t in r["transactions"]}
@@ -136,7 +137,7 @@ def test_parse_month_first_dates_and_spaced_thousands():
     ]
     pdf = _pdf(rows, ["DATA LANC.", "DATA VALOR", "DESCRITIVO", "DEBITO", "CREDITO", "SALDO"],
                preamble=["26/11/30 CONTA: 45491021977", "EXTRATO DE 2026/11/02 A 2026/11/30"])
-    p = stmt.parse_pdf(pdf)
+    p = stmt.parse_pdf(pdf, year=2026, month=11)
     assert [(x["date"], x["amount"], x["balance"]) for x in p["transactions"]] == [
         ("2026-11-03", -8.40, 1241.60), ("2026-11-18", 210.00, 1451.60), ("2026-11-27", -1500.0, -48.40)]
     assert p["warnings"] == []
@@ -219,9 +220,10 @@ def test_income_note_with_category_keeps_its_day():
         {"date": "2026-02-19", "description": "TRF. P/O SEGURO", "amount": 30.0, "balance": None},
         {"date": "2026-03-02", "description": "TRF. P/O SEGURO", "amount": 30.0, "balance": None}],
         "period": ["2026-02-19", "2026-03-02"], "warnings": []}
+    parsed = stmt.select_period(parsed, 2026)  # a yearly statement: each movement in its own month
     st = [t["status"] for t in stmt.reconcile(parsed, Repo())["transactions"]]
     assert st == ["receita_registada", "receita"]
-    only_march = {**parsed, "transactions": parsed["transactions"][1:]}
+    only_march = stmt.select_period({**parsed, "transactions": parsed["transactions"][1:]}, 2026)
     assert [t["status"] for t in stmt.reconcile(only_march, Repo())["transactions"]] == ["receita"]
 
 
@@ -265,7 +267,7 @@ def test_left_aligned_columns_titled_in_a_phrase_over_several_pages():
         [(15, "05/01/2026"), (40, "TRANSFERENCIA RECEBIDA"), (130, "250,00"), (170, "1.255,79")],
         [(15, "06/01/2026"), (40, "FARMACIA"), (100, "12,30"), (170, "1.243,49")],
         [], SMALL_PRINT]
-    p = stmt.parse_pdf(_placed([page1, page2]))
+    p = stmt.parse_pdf(_placed([page1, page2]), year=2026, month=1)
     assert [(x["amount"], x["balance"], x["sign_source"]) for x in p["transactions"]] == [
         (-4.20, 995.80, "column"), (9.99, 1005.79, "column"),
         (250.00, 1255.79, "column"), (-12.30, 1243.49, "column")]
@@ -285,7 +287,7 @@ def test_wrapped_money_in_out_header_newest_first_and_split_thousands():
         [(15, "20 nov 2026"), (40, "Comissão"), (100, "5.00"), (160, "2 982.50")],
         [(15, "02 nov 2026"), (40, "Pagamento"), (100, "12.50"), (160, "2 987.50")],
         [], SMALL_PRINT]
-    p = stmt.parse_pdf(_placed([rows]))
+    p = stmt.parse_pdf(_placed([rows]), year=2026, month=11)
     assert [(x["date"], x["description"], x["amount"], x["balance"]) for x in p["transactions"]] == [
         ("2026-11-20", "Comissão", -5.00, 2982.50), ("2026-11-02", "Pagamento", -12.50, 2987.50)]
     assert p["warnings"] == []
@@ -309,5 +311,208 @@ def test_reading_never_imports_the_page_renderer():
     """pypdfium2 (pdfplumber's page images) is not shipped to the browser: reading a statement
     must not need it, nor pdfplumber.display that imports it."""
     import sys
-    stmt.parse_pdf(_pdf(PT_ROWS, PT_HEADER))
+    stmt.parse_pdf(_pdf(PT_ROWS, PT_HEADER), year=2026)
     assert "pypdfium2" not in sys.modules and "pdfplumber.display" not in sys.modules
+
+
+# ------------------------------------------------------------------ the period is the user's (STMT-1)
+
+SHORT_HEADER = ["Data", "Descrição", "Montante", "Saldo"]
+SHORT_WIDTHS = (20, 90, 30, 30)
+
+
+class NoClock(date):
+    """date, but reading "today" fails the test: the statement's period never comes from the clock."""
+    @classmethod
+    def today(cls):
+        raise AssertionError("the statement read the clock")
+
+
+@pytest.fixture
+def no_clock(monkeypatch):
+    monkeypatch.setattr(stmt, "date", NoClock)
+
+
+def test_statement_module_never_reads_the_clock():
+    import inspect
+    src = inspect.getsource(stmt)
+    assert "today(" not in src and "now(" not in src
+
+
+def test_monthly_statement_keeps_only_the_chosen_month(no_clock):
+    """A December statement that starts on 28 Nov: the November movements are not recorded and
+    come back as excluded, with nothing but date, description, amount and the reason."""
+    rows = [["", "", "Saldo anterior", "", "", "500,00"],
+            ["28-11-2026", "28-11-2026", "COMPRA PADARIA", "4,20", "", "495,80"],
+            ["30-11-2026", "30-11-2026", "COMPRA LIVRARIA", "12,00", "", "483,80"],
+            ["05-12-2026", "05-12-2026", "COMPRA FARMACIA", "8,10", "", "475,70"]]
+    p = stmt.parse_pdf(_pdf(rows, PT_HEADER), year=2026, month=12)
+    assert p["assigned_period"] == {"year": 2026, "month": 12}
+    assert [(t["date"], t["year"], t["month"]) for t in p["transactions"]] == [("2026-12-05", 2026, 12)]
+    assert p["excluded"] == [
+        {"date": "2026-11-28", "description": "COMPRA PADARIA", "amount": -4.2, "reason": "outside_period"},
+        {"date": "2026-11-30", "description": "COMPRA LIVRARIA", "amount": -12.0, "reason": "outside_period"}]
+    assert p["period"] == ["2026-11-28", "2026-12-05"]  # every date read, for display
+    r = stmt.reconcile(p, FakeRepo())
+    assert r["assigned_period"] == {"year": 2026, "month": 12} and r["excluded"] == p["excluded"]
+    assert [t["date"] for t in r["transactions"]] == ["2026-12-05"]
+    assert r["month_end"] == [{"year": 2026, "month": 12, "date": "2026-12-05", "balance": 475.70}]
+
+
+def test_every_movement_outside_the_period_is_not_an_error():
+    r = stmt.reconcile(stmt.parse_pdf(_pdf(PT_ROWS, PT_HEADER), year=2026, month=12), FakeRepo())
+    assert r["transactions"] == [] and len(r["excluded"]) == 4
+    assert r["counts"] == {} and r["month_end"] == [] and r["unmatched_items"] == []
+
+
+def test_december_statement_imported_in_january_stays_in_the_chosen_year(no_clock):
+    """Short dates and no year anywhere in the PDF, read on 2 Jan 2027: they are December 2026,
+    never December 2027."""
+    rows = [["03.12", "PADARIA", "-4,20", "995,80"], ["30.12", "LIVRARIA", "-12,00", "983,80"]]
+    p = stmt.parse_pdf(_pdf(rows, SHORT_HEADER, widths=SHORT_WIDTHS), year=2026, month=12)
+    assert [(t["date"], t["year"], t["month"]) for t in p["transactions"]] == [
+        ("2026-12-03", 2026, 12), ("2026-12-30", 2026, 12)]
+    assert p["excluded"] == []
+
+
+def test_monthly_short_dates_of_another_month_are_excluded(no_clock):
+    rows = [["28.12", "PADARIA", "-4,20", "995,80"], ["03.01", "LIVRARIA", "-12,00", "983,80"]]
+    p = stmt.parse_pdf(_pdf(rows, SHORT_HEADER, widths=SHORT_WIDTHS), year=2027, month=1)
+    assert [(t["date"], t["year"], t["month"]) for t in p["transactions"]] == [("2027-01-03", 2027, 1)]
+    assert [x["date"] for x in p["excluded"]] == ["2026-12-28"]
+
+
+def test_yearly_statement_keeps_the_chosen_year_each_in_its_own_month(no_clock):
+    rows = [["30-12-2025", "30-12-2025", "COMPRA PADARIA", "4,20", "", ""],
+            ["15-01-2026", "15-01-2026", "COMPRA LIVRARIA", "12,00", "", ""],
+            ["02-06-2026", "02-06-2026", "COMPRA FARMACIA", "8,10", "", ""],
+            ["31-12-2026", "31-12-2026", "COMPRA LOJA", "9,99", "", ""]]
+    p = stmt.parse_pdf(_pdf(rows, PT_HEADER), year=2026)
+    assert p["assigned_period"] == {"year": 2026, "month": None}
+    assert [(t["date"], t["year"], t["month"]) for t in p["transactions"]] == [
+        ("2026-01-15", 2026, 1), ("2026-06-02", 2026, 6), ("2026-12-31", 2026, 12)]
+    assert [(x["date"], x["reason"]) for x in p["excluded"]] == [("2025-12-30", "outside_period")]
+
+
+def test_yearly_short_dates_take_the_chosen_year(no_clock):
+    rows = [["15.01", "PADARIA", "-4,20", "995,80"], ["02.06", "LIVRARIA", "-12,00", "983,80"]]
+    p = stmt.parse_pdf(_pdf(rows, SHORT_HEADER, widths=SHORT_WIDTHS), year=2024)
+    assert [(t["date"], t["month"]) for t in p["transactions"]] == [("2024-01-15", 1), ("2024-06-02", 6)]
+    assert p["excluded"] == []
+
+
+def test_dates_without_a_year_take_the_chosen_year_even_29_february(no_clock):
+    rows = [["28.02", "PADARIA", "-4,20", "995,80"], ["29.02", "LIVRARIA", "-12,00", "983,80"]]
+    pdf = _pdf(rows, SHORT_HEADER, widths=SHORT_WIDTHS)
+    for month in (2, None):
+        p = stmt.parse_pdf(pdf, year=2028, month=month)
+        assert [t["date"] for t in p["transactions"]] == ["2028-02-28", "2028-02-29"]
+        assert {(t["year"], t["month"]) for t in p["transactions"]} == {(2028, 2)}
+
+
+def test_chosen_year_without_tabs_is_sem_separador():
+    rows = [["03-05-2031", "03-05-2031", "COMPRA PADARIA", "4,20", "", ""]]
+    r = stmt.reconcile(stmt.parse_pdf(_pdf(rows, PT_HEADER), year=2031, month=5), FakeRepo())
+    assert [(t["status"], t["year"], t["month"]) for t in r["transactions"]] == [("sem_separador", 2031, 5)]
+    assert r["categories"] == {}
+
+
+# ------------------------------------------------------------------ review of STMT-1
+
+def test_a_wrong_chosen_year_never_changes_how_a_date_is_read(no_clock):
+    """"24-11-26" is 24 Nov 2026 whatever year the user picks: with 2024 chosen it is excluded,
+    not re-read as 2024-11-26 and kept; "05-11-26" is not shown as 2005-11-26."""
+    rows = [["05-11-26", "05-11-26", "COMPRA PADARIA", "4,20", "", ""],
+            ["24-11-26", "24-11-26", "COMPRA LIVRARIA", "12,00", "", ""]]
+    pdf = _pdf(rows, PT_HEADER)
+    wrong = stmt.parse_pdf(pdf, year=2024, month=11)
+    assert wrong["transactions"] == []
+    assert [(x["date"], x["reason"]) for x in wrong["excluded"]] == [
+        ("2026-11-05", "outside_period"), ("2026-11-24", "outside_period")]
+    right = stmt.parse_pdf(pdf, year=2026, month=11)
+    assert [t["date"] for t in right["transactions"]] == ["2026-11-05", "2026-11-24"]
+
+
+def test_a_day_the_chosen_year_lacks_is_excluded_not_lost(no_clock):
+    """29.02 in a non-leap chosen year: listed as excluded ("invalid_date"), and the line below
+    it continues its description, not the movement before."""
+    rows = [["28.02", "PADARIA", "-4,20", "995,80"], ["29.02", "LIVRARIA", "-12,00", "983,80"],
+            ["", "CENTRAL", "", ""]]
+    p = stmt.parse_pdf(_pdf(rows, SHORT_HEADER, widths=SHORT_WIDTHS), year=2027, month=2)
+    assert [(t["date"], t["description"]) for t in p["transactions"]] == [("2027-02-28", "PADARIA")]
+    assert p["excluded"] == [{"date": None, "date_text": "29.02", "description": "LIVRARIA CENTRAL",
+                              "amount": -12.0, "reason": "invalid_date"}]
+    assert p["period"] == ["2027-02-28", "2027-02-28"]  # only real dates
+
+
+def test_warnings_only_cite_movements_in_the_period(no_clock):
+    """A November balance that does not add up, in a December import, is not warned about; the
+    December movement is checked against the balance printed before it (an excluded row's)."""
+    rows = [["", "", "Saldo anterior", "", "", "500,00"],
+            ["28-11-2026", "28-11-2026", "COMPRA PADARIA", "4,20", "", "400,00"],
+            ["05-12-2026", "05-12-2026", "COMPRA FARMACIA", "8,10", "", "391,90"]]
+    p = stmt.parse_pdf(_pdf(rows, PT_HEADER), year=2026, month=12)
+    assert [t["date"] for t in p["transactions"]] == ["2026-12-05"] and p["warnings"] == []
+    assert stmt.parse_pdf(_pdf(rows, PT_HEADER), year=2026, month=11)["warnings"]  # still caught in its month
+
+
+def test_unsigned_movements_are_counted_only_in_the_period(no_clock):
+    rows = [["28/11/2026", "LOJA", "4,20"], ["05/12/2026", "OUTRA LOJA", "8,10"]]
+    p = stmt.parse_pdf(_pdf(rows, widths=(22, 80, 25)), year=2026, month=12)
+    assert [t["sign_source"] for t in p["transactions"]] == ["default"]
+    assert [w for w in p["warnings"] if "sem sinal" in w] == [
+        "1 movimento(s) sem sinal claro foram tratados como débitos — confirma-os."]
+
+
+def test_yearly_statement_that_seems_to_start_the_year_before_flags_its_rows(no_clock):
+    """P2-1 (owner decision): the rows before the Dec → Jan turn stay in the chosen year, flagged
+    maybe_previous_year so the UI can tag them; no sentence in warnings."""
+    crossing = [["28.12", "PADARIA", "-4,20", "995,80"], ["30.12", "LOJA", "-1,00", "994,80"],
+                ["03.01", "LIVRARIA", "-12,00", "982,80"]]
+    def flags(p):
+        return [(t["date"], t.get("maybe_previous_year", False)) for t in p["transactions"]]
+    p = stmt.parse_pdf(_pdf(crossing, SHORT_HEADER, widths=SHORT_WIDTHS), year=2026)
+    assert flags(p) == [("2026-12-28", True), ("2026-12-30", True), ("2026-01-03", False)]
+    assert p["warnings"] == []
+    newest_first = stmt.parse_pdf(_pdf(crossing[::-1], SHORT_HEADER, widths=SHORT_WIDTHS), year=2026)
+    assert flags(newest_first) == [("2026-01-03", False), ("2026-12-30", True), ("2026-12-28", True)]
+    aligned = [["03.01", "PADARIA", "-4,20", "995,80"], ["15.06", "LIVRARIA", "-12,00", "983,80"],
+               ["28.12", "FARMACIA", "-8,10", "975,70"]]
+    assert not any(v for _, v in flags(stmt.parse_pdf(_pdf(aligned, SHORT_HEADER, widths=SHORT_WIDTHS), year=2026)))
+    monthly = stmt.parse_pdf(_pdf(crossing, SHORT_HEADER, widths=SHORT_WIDTHS), year=2027, month=1)
+    assert flags(monthly) == [("2027-01-03", False)]
+
+
+def test_previous_year_flags_need_a_real_turn_of_the_year(no_clock):
+    """No flags for gaps of months, a listing order read from a single big jump, or a 13-month
+    statement; a turn across a gap (Dec → Feb) still counts."""
+    def flagged(rows, year=2026):
+        p = stmt.parse_pdf(_pdf([[d, f"LOJA {i}", "-1,00", ""] for i, d in enumerate(rows)],
+                                SHORT_HEADER, widths=SHORT_WIDTHS), year=year)
+        return [t["date"][5:] for t in p["transactions"] if t.get("maybe_previous_year")]
+    assert flagged(["02.01", "15.09", "20.10"]) == []                    # oldest first, months without movements
+    assert flagged(["20.11", "05.03"]) == []                              # newest first, 11 → 3
+    assert flagged(["05.01"] + [f"15.{m:02d}" for m in range(12, 0, -1)]) == []  # 13 months, newest first
+    assert flagged(["10.12", "20.02", "15.06"]) == ["12-10"]            # Dec → Feb, oldest first
+    assert flagged(["15.06", "20.02", "10.12"]) == ["12-10"]            # the same, newest first
+
+
+def test_a_discarded_dated_line_does_not_count_for_the_turn_of_the_year(no_clock):
+    """A dated line that is not a movement (its last word is not an amount) is neither a movement
+    nor a date in the listing order: the January rows around it are not flagged."""
+    rows = [["03.01", "PADARIA", "-4,20", ""], ["20.12", "NOTA 4,20 TEXTO", "", ""],
+            ["10.01", "LIVRARIA", "-12,00", ""]]
+    p = stmt.parse_pdf(_pdf(rows, SHORT_HEADER, widths=SHORT_WIDTHS), year=2026)
+    assert [t["date"] for t in p["transactions"]] == ["2026-01-03", "2026-01-10"]
+    assert not any(t.get("maybe_previous_year") for t in p["transactions"])
+
+
+def test_a_day_no_calendar_has_is_excluded_in_every_date_format(no_clock):
+    """"31.04", "30-02-2026", "2026-04-31", "31 abr 2026", "31-04-26": listed as invalid_date with
+    the date as printed, never dropped, re-read as another date or crashing."""
+    for tok in ("31.04", "30.02", "31-04-2026", "30/02/2026", "2026-04-31", "31 abr 2026", "31 abr", "31-04-26"):
+        rows = [["01.03", "PADARIA", "-4,20", ""], [tok, "LIVRARIA", "-12,00", ""], ["", "CENTRAL", "", ""]]
+        p = stmt.parse_pdf(_pdf(rows, SHORT_HEADER, widths=SHORT_WIDTHS), year=2026)
+        assert [(t["date"], t["description"]) for t in p["transactions"]] == [("2026-03-01", "PADARIA")], tok
+        assert p["excluded"] == [{"date": None, "date_text": tok, "description": "LIVRARIA CENTRAL",
+                                  "amount": -12.0, "reason": "invalid_date"}], tok

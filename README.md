@@ -221,7 +221,13 @@ parte da previsão sem categoria aparece numa linha própria. Dados: `GET /api/w
 
 ### Importar extrato (PDF)
 
-Em **Despesas → + Adicionar → Importar extrato**: carrega o PDF (com palavra-passe se tiver). O leitor é genérico:
+Em **Despesas → + Adicionar → Importar extrato**: carrega o PDF (com palavra-passe se tiver) e indica o período.
+O período é sempre o do utilizador, nunca lido do documento (decisão de 2026-12-16): num extrato **mensal**
+(ano + mês) só entram os movimentos com data nesse mês (o mês pode ser mudado linha a linha na revisão);
+num extrato **anual** (só o ano) só entram os desse ano, cada um no mês da sua data. Os restantes não são
+registados nem comparados: voltam numa lista à parte (`excluded`, motivo `outside_period`, ou `invalid_date` para um dia que o ano escolhido não tem, como 29/02, com `date` nulo e `date_text` tal como impresso). Os avisos de saldo e de sinal só falam de movimentos importados. Num extrato anual em que as datas sem ano passam de dezembro para janeiro (ou o contrário), os movimentos ficam no ano escolhido e os do lado do fim do ano vêm marcados com `maybe_previous_year`, para os confirmares. As datas sem
+ano (`dd.mm`, `12 nov`) usam o ano escolhido; as que têm ano são comparadas tal como estão. Mudar o
+período é ler o PDF outra vez. O leitor é genérico:
 linhas que começam por data (`dd-mm-aaaa`, `dd/mm/aaaa`, `dd.mm`, `aaaa-mm-dd`, `12 nov`), valores
 em formato PT ou EN; o sinal vem das colunas Débito/Crédito, da variação do saldo ou do `-`.
 Cada débito é comparado com os itens já na folha (mesmo valor; no mesmo mês, ou no mês ao lado só na viragem do mês — 7 primeiros/últimos dias; a
@@ -278,7 +284,7 @@ Separadores reconhecidos: `Receitas AA` (N colunas por mês = N pessoas; nomes v
 | `POST /api/w/{id}/statement/to-income` | despesas negativas → "Outras receitas" |
 | `POST /api/w/{id}/income/received` | marcar recebido (`y`) / por receber (`n`) |
 | `POST /api/w/{id}/expenses/item` | editar / mover / remover um item (`index` + `expected` como verificação) |
-| `POST /api/w/{id}/statement` · `statement/apply` · `statement/notes` | ler e reconciliar um extrato PDF (multipart `file`, `password`) / adicionar as despesas escolhidas / juntar a descrição do extrato às despesas já registadas |
+| `POST /api/w/{id}/statement` · `statement/apply` · `statement/notes` | ler e reconciliar um extrato PDF (multipart `file`, `password` opcional, `year` obrigatório, `month` 1–12 opcional: sem mês = extrato anual; a resposta traz `assigned_period` `{year, month}`, `excluded` (`date`, `description`, `amount`, `reason`) e `period`, o intervalo de todas as datas lidas) / adicionar as despesas escolhidas / juntar a descrição do extrato às despesas já registadas |
 | `PUT /api/w/{id}/goals/{linha}` · `DELETE /api/w/{id}/goals/{linha}` · `POST /api/w/{id}/undo` | apagar objetivo / desfazer |
 | `GET /api/irs/tables?ws=` · `POST /api/irs/simulate` | períodos/tabelas (incl. os do workspace) e simulação bruto → líquido (`ws` para usar os ajustes) |
 | `POST/PUT/DELETE /api/w/{id}/irs/periods[/{pid}]` | criar (cópia de um período, datas, fator) / editar (incl. escalões) / apagar um período próprio |

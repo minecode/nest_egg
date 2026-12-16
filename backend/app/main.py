@@ -88,8 +88,11 @@ def download_workspace_file(ws_id: str):
 
 
 @app.post("/api/w/{ws_id}/statement")
-async def read_statement(ws_id: str, file: UploadFile = File(...), password: str | None = Form(None)):
-    return api.read_statement(ws_id, await _upload(file), FormField(password) if password is not None else None)
+async def read_statement(ws_id: str, file: UploadFile = File(...), password: str | None = Form(None),
+                         year: str | None = Form(None), month: str | None = Form(None)):
+    def field(v):
+        return FormField(v) if v is not None else None
+    return api.read_statement(ws_id, await _upload(file), field(password), field(year), field(month))
 
 
 _WRAPPED = {(r.methods and next(iter(r.methods)), r.path) for r in app.routes if hasattr(r, "methods")}

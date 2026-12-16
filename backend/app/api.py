@@ -791,13 +791,23 @@ def set_real_balances(ws_id: str, body: RealBalances):
 
 # ------------------------------------------------------------------ bank statement
 
+class StatementPeriod(BaseModel):
+    """The period the user says the statement covers (owner decision 2026-12-16): never read
+    from the document. No month = a yearly statement."""
+    year: int = Field(ge=2000, le=2099)
+    month: int | None = Field(default=None, ge=1, le=12)
+
+
 @router.post("/api/w/{ws_id}/statement")
-def read_statement(ws_id: str, file: Upload, password: FormField | None = None):
+def read_statement(ws_id: str, file: Upload, password: FormField | None = None,
+                   year: FormField | None = None, month: FormField | None = None):
+    # form fields arrive as text in both transports: one validation, one 422 shape for both
+    period = StatementPeriod.model_validate({k: v for k, v in (("year", year), ("month", month)) if v not in (None, "")})
     data = file.data  # parsed in memory, never stored
     if not data[:5] == b"%PDF-":
         raise ops.OpError("O ficheiro não é um PDF")
     try:
-        parsed = stmt.parse_pdf(data, password)
+        parsed = stmt.parse_pdf(data, password, year=period.year, month=period.month)
     except stmt.StatementError as exc:
         raise ops.OpError(str(exc), exc.code)
     return wb(ws_id).reconcile_statement(parsed)

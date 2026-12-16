@@ -13,6 +13,10 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 ---
 
 
+> **Decisões de 2026-12-16 (STMT-1)** — prevalecem sobre o texto abaixo:
+> - `year_missing` na importação de extratos (STMT-1): aparece **inline, no passo do período** (logo ao escolher um ano ainda não preparado), e não num diálogo. O botão de leitura fica desativado com «Prepara {ano} para continuar.». A ação **Preparar {ano}** só aparece quando existir a ação de preparar o ano (P0-2); até lá, mostra-se só a mensagem.
+> - Abertura da importação de extratos (§1.4, Statement.tsx): «… O PDF é lido no teu navegador e não é guardado nem enviado para os servidores do Pé-de-meia.» Só prometemos o que controlamos (privacidade.md).
+
 > **Decisões do dono do produto (2026-12-15)** — prevalecem sobre as propostas abaixo:
 > - Frase de privacidade com **"não são enviados"** (não "nunca").
 > - Categorias temporárias passam a **"Extraordinária"** ("despesa extraordinária", "categorias extraordinárias").
@@ -124,7 +128,7 @@ O diálogo é substituído pelo fluxo de pastas (DW-3). Textos de referência:
 | AccountsExtra.tsx:150 | `Receita recebida` · `Reforço noutra conta` · `Levantamento direto` · `Conta principal` | `Já o registei como receita` · `Passou para outra conta` · `Gastei-o ou levantei-o diretamente` · `Voltou para a conta principal` | Glossário (liquidação) | P1 |
 | AccountsExtra.tsx:152-156 | dicas com "reforço negativo", "Disponível não volta a subir" | Uma frase de efeito por destino, ex.: `Passou para outra conta`: "O total não muda: sai desta e entra na outra." | Jargão | P1 |
 | AccountsExtra.tsx:194 | `Dinheiro que sai de uma conta … Cada liquidação é uma linha própria em “Movimentos contas” (colunas “Liquidação” e “Ligado a”).` | `Tiraste dinheiro desta conta? Diz para onde foi, para os totais ficarem certos.` | Separador, colunas | P1 |
-| Statement.tsx:137 | `Lê os movimentos de um extrato em PDF e compara cada débito com as despesas já registadas na folha (mesmo valor, … “dd/mm” dá confiança alta). O PDF é lido em memória e não fica guardado.` | `Escolhe o PDF do extrato. Mostramos o que já está registado e o que falta. O PDF é lido no teu navegador e não é guardado nem enviado.` ⚖ | Algoritmo no ecrã; reforçar privacidade | P1 |
+| Statement.tsx:137 | `Lê os movimentos de um extrato em PDF e compara cada débito com as despesas já registadas na folha (mesmo valor, … “dd/mm” dá confiança alta). O PDF é lido em memória e não fica guardado.` | `Escolhe o PDF do extrato. Mostramos o que já está registado e o que falta. O PDF é lido no teu navegador e não é guardado nem enviado.` ⚖ — **2026-12-16 (STMT-1):** `Escolhe o período e o PDF do extrato. Mostramos o que já está registado e o que falta. O PDF é lido no teu navegador e não é guardado nem enviado para os servidores do Pé-de-meia.` (só prometemos o que controlamos, como em privacidade.md) | Algoritmo no ecrã; reforçar privacidade | P1 |
 | Statement.tsx:196 / :203 / :210 / :283 | `… como valor+N("[Categoria] dd/mm descrição") …`, `Tira o −X da despesa e junta X+N(…)…` | Remover a sintaxe; ficar só a frase de efeito, ex.: `A categoria fica memorizada para a próxima vez.` | Sintaxe de fórmula | P1 |
 | Statement.tsx:193 | `… ou valor próximo mas diferente (≤ 1 € ou 3 %). Só combina despesas do mesmo mês.` | `Movimentos que correspondem a mais do que uma compra, a devoluções ou a valores quase iguais.` | Algoritmo | P2 |
 | Statement.tsx:250-252 | `Estes créditos estão na folha como despesa negativa …` | `Estas entradas estão registadas como reembolsos, mas parecem receitas (transferências de amigos, vendas…). Passá-las para receitas não muda a tua poupança.` | "folha", "crédito" | P1 |
