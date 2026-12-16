@@ -186,9 +186,9 @@ def recalc(path: Path, items: list[dict], entries: list[dict], periods: dict, mo
             person = it["person"]
             e = at(entries, person, y, m)
             if not e:
-                raise ops.OpError(f"{person} não tem situação IRS em {m:02d}/{y}")
+                raise ops.OpError(f"{person} não tem situação IRS em {m:02d}/{y}", "precondition")
             if f"{y:04d}-{m:02d}-01" < first:
-                raise ops.OpError(f"Não há tabelas de IRS para {m:02d}/{y}: cria uma em Definições → Tabelas de IRS")
+                raise ops.OpError(f"Não há tabelas de IRS para {m:02d}/{y}: cria uma em Definições → Tabelas de IRS", "irs_table_missing")
             num = lambda k: parse_number(ctx.cell(sheet, rows[k], col))  # noqa: E731
             base = num("base")
             if not base:

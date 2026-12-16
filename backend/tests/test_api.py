@@ -565,11 +565,46 @@ def test_error_answers_are_identical_on_both_transports(tmp_path, monkeypatch):
             ("delete", f"{w}/meta", {}),                                             # 405 wrong method
             ("put", f"{w}/irs/periods/nao-existe", {"json": {"name": "X", "effective_from": "2026-01-01"}}),  # 404
         ]
+        calls += [
+            ("post", f"{w}/expenses", {"json": {"year": 2026, "month": 1, "category": "Não existe", "amount": 1}}),  # 400 not_found
+            ("post", f"{w}/expenses", {"json": {"year": 1999, "month": 1, "category": "Farmácia", "amount": 1}}),  # 400 year_missing
+            ("patch", "/api/workspaces/nao-existe", {"json": {"name": "X"}}),          # 400 not_found
+            ("post", "/api/workspaces", {"data": {"name": "Mau"}, "files": {"file": ("x.txt", b"x")}}),  # 400 file_invalid
+            ("post", f"{w}/statement", {"files": {"file": ("x.pdf", b"not a pdf")}}),  # 400 validation
+        ]
         return [(m, p.replace(wid, "WID"), (r := getattr(c, m)(p, **kw)).status_code, r.json()) for m, p, kw in calls]
 
     fast, routed = answers("fastapi"), answers("router")
     for a, b in zip(fast, routed):
         assert a == b, f"{a[0].upper()} {a[1]}: FastAPI {a[2:]} vs router {b[2:]}"
+    # every error body carries a stable code (docs/design/mensagens.md §3)
+    assert [(status, body["code"]) for _, _, status, body in routed] == [
+        (404, "not_found"), (404, "not_found"), (422, "validation"), (422, "validation"), (404, "not_found"),
+        (422, "validation"), (422, "validation"), (400, "validation"), (400, "nothing_to_undo"),
+        (422, "validation"), (404, "not_found"), (405, "unknown"), (404, "not_found"),
+        (400, "not_found"), (400, "year_missing"), (400, "not_found"), (400, "file_invalid"), (400, "validation"),
+    ]
+    assert all(set(body) == {"detail", "code"} for *_, body in routed)
+
+
+def test_every_error_code_in_the_engine_is_in_the_catalogue():
+    """Codes are a contract with the frontend: a typo must not reach it as "unknown"."""
+    import re
+    from app.router import ERROR_CODES
+    app_dir = Path(__file__).resolve().parents[1] / "app"
+    used = set()
+    for src in app_dir.glob("*.py"):
+        text = src.read_text(encoding="utf-8")
+        used |= set(re.findall(r'(?:OpError|_err|WorkspaceError|StatementError|FolderError|ApiError)\((?:[^()]|\([^()]*\))*?,\s*"([a-z_]+)"\)', text))
+        used |= set(re.findall(r'error_body\(\d+, [^,]+, "([a-z_]+)"\)', text))
+    assert {"conflict", "nothing_to_undo", "year_missing", "pdf_protected", "engine_crash"} <= used
+    assert used <= ERROR_CODES, used - ERROR_CODES
+
+
+def test_error_body_falls_back_to_unknown_for_codes_outside_the_catalogue():
+    from app.router import error_body
+    assert error_body(400, "x", "typo_code") == {"detail": "x", "code": "unknown"}
+    assert error_body(418, "x") == {"detail": "x", "code": "unknown"}
 
 
 def test_worker_entry_point_round_trips_json_files_and_crashes(tmp_path, monkeypatch, capsys):

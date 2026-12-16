@@ -52,21 +52,24 @@ def test_new_write_clears_redo(book):
     ops.undo(book)
     ops.set_event(book, year=2026, month=11, text="B")
     assert storage.list_redo(book) == []
-    with pytest.raises(ops.OpError, match="refazer"):
+    with pytest.raises(ops.OpError, match="refazer") as err:
         ops.redo(book)
+    assert err.value.code == "nothing_to_undo"
 
 
 def test_nothing_to_undo(book):
-    with pytest.raises(ops.OpError, match="desfazer"):
+    with pytest.raises(ops.OpError, match="desfazer") as err:
         ops.undo(book)
+    assert err.value.code == "nothing_to_undo"
 
 
 def test_damaged_backup_is_refused_and_file_kept(book):
     ops.set_event(book, year=2026, month=12, text="Natal")
     storage.list_backups(book)[-1].write_bytes(b"not a zip")
     before = book.read_bytes()
-    with pytest.raises(ops.OpError, match="danificada"):
+    with pytest.raises(ops.OpError, match="danificada") as err:
         ops.undo(book)
+    assert err.value.code == "file_damaged"
     assert book.read_bytes() == before
     assert storage.list_redo(book) == []
 

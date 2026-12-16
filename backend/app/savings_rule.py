@@ -42,8 +42,8 @@ def _ops():
     return workbook_ops
 
 
-def _err(msg):
-    return _ops().OpError(msg)
+def _err(msg, code="validation"):
+    return _ops().OpError(msg, code)
 
 
 def _summary_cols(ctx):
@@ -106,7 +106,7 @@ def update(path: Path, *, threshold: float, amount: float, active: bool) -> dict
 
     def edit(doc, ctx):
         if CONF not in ctx.values:
-            raise _err("A folha não tem o separador 'Configurações'")
+            raise _err("A folha não tem o separador 'Configurações'", "file_damaged")
         doc.set_value(CONF, "A5", threshold)
         doc.set_value(CONF, "B5", amount)
         doc.set_value(CONF, "C4", "Regra ativa (s/n)")

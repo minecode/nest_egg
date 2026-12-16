@@ -13,10 +13,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import ValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import api
 from .api import router, store  # noqa: F401  (store: tests reset its cache)
-from .router import ApiError, FileResult, FormField, Upload, validation_detail
+from .router import ApiError, FileResult, FormField, Upload, error_body, user_error_body, validation_detail
 
 app = FastAPI(title="Financial tool")
 app.add_middleware(
@@ -29,12 +30,19 @@ app.add_middleware(
 
 @app.exception_handler(ApiError)
 async def _api_error(_: Request, exc: ApiError):
-    return JSONResponse(status_code=exc.status, content={"detail": exc.detail})
+    return JSONResponse(status_code=exc.status, content=error_body(exc.status, exc.detail, exc.code))
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _http_error(_: Request, exc: StarletteHTTPException):
+    """No such route (404) or wrong method (405): same body as app/router.py's."""
+    return JSONResponse(status_code=exc.status_code, content=error_body(exc.status_code, exc.detail),
+                        headers=getattr(exc, "headers", None))
 
 
 for _types, _status in router.error_handlers:
     async def _user_error(_: Request, exc: Exception, status=_status):
-        return JSONResponse(status_code=status, content={"detail": str(exc)})
+        return JSONResponse(status_code=status, content=user_error_body(exc))
 
     for _t in _types:
         app.add_exception_handler(_t, _user_error)
@@ -42,13 +50,13 @@ for _types, _status in router.error_handlers:
 
 @app.exception_handler(RequestValidationError)
 async def _validation_error(_: Request, exc: RequestValidationError):
-    return JSONResponse(status_code=422, content={"detail": validation_detail(exc.errors())})
+    return JSONResponse(status_code=422, content=error_body(422, validation_detail(exc.errors())))
 
 
 @app.exception_handler(ValidationError)
 async def _handler_validation_error(_: Request, exc: ValidationError):
     """A model built inside a handler: same answer as app/router.py gives."""
-    return JSONResponse(status_code=422, content={"detail": validation_detail(exc.errors())})
+    return JSONResponse(status_code=422, content=error_body(422, validation_detail(exc.errors())))
 
 
 async def _upload(file: UploadFile) -> Upload:

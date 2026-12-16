@@ -25,8 +25,8 @@ def _ops():
     return workbook_ops
 
 
-def _err(msg):
-    return _ops().OpError(msg)
+def _err(msg, code="validation"):
+    return _ops().OpError(msg, code)
 
 
 def _letter(c: int) -> str:
@@ -91,7 +91,7 @@ def rename_person(path: Path, *, old: str, new: str) -> dict:
             raise _err(f"Já existe '{new}'")
         hit = next((cols for n, cols in people if normalize(n) == normalize(old)), None)
         if not hit:
-            raise _err(f"'{old}' não existe")
+            raise _err(f"'{old}' não existe", "not_found")
         for c in hit:
             label = str(ctx.cell(SUMMARY, 1, c))
             doc.set_value(SUMMARY, cell_ref(1, c), _HEAD.sub(lambda m: f"{m.group(1)} ({new})", label))
@@ -118,13 +118,13 @@ def add_person(path: Path, *, name: str) -> dict:
             if not months or not total:
                 continue
             if width is not None and width != n:
-                raise _err(f"'{t}' tem {width} colunas por mês mas o Sumário tem {n} pessoas")
+                raise _err(f"'{t}' tem {width} colunas por mês mas o Sumário tem {n} pessoas", "file_damaged")
             info[t] = (months, cols, total)
         if not info:
-            raise _err("Não há separadores 'Receitas AA'")
+            raise _err("Não há separadores 'Receitas AA'", "file_damaged")
         max_rows = {i[2] for i in info.values()}
         if len(max_rows) != 1:
-            raise _err("Os separadores de receitas não têm todos a mesma estrutura")
+            raise _err("Os separadores de receitas não têm todos a mesma estrutura", "file_damaged")
         max_row = max_rows.pop()
         # remember what is there before moving (formulas of person 1, per month)
         before = {}
@@ -184,7 +184,7 @@ def remove_person(path: Path, *, name: str) -> dict:
         people = summary_people(ctx)
         idx = next((i for i, (n, _) in enumerate(people) if normalize(n) == normalize(name)), None)
         if idx is None:
-            raise _err(f"'{name}' não existe")
+            raise _err(f"'{name}' não existe", "not_found")
         n = len(people)
         if n < 2:
             raise _err("Tem de ficar pelo menos uma pessoa")
@@ -194,7 +194,7 @@ def remove_person(path: Path, *, name: str) -> dict:
             if not months or not total:
                 continue
             if width is not None and width != n:
-                raise _err(f"'{t}' tem {width} colunas por mês mas o Sumário tem {n} pessoas")
+                raise _err(f"'{t}' tem {width} colunas por mês mas o Sumário tem {n} pessoas", "file_damaged")
             info[t] = (months, cols, total)
         max_row = max(i[2] for i in info.values())
         keep = {}

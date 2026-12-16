@@ -185,7 +185,7 @@ class Workbook:
         data["until"] = (uy, um or 12) if uy else None
         mode, year, month, index = data["mode"], data["year"], data["month"], data["person_index"]
         if mode == "bruto" and self.salary_mode() == "liquido":
-            raise OpError("Estás a usar o vencimento líquido. Para calcular a partir do bruto, muda o modo nas Definições.")
+            raise OpError("Estás a usar o vencimento líquido. Para calcular a partir do bruto, muda o modo nas Definições.", "precondition")
         situation_changed = False
         with self.transaction() as tx:
             if mode == "bruto":

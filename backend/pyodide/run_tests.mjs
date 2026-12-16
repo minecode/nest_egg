@@ -16,7 +16,9 @@ if (!fs.existsSync(wheels)) {
 
 const t0 = performance.now();
 const py = await loadPyodide();
-await py.loadPackage(["pydantic"], { messageCallback: () => {} }); // from ./fetch_wheels.sh
+// From the Pyodide distribution (./fetch_wheels.sh). cryptography: pdfminer imports it (runtime).
+// pillow + fonttools: fpdf2, which only the tests use to build sample bank statements.
+await py.loadPackage(["pydantic", "cryptography", "pillow", "fonttools"], { messageCallback: () => {} });
 for (const w of fs.readdirSync(wheels).filter((f) => f.endsWith(".whl"))) {
   py.FS.writeFile(`/tmp/${w}`, fs.readFileSync(path.join(wheels, w)));
   py.runPython(`import zipfile, site; zipfile.ZipFile('/tmp/${w}').extractall(site.getsitepackages()[0])`);

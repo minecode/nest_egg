@@ -47,8 +47,13 @@ router = Router()
 router.user_errors(WorkspaceError, ops.OpError, status=400)
 
 
+_folder = None  # FolderStore set by worker_api.boot(): the browser's single folder
+
+
 @lru_cache
 def store() -> WorkspaceStore:
+    if _folder is not None:  # never seeds, never touches WORKSPACES_DIR
+        return _folder
     s = load_settings()
     st = WorkspaceStore(s.workspaces_dir)
     if s.seed_xlsx:
@@ -66,7 +71,7 @@ def repo(ws_id: str) -> LegacyRepository:
 
 def _upload_to_temp(upload: Upload) -> Path:
     if not (upload.filename or "").lower().endswith(".xlsx"):
-        raise WorkspaceError("Escolhe um ficheiro .xlsx")
+        raise WorkspaceError("Escolhe um ficheiro .xlsx", "file_invalid")
     fd, tmp = tempfile.mkstemp(suffix=".xlsx")
     with open(fd, "wb") as fh:
         fh.write(upload.data)
@@ -794,7 +799,7 @@ def read_statement(ws_id: str, file: Upload, password: FormField | None = None):
     try:
         parsed = stmt.parse_pdf(data, password)
     except stmt.StatementError as exc:
-        raise ops.OpError(str(exc))
+        raise ops.OpError(str(exc), exc.code)
     return wb(ws_id).reconcile_statement(parsed)
 
 

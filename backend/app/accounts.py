@@ -61,8 +61,8 @@ def _ops():
     return workbook_ops
 
 
-def _err(msg):
-    return _ops().OpError(msg)
+def _err(msg, code="validation"):
+    return _ops().OpError(msg, code)
 
 
 def enabled(values) -> bool:
@@ -157,7 +157,7 @@ def _col(cols: dict[str, int], *prefixes) -> int:
         for name, c in cols.items():
             if name.startswith(p):
                 return c
-    raise _err(f"O Sumário não tem a coluna '{prefixes[0]}'")
+    raise _err(f"O Sumário não tem a coluna '{prefixes[0]}'", "file_damaged")
 
 
 def _letter(c: int) -> str:
@@ -235,7 +235,7 @@ def enable_accounts(path: Path, *, investment_accounts=("Trade Republic", "Scram
         if enabled(ctx.values):
             raise _err("As contas já estão ativas neste ficheiro")
         if SUMMARY not in ctx.values:
-            raise _err("O ficheiro não tem Sumário")
+            raise _err("O ficheiro não tem Sumário", "file_damaged")
         cols = _header_cols(ctx, SUMMARY)
         mes = _col(cols, "mes")
         c_O = _col(cols, "poupanca")
@@ -250,7 +250,7 @@ def enable_accounts(path: Path, *, investment_accounts=("Trade Republic", "Scram
         c_AI, c_AJ = last + 1, last + 2
         rows = _summary_rows(ctx, mes)
         if len(rows) < 2:
-            raise _err("O Sumário não tem meses")
+            raise _err("O Sumário não tem meses", "file_damaged")
         first = rows[0]
         main_inv = investment_accounts[0]
 
@@ -364,7 +364,7 @@ def enable_accounts(path: Path, *, investment_accounts=("Trade Republic", "Scram
 
 def _need(ctx):
     if not enabled(ctx.values):
-        raise _err("As contas ainda não estão ativas — ativa-as nas Definições")
+        raise _err("As contas ainda não estão ativas — ativa-as nas Definições", "precondition")
     return read_accounts(ctx.values)
 
 
@@ -406,7 +406,7 @@ def update_type(path, *, old: str, name: str | None = None, bucket: str | None =
         data = _need(ctx)
         t = next((t for t in data["types"] if normalize(t["name"]) == normalize(old)), None)
         if not t:
-            raise _err(f"O tipo '{old}' não existe")
+            raise _err(f"O tipo '{old}' não existe", "not_found")
         if name and name.strip() != t["name"]:
             if any(normalize(x["name"]) == normalize(name) for x in data["types"]):
                 raise _err(f"Já existe o tipo '{name}'")
@@ -427,7 +427,7 @@ def delete_type(path, *, name: str):
         data = _need(ctx)
         t = next((t for t in data["types"] if normalize(t["name"]) == normalize(name)), None)
         if not t:
-            raise _err(f"O tipo '{name}' não existe")
+            raise _err(f"O tipo '{name}' não existe", "not_found")
         used = [a["name"] for a in data["accounts"] if normalize(a["type"]) == normalize(name)]
         if used:
             raise _err(f"O tipo '{name}' está em uso por: {', '.join(used)}")
@@ -447,7 +447,7 @@ def add_account(path, *, name: str, type: str, initial: float = 0.0, note: str |
         if any(normalize(a["name"]) == normalize(name) for a in data["accounts"]):
             raise _err(f"Já existe a conta '{name}'")
         if not any(normalize(t["name"]) == normalize(type) for t in data["types"]):
-            raise _err(f"O tipo '{type}' não existe")
+            raise _err(f"O tipo '{type}' não existe", "not_found")
         r = _free_row(ctx, ACCOUNTS)
         doc.set_value(ACCOUNTS, cell_ref(r, 1), name)
         doc.set_value(ACCOUNTS, cell_ref(r, 2), type)
@@ -465,7 +465,7 @@ def update_account(path, *, old: str, name: str | None = None, type: str | None 
         data = _need(ctx)
         a = next((a for a in data["accounts"] if normalize(a["name"]) == normalize(old)), None)
         if not a:
-            raise _err(f"A conta '{old}' não existe")
+            raise _err(f"A conta '{old}' não existe", "not_found")
         if name and name.strip() != a["name"]:
             if any(normalize(x["name"]) == normalize(name) for x in data["accounts"]):
                 raise _err(f"Já existe a conta '{name}'")
@@ -481,7 +481,7 @@ def update_account(path, *, old: str, name: str | None = None, type: str | None 
                     doc.set_value(MOVES, cell_ref(mv["row"], 9), f"{link[0]} {name.strip()}")
         if type:
             if not any(normalize(t["name"]) == normalize(type) for t in data["types"]):
-                raise _err(f"O tipo '{type}' não existe")
+                raise _err(f"O tipo '{type}' não existe", "not_found")
             doc.set_value(ACCOUNTS, cell_ref(a["row"], 2), type)
         if initial is not None:
             doc.set_value(ACCOUNTS, cell_ref(a["row"], 3), initial)
@@ -499,7 +499,7 @@ def delete_account(path, *, name: str):
         data = _need(ctx)
         a = next((a for a in data["accounts"] if normalize(a["name"]) == normalize(name)), None)
         if not a:
-            raise _err(f"A conta '{name}' não existe")
+            raise _err(f"A conta '{name}' não existe", "not_found")
         for c in range(1, 7):
             doc.set_value(ACCOUNTS, cell_ref(a["row"], c), None)
         n = 0
@@ -550,7 +550,7 @@ def write_movements(doc, ctx, items: list[dict], add: bool = False) -> list[int]
         account = it["account"]
         a = next((a for a in data["accounts"] if normalize(a["name"]) == normalize(account)), None)
         if not a:
-            raise _err(f"A conta '{account}' não existe")
+            raise _err(f"A conta '{account}' não existe", "not_found")
         key = (int(it["year"]), int(it["month"]), normalize(account))
         existing = grid_rows.get(key) or []
         base = {"reforco": 0.0, "rendimento": 0.0}
@@ -593,7 +593,7 @@ def write_movements(doc, ctx, items: list[dict], add: bool = False) -> list[int]
 def _account(data, name):
     a = next((a for a in data["accounts"] if normalize(a["name"]) == normalize(name or "")), None)
     if not a:
-        raise _err(f"A conta '{name}' não existe")
+        raise _err(f"A conta '{name}' não existe", "not_found")
     return a
 
 
@@ -651,7 +651,7 @@ def _liq_group(data, row):
     """The liquidation row and, for a transfer, its other half (source first)."""
     mv = next((m for m in data["movements"] if m["row"] == row), None)
     if not mv or not mv.get("kind"):
-        raise _err("Liquidação não encontrada")
+        raise _err("Liquidação não encontrada", "not_found")
     gone = [mv]
     if mv["kind"] == "transferencia":
         link = str(mv.get("link") or "")

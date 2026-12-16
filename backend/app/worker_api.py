@@ -10,9 +10,33 @@ from __future__ import annotations
 import json
 import sys
 import traceback
+from pathlib import Path
 
+from . import api
 from .api import router
-from .router import FileResult, Upload, to_json
+from .router import FileResult, Upload, error_body, to_json
+
+
+def boot(folder: str, name: str | None = None) -> dict:
+    """Serve the single workbook at <folder>/data.xlsx (the browser's folder model).
+
+    Returns {"ws_id", "name"}: the existing /api/w/{ws_id}/... routes then work unchanged
+    through handle(). On failure returns {"code", "detail"} instead (codes: folder_empty,
+    file_invalid) and the previous state is kept. Writes nothing; may be called again (a new
+    folder, or the same one after the worker replaced data.xlsx from outside): cached grids
+    of that file are dropped so the next read sees the current bytes."""
+    from .folder import FOLDER_ID, FolderError, FolderStore
+    from .workbook_cache import forget
+
+    fs = FolderStore(Path(folder), name)
+    try:
+        fs.check()
+    except FolderError as exc:
+        return {"code": exc.code, "detail": exc.detail}
+    forget(fs.path)
+    api._folder = fs
+    api.store.cache_clear()
+    return {"ws_id": FOLDER_ID, "name": fs.name}
 
 
 def handle(method: str, path: str, query: dict | None = None, body: str | None = None,
@@ -22,8 +46,8 @@ def handle(method: str, path: str, query: dict | None = None, body: str | None =
     try:
         parsed = json.loads(body) if body else None
     except json.JSONDecodeError as exc:  # FastAPI's answer to a malformed body
-        return {"status": 422, "body": to_json({"detail": [
-            {"loc": ["body", exc.pos], "msg": "JSON decode error", "type": "json_invalid"}]})}
+        return {"status": 422, "body": to_json(error_body(422, [
+            {"loc": ["body", exc.pos], "msg": "JSON decode error", "type": "json_invalid"}]))}
     try:
         uploads = {k: Upload(f["name"], bytes(f["bytes"]), f.get("type") or "application/octet-stream")
                    for k, f in (files or {}).items()}
@@ -39,4 +63,4 @@ def handle(method: str, path: str, query: dict | None = None, body: str | None =
         # exception type and stack frames only, no message.
         frames = "".join(traceback.format_list(traceback.extract_tb(exc.__traceback__)))
         print(f"engine error {type(exc).__name__} on {method} {path}\n{frames}", file=sys.stderr)
-        return {"status": 500, "body": to_json({"detail": "Erro interno do motor", "code": "engine_crash"})}
+        return {"status": 500, "body": to_json(error_body(500, "Erro interno do motor", "engine_crash"))}

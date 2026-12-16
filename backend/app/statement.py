@@ -39,7 +39,11 @@ _SKIP_LINE = re.compile(r"saldo (inicial|anterior|final|disponivel|contabilistic
 
 
 class StatementError(ValueError):
-    pass
+    """A message for the user; code is the stable error code (docs/design/mensagens.md §3)."""
+
+    def __init__(self, message: str = "", code: str = "validation"):
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass
@@ -212,14 +216,14 @@ def parse_pdf(data: bytes, password: str | None = None) -> dict:
     except Exception as exc:  # pdfminer raises several types for bad/encrypted files
         msg = str(exc) or exc.__class__.__name__
         if "password" in msg.lower() or "encrypt" in msg.lower() or exc.__class__.__name__ == "PDFPasswordIncorrect":
-            raise StatementError("O PDF está protegido: indica a palavra-passe")
-        raise StatementError(f"Não consegui ler o PDF: {msg}")
+            raise StatementError("O PDF está protegido: indica a palavra-passe", "pdf_protected")
+        raise StatementError(f"Não consegui ler o PDF: {msg}", "pdf_unreadable")
 
     with pdf:
         pages = [_lines(p) for p in pdf.pages]
     text = " ".join(w["text"] for page in pages for line in page for w in line)
     if not text.strip():
-        raise StatementError("O PDF não tem texto (é uma digitalização?). Usa o PDF original do banco.")
+        raise StatementError("O PDF não tem texto (é uma digitalização?). Usa o PDF original do banco.", "pdf_no_text")
     years = Counter(int(y) for y in re.findall(r"\b(20\d{2})\b", text))
     year_hint = years.most_common(1)[0][0] if years else date.today().year
     month_first = _short_dates_month_first(pages)
@@ -335,7 +339,7 @@ def parse_pdf(data: bytes, password: str | None = None) -> dict:
     if not txs:
         raise StatementError("Não encontrei movimentos no PDF (formato não reconhecido). "
                              "Por agora só leio extratos de alguns bancos. Não envies o teu extrato a ninguém: "
-                             "diz-nos só qual é o teu banco.")
+                             "diz-nos só qual é o teu banco.", "pdf_unrecognized")
     warnings += _balance_warnings(txs, opening)
     defaults = sum(t.sign_source == "default" for t in txs)
     if defaults:

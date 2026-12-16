@@ -8,7 +8,7 @@ The same handlers serve two transports:
 Handlers are plain functions with FastAPI-style signatures: path parameters by name, one
 pydantic body model, uploads typed as Upload, form fields typed as FormField, other simple
 parameters from the query string. dispatch() reproduces FastAPI's behaviour for those: the
-same status codes and the same {"detail": ...} error bodies, so the frontend cannot tell the
+same status codes and the same {"detail": ..., "code": ...} error bodies, so the frontend cannot tell the
 two transports apart.
 """
 
@@ -28,13 +28,39 @@ from typing import Any, Callable
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 
-class ApiError(Exception):
-    """An HTTP-style error with a status and a detail (FastAPI's HTTPException equivalent)."""
+# Stable error codes (docs/design/mensagens.md §3; frontend/src/transport/errors.ts). Every
+# error body is {"detail": ..., "code": <one of these>}: the frontend picks its text by code,
+# detail is kept for "Detalhes para o suporte" and the screens that still show it.
+ERROR_CODES = frozenset({
+    "validation", "conflict", "not_found", "precondition", "year_missing", "permission_lost",
+    "external_change", "locked_elsewhere", "read_only", "writes_paused", "write_failed",
+    "write_refused", "file_invalid", "file_damaged", "cell_not_editable", "too_large",
+    "pdf_protected", "pdf_no_text", "pdf_unreadable", "pdf_unrecognized", "irs_table_missing",
+    "nothing_to_undo", "offline", "session_expired", "unsupported_browser", "engine_crash",
+    "unknown",
+    # not in the catalogue yet (proposed): boot() found no data.xlsx in the folder
+    "folder_empty",
+})
 
-    def __init__(self, status: int, detail: Any):
+_STATUS_CODES = {400: "validation", 404: "not_found", 409: "conflict", 413: "too_large",
+                 422: "validation", 500: "engine_crash"}
+
+
+def error_body(status: int, detail: Any, code: str | None = None) -> dict:
+    """The one shape of every error answer, on both transports."""
+    code = code or _STATUS_CODES.get(status, "unknown")
+    return {"detail": detail, "code": code if code in ERROR_CODES else "unknown"}
+
+
+class ApiError(Exception):
+    """An HTTP-style error with a status and a detail (FastAPI's HTTPException equivalent).
+    code defaults from the status (404 → not_found, 422 → validation…)."""
+
+    def __init__(self, status: int, detail: Any, code: str | None = None):
         super().__init__(detail)
         self.status = status
         self.detail = detail
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -103,7 +129,8 @@ class Router:
         return self.route("DELETE", path)
 
     def user_errors(self, *types: type, status: int = 400):
-        """Exceptions whose message is meant for the user, answered with {"detail": str(exc)}."""
+        """Exceptions whose message is meant for the user, answered with {"detail": str(exc),
+        "code": exc.code} (code "validation" when the exception has none)."""
         self.error_handlers.append((types, status))
 
     # ------------------------------------------------------------------ dispatch
@@ -126,16 +153,20 @@ class Router:
             kwargs = _bind(route, path_args, query or {}, body, files or {}, fields or {})
             return 200, route.func(**kwargs)
         except ApiError as exc:
-            return exc.status, {"detail": exc.detail}
+            return exc.status, error_body(exc.status, exc.detail, exc.code)
         except _Invalid as exc:
-            return 422, {"detail": exc.errors}
+            return 422, error_body(422, exc.errors)
         except ValidationError as exc:  # raised inside a handler (a model built there)
-            return 422, {"detail": validation_detail(exc.errors())}
+            return 422, error_body(422, validation_detail(exc.errors()))
         except Exception as exc:
             for types, status in self.error_handlers:
                 if isinstance(exc, types):
-                    return status, {"detail": str(exc)}
+                    return status, user_error_body(exc)
             raise
+
+
+def user_error_body(exc: Exception) -> dict:
+    return error_body(400, str(exc), getattr(exc, "code", None) or "validation")
 
 
 class _Invalid(Exception):

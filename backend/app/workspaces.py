@@ -23,7 +23,11 @@ from .storage import atomic_copy
 
 
 class WorkspaceError(ValueError):
-    pass
+    """A message for the user; code is the stable error code (docs/design/mensagens.md §3)."""
+
+    def __init__(self, message: str = "", code: str = "validation"):
+        super().__init__(message)
+        self.code = code
 
 
 def validate_template(path: Path) -> dict:
@@ -33,7 +37,7 @@ def validate_template(path: Path) -> dict:
     try:
         wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
     except Exception as exc:  # noqa: BLE001 - any parse failure means "not an xlsx"
-        raise WorkspaceError(f"Não é um ficheiro .xlsx válido ({exc.__class__.__name__})")
+        raise WorkspaceError(f"Não é um ficheiro .xlsx válido ({exc.__class__.__name__})", "file_invalid")
     try:
         names = wb.sheetnames
         errors, warnings = [], []
@@ -58,7 +62,7 @@ def validate_template(path: Path) -> dict:
             if not find_month_header(head):
                 warnings.append(f"'{name}' não tem cabeçalho de meses e será ignorado")
         if errors:
-            raise WorkspaceError("O ficheiro não segue o template: " + "; ".join(errors))
+            raise WorkspaceError("O ficheiro não segue o template: " + "; ".join(errors), "file_invalid")
         years = sorted({year_from_tab(n) for n in income + expenses})
         return {"years": years, "people": people, "warnings": warnings}
     finally:
@@ -90,7 +94,7 @@ class WorkspaceStore:
     def get(self, ws_id: str) -> dict:
         ws = next((w for w in self.list() if w["id"] == ws_id), None)
         if not ws:
-            raise WorkspaceError(f"Workspace '{ws_id}' não existe")
+            raise WorkspaceError(f"Workspace '{ws_id}' não existe", "not_found")
         return ws
 
     def file(self, ws_id: str) -> Path:
@@ -128,7 +132,7 @@ class WorkspaceStore:
                 raise WorkspaceError(f"Já existe um workspace chamado '{name}'")
             ws = next((w for w in items if w["id"] == ws_id), None)
             if not ws:
-                raise WorkspaceError(f"Workspace '{ws_id}' não existe")
+                raise WorkspaceError(f"Workspace '{ws_id}' não existe", "not_found")
             ws["name"] = name
             ws["updated_at"] = datetime.now().isoformat(timespec="seconds")
             self._save(items)
@@ -142,7 +146,7 @@ class WorkspaceStore:
             items = self._load()
             ws = next((w for w in items if w["id"] == ws_id), None)
             if not ws:
-                raise WorkspaceError(f"Workspace '{ws_id}' não existe")
+                raise WorkspaceError(f"Workspace '{ws_id}' não existe", "not_found")
             workbook_ops.replace_file(self.root / ws_id / "data.xlsx", source)
             ws["updated_at"] = datetime.now().isoformat(timespec="seconds")
             ws["original_filename"] = original_filename or ws.get("original_filename")
@@ -161,7 +165,7 @@ class WorkspaceStore:
         with self._lock:
             items = self._load()
             if not any(w["id"] == ws_id for w in items):
-                raise WorkspaceError(f"Workspace '{ws_id}' não existe")
+                raise WorkspaceError(f"Workspace '{ws_id}' não existe", "not_found")
             folder = self.root / ws_id
             if folder.exists():
                 trash = self.root / ".trash"

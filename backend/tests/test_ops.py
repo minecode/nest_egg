@@ -71,8 +71,15 @@ def test_event_goal_undo_and_file_integrity(book):
 
 
 def test_rejects_unknown_category(book):
-    with pytest.raises(ops.OpError):
+    with pytest.raises(ops.OpError) as err:
         ops.add_expense(book, year=2026, month=12, category="Não existe", amount=1)
+    assert err.value.code == "not_found"
+
+
+def test_writing_a_year_without_tabs_is_year_missing(book):
+    with pytest.raises(ops.OpError) as err:
+        ops.add_expense(book, year=1999, month=12, category="Supermercados", amount=1)
+    assert err.value.code == "year_missing"
 
 
 def _cell_items(book, category, month, year=2026, section="regular"):
@@ -90,9 +97,10 @@ def test_edit_move_and_delete_expense_item(book):
     ops.edit_expense_item(book, year=2026, month=11, section="regular", category="Supermercados",
                           index=i, expected=12.34, amount=13, note="Lidl (corrigido)")
     assert _cell_items(book, "Supermercados", 11)[i] == {"expr": "13", "amount": 13, "note": "Lidl (corrigido)"}
-    with pytest.raises(ops.OpError, match="mudou"):  # stale screen
+    with pytest.raises(ops.OpError, match="mudou") as err:  # stale screen
         ops.edit_expense_item(book, year=2026, month=11, section="regular", category="Supermercados",
                               index=i, expected=12.34, delete=True)
+    assert err.value.code == "conflict"
     n_dec = len(_cell_items(book, "Supermercados", 12))
     ops.edit_expense_item(book, year=2026, month=11, section="regular", category="Supermercados",
                           index=i, expected=13, to_month=12)

@@ -26,8 +26,8 @@ def _ops():
     return workbook_ops
 
 
-def _err(msg):
-    return _ops().OpError(msg)
+def _err(msg, code="validation"):
+    return _ops().OpError(msg, code)
 
 
 def read(values) -> list[dict]:
@@ -75,7 +75,7 @@ def set_balances(path: Path, items: list[dict]) -> dict:
         for it in items:
             name = names.get(normalize(it["account"]))
             if not name:
-                raise _err(f"A conta '{it['account']}' não existe")
+                raise _err(f"A conta '{it['account']}' não existe", "not_found")
             key = (int(it["year"]), int(it["month"]), normalize(name))
             r = existing.get(key)
             if it.get("real") is None:

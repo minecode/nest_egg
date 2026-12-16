@@ -40,7 +40,11 @@ _locks: dict[str, threading.Lock] = {}
 
 
 class OpError(ValueError):
-    pass
+    """A message for the user; code is the stable error code (docs/design/mensagens.md §3)."""
+
+    def __init__(self, message: str = "", code: str = "validation"):
+        super().__init__(message)
+        self.code = code
 
 
 def _lock(path: Path) -> threading.RLock:
@@ -206,7 +210,7 @@ def _restore(path: Path, snapshot: Path, save_current) -> str:
     save_current(path) so the step can be reversed. The snapshot is removed only after the
     swap succeeded."""
     if not zipfile.is_zipfile(snapshot):
-        raise OpError(f"A cópia {snapshot.name} está danificada; o ficheiro atual não foi alterado")
+        raise OpError(f"A cópia {snapshot.name} está danificada; o ficheiro atual não foi alterado", "file_damaged")
     save_current(path)
     storage.atomic_copy(snapshot, path)
     forget(path)
@@ -221,7 +225,7 @@ def undo(path: Path) -> str:
     with _lock(path):
         backups = storage.list_backups(path)
         if not backups:
-            raise OpError("Não há alterações para desfazer")
+            raise OpError("Não há alterações para desfazer", "nothing_to_undo")
         return _restore(path, backups[-1], storage.push_redo)
 
 
@@ -231,7 +235,7 @@ def redo(path: Path) -> str:
     with _lock(path):
         redos = storage.list_redo(path)
         if not redos:
-            raise OpError("Não há alterações para refazer")
+            raise OpError("Não há alterações para refazer", "nothing_to_undo")
         return _restore(path, redos[-1], storage.backup)
 
 
@@ -257,17 +261,17 @@ def _tab(ctx: Context, prefix: str, year: int) -> str:
     for name in ctx.values:
         if normalize(name) == normalize(f"{prefix} {_yy(year)}"):
             return name
-    raise OpError(f"O ficheiro não tem o separador '{prefix} {_yy(year)}'")
+    raise OpError(f"O ficheiro não tem o separador '{prefix} {_yy(year)}'", "year_missing")
 
 
 def _month_col(ctx: Context, sheet: str, month: int) -> int:
     header = find_month_header(ctx.values[sheet])
     if not header:
-        raise OpError(f"'{sheet}' não tem cabeçalho de meses")
+        raise OpError(f"'{sheet}' não tem cabeçalho de meses", "file_damaged")
     for m, col in header[1]:
         if m == month:
             return col + 1  # header columns are 0-based
-    raise OpError(f"'{sheet}' não tem o mês {month}")
+    raise OpError(f"'{sheet}' não tem o mês {month}", "file_damaged")
 
 
 def _format_amount(amount: float) -> str:
@@ -291,7 +295,7 @@ def _cell_items(ctx: Context, sheet: str, row: int, col: int) -> list[dict]:
     if isinstance(formula, str) and formula.startswith("="):
         items = formula_items(formula)
         if items is None:
-            raise OpError(f"A célula {sheet}!{cell_ref(row, col)} tem uma fórmula que não é =SUM(valores): {formula}")
+            raise OpError(f"A célula {sheet}!{cell_ref(row, col)} tem uma fórmula que não é =SUM(valores): {formula}", "cell_not_editable")
         return items
     value = parse_number(ctx.cell(sheet, row, col))
     return [{"expr": _format_amount(value), "amount": value, "note": None}] if value else []
@@ -339,13 +343,13 @@ def _expense_row(doc: XlsxDoc, ctx: Context, sheet: str, category: str, section:
     n = ctx.max_row(sheet)
     total_row = next((r for r in range(1, n + 1) if normalize(ctx.label(sheet, r)) == "total"), None)
     if total_row is None:
-        raise OpError(f"'{sheet}' não tem linha 'Total'")
+        raise OpError(f"'{sheet}' não tem linha 'Total'", "file_damaged")
     candidates = range(2, total_row) if section == "regular" else range(total_row + 1, n + 1)
     row = next((r for r in candidates if normalize(ctx.label(sheet, r)) == normalize(category)), None)
     if row is not None:
         return row
     if section != "temporaria" or not create:
-        raise OpError(f"Categoria '{category}' não existe em {sheet}")
+        raise OpError(f"Categoria '{category}' não existe em {sheet}", "not_found")
     last = max((r for r in candidates if ctx.label(sheet, r).strip()), default=total_row + 1)
     row = last + 1
     doc.set_value(sheet, cell_ref(row, 1), category.strip())
@@ -395,7 +399,7 @@ def edit_expense_item(path: Path, *, year: int, month: int, section: str, catego
         row = _expense_row(doc, ctx, sheet, category, section, False)
         items = _cell_items(ctx, sheet, row, col)
         if not 0 <= index < len(items) or abs(items[index]["amount"] - expected) > 0.005:
-            raise OpError("A despesa mudou entretanto na folha — atualiza a página e tenta de novo")
+            raise OpError("A despesa mudou entretanto na folha — atualiza a página e tenta de novo", "conflict")
         item = items.pop(index)
         moving = any(v is not None for v in (to_year, to_month, to_category, to_section)) and not delete
         dest = (to_year or year, to_month or month, to_category or category, to_section or section)
@@ -456,7 +460,7 @@ def _other_cell(ctx: Context, year: int, month: int) -> tuple[str, int, int]:
     sheet = _tab(ctx, "Receitas", year)
     rows = _label_rows(ctx, sheet)
     if "outras_receitas" not in rows:
-        raise OpError(f"'{sheet}' não tem a linha 'Outras receitas'")
+        raise OpError(f"'{sheet}' não tem a linha 'Outras receitas'", "file_damaged")
     return sheet, rows["outras_receitas"], _month_col(ctx, sheet, month)
 
 
@@ -500,7 +504,7 @@ def move_expenses_to_income(path: Path, items: list[dict]) -> dict:
             for it in sorted(its, key=lambda x: -x["index"]):  # pop from the end: indexes stay valid
                 i = it["index"]
                 if not 0 <= i < len(cur) or abs(cur[i]["amount"] - it["expected"]) > 0.005:
-                    raise OpError(f"{category} {month:02d}/{year} mudou entretanto na folha — atualiza e tenta de novo")
+                    raise OpError(f"{category} {month:02d}/{year} mudou entretanto na folha — atualiza e tenta de novo", "conflict")
                 item = cur.pop(i)
                 moved.append(_add_other(doc, ctx, year=year, month=month, amount=round(-item["amount"], 2),
                                         note=(it.get("note") or item.get("note")), category=it.get("income_category"))
@@ -529,7 +533,7 @@ def edit_other_income_item(path: Path, *, year: int, month: int, index: int, exp
         sheet, row, col = _other_cell(ctx, year, month)
         items = _cell_items(ctx, sheet, row, col)
         if not 0 <= index < len(items) or abs(items[index]["amount"] - expected) > 0.005:
-            raise OpError("A receita mudou entretanto na folha — atualiza a página e tenta de novo")
+            raise OpError("A receita mudou entretanto na folha — atualiza a página e tenta de novo", "conflict")
         item = items.pop(index)
         if delete:
             return {"deleted": item, "cell": cell_ref(row, col), "formula": _write_items(doc, sheet, row, col, items)}
@@ -635,7 +639,7 @@ def set_salary(path: Path, *, year: int, month: int, person_index: int, mode: st
 
         def need(name):
             if name not in rows:
-                raise OpError(f"'{sheet}' não tem a linha '{name}'")
+                raise OpError(f"'{sheet}' não tem a linha '{name}'", "file_damaged")
             return rows[name]
 
         r = None
@@ -760,7 +764,7 @@ def set_salary_extras(path: Path, *, year: int, month: int, person_index: int, e
         sheet = _tab(ctx, "Receitas", year)
         rows = _label_rows(ctx, sheet)
         if "liquido" not in rows:
-            raise OpError(f"'{sheet}' não tem a linha 'Vencimento líquido'")
+            raise OpError(f"'{sheet}' não tem a linha 'Vencimento líquido'", "file_damaged")
         cols = [c for _, c in find_month_header(ctx.values[sheet])[1]]
         width = min((b - a for a, b in zip(cols, cols[1:])), default=1)
         if not 0 <= person_index < width:
@@ -774,7 +778,7 @@ def set_salary_extras(path: Path, *, year: int, month: int, person_index: int, e
         else:
             value = parse_number(ctx.cell(sheet, row, col))
             if value is None:
-                raise OpError("Este mês ainda não tem vencimento líquido")
+                raise OpError("Este mês ainda não tem vencimento líquido", "precondition")
             core = f"={_format_amount(round(value, 2))}"
         items = _extra_items(extras)
         if core.startswith("=") and parse_number(core[1:]) is not None and not items:
@@ -791,7 +795,7 @@ def set_received(path: Path, *, year: int, month: int, person_index: int, recebi
         sheet = _tab(ctx, "Receitas", year)
         rows = _label_rows(ctx, sheet)
         if "recebido" not in rows:
-            raise OpError(f"'{sheet}' não tem a linha 'Recebido'")
+            raise OpError(f"'{sheet}' não tem a linha 'Recebido'", "file_damaged")
         cols = [c for _, c in find_month_header(ctx.values[sheet])[1]]
         width = min((b - a for a, b in zip(cols, cols[1:])), default=1)
         if not 0 <= person_index < width:
@@ -809,17 +813,17 @@ def _summary_row(ctx: Context, year: int, month: int) -> tuple[str, int, int]:
 
     sheet = next((n for n in ctx.values if normalize(n) == "sumario"), None)
     if not sheet:
-        raise OpError("O ficheiro não tem o separador Sumário")
+        raise OpError("O ficheiro não tem o separador Sumário", "file_damaged")
     header = ctx.values[sheet][0]
     date_col = next(i for i, v in enumerate(header, 1) if normalize(v or "") == "mes")
     event_col = next((i for i, v in enumerate(header, 1) if normalize(v or "") == "eventos"), None)
     if not event_col:
-        raise OpError("O Sumário não tem a coluna 'Eventos'")
+        raise OpError("O Sumário não tem a coluna 'Eventos'", "file_damaged")
     for r, row in enumerate(ctx.values[sheet], 1):
         d = row[date_col - 1] if len(row) >= date_col else None
         if isinstance(d, (dt, date)) and d.year == year and d.month == month:
             return sheet, r, event_col
-    raise OpError(f"O Sumário não tem a linha de {month:02d}/{year}")
+    raise OpError(f"O Sumário não tem a linha de {month:02d}/{year}", "file_damaged")
 
 
 def set_event(path: Path, *, year: int, month: int, text: str | None) -> dict:
@@ -908,7 +912,7 @@ def update_goal(path: Path, row: int, *, name: str, value: float, when: str, met
 
     def edit(doc, ctx):
         if GOALS_SHEET not in doc.sheet_names() or row < 2 or ctx.cell(GOALS_SHEET, row, 1) in (None, ""):
-            raise OpError("Objetivo não encontrado")
+            raise OpError("Objetivo não encontrado", "not_found")
         for i, v in enumerate([name.strip(), float(value), when.strip(), GOAL_METRICS[metric], (note or "").strip() or None], 1):
             doc.set_value(GOALS_SHEET, cell_ref(row, i), v)
         return {"row": row}
@@ -918,7 +922,7 @@ def update_goal(path: Path, row: int, *, name: str, value: float, when: str, met
 def delete_goal(path: Path, row: int) -> dict:
     def edit(doc, ctx):
         if GOALS_SHEET not in doc.sheet_names() or row < 2:
-            raise OpError("Objetivo não encontrado")
+            raise OpError("Objetivo não encontrado", "not_found")
         for i in range(1, 6):
             doc.set_value(GOALS_SHEET, cell_ref(row, i), None)
         return {"row": row}
@@ -1010,12 +1014,12 @@ def _layout(ctx: Context) -> dict:
     """Rows of the regular section, classified with the template + the latest year tab."""
     tabs = _despesas_tabs(ctx.values.keys())
     if TEMPLATE not in ctx.values or not tabs:
-        raise OpError("A folha não tem 'Template despesas' e separadores 'Despesas AA' — não é possível gerir categorias")
+        raise OpError("A folha não tem 'Template despesas' e separadores 'Despesas AA' — não é possível gerir categorias", "file_damaged")
     ref = tabs[-1]
     n = ctx.max_row(ref)
     total = next((r for r in range(2, n + 1) if normalize(ctx.label(ref, r)) == "total"), None)
     if total is None:
-        raise OpError(f"'{ref}' não tem linha 'Total'")
+        raise OpError(f"'{ref}' não tem linha 'Total'", "file_damaged")
     rows = []
     for r in range(2, total):
         label = ctx.label(TEMPLATE, r).strip() or ctx.label(ref, r).strip()
@@ -1069,7 +1073,7 @@ def rename_category(path: Path, *, old: str, new: str, section: str = "regular",
                 raise OpError(f"Já existe '{new}'")
             row = next((r["row"] for r in lay["rows"] if r["kind"] != "blank" and normalize(r["label"]) == normalize(old)), None)
             if row is None:
-                raise OpError(f"'{old}' não existe")
+                raise OpError(f"'{old}' não existe", "not_found")
             doc.set_value(TEMPLATE, cell_ref(row, 1), new)
             changed.append(f"{TEMPLATE}!A{row}")
             for tab in lay["tabs"]:  # tabs with a literal label instead of the template reference
@@ -1090,7 +1094,7 @@ def rename_category(path: Path, *, old: str, new: str, section: str = "regular",
                     doc.set_value(tab, cell_ref(temps[normalize(old)], 1), new)
                     changed.append(f"{tab}!A{temps[normalize(old)]}")
             if not changed:
-                raise OpError(f"'{old}' não existe")
+                raise OpError(f"'{old}' não existe", "not_found")
         return {"changed": changed}
     return _commit(path, edit)
 
@@ -1162,12 +1166,12 @@ def add_category(path: Path, *, name: str, group: str | None = None, new_group: 
             if normalize(new_group) in labels:
                 raise OpError(f"Já existe '{new_group}'")
             if not headers:
-                raise OpError("A folha não tem grupos")
+                raise OpError("A folha não tem grupos", "file_damaged")
             at, n = last_cat + 1, 2
         else:
             g = next((h for h in headers if normalize(h["label"]) == normalize(group or "")), None)
             if g is None:
-                raise OpError(f"Grupo '{group}' não existe")
+                raise OpError(f"Grupo '{group}' não existe", "not_found")
             nxt = next((r["row"] for r in rows if r["row"] > g["row"] and r["kind"] != "category"), lay["total"])
             at, n = nxt, 1
         insert_rows(doc, sheets, at, n)

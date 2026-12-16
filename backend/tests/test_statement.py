@@ -72,8 +72,9 @@ def test_sign_from_balance_without_header():
 
 def test_password_protected():
     data = _pdf(PT_ROWS, PT_HEADER, password="1234")
-    with pytest.raises(stmt.StatementError, match="palavra-passe"):
+    with pytest.raises(stmt.StatementError, match="palavra-passe") as err:
         stmt.parse_pdf(data)
+    assert err.value.code == "pdf_protected"
     assert len(stmt.parse_pdf(data, "1234")["transactions"]) == 4
 
 
@@ -302,3 +303,11 @@ def test_currency_before_split_thousands():
 def test_small_print_is_not_a_header():
     assert stmt._find_columns([{"text": t, "x0": i * 10.0, "x1": i * 10.0 + 8} for i, t in
                                enumerate(SMALL_PRINT[0][1].split())]) is None
+
+
+def test_reading_never_imports_the_page_renderer():
+    """pypdfium2 (pdfplumber's page images) is not shipped to the browser: reading a statement
+    must not need it, nor pdfplumber.display that imports it."""
+    import sys
+    stmt.parse_pdf(_pdf(PT_ROWS, PT_HEADER))
+    assert "pypdfium2" not in sys.modules and "pdfplumber.display" not in sys.modules
