@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(/data/**)",
+      "Read(/workspaces/**)",
+      "Edit(/data/**)",
+      "Edit(/workspaces/**)"
+    ],
+    "allow": [
+      "Bash(scripts/check.sh)",
+      "Bash(scripts/check.sh --fast)",
+      "Bash(.venv/bin/python -m pytest *)",
+      "Bash(npm run lint)",
+      "Bash(npm run build)",
+      "Bash(npm test)",
+      "Bash(npm test -- *)",
+      "Bash(npm run tokens:check)"
+    ]
+  }
+}

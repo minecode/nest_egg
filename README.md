@@ -10,7 +10,7 @@ cp .env.example .env            # opcional
 
 # backend (http://127.0.0.1:8765)
 cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/uvicorn app.main:app --port 8765 --reload
+.venv/bin/python -m uvicorn app.main:app --port 8765 --reload
 
 # frontend (http://localhost:5180)
 cd frontend && npm install && npm run dev

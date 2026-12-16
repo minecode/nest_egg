@@ -47,5 +47,4 @@ Stack: React 19, Vite 8, TypeScript 7, TanStack Query, Recharts, oxlint, Vitest 
   - um único chunk de cerca de 1 MB, sem `lazy()` (FE-3);
   - `Modal` ainda é um `div role="dialog"`, e o plano é passar a `<dialog>` (FE-7);
   - ainda há 11 `confirm()` nativos;
-  - `index.html` tem `lang="pt"`;
   - o formatador `eur` ainda não força o agrupamento de milhares com 4 dígitos.

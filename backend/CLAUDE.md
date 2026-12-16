@@ -6,10 +6,10 @@ O motor vive em `app/` e vai correr em Pyodide num Web Worker (ADR-002/003). O `
 
 ## Comandos (a partir de `backend/`)
 - Setup (igual ao CI, Python 3.13): `python3.13 -m venv .venv && .venv/bin/pip install -r requirements.lock`. Não uses só `requirements.txt`: faltariam o openpyxl e o pdfplumber (runtime do motor, listados em `requirements-dev.txt`) e as ferramentas de teste.
-- Testes: `.venv/bin/python -m pytest -q -rs`. Teste isolado: `… pytest -q tests/test_api.py::test_irs_simulate` ou `-k nome`.
+- Testes: `.venv/bin/python -m pytest -q -rs` (com `PDM_SKIP_REAL=1` não corre os casos `[real]` sobre `data/data.xlsx`). Teste isolado: `… pytest -q tests/test_api.py::test_irs_simulate` ou `-k nome`.
 - Pyodide: `cd pyodide && npm test [-- -k nome]`. Os argumentos passam para o pytest. Na primeira vez, `npm ci && ./fetch_wheels.sh` (faz downloads; as wheels da distribuição do Pyodide e as da stack de PDF têm checksum).
 - Livro de demonstração: `.venv/bin/python -m scripts.make_demo` → `../data/demo.xlsx`, com dados fictícios. Não uses `--workspace` sem `WORKSPACES_DIR=<tmp>`: por omissão regista em `workspaces/`, que é real.
-- Servidor de dev, sempre isolado dos dados reais: `WORKSPACES_DIR=$(mktemp -d) SEED_XLSX=../data/demo.xlsx .venv/bin/uvicorn app.main:app --port 8765 --reload`. Sem estas variáveis, semeia a partir de `data/data.xlsx` e escreve em `workspaces/`.
+- Servidor de dev, sempre isolado dos dados reais: `WORKSPACES_DIR=$(mktemp -d) SEED_XLSX=../data/demo.xlsx .venv/bin/python -m uvicorn app.main:app --port 8765 --reload`. Sem estas variáveis, semeia a partir de `data/data.xlsx` e escreve em `workspaces/`.
 - Dependências: edita `requirements*.txt` e regenera o lock mantendo o cabeçalho: `.venv/bin/pip install -r requirements.txt -r requirements-dev.txt && { head -2 requirements.lock; .venv/bin/pip freeze; } > requirements.lock.new && mv requirements.lock.new requirements.lock`. Se o pacote for preciso em runtime, junta-o também a `pyodide/fetch_wheels.sh` e confirma que existe em Pyodide.
 - Não há linter nem formatter configurados. Segue o estilo dos ficheiros vizinhos.
 
@@ -40,6 +40,7 @@ O motor vive em `app/` e vai correr em Pyodide num Web Worker (ADR-002/003). O `
 ## Armadilhas
 - **Testes e dados reais:** o fixture `client` define `SEED_XLSX=""` e `WORKSPACES_DIR=<tmp>`. Sem isso, `api.store()` semeia o primeiro workspace a partir de `data/data.xlsx`, que é o livro real. Qualquer fixture nova que crie um store tem de fazer o mesmo.
 - O `shared_path()` gera o livro sintético uma vez por sessão. Copia-o com `shutil.copy2` antes de escrever.
-- Datas: na leitura passa `today=date(2026, 12, 3)` (ou a data de que o teste precisa); na escrita e nas fórmulas, fixa `formula.TODAY_OVERRIDE` e repõe `None` num `finally` (ver `test_ops.py`). Nunca o relógio real. Há vários `today()`/`now()` em `app/` sem cobertura de 31 dez → 1 jan.
+- Datas: na leitura passa `today=date(2026, 12, 3)` (ou a data de que o teste precisa); na escrita e nas fórmulas, fixa `formula.TODAY_OVERRIDE` e repõe `None` num `finally` (ver `test_ops.py`). Nunca o relógio real. A fronteira 31 dez → 1 jan está coberta em `tests/test_year_rollover.py`.
+- Guarda de rede: `tests/test_no_network.py` falha se `app/` importar rede ou subprocessos, ou `fastapi`/`starlette`/`uvicorn` fora de `main.py`.
 - A gravação do livro vivo (`XlsxDoc.save`) faz temp + `os.replace` sem `fsync`. Só `storage.atomic_copy` faz `fsync`.
 - PDF em Pyodide: `pdfplumber` + `pdfminer.six` (wheel sem CMaps CJK, gerada por `fetch_wheels.sh`) + `charset-normalizer` + `cryptography` (da distribuição do Pyodide). Nunca importes `pypdfium2` nem `pdfplumber.display` (há um teste). O `fpdf2` (com pillow e fonttools) é só para os testes. A stack carrega-se de forma lazy no worker.

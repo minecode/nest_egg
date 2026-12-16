@@ -1,0 +1,13 @@
+# Decisões de arquitetura (ADR)
+
+Registo versionado das decisões que limitam o desenho do Pé-de-meia. O plano completo (fases, prioridades P0–P3, pacotes FE/DW, progresso) continua no roadmap do dono; aqui fica o que um agente ou programador precisa para não contrariar uma decisão.
+
+| ADR | Decisão | Estado |
+|---|---|---|
+| [0001](0001-codigo-corre-no-browser.md) | O código corre no browser, servido pelo SaaS; só os dados ficam na pasta do utilizador | Decidido 2026-12-15 |
+| [0002](0002-motor-em-pyodide.md) | O motor Python corre em Pyodide | Decidido 2026-12-15 (spike confirmado) |
+| [0003](0003-ponto-de-ligacao-da-api.md) | Uma só costura de transporte; rotas sem framework no worker | Decidido 2026-12-15 (implementado) |
+| [0004](0004-gratis-primeiro.md) | Lançar primeiro grátis e sem contas; monetizar no fim | Decidido 2026-12-15 |
+| [0005](0005-porta-de-armazenamento.md) | Porta de armazenamento: o motor usa caminhos; o adaptador sincroniza com a pasta | Decidido 2026-12-15 |
+
+Nova decisão: copia o formato de uma existente (Contexto · Decisão · Consequências), numera a seguir e acrescenta-a a esta tabela. Uma decisão substituída não se apaga: marca-se «Substituída por NNNN».

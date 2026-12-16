@@ -2,14 +2,15 @@
 
 Web app de finanças pessoais sobre um livro `.xlsx` (o "Balanço financeiro"). O livro é a fonte de verdade e tem de continuar a funcionar sozinho no Excel e no Google Sheets.
 
-**Produto alvo (decidido a 2026-12-15):** app estática servida por um SaaS. A UI e o motor Python correm no browser (Pyodide num Web Worker). Na pasta escolhida pelo utilizador só ficam `data.xlsx` e `backups/`, e nenhum dado financeiro sobe para a rede. A primeira versão é gratuita e sem contas; a monetização vem no fim. Hoje ainda corre em local: FastAPI como harness e Vite em dev.
+**Produto alvo (decidido a 2026-12-15, ver [docs/adr/](docs/adr/README.md)):** app estática servida por um SaaS. A UI e o motor Python correm no browser (Pyodide num Web Worker). Na pasta escolhida pelo utilizador só ficam `data.xlsx` e `backups/`, e nenhum dado financeiro sobe para a rede. A primeira versão é gratuita e sem contas; a monetização vem no fim. Hoje ainda corre em local: FastAPI como harness e Vite em dev.
 
 Instruções detalhadas por área: [backend/CLAUDE.md](backend/CLAUDE.md) e [frontend/CLAUDE.md](frontend/CLAUDE.md). Funcionalidades e API: [README.md](README.md).
 
 ## Privacidade: regra n.º 1
 - `data/data.xlsx`, `workspaces/` e os extratos bancários são **dados financeiros reais do dono**. Não os abras, não os imprimas e não copies nada deles (valores, nomes, comerciantes, datas de eventos) para código, testes, docs, commits ou relatórios.
 - Testes e exemplos usam sempre o livro sintético `backend/tests/fixture_workbook.py`. Para demos: `cd backend && .venv/bin/python -m scripts.make_demo`.
-- Quando `data/data.xlsx` existe, `test_workbook.py` acrescenta casos `[real]`, só de leitura. Se um deles falhar, descreve a falha sem colar a mensagem, porque pode conter valores reais.
+- Quando `data/data.xlsx` existe, `test_workbook.py` acrescenta casos `[real]`, só de leitura. Se um deles falhar, descreve a falha sem colar a mensagem, porque pode conter valores reais. Para gerar output que vais partilhar, corre com `PDM_SKIP_REAL=1` (os casos `[real]` passam a skipped).
+- `.claude/settings.json` bloqueia Read/Edit em `data/` e `workspaces/`. Não contornes o bloqueio (por exemplo com um script que abra esses ficheiros).
 - Logs nunca levam valores, nomes nem descrições: só chaves, tipos e frames. O `detail` mostrado ao utilizador pode repetir um nome que ele escreveu, mas nunca valores nem fórmulas (o código antigo ainda o faz: não copies esse padrão).
 - **Nunca arranques a app nem o Docker com a configuração por omissão:** semeia a partir de `data/data.xlsx` e escreve em `workspaces/`. Para ver a app a funcionar, usa um diretório temporário (ver Comandos). `docker compose up` só quando o dono pedir.
 
@@ -24,7 +25,7 @@ frontend/src/api.ts → transport/ (Transport: FetchTransport em dev, WorkerTran
 Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings.py`). O tema e as "Animações" são preferências do dispositivo e ficam no browser.
 
 ## Invariantes: não quebrar
-- **Nada de rede no motor** (`backend/app/`): nem imports de rede nem subprocessos. No frontend, só `transport/fetch.ts` chama `fetch`.
+- **Nada de rede no motor** (`backend/app/`): nem imports de rede nem subprocessos. No frontend, só `transport/fetch.ts` (API em dev) e `engine/worker.ts` (ficheiros do motor, com verificação de mesma origem) chamam `fetch`; o teste estático de rede garante-o.
 - **O motor tem de correr em Pyodide:** só stdlib, `openpyxl`, `pydantic` e `pdfplumber`, sem extensões nativas novas. O `fastapi` só pode aparecer em `main.py` e nos testes.
 - **Escrita cirúrgica:** só mudam as células tocadas, e gráficos, estilos e fórmulas ficam intactos. Nunca gravar com openpyxl. Manter `_check_xml` e o recálculo completo depois de escrever, para que os valores em cache fiquem certos.
 - **Uma ação do utilizador = um commit = um save, um backup, um Desfazer.** O commit é `transaction()`/`_commit` ou, para alterações estruturais, `_commit_structural`, que não pode correr dentro de uma transação. Nada de escrever fora de `workbook_ops` nem de saltar o lock ou o backup.
@@ -40,8 +41,9 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 | Backend: testes | `cd backend && .venv/bin/python -m pytest -q -rs` (cerca de 12 s) |
 | Motor em Pyodide | `cd backend/pyodide && npm test`; na primeira vez `npm ci && ./fetch_wheels.sh`, que faz downloads |
 | Frontend | `cd frontend && npm run lint && npm run build && npm test` (só o `build` corre o `tsc`) |
-| Arrancar em dev (agentes) | `cd backend && .venv/bin/python -m scripts.make_demo && WORKSPACES_DIR=$(mktemp -d) SEED_XLSX=../data/demo.xlsx .venv/bin/uvicorn app.main:app --port 8765` + `cd frontend && npm run dev` → http://localhost:5180 |
+| Arrancar em dev (agentes) | `cd backend && .venv/bin/python -m scripts.make_demo && WORKSPACES_DIR=$(mktemp -d) SEED_XLSX=../data/demo.xlsx .venv/bin/python -m uvicorn app.main:app --port 8765` + `cd frontend && npm run dev` → http://localhost:5180 |
 | Docker | `docker compose up --build`: usa os dados reais, só a pedido do dono |
+| Quadro do plano no GitHub | `python3 scripts/sync_plan_board.py` (dry-run); `--apply` só depois de um push e a pedido do dono, numa sessão de cada vez (duas em paralelo duplicam issues) |
 
 ## Testes e validação
 | Se mexeste em… | Corre |
@@ -51,7 +53,7 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 | leitura de livros (`xlsx_reader`, `legacy_reader`, `structure`) | backend + Pyodide; acrescenta à fixture o caso de livro antigo |
 | `api.py`, `router.py`, `worker_api.py`, `frontend/src/api.ts`, `transport/` | backend + frontend (paridade nos dois lados) |
 | `frontend/src/` | lint + build + test |
-| datas e períodos | um teste com "hoje" fixado em 31 dez e outro em 1 jan |
+| datas e períodos | um teste com "hoje" fixado em 31 dez e outro em 1 jan (ver `backend/tests/test_year_rollover.py`) |
 | dependências ou `requirements.lock` | as três suites |
 
 - Nunca enfraqueças, apagues, saltes nem marques como `todo` um teste, nem atualizes um snapshot, só para ficar verde. Exceção prevista: o snapshot de paridade quando acrescentas uma chamada (ver frontend/CLAUDE.md); revê o diff.
@@ -60,7 +62,7 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 
 ## Língua e texto da interface
 - **UI e mensagens para o utilizador:** português de Portugal, tratando o utilizador por «tu». **Identificadores:** inglês, com os conceitos de domínio em português sem acentos (`situacao`, `reforco`, `vencimento`); não traduzir os que já existem. **Comentários e commits:** inglês; commits no imperativo, com o ID do item entre parênteses (`… (DW-3)`).
-- Fontes canónicas em `docs/design/`: `glossario.md` (termos), `voz.md` (tom e formatação), `privacidade.md`, `mensagens.md` (catálogo e códigos de erro). Quando o cabeçalho de um documento diz "proposta", prevalecem as **decisões datadas do dono** escritas no topo.
+- Fontes canónicas em `docs/design/`: `glossario.md` (termos), `voz.md` (tom e formatação), `privacidade.md`, `mensagens.md` (catálogo e códigos de erro). `glossario.md`, `voz.md` e `mensagens.md` estão aprovados (2026-12-15); mudanças entram como **decisões datadas do dono** no topo, que prevalecem sobre o resto do texto.
 - Regras-chave:
   - na UI escreve-se «pasta», nunca «workspace»;
   - «Vencimento», nunca «Salário»;
@@ -94,5 +96,6 @@ Consulta o especialista quando a tarefa entra na área dele. Não chames a equip
 Se encontrares um conflito entre o código e os documentos de design, assinala-o; não o resolvas em silêncio.
 
 ## Roadmap e decisões
-- O plano canónico (ADR-001..004, fases, decisões do dono) ainda está fora do repositório, em `~/.claude/plans/pasted-content-id-2945-i-want-toasty-lemur.md`, com uma cópia `.pt.md` que tem de se manter sincronizada. Os IDs P0-x, FE-x e DW-x que aparecem nos commits e nos comentários vêm daí.
-- Não faças commit nem push sem pedido explícito. Nada foi enviado para nenhum remoto.
+- Decisões de arquitetura versionadas: [docs/adr/](docs/adr/README.md) (ADR-0001..0005). Uma decisão nova ou alterada entra lá.
+- O plano de trabalho (fases, P0–P3, pacotes FE/DW, progresso, decisões do dono) vive fora do repositório, em `~/.claude/plans/pasted-content-id-2945-i-want-toasty-lemur.md`, com uma cópia `.pt.md` que tem de se manter sincronizada. Os IDs P0-x, FE-x e DW-x que aparecem nos commits e nos comentários vêm daí.
+- Não faças commit nem push sem pedido explícito. O `main` já está no remoto privado `minecode/nest_egg` (`origin`), com um quadro do plano no GitHub (Project «Pé-de-meia — plano»); antes de um push, confirma com `git status -sb` o que ainda é só local.
