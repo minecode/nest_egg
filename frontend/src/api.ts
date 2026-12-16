@@ -214,6 +214,8 @@ export type StatementTx = {
   /** a credit registered as a negative expense that looks like income: suggest moving it */
   income_move?: { income_category: string | null; note: string }
   learned?: boolean
+  /** yearly statement only: a late-year movement listed before January, so maybe of the previous year */
+  maybe_previous_year?: boolean
   suggestion?: { category: string; section: 'regular' | 'temporaria'; source: string } | null
   hint?: string
   note_suggestion?: string
@@ -222,10 +224,21 @@ export type StatementTx = {
   refund?: { id: number; date: string; amount: number }
   refund_of?: { id: number; date: string; amount: number }
 }
+/** The period the user says the statement covers (STMT-1): month null = a yearly statement. */
+export type StatementPeriod = { year: number; month: number | null }
+/** A movement read from the PDF but dated outside the chosen period: never recorded. */
+export type StatementExcluded =
+  | { date: string; description: string; amount: number; reason: 'outside_period' }
+  /** the PDF has a date that does not exist (e.g. 29.02 in a non-leap year): date_text is what it says */
+  | { date: null; date_text?: string | null; description: string; amount: number; reason: 'invalid_date' }
 export type StatementResult = {
   month_end: { year: number; month: number; date: string; balance: number }[]
-  period: [string, string]; warnings: string[]; counts: Partial<Record<StatementStatus, number>>
+  /** [first, last] valid date of every movement read, the excluded ones included; nulls when no date is valid */
+  period: [string, string] | [null, null]; warnings: string[]; counts: Partial<Record<StatementStatus, number>>
+  /** only the movements dated in assigned_period (may be empty) */
   transactions: StatementTx[]
+  assigned_period: StatementPeriod
+  excluded: StatementExcluded[]
   unmatched_items?: StatementItem[]
   categories: Record<string, { section: 'regular' | 'temporaria'; group: string | null; category: string }[]>
 }
@@ -369,8 +382,12 @@ export const api = {
 
   addExpense: (ws: string, body: ExpenseIn) => send<WriteResult>('POST', `/api/w/${ws}/expenses`, body),
   editExpenseItem: (ws: string, body: ExpenseItemEdit) => send<WriteResult>('POST', `/api/w/${ws}/expenses/item`, body),
-  readStatement: (ws: string, file: File, password?: string, opts?: RequestOptions) =>
-    upload<StatementResult>('POST', `/api/w/${ws}/statement`, { file }, password ? { password } : undefined, opts),
+  readStatement: (ws: string, file: File, period: StatementPeriod, password?: string, opts?: RequestOptions) =>
+    upload<StatementResult>('POST', `/api/w/${ws}/statement`, { file }, {
+      year: String(period.year),
+      ...(period.month != null ? { month: String(period.month) } : {}),
+      ...(password ? { password } : {}),
+    }, opts),
   statementNotes: (ws: string, items: StatementNote[]) =>
     send<WriteResult & { updated: number; skipped: string[] }>('POST', `/api/w/${ws}/statement/notes`, { items }),
   applyStatement: (ws: string, items: StatementLine[]) =>

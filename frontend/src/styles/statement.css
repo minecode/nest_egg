@@ -1,0 +1,25 @@
+/* Statement import (Statement.tsx, STMT-1): the period step and the movements left out of it.
+   The checked type is shown by the radio itself, not only by the card colour. */
+@layer components {
+  .stmt-period { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 12px; }
+  .stmt-kind { border: 0; padding: 0; margin: 0; min-width: 0; }
+  .stmt-kind legend { padding: 0; margin-bottom: 6px; font-weight: 600; font-size: var(--text-sm-size); color: var(--color-text); }
+  .stmt-kind-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .stmt-kind-opt {
+    flex: 1 1 200px; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-control);
+    background: var(--color-surface);
+  }
+  .stmt-kind-opt:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary-soft); }
+  .stmt-kind-opt:focus-within { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
+  .stmt-kind-opt label { display: flex; gap: 8px; align-items: center; font-weight: 600; color: var(--color-text); cursor: pointer; }
+  .stmt-kind-opt .hint { margin: 4px 0 0; }
+  .stmt-period:disabled .stmt-kind-opt label { cursor: default; }
+  .stmt-summary { margin: 0; font-weight: 600; color: var(--color-text); }
+  .statement-form button[aria-disabled='true'] { opacity: .5; cursor: default; }
+  .stmt-review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .stmt-excluded { margin-top: 16px; }
+  .stmt-excluded summary { cursor: pointer; font-weight: 600; color: var(--color-text); }
+  .stmt-excluded summary:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
+  .stmt-excluded h3 { margin: 12px 0 4px; font-size: var(--text-sm-size); color: var(--color-text); }
+  .stmt-prev-year { display: inline-block; margin-bottom: 4px; }
+}

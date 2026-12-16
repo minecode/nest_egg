@@ -8,6 +8,12 @@ movement/balance. The sign of a movement comes, in order of preference, from
   3. an explicit "-" sign (statements with a single signed amount column).
 Lines without a date that follow a transaction are continuations of its description.
 
+The period is the user's (owner decision 2026-12-16): the statement's year and month are never
+read from the document. A monthly statement (year + month) keeps only the movements dated in that
+month; a yearly one (year only) keeps those dated in that year, each in the month of its date.
+The others are returned as "excluded" (not recorded, not reconciled). Dates printed without a
+year take the chosen year; dates with a year are compared as printed.
+
 Nothing is stored: the PDF is parsed in memory and only the expenses the user accepts are
 written to the workbook (with a note "dd/mm descrição").
 """
@@ -74,28 +80,44 @@ def parse_amount(text: str) -> float | None:
     return -value if neg else value
 
 
-def _parse_date_token(tokens: list[str], i: int, year_hint: int | None, month_first: bool = False):
-    """Return (date | (day, month), tokens consumed) for a date starting at tokens[i].
+def _valid_date(y: int, m: int, d: int) -> date | None:
+    try:
+        return date(y, m, d)
+    except ValueError:
+        return None
 
+
+def _parse_date_token(tokens: list[str], i: int, year_hint: int | None, month_first: bool = False):
+    """Return (date | (day, month) | (day, month, year), tokens consumed) for a date starting at
+    tokens[i]. (day, month) is a date printed without a year; (day, month, year) a day no calendar
+    has ("31-04-2026", "30/02/2026"): still a movement, imported as an invalid date.
+
+    `year_hint`: the year the document itself prints most (format hint only, see _format_year_hint):
+    a "dd/mm/yy" that is impossible or far from it is read as "yy/mm/dd" when that lands near it.
+    Never the user's chosen year: a wrong choice must not change how a date is read.
     `month_first`: short dates are "mm.dd" (Millennium bcp prints "11.03" for 3 November)."""
     t = tokens[i]
     m = _DATE_ISO.match(t)
     if m:
-        return date(int(m[1]), int(m[2]), int(m[3])), 1
+        y, mon, day = int(m[1]), int(m[2]), int(m[3])
+        d = _valid_date(y, mon, day)
+        if d:
+            return d, 1
+        return ((day, mon, y), 1) if 1 <= day <= 31 and 1 <= mon <= 12 else (None, 0)
     m = _DATE_FULL.match(t)
     if m:
-        y = int(m[3])
-        y = y + 2000 if y < 100 else y
-        try:
-            d = date(y, int(m[2]), int(m[1]))
-        except ValueError:
-            d = None
-        if len(m[3]) == 2 and year_hint and (d is None or abs(d.year - year_hint) > 1):
-            try:  # "yy/mm/dd" (e.g. "26/11/30" = 30 Nov 2026)
-                d = date(2000 + int(m[1]), int(m[2]), int(m[3]))
-            except ValueError:
-                d = None
-        return (d, 1) if d else (None, 0)
+        day, mon, yy = int(m[1]), int(m[2]), m[3]
+        y = int(yy) + 2000 if len(yy) == 2 else int(yy)
+        d = _valid_date(y, mon, day)
+        if len(yy) == 2 and year_hint and (d is None or abs(d.year - year_hint) > 1):
+            alt = _valid_date(2000 + day, mon, int(yy))  # "yy/mm/dd" (e.g. "26/11/30" = 30 Nov 2026)
+            if alt and abs(alt.year - year_hint) <= 1:
+                return alt, 1
+            if d:
+                return None, 0  # a date far from every year the document prints: not a movement's
+        if d:
+            return d, 1
+        return ((day, mon, y), 1) if 1 <= day <= 31 and 1 <= mon <= 12 else (None, 0)
     m = _DATE_SHORT.match(t)
     if m:
         a, b = int(m[1]), int(m[2])
@@ -107,10 +129,9 @@ def _parse_date_token(tokens: list[str], i: int, year_hint: int | None, month_fi
         mon = MONTHS.get(name[:3])
         if mon and (len(name) <= 4 or name in FULL_MONTHS):
             if i + 2 < len(tokens) and re.fullmatch(r"20\d{2}", tokens[i + 2]):  # "3 nov 2026"
-                try:
-                    return date(int(tokens[i + 2]), mon, int(t)), 3
-                except ValueError:
-                    return None, 0
+                y = int(tokens[i + 2])
+                d = _valid_date(y, mon, int(t))
+                return (d or (int(t), mon, y)), 3
             return (int(t), mon), 2
     return None, 0
 
@@ -208,7 +229,52 @@ def _short_dates_month_first(pages) -> bool:
     return second > 0 and first == 0
 
 
-def parse_pdf(data: bytes, password: str | None = None) -> dict:
+def _short_date_year(mon: int, year: int, month: int | None) -> int:
+    """Year of a date printed without one: the chosen year. In a monthly statement a date of
+    another month is excluded whatever its year, so it gets the year nearest the chosen month,
+    only for display (28.12 in a January statement is shown as the December before)."""
+    if month is None or mon == month:
+        return year
+    return min((year - 1, year, year + 1), key=lambda y: abs((y * 12 + mon) - (year * 12 + month)))
+
+
+def _format_year_hint(text: str) -> int | None:
+    """The 4-digit year the document prints most. Only tells "dd/mm/yy" from "yy/mm/dd"; it never
+    chooses the period (the user does)."""
+    years = Counter(int(y) for y in re.findall(r"\b(20\d{2})\b", text))
+    return years.most_common(1)[0][0] if years else None
+
+
+def _exclusion(t: dict, year: int, month: int | None) -> str | None:
+    """Why a movement is not imported: "invalid_date" (a day the chosen year does not have, e.g.
+    29/02), "outside_period", or None when it is kept."""
+    if (t.get("extra") or {}).get("invalid_date"):
+        return "invalid_date"
+    y, m = int(t["date"][:4]), int(t["date"][5:7])
+    return None if y == year and (month is None or m == month) else "outside_period"
+
+
+def select_period(parsed: dict, year: int, month: int | None = None) -> dict:
+    """Keep the transactions dated in the chosen period, each with its "year"/"month"; the rest
+    go to parsed["excluded"] as {date, description, amount, reason} (nothing else)."""
+    kept, excluded = [], []
+    for t in parsed["transactions"]:
+        reason = _exclusion(t, year, month)
+        if reason is None:
+            kept.append(t | {"year": int(t["date"][:4]), "month": int(t["date"][5:7])})
+        elif reason == "invalid_date":  # no real date: the day as the PDF prints it
+            excluded.append({"date": None, "date_text": t["extra"]["date_text"], "description": t["description"],
+                             "amount": t["amount"], "reason": reason})
+        else:
+            excluded.append({"date": t["date"], "description": t["description"], "amount": t["amount"],
+                             "reason": reason})
+    return parsed | {"transactions": kept, "excluded": excluded, "assigned_period": {"year": year, "month": month}}
+
+
+def parse_pdf(data: bytes, password: str | None = None, *, year: int, month: int | None = None) -> dict:
+    """Transactions of a statement in the period the user chose (see select_period). `year` also
+    completes dates printed without a year; nothing here reads the clock. "period" is the date
+    range of every movement read, excluded ones included."""
     import pdfplumber
 
     try:
@@ -224,16 +290,14 @@ def parse_pdf(data: bytes, password: str | None = None) -> dict:
     text = " ".join(w["text"] for page in pages for line in page for w in line)
     if not text.strip():
         raise StatementError("O PDF não tem texto (é uma digitalização?). Usa o PDF original do banco.", "pdf_no_text")
-    years = Counter(int(y) for y in re.findall(r"\b(20\d{2})\b", text))
-    year_hint = years.most_common(1)[0][0] if years else date.today().year
     month_first = _short_dates_month_first(pages)
+    hint = _format_year_hint(text)
+    printed: list[tuple[str, tuple | str]] = []  # per movement: ("short", (month, day)) or ("full", iso date)
 
     txs: list[Transaction] = []
     warnings: list[str] = []
     cols: dict[str, tuple[float, float]] | None = None
     prev_balance: float | None = None
-    last_month = None
-    year = year_hint
     current: Transaction | None = None
     opening: float | None = None  # "Saldo inicial", when the statement prints it before the first movement
     fragment: tuple[float, dict] | None = None  # (top, columns) of a header piece on its own line
@@ -245,7 +309,7 @@ def parse_pdf(data: bytes, password: str | None = None) -> dict:
             line = _merge_amount_words(raw)
             joined = normalize(" ".join(w["text"] for w in line))
             found = _find_columns(line)
-            if found and not _parse_date_token([w["text"] for w in line], 0, year, month_first)[0]:
+            if found and not _parse_date_token([w["text"] for w in line], 0, hint, month_first)[0]:
                 top = line[0]["top"]
                 near = fragment and abs(top - fragment[0]) < _HEADER_GAP
                 if _is_header(found):  # a header wrapped over two lines: join the piece above
@@ -267,30 +331,29 @@ def parse_pdf(data: bytes, password: str | None = None) -> dict:
                 current = None
                 continue
             tokens = [w["text"] for w in line]
-            d, used = _parse_date_token(tokens, 0, year, month_first)
+            d, used = _parse_date_token(tokens, 0, hint, month_first)
             if not d:
                 # continuation of the previous description (no amounts on the line)
                 if current and line and all(parse_amount(t) is None for t in tokens) and len(joined) < 80:
                     current.description = f"{current.description} {' '.join(tokens)}".strip()
                 continue
             # a second date (data-valor) right after the first one
-            d2, used2 = _parse_date_token(tokens, used, year, month_first) if used < len(tokens) else (None, 0)
+            d2, used2 = _parse_date_token(tokens, used, hint, month_first) if used < len(tokens) else (None, 0)
             start = used + used2
             if not any(parse_amount(w["text"]) is not None for w in line[start:]):
                 continue  # a date in a header ("26/11/30 CONTA: …"), not a movement
-            if isinstance(d, tuple):
-                day, mon = d
-                if last_month and mon < last_month - 6:
-                    year += 1
-                elif last_month and mon > last_month + 6:
-                    year -= 1
+            invalid = None  # "yyyy-mm-dd" (sorting only) when the chosen year has no such day (29/02)
+            if isinstance(d, tuple) and len(d) == 3:  # a day no calendar has, printed with its year
+                day, mon, y = d
+                invalid = f"{y:04d}-{mon:02d}-{day:02d}"
+            short = d if isinstance(d, tuple) and len(d) == 2 else None
+            if short:
+                day, mon = short
+                y = _short_date_year(mon, year, month)
                 try:
-                    d = date(year, mon, day)
+                    d = date(y, mon, day)
                 except ValueError:
-                    continue
-            else:
-                year = d.year
-            last_month = d.month
+                    invalid = f"{y:04d}-{mon:02d}-{day:02d}"
 
             rest = line[start:]
             amount_words = []
@@ -333,29 +396,69 @@ def parse_pdf(data: bytes, password: str | None = None) -> dict:
                 opening = prev_balance
             if balance is not None:
                 prev_balance = balance
-            current = Transaction(d.isoformat(), desc, round(movement, 2), balance, source, pno)
+            current = Transaction(invalid or d.isoformat(), desc, round(movement, 2), balance, source, pno,
+                                  {"invalid_date": True, "date_text": " ".join(tokens[:used])} if invalid else {})
             txs.append(current)
+            printed.append(("short", (short[1], short[0])) if short else ("full", current.date))
 
     if not txs:
         raise StatementError("Não encontrei movimentos no PDF (formato não reconhecido). "
                              "Por agora só leio extratos de alguns bancos. Não envies o teu extrato a ninguém: "
                              "diz-nos só qual é o teu banco.", "pdf_unrecognized")
-    warnings += _balance_warnings(txs, opening)
-    defaults = sum(t.sign_source == "default" for t in txs)
+    kept = {i for i, t in enumerate(txs) if _exclusion(asdict(t), year, month) is None}
+    warnings += _balance_warnings(txs, opening, kept)  # the chain runs over every movement; only kept ones are cited
+    defaults = sum(txs[i].sign_source == "default" for i in kept)
     if defaults:
         warnings.append(f"{defaults} movimento(s) sem sinal claro foram tratados como débitos — confirma-os.")
-    ds = [t.date for t in txs]
-    return {"transactions": [asdict(t) for t in txs], "period": [min(ds), max(ds)], "warnings": warnings}
+    rows = [asdict(t) for t in txs]
+    if month is None:  # the UI tags these rows; they stay in the chosen year (owner decision 2026-12-16, P2-1)
+        for i in _previous_year_rows(printed):
+            rows[i]["maybe_previous_year"] = True
+    ds = [t.date for t in txs if not t.extra.get("invalid_date")]
+    period = [min(ds), max(ds)] if ds else [None, None]
+    return select_period({"transactions": rows, "period": period, "warnings": warnings}, year, month)
 
 
-def _balance_warnings(txs: list[Transaction], opening: float | None) -> list[str]:
+def _year_turn(a: tuple[int, int], b: tuple[int, int]) -> bool:
+    """Consecutive short dates (month, day) across the turn of the year: Nov/Dec ↔ Jan/Feb."""
+    return (a[0] in (11, 12) and b[0] in (1, 2)) or (a[0] in (1, 2) and b[0] in (11, 12))
+
+
+def _previous_year_rows(printed: list[tuple[str, tuple | str]]) -> set[int]:
+    """Yearly statement: indexes of the movements dated without a year that probably belong to the
+    year before the chosen one. The listing order (oldest or newest first) is the majority of the
+    steps between consecutive dates of the same kind (the turn of the year itself does not vote;
+    a tie is oldest first). In date order, the rows are a leading run of Nov/Dec dates followed by
+    Jan/Feb: a statement that starts in the previous November or December. Anything else (gaps of
+    months, a 13-month statement) flags nothing."""
+    votes = 0
+    for (ka, a), (kb, b) in zip(printed, printed[1:]):
+        if ka != kb or (ka == "short" and _year_turn(a, b)):
+            continue
+        votes += (b > a) - (b < a)
+    order = range(len(printed)) if votes >= 0 else range(len(printed) - 1, -1, -1)
+    short = [(i, printed[i][1]) for i in order if printed[i][0] == "short"]
+    run = []
+    for i, md in short:
+        if md[0] not in (11, 12):
+            break
+        run.append(i)
+    if run and len(run) < len(short) and _year_turn(short[len(run) - 1][1], short[len(run)][1]):
+        return set(run)
+    return set()
+
+
+def _balance_warnings(txs: list[Transaction], opening: float | None, cite: set[int] | None = None) -> list[str]:
     """Movements read from a column whose running balance does not add up. Some statements list
-    the newest movement first: check them in date order."""
+    the newest movement first: check them in date order. Only movements in `cite` (by index; all
+    by default) are reported, but the balance chain runs over all of them."""
     newest_first = len(txs) > 1 and txs[0].date > txs[-1].date
     prev = None if newest_first else opening
     out = []
-    for t in (reversed(txs) if newest_first else txs):
-        if t.balance is not None and prev is not None and t.sign_source == "column" \
+    order = range(len(txs) - 1, -1, -1) if newest_first else range(len(txs))
+    for i in order:
+        t = txs[i]
+        if (cite is None or i in cite) and t.balance is not None and prev is not None and t.sign_source == "column" \
                 and abs(round(prev + t.amount - t.balance, 2)) > 0.011:
             out.append(f"{t.date[8:]}/{t.date[5:7]} {t.description[:30]}: o saldo não bate com o movimento")
         if t.balance is not None:
@@ -485,8 +588,8 @@ def _month_distance(a: tuple[int, int], b: tuple[int, int]) -> int:
 def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict | None = None) -> dict:
     rules = rules or {}
     income_rules = income_rules or {}
-    txs = parsed["transactions"]
-    years = sorted({int(t["date"][:4]) for t in txs})
+    txs = parsed["transactions"]  # only those in the chosen period, with "year"/"month" (select_period)
+    years = sorted({t["year"] for t in txs})
     near_years = sorted(set(years) | {y - 1 for y in years} | {y + 1 for y in years})
 
     items: list[dict] = []
@@ -529,10 +632,10 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
     pairs = []
     for ti, t in enumerate(txs):
         d = date.fromisoformat(t["date"])
-        ym = (d.year, d.month)
+        ym = (t["year"], t["month"])
         ddmm = (f"{d.day:02d}/{d.month:02d}", f"{d.day}/{d.month}")
         pool = items if t["amount"] < 0 else incomes
-        fits = _category_fit(t["description"], categories_by_year.get(d.year) or [], rules, notes_index) if t["amount"] < 0 else set()
+        fits = _category_fit(t["description"], categories_by_year.get(ym[0]) or [], rules, notes_index) if t["amount"] < 0 else set()
         for ci, c in enumerate(pool):
             if abs(abs(t["amount"]) - c["amount"]) > 0.005:
                 continue
@@ -564,8 +667,7 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
 
     out = []
     for ti, t in enumerate(txs):
-        d = date.fromisoformat(t["date"])
-        row = dict(t, id=ti, year=d.year, month=d.month)
+        row = dict(t, id=ti)
         if ti in match:
             score, ci = match[ti]
             if isinstance(ci, tuple):
@@ -588,7 +690,7 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
         elif t["amount"] > 0:
             row["status"] = "receita"
         else:
-            cats = categories_by_year.get(d.year)
+            cats = categories_by_year.get(t["year"])
             if cats is None:
                 row["status"] = "sem_separador"
             else:
@@ -599,7 +701,7 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
         row["merchant"] = merchant_key(t["description"])
         out.append(row)
     used_items = {ci for (is_debit, ci) in used_c if is_debit and not isinstance(ci, tuple)}
-    months = {(int(t["date"][:4]), int(t["date"][5:7])) for t in txs}
+    months = {(t["year"], t["month"]) for t in txs}
     unmatched = _differences(out, items, used_items, months, categories_by_year, rules, notes_index)
     for r in out:  # credits not in the sheet: suggest an other-income category and description
         if r["status"] == "receita":
@@ -614,13 +716,15 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
     for i, t in enumerate(txs):  # statement order; the last balance of each month is its closing balance
         if t.get("balance") is None:
             continue
-        key = (int(t["date"][:4]), int(t["date"][5:7]))
+        key = (t["year"], t["month"])
         cur = month_end.get(key)
         if cur is None or (t["date"], i) >= (cur["date"], cur["_i"]):
             month_end[key] = {"year": key[0], "month": key[1], "date": t["date"], "balance": t["balance"], "_i": i}
     return {
         "month_end": [{k: v for k, v in m.items() if k != "_i"} for _, m in sorted(month_end.items())],
-        "period": parsed["period"],
+        "period": parsed["period"],  # date range of every movement read, excluded ones too (display)
+        "assigned_period": parsed["assigned_period"],
+        "excluded": parsed.get("excluded", []),  # outside the chosen period: not recorded
         "warnings": parsed.get("warnings", []),
         "counts": dict(counts),
         "transactions": out,

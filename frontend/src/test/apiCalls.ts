@@ -26,7 +26,7 @@ export function apiCalls(api: typeof Api): [name: keyof typeof Api, call: () => 
     ['refresh', () => api.refresh(W)],
     ['addExpense', () => api.addExpense(W, { ...yearMonth, category: 'Renda', amount: 12.5, note: 'teste' } as never)],
     ['editExpenseItem', () => api.editExpenseItem(W, { ...yearMonth, category: 'Renda', index: 0, expected: 12.5, amount: 10 } as never)],
-    ['readStatement', () => api.readStatement(W, pdf(), 'segredo')],
+    ['readStatement', () => api.readStatement(W, pdf(), yearMonth, 'segredo')],
     ['statementNotes', () => api.statementNotes(W, [{ ...yearMonth, category: 'Luz', index: 1, note: 'conta' }] as never)],
     ['applyStatement', () => api.applyStatement(W, [{ date: '2026-03-02', description: 'Mercado', amount: 7 }] as never)],
     ['setSalaryExtras', () => api.setSalaryExtras(W, { ...yearMonth, person_index: 0, extras: [{ amount: 50, note: 'prémio' }] as never })],
@@ -83,6 +83,6 @@ export function apiCalls(api: typeof Api): [name: keyof typeof Api, call: () => 
     ['simulate', () => api.simulate({ bruto: 1500, ano: 2026 })],
     // the variants that change the request shape
     ['irsTables', () => api.irsTables()],
-    ['readStatement', () => api.readStatement(W, pdf())],
+    ['readStatement', () => api.readStatement(W, pdf(), { year: 2026, month: null })],
   ]
 }

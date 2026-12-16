@@ -18,7 +18,7 @@ exports[`api.ts ↔ transport parity > builds the same requests as before FE-1 (
   "POST /api/w/w1/refresh",
   "POST /api/w/w1/expenses {"year":2026,"month":3,"category":"Renda","amount":12.5,"note":"teste"}",
   "POST /api/w/w1/expenses/item {"year":2026,"month":3,"category":"Renda","index":0,"expected":12.5,"amount":10}",
-  "POST /api/w/w1/statement files={"file":{"name":"extrato.pdf","type":"application/pdf","size":17}} fields={"password":"segredo"}",
+  "POST /api/w/w1/statement files={"file":{"name":"extrato.pdf","type":"application/pdf","size":17}} fields={"year":"2026","month":"3","password":"segredo"}",
   "POST /api/w/w1/statement/notes {"items":[{"year":2026,"month":3,"category":"Luz","index":1,"note":"conta"}]}",
   "POST /api/w/w1/statement/apply {"items":[{"date":"2026-03-02","description":"Mercado","amount":7}]}",
   "POST /api/w/w1/income/extras {"year":2026,"month":3,"person_index":0,"extras":[{"amount":50,"note":"prémio"}]}",
@@ -74,6 +74,6 @@ exports[`api.ts ↔ transport parity > builds the same requests as before FE-1 (
   "DELETE /api/w/w1/accounts/liquidations/9",
   "POST /api/irs/simulate {"bruto":1500,"ano":2026}",
   "GET /api/irs/tables",
-  "POST /api/w/w1/statement files={"file":{"name":"extrato.pdf","type":"application/pdf","size":17}}",
+  "POST /api/w/w1/statement files={"file":{"name":"extrato.pdf","type":"application/pdf","size":17}} fields={"year":"2026"}",
 ]
 `;
