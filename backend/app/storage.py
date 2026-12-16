@@ -12,14 +12,19 @@ Layout next to data.xlsx:
 
 from __future__ import annotations
 
+import filecmp
+import logging
 import os
 import re
 import shutil
 import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Callable, TypeVar
 
 KEEP_BACKUPS = 20
+log = logging.getLogger(__name__)
+T = TypeVar("T")
 
 
 def atomic_copy(src: Path, dst: Path) -> Path:
@@ -69,17 +74,53 @@ def _snapshot_name(path: Path, folder: Path) -> Path:
     return dest
 
 
+def _rotate(folder: Path, path: Path, keep: int) -> None:
+    for old in _snapshots(folder, path)[:-keep]:
+        old.unlink()
+
+
 def _snapshot(path: Path, folder: Path, keep: int) -> Path:
     dest = _snapshot_name(path, folder)
     atomic_copy(path, dest)
-    for old in _snapshots(folder, path)[:-keep]:
-        old.unlink()
+    _rotate(folder, path, keep)
     return dest
 
 
 def backup(path: Path, keep: int = KEEP_BACKUPS) -> Path:
     """Copy the current file into backups/ and keep the newest `keep`."""
     return _snapshot(path, backups_dir(path), keep)
+
+
+def backup_then(path: Path, write: Callable[[Path], T], keep: int | None = None) -> tuple[Path, T]:
+    """Back the file up, then run write(backup). One user action = one backup = one Desfazer,
+    so a backup of a write that failed is deleted (it would be an undo step that changes
+    nothing), but only when the live file is provably unchanged: byte-identical to the backup.
+    If write left the file changed (a failed rollback, an interrupt halfway), the backup is the
+    only copy of the previous state and is kept. Old backups are rotated only after a
+    successful write, and best-effort: the write already happened, so a rotation error must not
+    turn it into a failure. Returns (backup, write's result)."""
+    folder = backups_dir(path)
+    dest = _snapshot_name(path, folder)
+    atomic_copy(path, dest)
+    try:
+        result = write(dest)
+    except BaseException:
+        if _same_bytes(path, dest):
+            dest.unlink(missing_ok=True)
+        raise
+    try:
+        _rotate(folder, path, KEEP_BACKUPS if keep is None else keep)
+    except OSError as exc:
+        log.warning("backup rotation failed: %s", type(exc).__name__)
+    return dest, result
+
+
+def _same_bytes(a: Path, b: Path) -> bool:
+    """True only when both files can be read and are identical; any doubt keeps the backup."""
+    try:
+        return filecmp.cmp(a, b, shallow=False)
+    except OSError:
+        return False
 
 
 def list_backups(path: Path) -> list[Path]:

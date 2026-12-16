@@ -7,7 +7,5 @@
  */
 export type KnownA11y = { id: string; rule: string; target: RegExp; pages: RegExp }
 
-export const KNOWN_A11Y: KnownA11y[] = [
-  // sidebar group titles ("Dinheiro", "Ferramentas"): #74807a on #fafbf9 = 3.95:1 at 11px (needs 4.5:1)
-  { id: 'QA-D1', rule: 'color-contrast', target: /^\.nav-group:nth-child\(\d\) > \.nav-title$/, pages: /.*/ },
-]
+// QA-D1 (sidebar group title contrast) was fixed in 3bd4a7b and pruned from this list.
+export const KNOWN_A11Y: KnownA11y[] = []

@@ -10,6 +10,7 @@ from app import workbook_ops as ops
 from app.repository import LegacyRepository, build_summary
 from app.sources import XlsxSource
 from app.workbook_cache import forget, workbook_grids
+from app.xlsx_writer import XlsxDoc
 
 from tests.fixture_workbook import shared_path
 
@@ -100,6 +101,118 @@ def test_failed_structural_change_rolls_back(book, monkeypatch):
     assert len(storage.list_backups(book)) == n  # no backup of a change that never happened
     forget(book)
     assert workbook_grids(book)  # still opens
+
+
+def _save_fails(error):
+    def save(self, path=None):
+        raise error
+    return save
+
+
+@pytest.mark.parametrize("error", [OSError(28, "No space left on device"), ValueError("XML inválido")],
+                         ids=["enospc", "check_xml"])
+def test_failed_save_leaves_no_backup_and_undo_still_undoes_the_last_action(book, monkeypatch, error):
+    """QA-D2: one action = one save = one backup = one Desfazer, also when the save fails."""
+    original = event(book, 11)
+    for _ in range(storage.KEEP_BACKUPS - 3):
+        storage.backup(book)
+    for text in ("A", "B", "C"):  # rotation is now full
+        ops.set_event(book, year=2026, month=11, text=text)
+    backups = [p.name for p in storage.list_backups(book)]
+    before = book.read_bytes()
+
+    monkeypatch.setattr(XlsxDoc, "save", _save_fails(error))
+    with pytest.raises(type(error)):
+        ops.set_event(book, year=2026, month=12, text="Falhou")
+    monkeypatch.undo()  # XlsxDoc.save back
+
+    assert book.read_bytes() == before
+    assert [p.name for p in storage.list_backups(book)] == backups  # none added, the oldest not rotated out
+    assert no_temp_files(book)
+    ops.undo(book)  # undoes "C", not the failed action
+    assert event(book, 11) == "B"
+    ops.undo(book)
+    ops.undo(book)
+    assert event(book, 11) == original
+
+
+def test_failed_structural_change_does_not_rotate_backups_out(book, monkeypatch):
+    for _ in range(storage.KEEP_BACKUPS - 3):
+        storage.backup(book)
+    for text in ("A", "B", "C"):  # rotation is now full
+        ops.set_event(book, year=2026, month=11, text=text)
+    backups = [p.name for p in storage.list_backups(book)]
+    monkeypatch.setattr(ops, "_commit", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("falha a meio")))
+    with pytest.raises(RuntimeError):
+        ops._commit_structural(book, lambda doc, ctx: doc.set_value(next(iter(ctx.values)), "Z99", "x"))
+    assert [p.name for p in storage.list_backups(book)] == backups
+
+
+def _boom(*a, **k):
+    raise RuntimeError("falha a meio")
+
+
+def test_failed_structural_rollback_keeps_the_backup(book, monkeypatch):
+    """If the structural change was saved and the rollback fails too, the backup is the only
+    copy of the previous state: it must survive."""
+    before = book.read_bytes()
+    n = len(storage.list_backups(book))
+    copy = storage.atomic_copy
+    calls = []
+
+    def copy_once(src, dst):  # the backup itself works, the rollback copy fails
+        calls.append(dst)
+        if len(calls) > 1:
+            raise OSError(5, "I/O error")
+        return copy(src, dst)
+
+    monkeypatch.setattr(ops, "_commit", _boom)
+    monkeypatch.setattr(storage, "atomic_copy", copy_once)
+    with pytest.raises(OSError):
+        ops._commit_structural(book, lambda doc, ctx: doc.set_value(next(iter(ctx.values)), "Z99", "x"))
+    monkeypatch.undo()
+    assert book.read_bytes() != before  # the half-done change is on disk
+    backups = storage.list_backups(book)
+    assert len(backups) == n + 1 and backups[-1].read_bytes() == before
+    ops.undo(book)
+    assert book.read_bytes() == before
+
+
+def test_interrupt_after_a_structural_save_keeps_the_backup(book, monkeypatch):
+    before = book.read_bytes()
+
+    def interrupt(*a, **k):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(ops, "_commit", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        ops._commit_structural(book, lambda doc, ctx: doc.set_value(next(iter(ctx.values)), "Z99", "x"))
+    monkeypatch.undo()
+    assert storage.list_backups(book)[-1].read_bytes() == before
+    ops.undo(book)
+    assert book.read_bytes() == before
+
+
+def test_failed_rotation_does_not_fail_the_saved_action(book, monkeypatch):
+    ops.set_event(book, year=2026, month=12, text="A")
+    ops.undo(book)
+    assert storage.list_redo(book)
+
+    def locked(*a, **k):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(storage, "_rotate", locked)
+    result = ops.set_event(book, year=2026, month=12, text="B")  # must not raise
+    assert result["backup"]
+    assert storage.list_redo(book) == []  # the redo branch is gone, as after any write
+    assert event(book) == "B"  # cache refreshed
+
+
+def test_backup_then_honours_an_explicit_keep(book):
+    for _ in range(3):
+        storage.backup(book)
+    saved, _ = storage.backup_then(book, lambda b: None, keep=1)
+    assert storage.list_backups(book) == [saved]
 
 
 def test_backup_rotation_keeps_newest(book):

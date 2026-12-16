@@ -153,10 +153,12 @@ def _save(path: Path, values, formulas, doc: XlsxDoc, make_backup: bool) -> dict
         if hasattr(grids, "load_all"):
             grids.load_all()
             grids.close()
-    saved = storage.backup(path) if make_backup else None
-    doc.save(path)
-    if saved:
+    saved = None
+    if make_backup:  # a failed save leaves no backup behind (QA-D2)
+        saved, _ = storage.backup_then(path, lambda _backup: doc.save(path))
         storage.clear_redo(path)
+    else:
+        doc.save(path)
     store_grids(path, new_values.flatten(), new_formulas.flatten())
     return {"recalculated": len(changes), "backup": saved.name if saved else None}
 
@@ -191,16 +193,17 @@ def _commit_structural(path: Path, edit) -> dict:
             if hasattr(grids, "load_all"):
                 grids.load_all()
                 grids.close()
-        saved = storage.backup(path)
-        try:
-            doc.save(path)
-            forget(path)
-            r = _commit(path, lambda d, c: {}, make_backup=False)
-        except Exception:
-            storage.atomic_copy(saved, path)  # never leave a half-done structural change behind
-            forget(path)
-            saved.unlink()
-            raise
+        def write(saved: Path) -> dict:
+            try:
+                doc.save(path)
+                forget(path)
+                return _commit(path, lambda d, c: {}, make_backup=False)
+            except Exception:
+                storage.atomic_copy(saved, path)  # never leave a half-done structural change behind
+                forget(path)
+                raise  # backup_then deletes the backup only if the rollback left the file unchanged
+
+        saved, r = storage.backup_then(path, write)
         storage.clear_redo(path)
         return result | {"recalculated": r["recalculated"], "backup": saved.name}
 
@@ -815,15 +818,34 @@ def _summary_row(ctx: Context, year: int, month: int) -> tuple[str, int, int]:
     if not sheet:
         raise OpError("O ficheiro não tem o separador Sumário", "file_damaged")
     header = ctx.values[sheet][0]
-    date_col = next(i for i, v in enumerate(header, 1) if normalize(v or "") == "mes")
+    date_col = next((i for i, v in enumerate(header, 1) if normalize(v or "") == "mes"), None)
+    if not date_col:
+        raise OpError("O Sumário não tem a coluna 'Mês'", "file_damaged")
     event_col = next((i for i, v in enumerate(header, 1) if normalize(v or "") == "eventos"), None)
     if not event_col:
         raise OpError("O Sumário não tem a coluna 'Eventos'", "file_damaged")
+    year_rows = False
     for r, row in enumerate(ctx.values[sheet], 1):
         d = row[date_col - 1] if len(row) >= date_col else None
-        if isinstance(d, (dt, date)) and d.year == year and d.month == month:
-            return sheet, r, event_col
+        if isinstance(d, (dt, date)) and d.year == year:
+            year_rows = True
+            if d.month == month:
+                return sheet, r, event_col
+    if not year_rows and not _has_year_tab(ctx, year):
+        # Neither Sumário rows nor tabs for that year: it is not prepared yet.
+        raise OpError(f"O ficheiro ainda não tem o ano {year}", "year_missing")
+    # The year exists but the month row is gone (or its date is text): the Sumário is damaged.
     raise OpError(f"O Sumário não tem a linha de {month:02d}/{year}", "file_damaged")
+
+
+def _has_year_tab(ctx: Context, year: int) -> bool:
+    for prefix in ("Despesas", "Receitas"):
+        try:
+            _tab(ctx, prefix, year)
+            return True
+        except OpError:
+            pass
+    return False
 
 
 def set_event(path: Path, *, year: int, month: int, text: str | None) -> dict:
@@ -896,7 +918,7 @@ def add_goal(path: Path, *, name: str, value: float, when: str, metric: str = "t
             row -= 1
         if not str(ctx.cell(GOALS_SHEET, 1, 6) or "").strip():
             doc.set_value(GOALS_SHEET, cell_ref(1, 6), "Criado em")
-        made = (created or date.today()).isoformat()
+        made = (created or _today()).isoformat()  # TODAY_OVERRIDE, never the real clock
         for i, v in enumerate([name.strip(), float(value), when.strip(), GOAL_METRICS[metric], (note or "").strip() or None, made], 1):
             doc.set_value(GOALS_SHEET, cell_ref(row, i), v)
         return {"row": row}
