@@ -1,0 +1,52 @@
+/* Folder entry screens, storage bar and storage indicator (src/storage/, ligar-pasta.md §2–§7).
+   Tones per §7: ok / neutral / warning / error. Colour is never the only signal (icon + label). */
+@layer components {
+  .entry { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--color-bg); }
+  .entry-card {
+    max-width: 560px; width: 100%; padding: 32px; border-radius: var(--radius-card);
+    background: var(--color-surface); border: 1px solid var(--color-border); box-shadow: var(--shadow-2);
+    color: var(--color-text); font-size: var(--text-sm-size);
+  }
+  .entry-card h1 { font-size: var(--text-h2-size); margin: 0 0 12px; }
+  .entry-card h1:focus { outline: none; }
+  .entry-card p { margin: 0 0 12px; line-height: 1.5; }
+  .entry-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 20px 0 12px; }
+  .entry-muted { color: var(--color-text-muted); font-size: var(--text-xs-size); }
+  .entry-problem { color: var(--color-negative); font-weight: 600; }
+
+  .storage-bar { border-bottom: 1px solid var(--color-border); background: var(--color-surface); }
+  .storage-bar-row { display: flex; align-items: center; gap: 12px; padding: 8px 16px; flex-wrap: wrap; }
+  .storage-bar-spacer { flex: 1; }
+  .storage-banner { display: flex; align-items: center; gap: 12px; margin: 0; font-size: var(--text-sm-size); color: var(--color-text); }
+  .storage-banner-warning { padding: 4px 12px; border-radius: var(--radius-pill); background: var(--color-warning-soft); border: 1px solid var(--color-warning); }
+
+  .storage { position: relative; }
+  .storage-pill {
+    display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px;
+    border-radius: var(--radius-storage); border: 1px solid var(--color-border); background: var(--color-surface);
+    color: var(--color-text); font-size: var(--text-xs-size); box-shadow: none;
+  }
+  .storage-pill:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
+  .storage-icon { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-storage-icon); }
+  .storage-icon-svg { fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: var(--icon-cap); stroke-linejoin: var(--icon-join); }
+  .storage-name { font-weight: 600; }
+  .storage-label { color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+
+  .storage-ok .storage-icon { color: var(--color-positive); background: var(--color-positive-soft); }
+  .storage-neutral .storage-icon { color: var(--color-text-muted); background: var(--color-surface-sunken); }
+  .storage-warning { border-color: var(--color-warning); }
+  .storage-warning .storage-icon { color: var(--color-warning); background: var(--color-warning-soft); }
+  .storage-error { border: 2px solid var(--color-negative); background: var(--color-negative-soft); }
+  .storage-error .storage-icon { color: var(--color-on-primary); background: var(--color-negative); }
+  .storage-error .storage-label { color: var(--color-text); font-weight: 600; }
+
+  .storage-popover {
+    position: fixed; inset: auto; top: 56px; right: 16px; left: auto; margin: 0; width: min(360px, 90vw);
+    padding: 16px; border-radius: var(--radius-card); border: 1px solid var(--color-border);
+    background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow-2); font-size: var(--text-sm-size);
+  }
+  .storage-popover p { margin: 0 0 8px; line-height: 1.5; }
+  .storage-popover-title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .storage-popover-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+  .storage-muted { color: var(--color-text-muted); font-size: var(--text-xs-size); }
+}

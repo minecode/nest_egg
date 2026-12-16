@@ -1,0 +1,346 @@
+/** FE-2: the folder state machine (docs/design/ligar-pasta/ligar-pasta.md §1–§5, §7).
+ *
+ *  Owns: which folder (handle in IndexedDB), browser permission, the Web Lock that lets only one tab
+ *  write a folder, and the storage state the indicator shows. The engine worker owns the files
+ *  (copy in, write back after each request); this store tells it what to serve and reacts to its events
+ *  and to storage errors in the answers (external_change, permission_lost, write_failed).
+ *  Plain TypeScript (no React) so every state can be reached in unit tests. */
+import { EngineError, isEngineError, type EngineFile } from '../transport'
+import type { EngineClient } from '../engine/client'
+import type { EngineEvent, FolderEmptyBody } from '../engine/protocol'
+import type { HandleStore, SavedFolder } from './handles'
+
+export type SaveState =
+  | { state: 'idle' }
+  | { state: 'saving' }
+  | { state: 'saved'; at: number }
+  | { state: 'failed'; reason: string }
+
+export type FolderState =
+  | { status: 'checking' }
+  /** No File System Access (Safari, Firefox) or ?storage=limited: limited mode explanation (L0) */
+  | { status: 'unsupported' }
+  /** limited mode, choosing a file (L1) */
+  | { status: 'limited-pick'; error?: string }
+  | { status: 'no-folder'; problem?: 'denied' }
+  | { status: 'needs-permission'; name: string }
+  | { status: 'opening'; name: string }
+  /** the folder has no data.xlsx (§3a empty, §3c other files) */
+  | { status: 'empty'; name: string; otherFiles: boolean; error?: string }
+  /** data.xlsx is not a workbook we can read (§3d) */
+  | { status: 'unreadable'; name: string }
+  | { status: 'ready'; name: string; ws: string; save: SaveState; backups: number }
+  | { status: 'lost'; name: string; ws: string }
+  | { status: 'locked-elsewhere'; name: string; ws: string }
+  | { status: 'external-change'; name: string; ws: string }
+  /** subscription ended or a newer file (§4.6): no engine signal yet, kept for the indicator */
+  | { status: 'read-only'; name: string; ws: string; reason: 'subscription' | 'newer-file' }
+  | { status: 'limited'; name: string; ws: string; demo: boolean; dirty: number; firstDirtyAt: number | null; leaving: boolean }
+
+/** States in which the app shows data (the pages render under the indicator). */
+export const hasData = (s: FolderState): s is Extract<FolderState, { ws: string }> => 'ws' in s
+
+/** Why writes are refused right now (mensagens.md §3 code), or null when they are allowed. */
+export function writeBlock(s: FolderState): EngineError | null {
+  switch (s.status) {
+    case 'ready': case 'limited': return null
+    case 'lost': return new EngineError('permission_lost', `Sem acesso à pasta «${s.name}». As alterações que ainda não foram guardadas continuam aqui.`, { status: 403 })
+    case 'locked-elsewhere': return new EngineError('locked_elsewhere', 'Esta pasta está aberta noutra janela. Só uma janela pode guardar de cada vez.', { status: 423 })
+    case 'external-change': return new EngineError('external_change', 'O ficheiro foi alterado noutro programa. Para não perderes nada, vamos usar a versão do ficheiro.', { status: 409 })
+    case 'read-only': return new EngineError('read_only', 'Só leitura.', { status: 403 })
+    default: return new EngineError('precondition', 'Ainda não há uma pasta aberta.', { status: 409 })
+  }
+}
+
+type Lock = { release(): void }
+/** navigator.locks, or null where there is none (then a second tab is not detected). */
+export type Locks = Pick<LockManager, 'request'> | null
+
+type PermissionHandle = FileSystemDirectoryHandle & {
+  queryPermission?(d: { mode: 'readwrite' }): Promise<PermissionState>
+  requestPermission?(d: { mode: 'readwrite' }): Promise<PermissionState>
+}
+
+export type FolderDeps = {
+  engine: EngineClient
+  handles: HandleStore
+  locks: Locks
+  /** showDirectoryPicker, or null when the browser has none (limited mode) */
+  pickDirectory: (() => Promise<FileSystemDirectoryHandle>) | null
+  forceLimited?: boolean
+  /** the data on screen came from another version of the file: drop every cached query */
+  onDataReplaced?: () => void
+  /** a folder was opened by the person (not on a reload): "Pasta «X» pronta…" */
+  onOpened?: (name: string) => void
+  saveFile?: (f: EngineFile) => void
+  now?: () => number
+  newId?: () => string
+}
+
+const LOCK_PREFIX = 'pe-de-meia:pasta:'
+
+export class FolderStore {
+  private state: FolderState = { status: 'checking' }
+  private readonly listeners = new Set<() => void>()
+  private saved: SavedFolder | null = null
+  private lock: Lock | null = null
+  private limitedFile: { name: string; bytes: ArrayBuffer } | null = null
+  private readonly d: Required<Pick<FolderDeps, 'now' | 'newId'>> & FolderDeps
+
+  constructor(deps: FolderDeps) {
+    this.d = { now: Date.now, newId: () => crypto.randomUUID(), ...deps }
+    deps.engine.onEvent((e) => this.onEngineEvent(e))
+  }
+
+  /** set by the UI: "Pasta «X» pronta…" toast after the person opened a folder */
+  setOpenedListener(fn: ((name: string) => void) | undefined): void { this.d.onOpened = fn }
+
+  getState = (): FolderState => this.state
+  subscribe = (fn: () => void): (() => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn) } }
+
+  private set(next: FolderState) {
+    this.state = next
+    this.listeners.forEach((l) => l())
+  }
+
+  // ------------------------------------------------------------ entry
+  async init(): Promise<void> {
+    if (!this.d.pickDirectory || this.d.forceLimited) return this.set({ status: 'unsupported' })
+    const saved = await this.d.handles.get().catch(() => null)
+    if (!saved) return this.set({ status: 'no-folder' })
+    this.saved = saved
+    const perm = await (saved.handle as PermissionHandle).queryPermission?.({ mode: 'readwrite' }).catch(() => 'prompt' as const)
+    if (perm === 'granted') return this.open(false)
+    this.set({ status: 'needs-permission', name: saved.name })
+  }
+
+  /** [Escolher pasta] / [Usar outra pasta] (a user gesture: the picker needs one). */
+  async choose(): Promise<void> {
+    let handle: FileSystemDirectoryHandle
+    try {
+      handle = await this.d.pickDirectory!()
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return  // cancelled: not an error (§2)
+      return this.set({ status: 'no-folder', problem: 'denied' })
+    }
+    const same = this.saved && await this.saved.handle.isSameEntry(handle).catch(() => false)
+    this.releaseLock()
+    this.saved = { id: same ? this.saved!.id : this.d.newId(), handle, name: handle.name }
+    await this.d.handles.put(this.saved).catch(() => {})  // without IndexedDB the next visit asks again
+    await this.open(true)
+  }
+
+  /** [Abrir pasta] (P4) / [Dar acesso outra vez] (lost): asks the browser for access, then opens or resyncs. */
+  async grant(): Promise<void> {
+    if (!this.saved) return
+    const perm = await (this.saved.handle as PermissionHandle).requestPermission?.({ mode: 'readwrite' }).catch(() => 'denied' as const) ?? 'granted'
+    if (perm !== 'granted') {
+      if (this.state.status === 'needs-permission') this.set({ status: 'no-folder', problem: 'denied' })
+      return
+    }
+    if (this.state.status === 'lost') return this.retrySave()
+    return this.open(false)
+  }
+
+  /** §3a/§3c: copy a chosen .xlsx into the empty folder as data.xlsx, then open. */
+  async seed(file: File): Promise<void> {
+    if (!this.saved || this.state.status !== 'empty') return
+    const prev = this.state
+    try {
+      await this.boot({ name: file.name, bytes: await file.arrayBuffer() }, true)
+    } catch (e) {
+      this.set({ ...prev, error: isEngineError(e) ? e.message : 'Não foi possível abrir este ficheiro.' })
+    }
+  }
+
+  private async open(byUser: boolean): Promise<void> {
+    const saved = this.saved!
+    this.set({ status: 'opening', name: saved.name })
+    try {
+      await this.boot(undefined, byUser)
+    } catch (e) {
+      const code = isEngineError(e) ? e.code : 'unknown'
+      if (code === 'permission_lost') return this.set({ status: 'needs-permission', name: saved.name })
+      this.set({ status: 'unreadable', name: saved.name })
+    }
+  }
+
+  private async boot(seed: { name: string; bytes: ArrayBuffer } | undefined, byUser: boolean): Promise<void> {
+    const saved = this.saved!
+    const mine = await this.acquireLock(false)
+    let result
+    try {
+      result = await this.d.engine.boot({ kind: 'folder', handle: saved.handle, name: saved.name, ...(seed ? { seed } : {}) })
+    } catch (e) {
+      if (isEngineError(e) && e.code === 'folder_empty') {
+        const p = e.params as FolderEmptyBody['params'] | undefined
+        this.releaseLock()
+        return this.set({ status: 'empty', name: saved.name, otherFiles: !!p?.other_files })
+      }
+      this.releaseLock()
+      throw e
+    }
+    this.d.onDataReplaced?.()
+    if (!mine) return this.set({ status: 'locked-elsewhere', name: result.name, ws: result.ws_id })
+    this.set({ status: 'ready', name: result.name, ws: result.ws_id, save: { state: 'saved', at: this.d.now() }, backups: result.backups ?? 0 })
+    if (byUser) this.d.onOpened?.(result.name)
+  }
+
+  // ------------------------------------------------------------ one writer per folder (Web Locks)
+  /** true when this tab holds the folder's lock. steal: take it from the other tab ("Usar aqui"). */
+  private acquireLock(steal: boolean): Promise<boolean> {
+    if (!this.d.locks || !this.saved) return Promise.resolve(true)
+    if (this.lock) return Promise.resolve(true)
+    const key = LOCK_PREFIX + this.saved.id
+    return new Promise<boolean>((resolve) => {
+      let releaseFn = () => {}
+      const held = new Promise<void>((r) => { releaseFn = r })
+      const lock: Lock = { release: () => releaseFn() }
+      this.d.locks!.request(key, steal ? { steal: true } : { ifAvailable: true }, (l) => {
+        if (!l) { resolve(false); return undefined }
+        this.lock = lock
+        resolve(true)
+        return held
+      }).catch(() => {
+        // stolen by another tab ("Usar aqui" there): this tab may only read from now on
+        if (this.lock !== lock) return
+        this.lock = null
+        const s = this.state
+        if (hasData(s) && s.status !== 'limited') this.set({ status: 'locked-elsewhere', name: s.name, ws: s.ws })
+      })
+    })
+  }
+
+  private releaseLock() {
+    const l = this.lock
+    this.lock = null
+    l?.release()
+  }
+
+  /** [Usar aqui]: take the folder from the other tab and read the files again (it may have written). */
+  async useHere(): Promise<void> {
+    if (this.state.status !== 'locked-elsewhere' || !this.saved) return
+    await this.acquireLock(true)
+    await this.open(false)
+  }
+
+  // ------------------------------------------------------------ problems
+  /** [Usar a versão do ficheiro] (external change): the app's version goes to backups/, the file on disk is served. */
+  async useFileVersion(): Promise<void> {
+    const s = this.state
+    if (s.status !== 'external-change') return
+    try {
+      await this.d.engine.control({ op: 'reload' })
+      this.d.onDataReplaced?.()
+      this.set({ status: 'ready', name: s.name, ws: s.ws, save: { state: 'saved', at: this.d.now() }, backups: 0 })
+    } catch (e) {
+      this.onRequestError(e)
+    }
+  }
+
+  /** [Tentar outra vez] after a failed save; also after access was given back. */
+  async retrySave(): Promise<void> {
+    const s = this.state
+    if (!hasData(s) || s.status === 'limited') return
+    try {
+      await this.d.engine.control({ op: 'sync' })
+      this.set({ status: 'ready', name: s.name, ws: s.ws, save: { state: 'saved', at: this.d.now() }, backups: s.status === 'ready' ? s.backups : 0 })
+    } catch (e) {
+      this.onRequestError(e)
+    }
+  }
+
+  /** Back on the tab: still allowed? file changed in Excel? (ligar-pasta §4.3: "ao voltar ao separador") */
+  async recheck(): Promise<void> {
+    const s = this.state
+    if (s.status !== 'ready' || !this.saved) return
+    const perm = await (this.saved.handle as PermissionHandle).queryPermission?.({ mode: 'readwrite' }).catch(() => 'prompt' as const)
+    if (perm && perm !== 'granted') return this.set({ status: 'lost', name: s.name, ws: s.ws })
+    try {
+      const r = await this.d.engine.control({ op: 'check' })
+      if ((r.body as { changed?: boolean })?.changed && this.state === s) this.set({ status: 'external-change', name: s.name, ws: s.ws })
+    } catch (e) {
+      this.onRequestError(e)
+    }
+  }
+
+  /** Storage errors in any answer move the state (the request itself fails as usual). */
+  onRequestError(e: unknown): void {
+    if (!isEngineError(e)) return
+    const s = this.state
+    if (!hasData(s) || s.status === 'limited') return
+    if (e.code === 'external_change') this.set({ status: 'external-change', name: s.name, ws: s.ws })
+    else if (e.code === 'permission_lost') this.set({ status: 'lost', name: s.name, ws: s.ws })
+    else if (e.code === 'write_failed' && s.status === 'ready') this.set({ ...s, save: { state: 'failed', reason: String(e.params?.reason ?? 'io') } })
+  }
+
+  private onEngineEvent(e: EngineEvent) {
+    const s = this.state
+    if (s.status === 'ready') {
+      if (e.type === 'saving') this.set({ ...s, save: { state: 'saving' } })
+      else if (e.type === 'saved') this.set({ ...s, save: { state: 'saved', at: e.at }, backups: s.backups + (e.backup ? 1 : 0) })
+      else if (e.type === 'save_failed' && e.code === 'write_failed') this.set({ ...s, save: { state: 'failed', reason: e.reason ?? 'io' } })
+      else if (e.type === 'save_failed') this.set({ status: 'lost', name: s.name, ws: s.ws })
+    } else if (s.status === 'limited' && e.type === 'changed' && !s.demo) {
+      if (this.limitedFile) this.limitedFile = { ...this.limitedFile, bytes: e.bytes }
+      this.set({ ...s, dirty: s.dirty + 1, firstDirtyAt: s.firstDirtyAt ?? e.at })
+    }
+  }
+
+  /** [Esquecer esta pasta] (§4.8): only the handle goes; the files stay on the computer. */
+  async forget(): Promise<void> {
+    this.releaseLock()
+    this.saved = null
+    await this.d.handles.clear().catch(() => {})
+    this.d.onDataReplaced?.()
+    this.set({ status: 'no-folder' })
+  }
+
+  // ------------------------------------------------------------ limited mode (§5) and demo
+  continueLimited(): void { this.set({ status: 'limited-pick' }) }
+
+  async openFile(file: File): Promise<void> {
+    const bytes = await file.arrayBuffer()
+    try {
+      const r = await this.d.engine.boot({ kind: 'file', name: file.name, bytes: bytes.slice(0) })
+      this.limitedFile = { name: file.name, bytes }
+      this.d.onDataReplaced?.()
+      this.set({ status: 'limited', name: r.name, ws: r.ws_id, demo: false, dirty: 0, firstDirtyAt: null, leaving: false })
+    } catch (e) {
+      this.set({ status: 'limited-pick', error: isEngineError(e) ? e.message : 'Não foi possível abrir este ficheiro.' })
+    }
+  }
+
+  async openDemo(): Promise<void> {
+    const back = this.state
+    try {
+      const r = await this.d.engine.boot({ kind: 'demo' })
+      this.limitedFile = null
+      this.d.onDataReplaced?.()
+      this.set({ status: 'limited', name: r.name, ws: r.ws_id, demo: true, dirty: 0, firstDirtyAt: null, leaving: false })
+    } catch {
+      this.set(back.status === 'unsupported' || back.status === 'limited-pick' ? { status: 'limited-pick', error: 'Os dados de exemplo não estão disponíveis.' } : back)
+    }
+  }
+
+  /** "Começar com os meus dados" from the demo. */
+  leaveDemo(): Promise<void> | void {
+    if (!this.d.pickDirectory || this.d.forceLimited) return this.set({ status: 'limited-pick' })
+    return this.saved ? this.set({ status: 'needs-permission', name: this.saved.name }) : this.set({ status: 'no-folder' })
+  }
+
+  /** [Descarregar ficheiro]: the latest bytes, under the name it was opened with. */
+  download(): void {
+    const s = this.state
+    if (s.status !== 'limited' || !this.limitedFile) return
+    const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    this.d.saveFile?.({ name: this.limitedFile.name, type, blob: new Blob([this.limitedFile.bytes], { type }) })
+    this.set({ ...s, dirty: 0, firstDirtyAt: null, leaving: false })
+  }
+
+  /** beforeunload with changes not downloaded: the indicator turns to error (§5.4). */
+  markLeaving(): void {
+    const s = this.state
+    if (s.status === 'limited' && s.dirty > 0 && !s.leaving) this.set({ ...s, leaving: true })
+  }
+}

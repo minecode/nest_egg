@@ -7,3 +7,11 @@
 /* Engine crash banner (EngineBanner.tsx): the MVP .notice look, full width above the shell. */
 .engine-banner { display: flex; align-items: center; gap: 12px; margin: 0; border-radius: 0; border-width: 0 0 1px; }
 .engine-banner > span { flex: 1; }
+
+/* Sidebar group titles («Dinheiro», «Ferramentas»): the MVP faded --text-secondary with opacity .85,
+   which dropped to 3.95:1 on the sidebar (QA-D1). The colour token alone is ≥ 4.5:1 in both themes. */
+.nav-title { opacity: 1; }
+
+/* Field (ui.tsx): the label wraps only the label text and the control; the hint sits outside it
+   (aria-describedby) so it is not read as part of the control's name (QA-D3). Same layout as .field. */
+.field-main { display: flex; flex-direction: column; gap: 5px; min-width: 0; }

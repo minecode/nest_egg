@@ -10,7 +10,10 @@
     "test": "vitest run",
     "preview": "vite preview",
     "tokens": "node scripts/tokens/build.mjs",
-    "tokens:check": "node scripts/tokens/build.mjs --check"
+    "tokens:check": "node scripts/tokens/build.mjs --check",
+    "engine": "node scripts/engine/build.mjs",
+    "dev:worker": "npm run engine && VITE_ENGINE=worker vite",
+    "build:worker": "npm run engine && VITE_ENGINE=worker npm run build"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",

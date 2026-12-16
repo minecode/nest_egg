@@ -1,0 +1,45 @@
+/** Control messages and events between the page and the engine worker (src/engine/worker.ts), on top
+ *  of the API wire contract in transport/worker.ts. Shared by both sides; types only. */
+
+/** What the engine serves. The folder's files are copied into the worker's memory; changes are
+ *  written back to the folder before each answer. 'file' and 'demo' live in memory only (limited mode). */
+export type BootSource =
+  | { kind: 'folder'; handle: FileSystemDirectoryHandle; name: string; seed?: { name: string; bytes: ArrayBuffer } }
+  | { kind: 'file'; name: string; bytes: ArrayBuffer }
+  | { kind: 'demo' }
+
+export type ControlMessage =
+  /** Serve this folder or file. Answer: BootResult (200) or an error ({detail, code}). */
+  | { op: 'boot'; source: BootSource }
+  /** Write to the folder whatever is still unsaved (after write_failed / permission_lost). Answer: {ok: true}. */
+  | { op: 'sync' }
+  /** Was data.xlsx changed outside the app since the last read or save? Answer: {changed: boolean}. */
+  | { op: 'check' }
+  /** "Usar a versão do ficheiro": back up the app's version in backups/, then serve the file on disk. */
+  | { op: 'reload' }
+
+export type BootResult = {
+  ws_id: string
+  name: string
+  /** folder only: what is in it (ligar-pasta.md §3) */
+  backups?: number
+}
+
+/** The folder has no data file: ligar-pasta.md §3a (empty) / §3c (other files). Status 409. */
+export type FolderEmptyBody = { detail: string; code: 'folder_empty'; params: { other_files: boolean } }
+
+export type EngineEvent =
+  /** Loading Pyodide and the engine (starts as soon as the worker exists, before any folder). */
+  | { type: 'loading'; done: number; total: number; label: string }
+  | { type: 'ready'; ms: number }
+  | { type: 'load_failed' }
+  /** Writing changed files to the folder. */
+  | { type: 'saving' }
+  /** The folder on disk now matches the engine. `at` = epoch ms. */
+  | { type: 'saved'; at: number; backup: boolean }
+  /** Writing to the folder failed; the change is still in memory. */
+  | { type: 'save_failed'; code: 'permission_lost' | 'write_failed'; reason?: string }
+  /** Limited mode: the workbook changed in memory; `bytes` is the new data.xlsx (to download, or to boot a restarted worker). */
+  | { type: 'changed'; bytes: ArrayBuffer; at: number }
+
+export const ENGINE_DIR = '/pasta'

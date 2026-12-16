@@ -6,7 +6,7 @@ export const ENGINE_ERROR_CODES = [
   'validation', 'conflict', 'not_found', 'precondition', 'year_missing', 'permission_lost', 'external_change',
   'locked_elsewhere', 'read_only', 'writes_paused', 'write_failed', 'write_refused', 'file_invalid', 'file_damaged',
   'cell_not_editable', 'too_large', 'pdf_protected', 'pdf_no_text', 'pdf_unreadable', 'pdf_unrecognized',
-  'irs_table_missing', 'nothing_to_undo', 'offline', 'session_expired', 'unsupported_browser', 'engine_crash', 'unknown',
+  'irs_table_missing', 'nothing_to_undo', 'folder_empty', 'offline', 'session_expired', 'unsupported_browser', 'engine_crash', 'unknown',
 ] as const
 
 export type EngineErrorCode = (typeof ENGINE_ERROR_CODES)[number]
@@ -59,14 +59,18 @@ type StructuredDetail = { code: string; params?: Record<string, unknown>; field?
 const isCode = (c: unknown): c is EngineErrorCode => typeof c === 'string' && (ENGINE_ERROR_CODES as readonly string[]).includes(c)
 
 /**
- * EngineError for a non-2xx response. `body` is the parsed JSON body or null; `statusText` comes from
- * fetch (the worker has none). Message rules are the ones api.ts used before FE-1:
+ * EngineError for a non-2xx response. `body` is the parsed JSON body or null; `statusText` is the HTTP
+ * status text (the worker has none). Message rules are the ones api.ts used before FE-1:
  * a string `detail` as is; a 422 list as its messages joined by "; "; otherwise the status text.
  * A future structured detail ({code, params, field, detail}, mensagens.md §3) is honoured as well.
  */
 export function toEngineError(status: number, body: unknown, statusText?: string): EngineError {
-  const detail = (body as { detail?: unknown } | null)?.detail
+  const { detail, code: topCode, params } = (body ?? {}) as { detail?: unknown; code?: unknown; params?: Record<string, unknown> }
   const fallback = statusText || STATUS_TEXT[status] || `Erro ${status}`
+  // {detail, code[, params]} at the top level (mensagens.md §3): the engine's code wins over any guess
+  if (isCode(topCode) && !Array.isArray(detail)) {
+    return new EngineError(topCode, typeof detail === 'string' ? detail : fallback, { status, params })
+  }
   if (typeof detail === 'string') {
     const code = (status === 400 && DETAIL_CODES.find(([re]) => re.test(detail))?.[1]) || STATUS_CODES[status] || 'unknown'
     return new EngineError(code, detail, { status })
@@ -75,7 +79,7 @@ export function toEngineError(status: number, body: unknown, statusText?: string
     const items = detail as ValidationItem[]
     const loc = items[0]?.loc
     const field = Array.isArray(loc) && loc.length ? String(loc[loc.length - 1]) : undefined
-    return new EngineError(STATUS_CODES[status] ?? 'validation', items.map((d) => d.msg).join('; '), { status, field })
+    return new EngineError(isCode(topCode) ? topCode : STATUS_CODES[status] ?? 'validation', items.map((d) => d.msg).join('; '), { status, field })
   }
   if (detail && typeof detail === 'object' && 'code' in detail) {
     const d = detail as StructuredDetail

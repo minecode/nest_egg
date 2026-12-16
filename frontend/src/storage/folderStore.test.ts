@@ -1,0 +1,262 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { EngineClient } from '../engine/client'
+import type { BootSource, ControlMessage, EngineEvent } from '../engine/protocol'
+import { EngineError, type EngineResult } from '../transport'
+import { FolderStore, writeBlock, type FolderDeps, type Locks } from './folderStore'
+import { GatedTransport } from './gatedTransport'
+import type { HandleStore, SavedFolder } from './handles'
+
+const tick = () => new Promise((r) => setTimeout(r, 0))
+
+function fakeHandle(name: string, perm: PermissionState = 'granted') {
+  return {
+    kind: 'directory', name, perm,
+    queryPermission: vi.fn(async function (this: { perm: PermissionState }) { return this.perm }),
+    requestPermission: vi.fn(async function (this: { perm: PermissionState }) { this.perm = 'granted'; return 'granted' as const }),
+    isSameEntry: async (o: unknown) => (o as { name: string }).name === name,
+  } as unknown as FileSystemDirectoryHandle & { perm: PermissionState }
+}
+
+function fakeEngine() {
+  const listeners = new Set<(e: EngineEvent) => void>()
+  const engine = {
+    booted: [] as BootSource[],
+    controls: [] as ControlMessage[],
+    bootAnswer: (s: BootSource): Promise<{ ws_id: string; name: string; backups?: number }> =>
+      Promise.resolve({ ws_id: 'pasta', name: s.kind === 'folder' ? s.name : s.kind === 'file' ? s.name.replace('.xlsx', '') : 'Dados de exemplo', backups: 2 }),
+    controlAnswer: (_c: ControlMessage): Promise<EngineResult> => Promise.resolve({ status: 200, body: { ok: true } }),
+    emit: (e: EngineEvent) => listeners.forEach((l) => l(e)),
+    client: null as unknown as EngineClient,
+  }
+  engine.client = {
+    transport: null as never,
+    getLoad: () => ({ state: 'ready', ms: 1 }),
+    subscribeLoad: () => () => {},
+    onEvent: (fn) => { listeners.add(fn); return () => listeners.delete(fn) },
+    boot: (s) => { engine.booted.push(s); return engine.bootAnswer(s) },
+    control: (c) => { engine.controls.push(c); return engine.controlAnswer(c) },
+  }
+  return engine
+}
+
+function memoryHandles(initial: SavedFolder | null = null): HandleStore & { value: SavedFolder | null } {
+  const h = {
+    value: initial,
+    get: async () => h.value,
+    put: async (f: SavedFolder) => { h.value = f },
+    clear: async () => { h.value = null },
+  }
+  return h
+}
+
+/** Web Locks shared by "tabs" in one test. */
+function fakeLocks() {
+  const held = new Map<string, { reject: (e: unknown) => void }>()
+  const locks: Locks = {
+    request: ((name: string, opts: { ifAvailable?: boolean; steal?: boolean }, cb: (l: unknown) => Promise<void> | undefined) => {
+      if (held.has(name) && opts.steal) { held.get(name)!.reject(new DOMException('stolen', 'AbortError')); held.delete(name) }
+      if (held.has(name)) return Promise.resolve(cb(null))
+      return new Promise<void>((resolve, reject) => {
+        held.set(name, { reject })
+        void Promise.resolve(cb({ name })).then(() => { held.delete(name); resolve() })
+      })
+    }) as never,
+  }
+  return locks
+}
+
+function setup(over: Partial<FolderDeps> = {}, saved: SavedFolder | null = null) {
+  const engine = fakeEngine()
+  const handles = memoryHandles(saved)
+  const deps: FolderDeps = {
+    engine: engine.client, handles, locks: null,
+    pickDirectory: async () => fakeHandle('Casa Teste') as FileSystemDirectoryHandle,
+    onDataReplaced: vi.fn(), onOpened: vi.fn(), saveFile: vi.fn(), now: () => 1_000, newId: () => 'id-1',
+    ...over,
+  }
+  return { store: new FolderStore(deps), engine, handles, deps }
+}
+
+describe('FolderStore: entry', () => {
+  it('first visit: no folder; choosing one boots it, saves the handle and announces it', async () => {
+    const { store, engine, handles, deps } = setup()
+    await store.init()
+    expect(store.getState()).toEqual({ status: 'no-folder' })
+    await store.choose()
+    expect(store.getState()).toMatchObject({ status: 'ready', name: 'Casa Teste', ws: 'pasta', save: { state: 'saved', at: 1_000 }, backups: 2 })
+    expect(engine.booted[0]).toMatchObject({ kind: 'folder', name: 'Casa Teste' })
+    expect(handles.value).toMatchObject({ id: 'id-1', name: 'Casa Teste' })
+    expect(deps.onOpened).toHaveBeenCalledWith('Casa Teste')
+  })
+
+  it('cancelling the picker is not an error', async () => {
+    const { store } = setup({ pickDirectory: async () => { throw new DOMException('x', 'AbortError') } })
+    await store.init()
+    await store.choose()
+    expect(store.getState()).toEqual({ status: 'no-folder' })
+  })
+
+  it('next visit with permission kept opens directly; without it asks with one click', async () => {
+    const granted = setup({}, { id: 'a', name: 'Casa Teste', handle: fakeHandle('Casa Teste', 'granted') })
+    await granted.store.init()
+    expect(granted.store.getState().status).toBe('ready')
+    expect(granted.deps.onOpened).not.toHaveBeenCalled()
+
+    const prompt = setup({}, { id: 'a', name: 'Casa Teste', handle: fakeHandle('Casa Teste', 'prompt') })
+    await prompt.store.init()
+    expect(prompt.store.getState()).toEqual({ status: 'needs-permission', name: 'Casa Teste' })
+    await prompt.store.grant()
+    expect(prompt.store.getState().status).toBe('ready')
+  })
+
+  it('a folder without data.xlsx goes to the empty screen; a chosen file seeds it', async () => {
+    const { store, engine } = setup()
+    engine.bootAnswer = (s) => s.kind === 'folder' && !s.seed
+      ? Promise.reject(new EngineError('folder_empty', 'vazia', { status: 409, params: { other_files: true } }))
+      : Promise.resolve({ ws_id: 'pasta', name: 'Casa Teste' })
+    await store.init()
+    await store.choose()
+    expect(store.getState()).toEqual({ status: 'empty', name: 'Casa Teste', otherFiles: true })
+    await store.seed(new File(['inventado'], 'livro.xlsx'))
+    expect(store.getState().status).toBe('ready')
+    expect(engine.booted.at(-1)).toMatchObject({ kind: 'folder', seed: { name: 'livro.xlsx' } })
+  })
+
+  it('an unreadable data file shows the §3d screen', async () => {
+    const { store, engine } = setup()
+    engine.bootAnswer = () => Promise.reject(new EngineError('file_invalid', 'x', { status: 400 }))
+    await store.init()
+    await store.choose()
+    expect(store.getState()).toEqual({ status: 'unreadable', name: 'Casa Teste' })
+  })
+
+  it('without File System Access: limited mode explanation', async () => {
+    const { store } = setup({ pickDirectory: null })
+    await store.init()
+    expect(store.getState()).toEqual({ status: 'unsupported' })
+  })
+})
+
+describe('FolderStore: saving and problems', () => {
+  async function ready() {
+    const s = setup()
+    await s.store.init()
+    await s.store.choose()
+    return s
+  }
+
+  it('follows the engine: saving → saved (counts backups) → write_failed → retry', async () => {
+    const { store, engine } = await ready()
+    engine.emit({ type: 'saving' })
+    expect(store.getState()).toMatchObject({ save: { state: 'saving' } })
+    engine.emit({ type: 'saved', at: 2_000, backup: true })
+    expect(store.getState()).toMatchObject({ save: { state: 'saved', at: 2_000 }, backups: 3 })
+    engine.emit({ type: 'save_failed', code: 'write_failed', reason: 'disk_full' })
+    expect(store.getState()).toMatchObject({ status: 'ready', save: { state: 'failed', reason: 'disk_full' } })
+    await store.retrySave()
+    expect(engine.controls).toEqual([{ op: 'sync' }])
+    expect(store.getState()).toMatchObject({ status: 'ready', save: { state: 'saved' } })
+  })
+
+  it('lost access blocks writes; giving access back resyncs', async () => {
+    const { store, engine } = await ready()
+    engine.emit({ type: 'save_failed', code: 'permission_lost' })
+    expect(store.getState().status).toBe('lost')
+    expect(writeBlock(store.getState())?.code).toBe('permission_lost')
+    await store.grant()
+    expect(engine.controls).toEqual([{ op: 'sync' }])
+    expect(store.getState().status).toBe('ready')
+  })
+
+  it('a change made in Excel blocks writes until "Usar a versão do ficheiro"', async () => {
+    const { store, engine, deps } = await ready()
+    store.onRequestError(new EngineError('external_change', 'x', { status: 409 }))
+    expect(store.getState().status).toBe('external-change')
+    expect(writeBlock(store.getState())?.code).toBe('external_change')
+    vi.mocked(deps.onDataReplaced!).mockClear()
+    await store.useFileVersion()
+    expect(engine.controls).toEqual([{ op: 'reload' }])
+    expect(store.getState().status).toBe('ready')
+    expect(deps.onDataReplaced).toHaveBeenCalled()
+  })
+
+  it('back on the tab: a changed file is noticed', async () => {
+    const { store, engine } = await ready()
+    engine.controlAnswer = async () => ({ status: 200, body: { changed: true } })
+    await store.recheck()
+    expect(store.getState().status).toBe('external-change')
+  })
+
+  it('forgetting the folder only drops the handle', async () => {
+    const { store, handles } = await ready()
+    await store.forget()
+    expect(handles.value).toBeNull()
+    expect(store.getState()).toEqual({ status: 'no-folder' })
+  })
+})
+
+describe('FolderStore: one writer per folder', () => {
+  it('a second tab reads but cannot write; "Usar aqui" takes over and the first tab stops writing', async () => {
+    const locks = fakeLocks()
+    const saved = (): SavedFolder => ({ id: 'same', name: 'Casa Teste', handle: fakeHandle('Casa Teste') })
+    const a = setup({ locks }, saved())
+    const b = setup({ locks }, saved())
+    await a.store.init()
+    await b.store.init()
+    expect(a.store.getState().status).toBe('ready')
+    expect(b.store.getState().status).toBe('locked-elsewhere')
+    expect(writeBlock(b.store.getState())?.code).toBe('locked_elsewhere')
+
+    await b.store.useHere()
+    await tick()
+    expect(b.store.getState().status).toBe('ready')
+    expect(a.store.getState().status).toBe('locked-elsewhere')
+  })
+})
+
+describe('FolderStore: limited mode', () => {
+  it('counts changes, downloads the latest bytes and warns when leaving', async () => {
+    const { store, engine, deps } = setup({ pickDirectory: null })
+    await store.init()
+    store.continueLimited()
+    await store.openFile(new File(['v0'], 'livro.xlsx'))
+    expect(store.getState()).toMatchObject({ status: 'limited', name: 'livro', demo: false, dirty: 0 })
+    engine.emit({ type: 'changed', bytes: new TextEncoder().encode('v1').buffer, at: 5_000 })
+    engine.emit({ type: 'changed', bytes: new TextEncoder().encode('v2').buffer, at: 6_000 })
+    expect(store.getState()).toMatchObject({ dirty: 2, firstDirtyAt: 5_000 })
+    store.markLeaving()
+    expect(store.getState()).toMatchObject({ leaving: true })
+    store.download()
+    const file = vi.mocked(deps.saveFile!).mock.calls[0][0]
+    expect(file.name).toBe('livro.xlsx')
+    expect(await file.blob.text()).toBe('v2')
+    expect(store.getState()).toMatchObject({ dirty: 0, firstDirtyAt: null, leaving: false })
+  })
+
+  it('the demo never counts changes', async () => {
+    const { store, engine } = setup({ pickDirectory: null })
+    await store.init()
+    await store.openDemo()
+    engine.emit({ type: 'changed', bytes: new ArrayBuffer(1), at: 1 })
+    expect(store.getState()).toMatchObject({ status: 'limited', demo: true, dirty: 0 })
+  })
+})
+
+describe('GatedTransport', () => {
+  it('refuses writes the folder cannot take without asking the engine; reads still go through', async () => {
+    const inner = { request: vi.fn(async () => ({ status: 200, body: {} })) }
+    const folder = { getState: () => ({ status: 'locked-elsewhere', name: 'Casa Teste', ws: 'pasta' }) as const, onRequestError: vi.fn() }
+    const t = new GatedTransport(inner, folder)
+    await expect(t.request({ method: 'POST', path: '/api/w/pasta/expenses', body: {} })).rejects.toMatchObject({ code: 'locked_elsewhere' })
+    expect(inner.request).not.toHaveBeenCalled()
+    await expect(t.request({ method: 'GET', path: '/api/w/pasta/meta' })).resolves.toMatchObject({ status: 200 })
+  })
+
+  it('passes storage errors to the folder state', async () => {
+    const err = new EngineError('external_change', 'x', { status: 409 })
+    const inner = { request: vi.fn(async () => { throw err }) }
+    const folder = { getState: () => ({ status: 'ready', name: 'Casa Teste', ws: 'pasta', save: { state: 'idle' }, backups: 0 }) as const, onRequestError: vi.fn() }
+    await expect(new GatedTransport(inner, folder).request({ method: 'POST', path: '/api/w/pasta/x' })).rejects.toBe(err)
+    expect(folder.onRequestError).toHaveBeenCalledWith(err)
+  })
+})

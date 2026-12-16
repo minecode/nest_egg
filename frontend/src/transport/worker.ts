@@ -9,7 +9,12 @@ export type WorkerRequestMessage = {
 }
 export type WorkerResponseMessage = { id: number; status: number; body?: unknown; file?: WireFile }
 export type WorkerProgressMessage = { id: number; progress: Progress }
-export type WorkerMessage = WorkerResponseMessage | WorkerProgressMessage
+/** Not an API request: tells the worker what to serve (boot) or asks about storage (src/engine/protocol.ts).
+ *  Answered with a WorkerResponseMessage like a request. */
+export type WorkerControlMessage = { id: number; control: { op: string; [k: string]: unknown } }
+/** Pushed by the worker without being asked (engine loading, saving to the folder…); no id. */
+export type WorkerEventMessage = { event: { type: string; [k: string]: unknown } }
+export type WorkerMessage = WorkerResponseMessage | WorkerProgressMessage | WorkerEventMessage
 
 /** Health of the engine worker, for the crash banner. */
 export type EngineStatus = {
@@ -34,6 +39,9 @@ export type WorkerTransportOptions = {
   maxRestarts?: number
   windowMs?: number
   now?: () => number
+  /** Sent first to every worker this transport starts, restarts included (e.g. "boot this folder"),
+   *  so a restarted engine serves the same data before it answers anything else. */
+  initMessage?: () => WorkerControlMessage['control'] | undefined
 }
 
 /** Requests to the engine running in a Web Worker (Pyodide), with the same paths and JSON as HTTP.
@@ -50,12 +58,28 @@ export class WorkerTransport implements Transport {
   private readonly maxRestarts: number
   private readonly windowMs: number
   private readonly now: () => number
+  private readonly initMessage?: () => WorkerControlMessage['control'] | undefined
+  private readonly eventListeners = new Set<(e: WorkerEventMessage['event']) => void>()
 
   constructor(createWorker: () => Worker, opts: WorkerTransportOptions = {}) {
     this.createWorker = createWorker
     this.maxRestarts = opts.maxRestarts ?? 3
     this.windowMs = opts.windowMs ?? 60_000
     this.now = opts.now ?? Date.now
+    this.initMessage = opts.initMessage
+  }
+
+  /** Events the worker pushes (src/engine/protocol.ts EngineEvent). */
+  onEvent = (listener: (e: WorkerEventMessage['event']) => void): (() => void) => {
+    this.eventListeners.add(listener)
+    return () => { this.eventListeners.delete(listener) }
+  }
+
+  /** A control message (boot, sync…): answered like a request; non-2xx rejects with EngineError. */
+  control(control: WorkerControlMessage['control'], { signal, onProgress }: RequestOptions = {}): Promise<EngineResult> {
+    signal?.throwIfAborted()
+    if (this.status.state === 'failed') return Promise.reject(new EngineError('engine_crash', ENGINE_CRASH_TEXT))
+    return this.post((id) => ({ id, control }), [], signal, onProgress)
   }
 
   getStatus = (): EngineStatus => this.status
@@ -85,13 +109,20 @@ export class WorkerTransport implements Transport {
       : undefined
     signal?.throwIfAborted()
 
-    const id = ++this.seq
-    const msg: WorkerRequestMessage = { id, method: req.method, path: req.path }
-    if (req.query) msg.query = req.query
-    if (req.body !== undefined) msg.body = req.body
-    if (files) msg.files = files
-    if (req.fields) msg.fields = req.fields
+    return this.post((id) => {
+      const msg: WorkerRequestMessage = { id, method: req.method, path: req.path }
+      if (req.query) msg.query = req.query
+      if (req.body !== undefined) msg.body = req.body
+      if (files) msg.files = files
+      if (req.fields) msg.fields = req.fields
+      return msg
+    }, files ? Object.values(files).map((f) => f.bytes) : [], signal, onProgress)
+  }
 
+  private post(build: (id: number) => WorkerRequestMessage | WorkerControlMessage, transfer: Transferable[],
+    signal: AbortSignal | undefined, onProgress: ((p: Progress) => void) | undefined): Promise<EngineResult> {
+    const id = ++this.seq
+    const msg = build(id)
     return new Promise<EngineResult>((resolve, reject) => {
       const onAbort = () => {
         // the engine finishes the operation; its answer is ignored (no cancel message in the contract)
@@ -101,7 +132,7 @@ export class WorkerTransport implements Transport {
       signal?.addEventListener('abort', onAbort, { once: true })
       this.pending.set(id, { resolve, reject, onProgress, done: () => signal?.removeEventListener('abort', onAbort) })
       try {
-        this.ensure().postMessage(msg, files ? Object.values(files).map((f) => f.bytes) : [])
+        this.ensure().postMessage(msg, transfer)
       } catch (e) {
         this.settle(id)?.reject(e instanceof EngineError ? e : new EngineError('engine_crash', ENGINE_CRASH_TEXT, { cause: e }))
       }
@@ -116,6 +147,10 @@ export class WorkerTransport implements Transport {
     w.onerror = (e: ErrorEvent) => { e.preventDefault(); this.crash(w) }
     w.onmessageerror = () => this.crash(w)
     this.worker = w
+    const init = this.initMessage?.()
+    // The worker handles messages in order, so the init message is served before anything posted after it.
+    // Its answer has no waiter: a failure shows up in the answers to the requests that follow.
+    if (init) w.postMessage({ id: ++this.seq, control: init } satisfies WorkerControlMessage)
     return w
   }
 
@@ -128,7 +163,12 @@ export class WorkerTransport implements Transport {
   }
 
   private onMessage(from: Worker, data: WorkerMessage) {
-    if (from !== this.worker || !data || typeof data.id !== 'number') return
+    if (from !== this.worker || !data) return
+    if ('event' in data) {
+      this.eventListeners.forEach((l) => l(data.event))
+      return
+    }
+    if (typeof data.id !== 'number') return
     if ('progress' in data) {
       this.pending.get(data.id)?.onProgress?.(data.progress)
       return

@@ -13,4 +13,5 @@
 @import './motion.css' layer(tokens);
 @import '../index.css' layer(legacy);
 @import './base.css' layer(base);
+@import './storage.css';
 @import './fonts.css';

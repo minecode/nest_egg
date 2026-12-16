@@ -1,0 +1,350 @@
+/** The engine worker (roadmap Phase 2, ADR-003): Pyodide + the Python engine (backend/app), answering the
+ *  API wire contract of transport/worker.ts plus the control messages of ./protocol.ts.
+ *
+ *  - Loading starts as soon as the worker exists ('loading' / 'ready' events), before any folder is chosen.
+ *  - Messages are handled one at a time, in order: a request never sees a half-synced folder.
+ *  - Folder mode: the folder's app files are copied into memory (ENGINE_DIR) at boot; after every request
+ *    the changed files are written back to the folder BEFORE the answer is posted. If that fails, the answer
+ *    is an error (permission_lost / write_failed) and the change stays in memory until a later sync works.
+ *  - Before every write request, data.xlsx on disk is compared with what was last read or written: a
+ *    difference (edited in Excel) refuses the write with external_change.
+ *  - Static assets are fetched from this origin only (public/engine/, built by `npm run engine`). */
+import type { WireFile, WorkerControlMessage, WorkerEventMessage, WorkerRequestMessage, WorkerResponseMessage } from '../transport/worker'
+import { classify, copyIn, DATA_FILE, diff, diskStamp, sameStamp, snapshot, writeChanges, type DiskStamp, type MemFS, type Snapshot } from './folderSync'
+import { ENGINE_DIR, type BootResult, type BootSource, type ControlMessage, type EngineEvent } from './protocol'
+
+type PyProxy = { toJs(opts?: object): unknown; destroy(): void }
+type Pyodide = {
+  FS: MemFS & { mkdirTree(p: string): void }
+  loadPackage(names: string[], opts?: object): Promise<unknown>
+  unpackArchive(buf: ArrayBuffer, format: string, opts?: { extractDir?: string }): void
+  runPython(code: string): unknown
+  pyimport(name: string): Record<string, (...args: unknown[]) => PyProxy>
+  toPy(v: unknown): PyProxy
+  globals: { get(name: string): (...args: unknown[]) => PyProxy }
+}
+
+type WorkerScope = {
+  location: Location
+  postMessage(message: unknown, transfer?: Transferable[]): void
+  onmessage: ((e: MessageEvent) => void) | null
+}
+const scope = self as unknown as WorkerScope
+// Pyodide tells classic from module workers by calling importScripts('data:…') in a try/catch. A module
+// worker cannot use importScripts anyway, but under Trusted Types that probe is reported as a CSP
+// violation. Hiding the function makes Pyodide take the module-worker path without the probe.
+;(self as unknown as { importScripts?: unknown }).importScripts = undefined
+const ENGINE_BASE = new URL('/engine/', scope.location.origin)
+const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+const t0 = performance.now()
+
+const emit = (event: EngineEvent) => scope.postMessage({ event } satisfies WorkerEventMessage)
+const json = (status: number, body: unknown): Omit<WorkerResponseMessage, 'id'> => ({ status, body })
+const fail = (status: number, code: string, detail: string, params?: Record<string, unknown>) =>
+  json(status, params ? { detail, code, params } : { detail, code })
+
+// ---------------------------------------------------------------- loading
+async function fetchBytes(rel: string, cache: RequestCache = 'default'): Promise<ArrayBuffer> {
+  const url = new URL(rel, ENGINE_BASE)
+  if (url.origin !== scope.location.origin) throw new Error('engine assets must be same-origin')
+  const res = await fetch(url, { cache, credentials: 'same-origin' })
+  if (!res.ok) throw new Error(`engine asset ${res.status}`)
+  return res.arrayBuffer()
+}
+
+type Manifest = { pyodide: string; packages: string[]; wheels: string[]; engine: string; pdf: { packages: string[]; wheels: string[] } | null }
+let manifest: Manifest | null = null
+
+async function load(): Promise<Pyodide> {
+  const steps = 5
+  const step = (done: number, label: string) => emit({ type: 'loading', done, total: steps, label })
+  step(0, 'A preparar a app')
+  manifest = JSON.parse(new TextDecoder().decode(await fetchBytes('manifest.json', 'no-cache'))) as Manifest
+  const indexURL = new URL(manifest.pyodide, ENGINE_BASE).href
+  const mod = await import(/* @vite-ignore */ `${indexURL}pyodide.mjs`) as { loadPyodide(o: object): Promise<Pyodide> }
+  step(1, 'A preparar a app')
+  // Python's own output never reaches the console: it could carry workbook values (CLAUDE.md, privacy).
+  const py = await mod.loadPyodide({ indexURL, packageBaseUrl: indexURL, stdout: () => {}, stderr: () => {}, checkAPIVersion: true })
+  step(2, 'A preparar a app')
+  await py.loadPackage(['pydantic'], { messageCallback: () => {}, errorCallback: () => {} })
+  step(3, 'A preparar a app')
+  const site = String(py.runPython('import site; site.getsitepackages()[0]'))
+  const [engine, ...wheels] = await Promise.all([fetchBytes(manifest.engine), ...manifest.wheels.map((w) => fetchBytes(w))])
+  for (const w of wheels) py.unpackArchive(w, 'zip', { extractDir: site })
+  py.unpackArchive(engine, 'zip', { extractDir: '/engine-src' })
+  step(4, 'A preparar a app')
+  py.runPython(BOOTSTRAP)
+  emit({ type: 'ready', ms: Math.round(performance.now() - t0) })
+  return py
+}
+
+const BOOTSTRAP = `
+import os, sys, json
+sys.dont_write_bytecode = True
+sys.path.insert(0, "/engine-src")
+os.environ["SEED_XLSX"] = ""          # the dev harness seeds from data/data.xlsx; never here
+os.environ["WORKSPACES_DIR"] = "/"    # only used by the stub below
+from pathlib import Path
+from app import worker_api, storage
+from app.workspaces import WorkspaceError, validate_template
+
+def _pdm_boot(folder, name):
+    if hasattr(worker_api, "boot"):
+        return worker_api.boot(folder, name)
+    # TODO(backend boot): stub until app.worker_api.boot(folder) lands: one workspace "pasta" at /pasta
+    from app import api
+    from app.workbook_cache import forget
+    if not Path(folder, "data.xlsx").is_file():
+        return {"code": "folder_empty", "detail": "A pasta não tem um ficheiro de dados"}
+    Path("/workspaces.json").write_text(json.dumps({"workspaces": [{"id": "pasta", "name": name,
+        "created_at": "", "updated_at": "", "original_filename": "data.xlsx"}]}))
+    api.store.cache_clear()
+    forget(Path(folder, "data.xlsx"))
+    return {"ws_id": "pasta", "name": name}
+
+def _pdm_backup(folder):
+    storage.backup(Path(folder, "data.xlsx"))
+
+def _pdm_validate(path):
+    try:
+        validate_template(Path(path))
+        return None
+    except WorkspaceError as exc:
+        return str(exc)
+`
+
+const engineReady: Promise<Pyodide> = load().catch((e: unknown) => {
+  emit({ type: 'load_failed' })
+  throw e
+})
+engineReady.catch(() => {})  // handled per message (engine_crash answers); not an unhandled rejection
+
+/** The PDF stack (pdfplumber, pdfminer, cryptography…, ~3 MB) is loaded the first time a PDF arrives. */
+let pdfReady: Promise<void> | null = null
+function loadPdf(py: Pyodide): Promise<void> {
+  pdfReady ??= (async () => {
+    const pdf = manifest?.pdf
+    if (!pdf) return  // not bundled: the engine answers with its own "cannot read PDF" error
+    await py.loadPackage(pdf.packages, { messageCallback: () => {}, errorCallback: () => {} })
+    const site = String(py.runPython('import site; site.getsitepackages()[0]'))
+    for (const w of await Promise.all(pdf.wheels.map((w) => fetchBytes(w)))) py.unpackArchive(w, 'zip', { extractDir: site })
+  })().catch((e: unknown) => { pdfReady = null; throw e })
+  return pdfReady
+}
+const hasPdf = (files: Record<string, WireFile> | undefined) =>
+  !!files && Object.values(files).some((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'))
+
+// ---------------------------------------------------------------- state
+type Served =
+  | { kind: 'folder'; handle: FileSystemDirectoryHandle; name: string; synced: Snapshot; stamp: DiskStamp }
+  | { kind: 'memory'; name: string; demo: boolean; last: Snapshot }
+let served: Served | null = null
+
+const pyCall = (py: Pyodide, fn: string, ...args: unknown[]) => {
+  const r = py.globals.get(fn)(...args)
+  try {
+    return (r && typeof r === 'object' && 'toJs' in r ? r.toJs({ dict_converter: Object.fromEntries }) : r) as Record<string, unknown> | null
+  } finally {
+    if (r && typeof r === 'object' && 'destroy' in r) r.destroy()
+  }
+}
+
+function bootEngine(py: Pyodide, name: string): Omit<WorkerResponseMessage, 'id'> {
+  const r = pyCall(py, '_pdm_boot', ENGINE_DIR, name) as { ws_id?: string; name?: string; code?: string; detail?: string }
+  if (!r?.ws_id) {
+    served = null
+    return r?.code === 'folder_empty'
+      ? fail(409, 'folder_empty', r.detail ?? '', { other_files: false })
+      : fail(400, 'file_invalid', 'Este ficheiro não é um ficheiro de dados do Pé-de-meia nem do Excel.')
+  }
+  return json(200, { ws_id: r.ws_id, name: r.name ?? name } satisfies BootResult)
+}
+
+const writeMem = (py: Pyodide, path: string, bytes: ArrayBuffer) => {
+  py.FS.mkdirTree(path.slice(0, path.lastIndexOf('/')))
+  py.FS.writeFile(path, new Uint8Array(bytes))
+}
+
+async function boot(py: Pyodide, source: BootSource): Promise<Omit<WorkerResponseMessage, 'id'>> {
+  served = null
+  if (source.kind !== 'folder') {
+    const bytes = source.kind === 'demo' ? await fetchBytes('demo.xlsx') : source.bytes
+    clearDir(py.FS, ENGINE_DIR)
+    writeMem(py, `${ENGINE_DIR}/${DATA_FILE}`, bytes)
+    const name = source.kind === 'demo' ? 'Dados de exemplo' : source.name.replace(/\.xlsx$/i, '')
+    const res = bootEngine(py, name)
+    if (res.status === 200) served = { kind: 'memory', name, demo: source.kind === 'demo', last: snapshot(py.FS, ENGINE_DIR) }
+    return res
+  }
+  const { handle, name } = source
+  let contents
+  try {
+    contents = await copyIn(handle, py.FS, ENGINE_DIR)
+  } catch (e) {
+    const { code, reason } = classify(e)
+    return fail(code === 'permission_lost' ? 403 : 500, code, permissionText(name), { reason })
+  }
+  if (source.seed) {
+    if (contents.hasData) return fail(409, 'conflict', 'Esta pasta já tem um ficheiro de dados.')
+    writeMem(py, '/tmp/seed.xlsx', source.seed.bytes)
+    const problem = pyCall(py, '_pdm_validate', '/tmp/seed.xlsx') as unknown as string | null
+    py.FS.unlink('/tmp/seed.xlsx')
+    if (problem) return fail(400, 'file_invalid', 'Este ficheiro não é um ficheiro de dados do Pé-de-meia nem do Excel.', { reason: 'not_template' })
+    writeMem(py, `${ENGINE_DIR}/${DATA_FILE}`, source.seed.bytes)
+    try {
+      await writeChanges(handle, py.FS, ENGINE_DIR, { write: [DATA_FILE], remove: [] })
+    } catch (e) {
+      const { code, reason } = classify(e)
+      return fail(code === 'permission_lost' ? 403 : 500, code, code === 'permission_lost' ? permissionText(name) : writeFailedText(reason), { reason })
+    }
+    contents = { ...contents, hasData: true }
+  }
+  if (!contents.hasData) {
+    return fail(409, 'folder_empty', 'A pasta não tem um ficheiro de dados', { other_files: contents.otherFiles })
+  }
+  const res = bootEngine(py, name)
+  if (res.status !== 200) return res
+  served = { kind: 'folder', handle, name, synced: snapshot(py.FS, ENGINE_DIR), stamp: await diskStamp(handle).catch(() => null) }
+  return json(200, { ...(res.body as BootResult), backups: contents.backups })
+}
+
+function clearDir(fs: MemFS, path: string) {
+  try { fs.stat(path) } catch { return }
+  for (const n of fs.readdir(path)) {
+    if (n === '.' || n === '..') continue
+    const p = `${path}/${n}`
+    if (fs.isDir(fs.stat(p).mode)) { clearDir(fs, p); (fs as MemFS & { rmdir(p: string): void }).rmdir(p) } else fs.unlink(p)
+  }
+}
+
+// ---------------------------------------------------------------- texts (mensagens.md §3)
+const permissionText = (name: string) => `Sem acesso à pasta «${name}». As alterações que ainda não foram guardadas continuam aqui.`
+const writeFailedText = (reason: string) => reason === 'disk_full'
+  ? 'Não foi possível guardar. O disco está cheio. As tuas alterações continuam aqui.'
+  : reason === 'busy'
+    ? 'Não foi possível guardar. Fecha o ficheiro no Excel e tenta outra vez. As tuas alterações continuam aqui.'
+    : 'Não foi possível guardar. As tuas alterações continuam aqui.'
+const EXTERNAL_TEXT = 'O ficheiro foi alterado noutro programa. Para não perderes nada, vamos usar a versão do ficheiro.'
+
+// ---------------------------------------------------------------- folder sync
+/** Writes memory → folder. Returns an error answer, or null when the folder matches memory. */
+async function sync(py: Pyodide): Promise<Omit<WorkerResponseMessage, 'id'> | null> {
+  if (served?.kind !== 'folder') return null
+  const now = snapshot(py.FS, ENGINE_DIR)
+  const changes = diff(served.synced, now)
+  if (!changes.write.length && !changes.remove.length) return null
+  emit({ type: 'saving' })
+  try {
+    await writeChanges(served.handle, py.FS, ENGINE_DIR, changes)
+  } catch (e) {
+    const { code, reason } = classify(e)
+    emit({ type: 'save_failed', code, reason })
+    return code === 'permission_lost'
+      ? fail(403, code, permissionText(served.name), { reason })
+      : fail(500, code, writeFailedText(reason), { reason })
+  }
+  served.synced = now
+  if (changes.write.includes(DATA_FILE)) served.stamp = await diskStamp(served.handle).catch(() => served!.kind === 'folder' ? served!.stamp : null)
+  emit({ type: 'saved', at: Date.now(), backup: changes.write.some((p) => p.startsWith('backups/')) })
+  return null
+}
+
+async function externallyChanged(): Promise<boolean> {
+  if (served?.kind !== 'folder') return false
+  return !sameStamp(await diskStamp(served.handle), served.stamp)
+}
+
+// ---------------------------------------------------------------- requests
+function toPyFiles(py: Pyodide, files: Record<string, WireFile> | undefined) {
+  if (!files) return undefined
+  return py.toPy(Object.fromEntries(Object.entries(files).map(([k, f]) => [k, { name: f.name, type: f.type, bytes: new Uint8Array(f.bytes) }])))
+}
+
+async function request(py: Pyodide, m: WorkerRequestMessage): Promise<Omit<WorkerResponseMessage, 'id'>> {
+  if (!served) return fail(409, 'precondition', 'Ainda não há uma pasta aberta.')
+  if (served.kind === 'folder' && MUTATING.has(m.method)) {
+    try {
+      if (await externallyChanged()) return fail(409, 'external_change', EXTERNAL_TEXT)
+    } catch (e) {
+      const { code, reason } = classify(e)
+      return code === 'permission_lost' ? fail(403, code, permissionText(served.name), { reason }) : fail(500, code, writeFailedText(reason), { reason })
+    }
+  }
+  if (hasPdf(m.files)) await loadPdf(py)
+  const handle = py.pyimport('app.worker_api').handle
+  const args: PyProxy[] = []
+  const conv = <T>(v: T) => { if (v && typeof v === 'object') { const p = py.toPy(v); args.push(p); return p } return v }
+  const files = toPyFiles(py, m.files)
+  if (files) args.push(files)
+  const r = handle(m.method, m.path, conv(m.query ?? null), m.body === undefined ? null : JSON.stringify(m.body), files ?? null, conv(m.fields ?? null))
+  let out: Omit<WorkerResponseMessage, 'id'>
+  try {
+    const res = r.toJs({ dict_converter: Object.fromEntries }) as { status: number; body?: string; file?: { name: string; type: string; bytes: Uint8Array } }
+    out = res.file
+      ? { status: res.status, file: { name: res.file.name, type: res.file.type, bytes: res.file.bytes.slice().buffer } }
+      : { status: res.status, body: res.body ? JSON.parse(res.body) : undefined }
+  } finally {
+    r.destroy()
+    args.forEach((a) => a.destroy())
+  }
+  if (served.kind === 'folder') {
+    const failed = await sync(py)
+    if (failed) return failed
+  } else if (!served.demo) {
+    const now = snapshot(py.FS, ENGINE_DIR)
+    if (now.get(DATA_FILE) !== served.last.get(DATA_FILE)) {
+      const bytes = py.FS.readFile(`${ENGINE_DIR}/${DATA_FILE}`).slice().buffer
+      scope.postMessage({ event: { type: 'changed', bytes, at: Date.now() } satisfies EngineEvent }, [bytes])
+    }
+    served.last = now
+  }
+  return out
+}
+
+async function control(py: Pyodide, c: ControlMessage): Promise<Omit<WorkerResponseMessage, 'id'>> {
+  switch (c.op) {
+    case 'boot': return boot(py, c.source)
+    case 'sync': return (await sync(py)) ?? json(200, { ok: true })
+    case 'check':
+      try {
+        return json(200, { changed: await externallyChanged() })
+      } catch (e) {
+        const { code, reason } = classify(e)
+        return fail(code === 'permission_lost' ? 403 : 500, code, served?.kind === 'folder' ? permissionText(served.name) : writeFailedText(reason), { reason })
+      }
+    case 'reload': {
+      if (served?.kind !== 'folder') return fail(409, 'precondition', 'Ainda não há uma pasta aberta.')
+      const { handle, name } = served
+      // Keep the app's version as the newest backup, then take the file from disk. Never write data.xlsx here.
+      pyCall(py, '_pdm_backup', ENGINE_DIR)
+      const changes = diff(served.synced, snapshot(py.FS, ENGINE_DIR))
+      try {
+        await writeChanges(handle, py.FS, ENGINE_DIR, { write: changes.write.filter((p) => p !== DATA_FILE), remove: changes.remove })
+      } catch (e) {
+        const { code, reason } = classify(e)
+        return fail(code === 'permission_lost' ? 403 : 500, code, code === 'permission_lost' ? permissionText(name) : writeFailedText(reason), { reason })
+      }
+      return boot(py, { kind: 'folder', handle, name })
+    }
+  }
+}
+
+// ---------------------------------------------------------------- message loop (one at a time)
+let queue: Promise<void> = Promise.resolve()
+
+scope.onmessage = (e: MessageEvent<WorkerRequestMessage | WorkerControlMessage>) => {
+  const m = e.data
+  queue = queue.then(async () => {
+    let out: Omit<WorkerResponseMessage, 'id'>
+    try {
+      const py = await engineReady
+      out = 'control' in m ? await control(py, m.control as ControlMessage) : await request(py, m)
+    } catch (err) {
+      // Never the message: it can carry workbook values. The type is enough to find the bug.
+      console.error('engine worker error', err instanceof Error ? err.name : typeof err)
+      out = fail(500, 'engine_crash', 'Erro interno do motor')
+    }
+    const transfer = out.file ? [out.file.bytes] : []
+    scope.postMessage({ id: m.id, ...out } satisfies WorkerResponseMessage, transfer)
+  })
+}

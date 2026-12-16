@@ -1,0 +1,72 @@
+/** What the storage indicator shows for a folder state (ligar-pasta.md §7). Pure: tested on its own. */
+import type { FolderState } from './folderStore'
+
+export type Tone = 'ok' | 'neutral' | 'warning' | 'error'
+export type IconName = 'folder' | 'folder-check' | 'folder-key' | 'folder-x' | 'sync' | 'alert' | 'file-edit' | 'windows' | 'download' | 'eye' | 'copy'
+export type Announce = 'polite' | 'alert' | 'none'
+
+export type IndicatorView = {
+  label: string
+  tone: Tone
+  icon: IconName
+  announce: Announce
+  /** popover title and detail */
+  title: string
+  detail?: string
+}
+
+const two = (n: number) => String(n).padStart(2, '0')
+const hhmm = (d: Date) => `${two(d.getHours())}:${two(d.getMinutes())}`
+
+/** "Guardado agora mesmo" → "há 3 min" → "às 14:05" (after 1 h) → "ontem às 18:20" → "a 12/12 às 09:05". */
+export function savedLabel(at: number, now: number): string {
+  const min = Math.floor((now - at) / 60_000)
+  if (min < 1) return 'Guardado agora mesmo'
+  if (min < 60) return `Guardado há ${min} min`
+  const d = new Date(at), today = new Date(now)
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
+  if (d.toDateString() === today.toDateString()) return `Guardado às ${hhmm(d)}`
+  if (d.toDateString() === yesterday.toDateString()) return `Guardado ontem às ${hhmm(d)}`
+  return `Guardado a ${two(d.getDate())}/${two(d.getMonth() + 1)} às ${hhmm(d)}`
+}
+
+const alteracoes = (n: number) => `${n} ${n === 1 ? 'alteração' : 'alterações'}`
+
+export function indicatorView(s: FolderState, now: number): IndicatorView | null {
+  switch (s.status) {
+    case 'ready':
+      if (s.save.state === 'saving') return { label: 'A guardar…', tone: 'neutral', icon: 'sync', announce: 'none', title: 'A guardar na pasta' }
+      if (s.save.state === 'failed') {
+        return {
+          label: 'Erro ao guardar', tone: 'error', icon: 'alert', announce: 'alert', title: 'Não foi possível guardar.',
+          detail: `${s.save.reason === 'disk_full' ? 'O disco está cheio. ' : s.save.reason === 'busy' ? 'Fecha o ficheiro no Excel e tenta outra vez. ' : ''}As tuas alterações continuam aqui.`,
+        }
+      }
+      return {
+        label: s.save.state === 'saved' ? savedLabel(s.save.at, now) : 'Guardado', tone: 'ok', icon: 'folder-check', announce: 'polite',
+        title: `Os teus dados estão na pasta «${s.name}»`,
+      }
+    case 'lost':
+      return { label: 'Sem acesso à pasta', tone: 'error', icon: 'folder-x', announce: 'alert', title: `Sem acesso à pasta «${s.name}».`, detail: 'As alterações que ainda não foram guardadas continuam aqui.' }
+    case 'external-change':
+      return { label: 'Alterado fora da app', tone: 'warning', icon: 'file-edit', announce: 'polite', title: 'O ficheiro foi alterado noutro programa.', detail: 'Para não perderes nada, vamos usar a versão do ficheiro.' }
+    case 'locked-elsewhere':
+      return { label: 'Aberto noutra janela', tone: 'warning', icon: 'windows', announce: 'polite', title: 'Esta pasta está aberta noutra janela.', detail: 'Só uma janela pode guardar de cada vez.' }
+    case 'read-only':
+      return { label: 'Só leitura', tone: 'warning', icon: 'eye', announce: 'polite', title: 'Só leitura', detail: 'Podes ver e descarregar tudo, mas não fazer alterações.' }
+    case 'limited':
+      if (s.demo) return { label: 'Dados de exemplo', tone: 'neutral', icon: 'folder', announce: 'none', title: 'Estás a ver dados de exemplo.', detail: 'Nada é guardado.' }
+      if (s.dirty === 0) return { label: 'Modo limitado · tudo descarregado', tone: 'neutral', icon: 'download', announce: 'polite', title: 'Modo limitado', detail: 'As alterações ficam só nesta janela até descarregares o ficheiro.' }
+      return {
+        label: `Modo limitado · ${alteracoes(s.dirty)} por descarregar`, tone: s.leaving ? 'error' : 'warning', icon: 'download',
+        announce: s.leaving ? 'alert' : 'polite', title: `Tens ${alteracoes(s.dirty)} por descarregar.`,
+        detail: 'Descarrega o ficheiro para não as perderes. Neste navegador não há cópias de segurança automáticas.',
+      }
+    case 'no-folder':
+      return { label: 'Sem pasta', tone: 'neutral', icon: 'folder', announce: 'polite', title: 'Sem pasta' }
+    case 'needs-permission':
+      return { label: 'Pasta por autorizar', tone: 'warning', icon: 'folder-key', announce: 'polite', title: `Continuar com «${s.name}»?` }
+    default:
+      return null
+  }
+}

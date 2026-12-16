@@ -114,4 +114,43 @@ describe('WorkerTransport', () => {
     expect(t.getStatus().state).toBe('failed')
     await expect(t.request({ method: 'GET', path: '/api/a' })).rejects.toMatchObject({ code: 'engine_crash' })
   })
+
+  it('sends control messages, forwards events and boots every restarted worker first', async () => {
+    const s = stubWorkers()
+    let boot: { op: string } | undefined
+    const t = new WorkerTransport(s.create, { initMessage: () => boot })
+    const events: unknown[] = []
+    t.onEvent((e) => events.push(e))
+    t.start()
+    expect(s.made[0].posted).toEqual([])  // nothing to serve yet
+    const c = t.control({ op: 'sync' })
+    await tick()
+    const msg = s.made[0].posted[0] as unknown as { id: number; control: unknown }
+    expect(msg.control).toEqual({ op: 'sync' })
+    s.reply(0, { event: { type: 'saved', at: 1 } })
+    s.reply(0, { id: msg.id, status: 200, body: { ok: true } })
+    await expect(c).resolves.toEqual({ status: 200, body: { ok: true } })
+    expect(events).toEqual([{ type: 'saved', at: 1 }])
+
+    boot = { op: 'boot' }
+    s.crash(0)
+    expect((s.made[1].posted[0] as unknown as { control: unknown }).control).toEqual({ op: 'boot' })
+  })
+
+  it('rejects a failed control answer with its engine code', async () => {
+    const s = stubWorkers()
+    const t = new WorkerTransport(s.create)
+    const c = t.control({ op: 'boot' })
+    await tick()
+    s.reply(0, { id: s.made[0].posted[0].id, status: 409, body: { detail: 'A pasta não tem um ficheiro de dados', code: 'folder_empty', params: { other_files: true } } })
+    await expect(c).rejects.toMatchObject({ code: 'folder_empty', params: { other_files: true } })
+  })
+})
+
+describe('toEngineError with the engine code', () => {
+  it('prefers the top-level code over the status guess', () => {
+    expect(toEngineError(400, { detail: 'Sem acesso', code: 'permission_lost' }).code).toBe('permission_lost')
+    expect(toEngineError(409, { detail: 'x', code: 'external_change' })).toMatchObject({ code: 'external_change', message: 'x', status: 409 })
+    expect(toEngineError(400, { detail: 'Valor inválido', code: 'not_a_code' }).code).toBe('validation')
+  })
 })
