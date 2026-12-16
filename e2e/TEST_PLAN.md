@@ -1,0 +1,109 @@
+# Phase 2 test plan: everything in the browser
+
+Owner: QA. Scope: Phase 2 of the roadmap (engine in Pyodide in a Web Worker, the user's folder through the
+File System Access API (FSA), limited mode in Safari and Firefox). Synthetic data only: `backend/tests/fixture_workbook.py`.
+Status: draft, 2026-12-16. Executed results are in §7. Everything else in this plan is a plan, not evidence.
+
+## 1. Layers and who owns them
+
+| Layer | Tool | Runs | Owner |
+|---|---|---|---|
+| Engine | pytest, native and under Pyodide (`backend/pyodide`) | CI | backend |
+| Frontend units, transport parity | Vitest + Testing Library (jsdom) | CI | frontend |
+| Real browser | Playwright, Chromium (`e2e/`). Projects: `dev` (Vite + FastAPI), `prod` (built app + target CSP), `worker` (built app, no server; pending) | local; CI next | QA |
+| Manual | Real Chrome/Edge with a real folder (OneDrive/iCloud), Excel, Safari, Firefox | before each release | QA |
+
+**Why the real-browser layer matters here.** In jsdom, FSA, Web Locks, BroadcastChannel, workers, CSP and OPFS are all
+fakes. Every Phase 2 risk below sits at one of those boundaries. The e2e FSA mock (`fixtures/fsa-mock.ts`) returns
+real OPFS handles from Chrome. Writes therefore use Chrome's own writable semantics (commit on `close()`). Only the
+picker, the permissions and the failure injection are scripted.
+
+## 2. Top risks, ranked
+
+Ranking = impact × likelihood × how hard the failure is to notice. "Data loss" means the user's `data.xlsx` or their
+history (backups) ends up wrong without them knowing.
+
+| # | Risk | Impact | Likelihood | Acceptance criteria | Layers | Coverage today |
+|---|---|---|---|---|---|---|
+| R1 | **Corrupted or partial `data.xlsx` after a failed sync or a tab closed mid-write.** The worker writes MEMFS, then syncs to disk. A crash, close or quota error between the two leaves disk ≠ memory. | Critical | Medium | (a) A failed or interrupted write leaves the file on disk byte-identical to either the old or the new version, never a mix. (b) The UI shows «Erro ao guardar» (state 6) and keeps the change in memory. (c) After a reload, the app opens the on-disk version and does not claim the change was saved. (d) No `.tmp`/`.crswap` leftovers are visible to the user after the next successful save. | Playwright (FSA mock `failWrites`, close page mid-sync), engine (atomic swap) | Engine atomicity: yes (`test_write_safety`, `test_history`). Browser: **harness ready** (two harness tests show that an aborted or unclosed OPFS writable keeps the original intact). **Gap:** no app-level test until worker mode lands. |
+| R2 | **Two tabs writing the same folder** (Web Locks + BroadcastChannel, FE-2 `locked-elsewhere`). The engine's lock is per worker, so it does not protect here. | Critical | High (people do open two tabs) | Only one tab can write at any time. The second tab shows «Aberto noutra janela» with writes disabled. «Usar aqui» hands the lock over, and the old tab re-reads before it shows anything. Closing the writer frees the lock within 1 s. | Playwright (2 pages, same context) | **Gap.** Nothing exists yet (FE-2 in progress). |
+| R3 | **External edit in Excel while the app is open** (`external-change`). The engine cache is keyed on mtime. A stale cache plus fresh file bytes in `transaction()` could write recalculated values that come from the old grids. | Critical | Medium | Before every write and on tab focus, a changed `data.xlsx` (size, mtime or hash) blocks writes with «Alterado fora da app». «Usar a versão do ficheiro» backs up the in-app state first. A write never merges stale grids with new bytes. | Playwright (rewrite the file through `folder.writeFile` mid-session), engine | **Gap:** no engine test where the file changes under a warm cache with the same or a coarse mtime (see §4, E3). |
+| R4 | **Permission lost or folder gone** (`needs-permission`, `lost`). | High | High (each new session asks for permission again unless "every visit" is granted) | The picker and `requestPermission` only run from a user gesture, never on load. A reload with a stored handle shows P4 «Continuar com…». A missing folder shows state 7, keeps the changes in memory and offers «Descarregar ficheiro». | Playwright (mock: `permission: 'prompt'`, `loseFolder()`, IndexedDB round trip) | Mock contract: tested. **Gap:** app flows (FE-2). |
+| R5 | **Undo and backup integrity** (one action = one save = one backup = one Desfazer, rotation of 20, redo). | High | Medium | Each user action adds exactly one file to `backups/`. Desfazer restores the previous state and moves the current one to `backups/redo/`. A failed action adds no backup. Rotation never deletes the newest backup. Hand-named files in `backups/` are never deleted. | Engine (pytest), Playwright (counts on disk in dev, in the mocked folder in worker mode) | Engine: strong. Browser: **2 e2e tests pass** (dev, prod). **Defect QA-D2:** a failed save leaves a backup behind (§6). |
+| R6 | **Privacy: a request carries data.** Any non-same-origin request, or any request at all in worker mode apart from static GETs. | Critical (it breaks the product promise) | Low (rises with analytics, fonts, error reporting) | Worker mode: only same-origin GETs of static assets. No `/api`, no POST, no beacon, no websocket, no third-party origin. Dev: also same-origin `/api`. | Playwright guard on every test (`fixtures/guards.ts`) | **Done** for dev and prod. Worker project pending. Self-tested in `harness.spec.ts`. |
+| R7 | **CSP violations** under the target policy (`script-src 'self' 'wasm-unsafe-eval'`, `style-src 'self'`, Trusted Types `'none'`, `worker-src 'self'`). | High (blocks FE-5 and the operational privacy guarantee) | Medium (Pyodide, the worker bootstrap and chart libraries) | 0 violations across the main pages, the dialogs and a full worker boot plus a write. | Playwright `prod` and `worker` projects (policy injected on every response, documents and worker scripts) | **0 violations** on the built app in `prod` (6 pages, a dialog, an expense add and an undo). The worker boot is not covered yet. |
+| R8 | **Year boundary, December → January** (P0-12, DW-6). A write lands in the wrong year, or the current year has no tab. | High | Certain once a year | With "today" fixed at 31 Dec and at 1 Jan: the form defaults to the right year. A missing year blocks the write (no silent redirect). Backup names keep sorting across the boundary and across the end of summer time. | Vitest (`period.test.ts`, `AddEntry.test.tsx`: done), engine (**gap**: no 31 Dec / 1 Jan test in `app/`), Playwright (fixed browser clock, pending) | Frontend: yes. Engine: **gap** (`today()`/`now()` in `app/` untested at the boundary, as noted in backend/CLAUDE.md). |
+| R9 | **Limited mode loses unsaved changes** (Safari, Firefox). | High | High for those users | The indicator counts the changes not yet downloaded. `beforeunload` fires only when that count is ≥ 1. Reminders appear at 3 and at 10 min. The downloaded file is byte-valid xlsx and has all the changes. | Playwright (`fsaConfig: { support: 'absent' }`, a fake clock, the `download` event), manual on real Safari and Firefox | Mock: tested. **Gap:** app flow (FE-2). |
+| R10 | **Engine crash and recovery** (worker OOM, Pyodide exception). | High | Low–Medium | Pending requests fail with `engine_crash`. The worker restarts and re-boots the folder before the next request. The banner text matches mensagens.md. After 3 crashes in 60 s the restarts stop. No write is replayed twice (idempotency). | Vitest (`transport.test.ts`: crash, restart, stop, done), Playwright (terminate the worker mid-write, pending) | Unit: yes. **Gap:** a real-browser crash during a write, and the folder re-boot after a restart. |
+| R11 | Accessibility of the core flow (keyboard, axe). | Medium | — | Add, undo and the main pages work with the keyboard only. axe finds 0 serious or critical violations. | Playwright + axe | Keyboard add and undo: pass. axe: 1 known defect (QA-D1). |
+
+## 3. Gaps against existing coverage (concrete)
+
+- `backend/tests`: write safety is strong for single-process atomicity, rollback, rotation and clock skew. Nothing
+  covers: (a) a failure between `storage.backup()` and `doc.save()` (**QA-D2, confirmed**); (b) a file changed outside
+  the app while the cache is warm; (c) the 31 Dec / 1 Jan boundary in the engine; (d) concurrent writers from two
+  processes (only a `threading.RLock` per process; not solvable in the engine, so it belongs to FE-2).
+- `frontend/src/**/*.test.ts*`: transport crash and restart, parity, period/year logic, toasts and ErrorBoundary are
+  covered. Nothing in jsdom can cover FSA, locks, CSP or workers, so those all land in e2e.
+- The new `frontend/src/storage/*` (folderStore, gatedTransport, indicator) and `engine/folderSync.ts` have no tests
+  yet as far as QA can see. The diffing sync (`path → (size, mtime, ino)`) is the highest-risk new code: request unit
+  tests for "file deleted on disk", "same mtime, different bytes" and "sync fails halfway through backups/".
+
+## 4. Engine write-safety review: top 5 missing cases (route to the backend developer)
+
+Read: `test_write_safety.py`, `test_history.py`, `test_cache.py`, `test_ops.py`.
+
+1. **E1 — A failed save must not leave a backup** (regression for QA-D2). Make `XlsxDoc.save` raise inside
+   `transaction()` (OSError ENOSPC, and the `_check_xml` ValueError). Assert: the backup count is unchanged, the newest
+   backup still equals the state before the *previous* action, and a single `undo()` restores the previous action.
+   Also assert rotation did not delete the oldest backup (`keep=3`, with 3 present).
+2. **E2 — `_restore` failing after `push_redo`.** Make `atomic_copy` raise during `undo()`. Assert: the live file is
+   unchanged, `backups/` is unchanged, and no redo entry exists that would "redo" to the current state (today
+   `push_redo` runs first and is not rolled back).
+3. **E3 — Cache vs a file changed outside the app.** Warm the cache, then rewrite `data.xlsx` with different content
+   (a) with a new mtime and (b) with `os.utime` back to the old mtime (coarse clocks, FSA copies). Then run a write.
+   Assert: the write is based on the new bytes, or it is refused. It must never produce a file whose formulas come from
+   the new bytes but whose cached values come from the old grids. Case (b) is expected to fail today; the decision for
+   the backend developer is a content hash or a size check in `workbook_grids()`.
+4. **E4 — Year boundary in the engine.** Run `add_expense` and `set_event` plus the summary with `today=date(Y,12,31)`
+   and `today=date(Y+1,1,1)`, with and without the Y+1 tabs. Assert: no write goes into Y when Y+1 is asked for, and a
+   missing year raises `year_missing` (a code, not text). Also cover backup naming across midnight on 31 Dec.
+5. **E5 — Overflow and junk in `backups/`.** Use 25 sequential actions with the default `KEEP_BACKUPS=20`, plus
+   `backups/redo/` full. Assert: exactly 20 remain, the newest 20 by name; undo works 20 times and then raises
+   `nothing_to_undo`; hand-named files and `.tmp` files are untouched and never restored. `test_cache.py` has only 2
+   tests and none of them interleave undo, redo and writes against the cache. Add one, for example
+   write → undo → write → read, comparing against `forget()` plus a fresh read.
+
+## 5. Real-browser scenarios backlog (e2e), in order
+
+1. Worker mode boot: no server, a seeded synthetic `data.xlsx` in the mocked folder, then the dashboard renders. Network allow-list = static only; CSP = 0.
+2. Worker mode add, undo and redo: the counts in the mocked `backups/` and `backups/redo/`, and the bytes of `data.xlsx` change exactly once per action.
+3. Write failure (`failWrites: 'QuotaExceededError'`): state 6, the change kept in memory, the file on disk unchanged, «Tentar outra vez» succeeds once the failure is cleared. Requires write failures injected inside the worker (CDP auto-attach; QA to build).
+4. Tab closed mid-sync: close the page while a write is pending; the reopened file is the old or the new version, valid xlsx.
+5. Two tabs: lock, «Usar aqui», handover, no double write.
+6. External change: rewrite `data.xlsx` mid-session; writes are blocked and the backup is taken before «Usar a versão do ficheiro».
+7. Permission prompt on the next visit (P4), a denied permission, a lost folder (state 7) and «Descarregar ficheiro».
+8. Limited mode: open, then edit, then the counter, `beforeunload`, the 3 and 10 min reminders (fake clock), and the download content.
+9. Engine crash mid-write: terminate the worker; the banner appears; no duplicate write after the restart.
+10. Year boundary with the browser clock fixed at 31 Dec 23:59 and at 1 Jan 00:01 (worker mode, where "today" comes from the browser).
+
+## 6. Defects found
+
+| ID | Severity | Summary | Status |
+|---|---|---|---|
+| QA-D1 | Medium (WCAG 1.4.3 failure on every page) | Sidebar group titles ("Dinheiro", "Ferramentas", `.nav-group > .nav-title`) are `#74807a` on `#fafbf9` = **3.95:1** at 11 px in the light theme. 4.5:1 is required. Found by axe in both `dev` and `prod`. | Open (frontend). Kept in the e2e baseline `fixtures/known-issues.ts`, so it is reported on every run and fails the run once it is fixed until it is removed from the baseline. |
+| QA-D2 | Medium–High (undo integrity, silent) | **A failed save leaves an orphan backup, so the next Desfazer does nothing.** `workbook_ops._save()` calls `storage.backup()` before `doc.save()`. If the save raises (disk full, I/O, or the `_check_xml` refusal), the backup stays. Repro on the synthetic workbook: copy `shared_path()`; `set_event(2026, 11, "A")` (1 backup); patch `XlsxDoc.save` to raise `OSError(ENOSPC)`; `set_event(2026, 12, "B")` raises; the file is unchanged (correct) but there are now **2 backups**; one `undo()` restores bytes identical to the current file, so the user sees nothing undone. With 20 backups present, the rotation also deletes the oldest real one. Script: `e2e/probes/orphan_backup.py` (`cd backend && .venv/bin/python ../e2e/probes/orphan_backup.py "$PWD"`). | Open (backend). Regression test E1. |
+| QA-D3 | Low (a11y) | The "Tipo" field in the expense dialog: `Field` wraps the `Segmented` radio group in a `<label>`, so the first radio ("Regular") gets the accessible name "Tipo Temporária" instead of "Regular". The radiogroup has no name, and there is no arrow-key navigation inside it. The same `<label>` wrapping also pulls the hint text into the input names (for example "Valor (€) Negativo para reembolsos."). Observed in the ARIA snapshot. axe does not flag it. | Open (frontend, FE-7). |
+| QA-D4 | Low (copy) | The UI still shows «Workspace» and «Gerir workspaces» in the sidebar, and «… movimento(s)» and «despesa(s) sem descrição» in default text. This contradicts the CLAUDE.md glossary rules (already known as debt; listed here so it is tracked). | Known debt. |
+
+## 7. Execution record
+
+Environment: macOS, Node 20.19, Playwright 1.66.0, Chrome Headless Shell 160, backend venv Python 3.13.
+Ports 18765 (API), 15180 (Vite dev) and 15181 (preview). The documented ports 8765 and 5180 were in use by a docker
+stack that serves the owner's real workspaces, so the suite never uses them and never reuses a server.
+
+Latest full run (`npx playwright test`): **43 passed, 1 skipped, 0 failed** (the skip is by design: the CSP control
+runs only in `prod`). Repeat run (`--repeat-each=3`): 129 passed, 3 skipped, 0 failed, 0 flaky.
+
+Not executed: worker mode (it does not exist yet), manual checks in real Safari, Firefox and Edge, and real folders on
+OneDrive or iCloud.

@@ -1,0 +1,19 @@
+{
+  "name": "pe-de-meia-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Real-browser tests (Playwright, Chromium) for P\u00e9-de-meia. Synthetic data only.",
+  "scripts": {
+    "test": "playwright test",
+    "test:dev": "playwright test --project=dev",
+    "report": "playwright show-report",
+    "install-browser": "playwright install chromium",
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.13.0",
+    "@playwright/test": "1.66.0",
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2"
+  }
+}
