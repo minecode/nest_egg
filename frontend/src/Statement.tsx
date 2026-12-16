@@ -459,7 +459,7 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
               <ErrorText error={saveIncome.error} />
               {filter === 'diferencas' && <Unmatched items={res.unmatched_items ?? []} />}
               {filter === 'diferencas' ? (
-                <p className="hint">Movimentos que só batem com a folha de outra forma: dividido por várias despesas do mês, compra com a devolução descontada, devolução registada como despesa negativa, ou valor próximo mas diferente (≤ 1 € ou 3 %). Só combina despesas do mesmo mês.</p>
+                <p className="hint">Movimentos que só batem com a folha de outra forma: dividido por várias despesas do mês, compra com a devolução descontada, devolução registada como despesa negativa, ou valor próximo mas diferente (≤ 1 € ou 3%). Só combina despesas do mesmo mês.</p>
               ) : filter === 'receitas' ? (
                 <div className="form-actions">
                   <span className="hint">Os créditos em falta entram em “Outras receitas” do mês como <code>valor+N("[Categoria] dd/mm descrição")</code>; os já registados recebem a categoria e a descrição. Vencimentos ficam como estão. A categoria fica memorizada para este ordenante.</span>

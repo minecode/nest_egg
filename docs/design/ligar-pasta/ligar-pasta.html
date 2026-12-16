@@ -493,7 +493,7 @@ html[data-theme="dark"] .picker button { background: #3A3A3A; color: #F0F0F0; }
         <button type="button" class="linkish" data-go="app" data-state="demo">Experimentar com dados de exemplo</button>
       </div>
       <div class="engine" id="engine">
-        <span id="engine-text">A preparar a app… 0 %</span>
+        <span id="engine-text">A preparar a app… 0%</span>
         <div class="engine__bar" role="progressbar" aria-label="A preparar a app" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="engine-bar"><div class="engine__fill"></div></div>
       </div>
       <p class="small muted">Se a pasta estiver no OneDrive, iCloud ou Google Drive, esse serviço também guarda uma cópia.</p>
@@ -764,7 +764,7 @@ html[data-theme="dark"] .picker button { background: #3A3A3A; color: #F0F0F0; }
   let engineTimer;
   function runEngine() {
     clearInterval(engineTimer); let p = 0;
-    const set = () => { $('#engine').style.setProperty('--p', p / 100); $('#engine-bar').setAttribute('aria-valuenow', p); $('#engine-text').textContent = p < 100 ? `A preparar a app… ${p} %` : 'A app está pronta.'; };
+    const set = () => { $('#engine').style.setProperty('--p', p / 100); $('#engine-bar').setAttribute('aria-valuenow', p); $('#engine-text').textContent = p < 100 ? `A preparar a app… ${p}%` : 'A app está pronta.'; };
     set(); engineTimer = setInterval(() => { p = Math.min(100, p + 20); set(); if (p >= 100) clearInterval(engineTimer); }, 300);
   }
 

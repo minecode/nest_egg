@@ -81,7 +81,7 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 - Contraste WCAG 2.2 nos dois temas: texto ≥ 4,5:1, contornos, foco e gráficos ≥ 3:1. Nunca usar só a cor para transmitir um estado.
 - Tudo tem de funcionar com o teclado, e o foco tem de ser visível. Não usar `confirm()`, `alert()` nem `prompt()` nativos. Só tokens, nunca hex ou espaçamentos soltos.
 - Respeitar a preferência «Animações» (Sistema / Reduzidas / Completas). Só os números de destaque contam a partir de 0, no máximo 6 por página.
-- A app exige pelo menos 768 px de largura; nos telemóveis aparece uma mensagem e a demo. O indicador de armazenamento é a principal superfície de confiança.
+- O alvo é exigir pelo menos 768 px de largura, com uma mensagem e a demo nos telemóveis; ainda não está feito (#174). O indicador de armazenamento é a principal superfície de confiança.
 
 ## Equipa (agentes em `~/.claude/agents/`)
 Consulta o especialista quando a tarefa entra na área dele. Não chames a equipa toda por rotina.

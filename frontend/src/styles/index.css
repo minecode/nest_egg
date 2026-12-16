@@ -16,6 +16,9 @@
 @import '../index.css' layer(legacy);
 @import './base.css' layer(base);
 @import './components.css';
+@import './shell.css';
+@import './charts.css';
+@import './splash.css';
 @import './storage.css';
 @import './fonts.css';
 @import './statement.css';

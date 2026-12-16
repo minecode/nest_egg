@@ -70,6 +70,9 @@ export function useMotionPref(): [MotionPref, (p: MotionPref) => void] {
   return [useSyncExternalStore(subscribe, current), setMotionPref]
 }
 
+/** The same, read now (outside React: at the moment of a navigation, routing.ts). */
+export const motionIsFull = (): boolean => mode() === 'full'
+
 /** True when full motion is allowed: false under reduced motion (the app setting or, with "Sistema",
  *  the OS). JS animations (count-up, FLIP, chart draw-in, view transitions) check it before running. */
 export function useMotionOK(): boolean {

@@ -9,7 +9,7 @@
 
 | Facto | Consequência |
 |---|---|
-| A app corre toda no navegador; motor Pyodide num Web Worker: ~1,5 s até pronto com cache, ~5,6 MB na primeira visita | O ecrã de boas-vindas e o pedido de pasta acontecem **enquanto o motor carrega** (não esperar por ele para mostrar o priming). Só "Abrir" a pasta precisa do motor pronto; até lá, o botão mostra "A preparar a app… 60 %". |
+| A app corre toda no navegador; motor Pyodide num Web Worker: ~1,5 s até pronto com cache, ~5,6 MB na primeira visita | O ecrã de boas-vindas e o pedido de pasta acontecem **enquanto o motor carrega** (não esperar por ele para mostrar o priming). Só "Abrir" a pasta precisa do motor pronto; até lá, o botão mostra "A preparar a app… 60%". |
 | Dados numa pasta escolhida com a File System Access API: `data.xlsx` + `backups/` | Uma pasta = uma casa. A app nunca escreve fora dessa pasta. |
 | O *handle* fica em IndexedDB; a autorização tem de ser pedida **em cada sessão**, ou fica permanente no Chrome 122+ ("Permitir em todas as visitas") | Visita seguinte: um ecrã de um clique ("Continuar com «Casa Ferreira»?"). O pedido do navegador **exige um gesto** do utilizador: nunca abrir automaticamente. |
 | Modo completo: Chrome/Edge em computador. Safari/Firefox: **modo limitado** (abrir ficheiro → editar em memória → **Descarregar ficheiro**), sem cópias automáticas | Verificação do navegador antes de tudo; o modo limitado tem o seu próprio indicador e aviso ao sair. |

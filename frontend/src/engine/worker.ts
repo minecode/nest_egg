@@ -12,6 +12,7 @@
 import type { WireFile, WorkerControlMessage, WorkerEventMessage, WorkerRequestMessage, WorkerResponseMessage } from '../transport/worker'
 import { classify, copyIn, DATA_FILE, diff, diskStamp, sameStamp, snapshot, writeChanges, type DiskStamp, type MemFS, type Snapshot } from './folderSync'
 import { ENGINE_DIR, type BootResult, type BootSource, type ControlMessage, type EngineEvent } from './protocol'
+import { engineBaseURL } from './paths'
 
 type PyProxy = { toJs(opts?: object): unknown; destroy(): void }
 type Pyodide = {
@@ -34,7 +35,8 @@ const scope = self as unknown as WorkerScope
 // worker cannot use importScripts anyway, but under Trusted Types that probe is reported as a CSP
 // violation. Hiding the function makes Pyodide take the module-worker path without the probe.
 ;(self as unknown as { importScripts?: unknown }).importScripts = undefined
-const ENGINE_BASE = new URL('/engine/', scope.location.origin)
+// the same folder the build's preload links point at (vite.config.ts); throws on a non-local base
+const ENGINE_BASE = engineBaseURL(import.meta.env.BASE_URL, scope.location.origin)
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const t0 = performance.now()
 

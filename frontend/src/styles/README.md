@@ -1,6 +1,6 @@
 # Styles
 
-Foundation for the visual redesign (Direção B, Aurora). Plan: `docs/design/redesign/fundacao-frontend.md`. Step M1 is in: the app wears the Aurora tokens through aliases of the MVP names. Step M2 is in: the UI primitives live in `src/primitives/` (styled by `components.css`, shown in the dev gallery); pages adopt them in M4.
+Foundation for the visual redesign (Direção B, Aurora). Plan: `docs/design/redesign/fundacao-frontend.md`. Step M1 is in: the app wears the Aurora tokens through aliases of the MVP names. Step M2 is in: the UI primitives live in `src/primitives/` (styled by `components.css`, shown in the dev gallery); pages adopt them in M4. Step M3 is in: the shell (sidebar, page head, section links), page transitions, the splash and the chart frame.
 
 | File | What it is |
 |---|---|
@@ -9,8 +9,11 @@ Foundation for the visual redesign (Direção B, Aurora). Plan: `docs/design/red
 | `tokens.css`, `tokens.ts` | **Generated**: `npm run tokens`. `npm test` fails if they are out of date. Themed colours use `light-dark()`. `tokens.ts` has `TokenName`, `cssVar()`, resolved values per theme and `durationMs`. |
 | `aliases.css` | The MVP names (`--bg`, `--surface-1`, `--accent`, `--series-n`…) as `var()` aliases of the Aurora tokens, in `@layer tokens`. Only aliases (tested). Removed in M5. |
 | `motion.css` | `--motion-scale` (1 = full, 0 = reduced) from `<html data-motion>`, and View Transitions cancelled under reduced motion. |
-| `base.css` | Global rules that must beat the MVP CSS (reduced motion for the refresh spinner). |
+| `base.css` | Global rules that must beat the MVP CSS. |
 | `components.css` | `@layer components`: the styles of the primitives in `src/primitives/` (`ui-*` classes: button, card, dialog, toast, field, number field, money, skeleton, empty state, badge, notice, segmented, tabs, popover/tooltip, stack) and the focus ring. Tokens only (tested). |
+| `shell.css` | `@layer components`: the shell (M3): sidebar and `<nav>` links (`aria-current`), page head, controls, section links, loading skeletons, and the page View Transition classes (`page-enter`/`page-exit`, ≤ 250 ms). |
+| `charts.css` | `@layer components`: `ChartFrame` (toggle, placeholder, the data table) and the Recharts theming (grid, ticks, labels through tokens). |
+| `splash.css` | `@layer components`: the splash (`Splash.tsx` and its static copy in `index.html`) and its progress bar. |
 | `fonts.css` | `@font-face` for the self-hosted Plus Jakarta Sans (`src/assets/fonts/`), the app font (`--font-body`). The build preloads it (`vite.config.ts`). |
 | `contrast.ts` | WCAG contrast ratio (and `flatten` for translucent layers). The token tests check every pair in `tokens.json › $checks.contrast` in both themes (the pairs of the proposal §1.8, every chart series and the pairs the primitives add). |
 | `proposal.ts` | Test-only parser of the token tables in `tokens-proposta.md`. |

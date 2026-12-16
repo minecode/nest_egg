@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { api } from '../api'
 import { saveFile } from '../download'
 import type { EngineClient, EngineLoad } from '../engine/client'
+import { loadPercent, preparingText } from '../preparing'
+import { Splash } from '../Splash'
 import { useToast } from '../toastContext'
 import { hasData, type FolderState, type FolderStore } from './folderStore'
 import { StorageIndicator } from './StorageIndicator'
@@ -44,6 +46,8 @@ export function FolderGate({ store, engine, children }: { store: FolderStore; en
     return () => window.removeEventListener('beforeunload', onLeave)
   }, [dirty, store])
 
+  // splash, phase 2: reading the remembered folder (a moment), same screen as before React
+  if (state.status === 'checking') return <Splash engine={engine} />
   if (!hasData(state)) return <EntryScreen state={state} store={store} engine={engine} />
   return (
     <>
@@ -108,15 +112,12 @@ function EntryScreen({ state, store, engine }: { state: FolderState; store: Fold
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus() }, [state.status])  // each screen announces itself
 
-  const progress = load.state === 'loading' ? Math.round((load.done / load.total) * 100) : null
-  const preparing = progress != null ? `A preparar a app… ${progress} %` : null
+  const progress = loadPercent(load)
+  const preparing = progress != null ? preparingText(progress) : null
   const failed = load.state === 'failed'
 
   let body: ReactNode
   switch (state.status) {
-    case 'checking':
-      body = <h1 ref={heading} tabIndex={-1}>Pé-de-meia</h1>
-      break
     case 'no-folder':
       body = (
         <>
@@ -151,6 +152,9 @@ function EntryScreen({ state, store, engine }: { state: FolderState; store: Fold
       body = (
         <>
           <h1 ref={heading} tabIndex={-1}>A abrir «{state.name}»</h1>
+          {progress != null
+            ? <progress className="splash__bar" max={100} value={progress} aria-label="A preparar a app" />
+            : <progress className="splash__bar" aria-label="A ler o ficheiro de dados" />}
           <p role="status">{preparing ?? 'A ler o ficheiro de dados…'}</p>
         </>
       )
@@ -203,7 +207,11 @@ function EntryScreen({ state, store, engine }: { state: FolderState; store: Fold
       <div className="entry-card">
         {body}
         {failed
-          ? <p className="entry-problem" role="alert">Não foi possível preparar a app. Recarrega a página para tentar outra vez.</p>
+          ? <div className="entry-problem" role="alert">
+            {/* mensagens.md engine_load_failed */}
+            <p>Não foi possível preparar a app. Recarrega a página para tentar outra vez.</p>
+            <button type="button" className="ui-button ui-button--primary" onClick={() => window.location.reload()}>Recarregar</button>
+          </div>
           : preparing && state.status !== 'opening' && <p className="entry-muted" role="status">{preparing}</p>}
       </div>
     </main>

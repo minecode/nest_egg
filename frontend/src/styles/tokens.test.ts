@@ -17,6 +17,9 @@ const motionCss = read('./motion.css')
 const baseCss = read('./base.css')
 const aliasesCss = read('./aliases.css')
 const componentsCss = read('./components.css')
+const shellCss = read('./shell.css')
+const chartsCss = read('./charts.css')
+const splashCss = read('./splash.css')
 const galleryCss = read('../gallery/gallery.css')
 const proposalMd = read('../../../docs/design/redesign/tokens-proposta.md')
 
@@ -196,6 +199,9 @@ describe('hand-written style files', () => {
     'base.css': baseCss,
     'aliases.css': aliasesCss,
     'components.css': componentsCss,
+    'shell.css': shellCss,
+    'charts.css': chartsCss,
+    'splash.css': splashCss,
     'gallery.css': galleryCss,
   }
   it.each(Object.entries(files))('%s uses tokens, not literal colours or primitives', (_, css) => {

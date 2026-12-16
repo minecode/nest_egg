@@ -9,7 +9,38 @@
     <script src="/boot/theme.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Splash, phase 0: shown before any JS (static markup, no script: strict CSP). React replaces it
+           with the same screen (src/Splash.tsx) and then the app. Keep both in sync. -->
+      <main class="splash" aria-busy="true">
+        <div class="splash__brand">
+          <svg width="48" height="48" viewBox="0 0 32 32" aria-hidden="true" focusable="false" class="logo">
+            <defs>
+              <linearGradient id="splash-brand" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="var(--color-brand-start)" />
+                <stop offset="1" stop-color="var(--color-brand-end)" />
+              </linearGradient>
+            </defs>
+            <rect width="32" height="32" rx="10" fill="url(#splash-brand)" />
+            <g fill="var(--color-on-brand)">
+              <rect x="7" y="19" width="5" height="6" rx="2.5" opacity=".55" />
+              <rect x="13.5" y="14" width="5" height="11" rx="2.5" opacity=".8" />
+              <rect x="20" y="9" width="5" height="16" rx="2.5" />
+            </g>
+            <circle cx="22.5" cy="6.2" r="1.6" fill="var(--color-on-brand)" />
+          </svg>
+          <p class="splash__name">Pé-de-meia</p>
+        </div>
+        <progress class="splash__bar" aria-label="A preparar a app"></progress>
+        <p class="splash__text" role="status">A preparar a app…</p>
+        <!-- No JS after 20 s (blocked, or the entry failed to download): CSS shows this, no script
+             (splash.css). The link reloads the page. mensagens.md engine_load_failed. -->
+        <div class="splash__stuck splash__problem" role="alert">
+          <p class="splash__text splash__text--problem">Não foi possível preparar a app. Recarrega a página para tentar outra vez.</p>
+          <a href="">Recarregar</a>
+        </div>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

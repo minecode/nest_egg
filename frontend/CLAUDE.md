@@ -38,12 +38,13 @@ Stack: React 19, Vite 8, TypeScript 7, TanStack Query, Recharts, oxlint, Vitest 
 - O dinheiro formata-se só com o formatador partilhado de `api.ts`, nunca à mão.
 
 ## Armadilhas
+- Carregamento (FE-3): o JS inicial (entrada de `index.html` e os seus imports estáticos) tem de ficar abaixo de 300 kB minificados; o `scripts/bundle/check.mjs` corre no `build` e falha acima disso ou se o Recharts entrar no chunk inicial. Páginas e diálogos entram com `lazyNamed` (`lazyPage.ts`); o Recharts só através de `ChartFrame` (`chartKit.ts`), nunca importado diretamente. Para valores de tokens no JS, usa `easings`/`spaces`/`durationMs` de `tokens.ts`, não `tokenValues` (é grande).
+- Gráficos: cada um vai num `<ChartFrame title table>`, com uma tabela de dados alternativa (FE-7); as cores vêm de `CHART`/`hatch()` (`chartKit.ts`).
 - `public/boot/theme.js` tem de aplicar as mesmas regras que `motion.ts` e `themePref.ts`; o `bootScript.test.ts` verifica-o.
 - O `cssTarget` mínimo é o Chrome 123, por causa de `light-dark()`. Não o baixes.
 - O CSS do MVP vive em `@layer legacy`, e qualquer regra sem layer ganha-lhe.
 - O tema e as «Animações» são guardados por dispositivo (localStorage), nunca no livro.
 - Redesign Aurora em curso (migração M0–M5): lê `docs/design/redesign/fundacao-frontend.md` antes de mexer em estilos ou em componentes base.
 - Estado conhecido, ainda por resolver:
-  - um único chunk de cerca de 1 MB, sem `lazy()` (FE-3);
   - os primitivos de UI (M2) estão em `src/primitives/` (barrel `index.ts`) e na galeria de dev `/__galeria`; as páginas ainda usam sobretudo o CSS do MVP e passam aos primitivos no M4.
 - Diálogos: `Modal` (`ui.tsx`) usa o `<Dialog>` nativo dos primitivos. Para perguntar, `useConfirm()` (`primitives/confirmContext.ts`); o `nativeDialogs.test.ts` falha se voltar a aparecer `confirm()`, `alert()` ou `prompt()`. Num campo de um diálogo, usa `data-autofocus` (o `autoFocus` do React corre antes do `showModal`).

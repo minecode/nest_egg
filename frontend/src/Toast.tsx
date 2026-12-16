@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useMotionOK } from './motion'
 import { Icon } from './primitives/Icon'
 import { onModalsChange, topModal } from './primitives/modals'
-import { durationMs, tokenValues } from './styles/tokens'
+import { durationMs, easings, spaces } from './styles/tokens'
 import { MAX_TOASTS, TOAST_INFO_MS, TOAST_MS, ToastContext, type ToastApi, type ToastInput } from './toastContext'
 
 /** After a pause, a toast gets at least this long before it goes. */
@@ -110,8 +110,8 @@ function leaveAnimation(el: HTMLElement) {
   ghost.classList.add('ui-toast--ghost')
   for (const [k, v] of [['position', 'fixed'], ['top', `${r.top}px`], ['left', `${r.left}px`], ['width', `${r.width}px`], ['margin', '0']]) ghost.style.setProperty(k, v)
   document.body.append(ghost)
-  ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${tokenValues['space-2'].light})` }], {
-    duration: durationMs['motion-duration-exit'], easing: tokenValues['motion-easing-exit'].light, fill: 'forwards',
+  ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${spaces['space-2']})` }], {
+    duration: durationMs['motion-duration-exit'], easing: easings['motion-easing-exit'], fill: 'forwards',
   }).finished.finally(() => ghost.remove())
 }
 

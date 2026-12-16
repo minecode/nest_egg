@@ -1,9 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
-import {
-  Bar, CartesianGrid, Cell, ComposedChart, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
-} from 'recharts'
 import { api, fmt, MONTH_SHORT, SERIES, type Analytics, type AnalyticsMonth } from './api'
+import { AXIS, CHART, hatch, type ChartTable } from './chartKit'
+import { ChartFrame } from './ChartFrame'
 import { qk } from './queryKeys'
 import { useColor } from './colorsContext'
 import { Legend } from './charts'
@@ -139,14 +138,12 @@ function Spark({ values, color, highlight }: { values: number[]; color: string; 
   const y = (v: number) => h - 2 - ((v - min) / (max - min || 1)) * (h - 4)
   return (
     <svg width={w} height={h} className="spark" aria-hidden>
-      <rect x={x(highlight[0]) - 2} y={0} width={Math.max(4, x(highlight[1]) - x(highlight[0]) + 4)} height={h} fill="var(--grid)" rx={2} />
+      <rect x={x(highlight[0]) - 2} y={0} width={Math.max(4, x(highlight[1]) - x(highlight[0]) + 4)} height={h} fill={CHART.grid} rx={2} />
       <polyline points={values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke={color} strokeWidth={1.5} />
       <circle cx={x(values.length - 1)} cy={y(values.at(-1) ?? 0)} r={2.5} fill={color} />
     </svg>
   )
 }
-
-const axis = { stroke: 'var(--text-secondary)', fontSize: 12, tickLine: false, axisLine: false } as const
 
 /* ------------------------------------------------------------------ page */
 
@@ -204,7 +201,7 @@ function Analysis({ a, year }: { a: Analytics; year: number }) {
               <span className="ctl-label">Comparar com</span>
               <Segmented value={cmp} onChange={setCmp} options={[['yoy', 'Ano anterior'], ['prev', 'Período anterior']]} />
             </div>
-            <label className="check-inline" title={forced ? 'Este período inclui sempre a previsão' : 'Mês atual com a receita esperada e pelo menos a despesa média; meses futuros com a projeção do Sumário'}>
+            <label className="check-inline" title={forced ? 'Este período inclui sempre a previsão' : 'Mês atual com a receita esperada e pelo menos a despesa média; meses futuros com a previsão'}>
               <input type="checkbox" checked={forecast} disabled={forced} onChange={(e) => setForecast(e.target.checked)} /> Incluir previsão
             </label>
           </div>
@@ -212,8 +209,8 @@ function Analysis({ a, year }: { a: Analytics; year: number }) {
         <p className="hint">
           <b>{winLabel(w)}</b> ({KIND_HINT[kind]}) contra <b>{winLabel(wc)}</b> ({cmpName}).
           {kind === 'mtd' && anchor === nowIx && ` O mês vai no dia ${today.getDate()}: o homólogo conta inteiro.`}
-          {cur.projectedMonths > 0 && ` ${cur.projectedMonths} mês(es) com previsão (às riscas nos gráficos).`}
-          {touchesFuture && !forecast && ' Os meses futuros contam 0 — liga “Incluir previsão” para os projetar.'}
+          {cur.projectedMonths > 0 && ` ${cur.projectedMonths === 1 ? '1 mês' : `${cur.projectedMonths} meses`} com previsão (às riscas nos gráficos).`}
+          {touchesFuture && !forecast && ' Os meses futuros contam como 0. Liga «Incluir previsão» para os contar.'}
           {!prv.hasData && ' Sem dados no período de comparação.'}
         </p>
       </section>
@@ -290,7 +287,7 @@ function Insights({ cur, prv, a, cmpName }: { cur: Agg; prv: Agg; a: Analytics; 
   if (down.length) items.push(<>Desceram mais: {down.map((x, i) => <span key={x.k}>{i ? ', ' : ''}<b>{name(x.k)}</b> <span className="up">−{fmt.eurShort(-x.d)}</span></span>)}.</>)
   const dInc = cur.income - prv.income
   if (Math.abs(dInc) >= 1) items.push(<>Receita <b className={dInc > 0 ? 'up' : 'down'}>{dInc > 0 ? 'mais' : 'menos'} {fmt.eur(Math.abs(dInc))}</b>{cur.rate != null && prv.rate != null ? <>; taxa de poupança {fmt.pct(prv.rate)} → <b>{fmt.pct(cur.rate)}</b></> : null}.</>)
-  if (cur.temporary > 0.005) items.push(<>Despesas temporárias no período: {fmt.eur(cur.temporary)} <span className="muted">(fora das comparações)</span>.</>)
+  if (cur.temporary > 0.005) items.push(<>Despesas extraordinárias no período: {fmt.eur(cur.temporary)} <span className="muted">(fora das comparações)</span>.</>)
   if (!items.length) return null
   return (
     <section className="card span-12 insights">
@@ -312,21 +309,31 @@ function MonthlyCompare({ w, wc, by, forecast, cmpName }: { w: [number, number];
   const span = w[1] - w[0] + 1
   const view: [number, number] = span >= 6 ? w : [w[1] - 11, w[1]]
   const off = w[0] - wc[0]
-  const col = metric === 'income' ? SERIES[0] : metric === 'balance' ? SERIES[2] : SERIES[1]
+  const colIx = metric === 'income' ? 0 : metric === 'balance' ? 2 : 1
+  const col = SERIES[colIx]
   const data = range(view[0], view[1]).map((i) => {
     const v = valueOf(by.get(i), forecast)
     const c = valueOf(by.get(i - off), forecast)
     const has = by.has(i) && !(by.get(i)!.is_future && !forecast)
     return {
-      i, name: label(i), cmpName: label(i - off),
+      i, name: label(i), cmpName: label(i - off), outside: i < w[0] || i > w[1],
       cur: has ? metricOf(v, metric) : null, cmp: by.has(i - off) ? metricOf(c, metric) : null, projected: v.projected,
     }
   })
   const rows = [
     { key: 'cur', label: 'Período', color: col },
     { key: 'proj', label: 'Previsão', color: col, hatched: true },
-    { key: 'cmp', label: `Comparação (${cmpName})`, color: 'var(--text-secondary)' },
+    { key: 'cmp', label: `Comparação (${cmpName})`, color: CHART.muted },
   ]
+  const metricName = METRICS.find(([k]) => k === metric)![1]
+  const table: ChartTable = {
+    columns: ['Mês', metricName, 'Mês de comparação', `${metricName} (comparação)`, 'Diferença'],
+    rows: data.map((d) => ({
+      // the months around a short period (faded in the chart) say so: not by colour only
+      label: `${d.name}${d.projected ? ' (previsão)' : ''}${d.outside ? ' (fora do período)' : ''}`,
+      values: [d.cur, d.cmpName, d.cmp, d.cur != null && d.cmp != null ? d.cur - d.cmp : null],
+    })),
+  }
   return (
     <>
       <div className="card-head">
@@ -336,40 +343,37 @@ function MonthlyCompare({ w, wc, by, forecast, cmpName }: { w: [number, number];
         </div>
         <Segmented value={metric} onChange={setMetric} options={METRICS} />
       </div>
-      <div className="chart-bar"><Legend rows={rows} /></div>
-      <ResponsiveContainer width="100%" height={280}>
-        <ComposedChart data={data} margin={{ top: 16, right: 8, left: 0, bottom: 0 }} barCategoryGap="22%">
-          <defs>
-            <pattern id="hatch-an" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-              <rect width="6" height="6" fill="var(--surface-1)" />
-              <line x1="0" y1="0" x2="0" y2="6" stroke={col} strokeWidth="2.5" />
-            </pattern>
-          </defs>
-          <CartesianGrid vertical={false} stroke="var(--grid)" />
-          <XAxis dataKey="name" {...axis} />
-          <YAxis {...axis} tickFormatter={fmt.eurShort} width={64} />
-          <ReferenceLine y={0} stroke="var(--text-secondary)" strokeOpacity={0.4} />
-          {span < 6 && <ReferenceArea x1={label(w[0])} x2={label(w[1])} fill="var(--accent)" fillOpacity={0.08} />}
-          <Tooltip cursor={{ fill: 'var(--grid)', opacity: 0.6 }} content={({ active, payload }) => {
-            const p = payload?.[0]?.payload as (typeof data)[number] | undefined
-            if (!active || !p) return null
-            const d = p.cur != null && p.cmp != null ? p.cur - p.cmp : null
-            return (
-              <div className="tooltip">
-                <div className="t">{p.name}{p.projected ? ' (previsão)' : ''}</div>
-                <div className="row"><span className="k">{p.name}</span><span>{fmt.eur(p.cur)}</span></div>
-                <div className="row"><span className="k">{p.cmpName}</span><span>{fmt.eur(p.cmp)}</span></div>
-                {d != null && <div className="row" style={{ fontWeight: 600 }}><span>Diferença</span><span>{d >= 0 ? '+' : '−'}{fmt.eur(Math.abs(d))}</span></div>}
-              </div>
-            )
-          }} />
-          <Bar dataKey="cur" radius={[4, 4, 0, 0]} isAnimationActive={false}>
-            {data.map((d) => <Cell key={d.i} fill={d.projected ? 'url(#hatch-an)' : col} stroke={d.projected ? col : undefined}
-              fillOpacity={span < 6 && (d.i < w[0] || d.i > w[1]) ? 0.35 : 1} />)}
-          </Bar>
-          <Line dataKey="cmp" stroke="var(--text-secondary)" strokeDasharray="5 4" strokeWidth={2} dot={{ r: 3, fill: 'var(--text-secondary)' }} isAnimationActive={false} connectNulls />
-        </ComposedChart>
-      </ResponsiveContainer>
+      <ChartFrame title={`Mês a mês: ${metricName.toLowerCase()}`} table={table} height={280} legend={<Legend rows={rows} />}>
+        {(R, anim) => (
+          <R.ResponsiveContainer width="100%" height={280}>
+            <R.ComposedChart data={data} margin={{ top: 16, right: 8, left: 0, bottom: 0 }} barCategoryGap="22%">
+              <R.CartesianGrid vertical={false} />
+              <R.XAxis dataKey="name" {...AXIS} />
+              <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={64} />
+              <R.ReferenceLine y={0} stroke={CHART.muted} strokeOpacity={0.4} />
+              {span < 6 && <R.ReferenceArea x1={label(w[0])} x2={label(w[1])} fill={CHART.primary} fillOpacity={0.08} />}
+              <R.Tooltip cursor={{ fill: CHART.grid, opacity: 0.6 }} content={({ active, payload }) => {
+                const p = payload?.[0]?.payload as (typeof data)[number] | undefined
+                if (!active || !p) return null
+                const d = p.cur != null && p.cmp != null ? p.cur - p.cmp : null
+                return (
+                  <div className="tooltip">
+                    <div className="t">{p.name}{p.projected ? ' (previsão)' : ''}{p.outside ? ' (fora do período)' : ''}</div>
+                    <div className="row"><span className="k">{p.name}</span><span>{fmt.eur(p.cur)}</span></div>
+                    <div className="row"><span className="k">{p.cmpName}</span><span>{fmt.eur(p.cmp)}</span></div>
+                    {d != null && <div className="row" style={{ fontWeight: 600 }}><span>Diferença</span><span>{d >= 0 ? '+' : '−'}{fmt.eur(Math.abs(d))}</span></div>}
+                  </div>
+                )
+              }} />
+              <R.Bar dataKey="cur" radius={[4, 4, 0, 0]} {...anim}>
+                {data.map((d) => <R.Cell key={d.i} fill={d.projected ? hatch(colIx) : col} stroke={d.projected ? col : undefined}
+                  fillOpacity={d.outside ? 0.35 : 1} />)}
+              </R.Bar>
+              <R.Line dataKey="cmp" stroke={CHART.muted} strokeDasharray="5 4" strokeWidth={2} dot={{ r: 3, fill: CHART.muted }} connectNulls {...anim} />
+            </R.ComposedChart>
+          </R.ResponsiveContainer>
+        )}
+      </ChartFrame>
     </>
   )
 }
@@ -400,14 +404,19 @@ function YearToDate({ anchor, by, nowIx }: { anchor: number; by: Map<number, Ana
     proj: k >= lastReal ? proj[k] : null,
     ...Object.fromEntries(prev.map((p, j) => [`y${j + 1}`, p[k]])),
   }))
-  const colorOf = (j: number) => (j === 0 ? 'var(--text-secondary)' : 'color-mix(in srgb, var(--text-secondary) 45%, transparent)')
+  const colorOf = (j: number) => (j === 0 ? CHART.muted : `color-mix(in srgb, ${CHART.muted} 45%, transparent)`)
   const rows = [
-    { key: 'real', label: `${y}`, color: 'var(--accent)' },
-    { key: 'proj', label: `${y} (previsão)`, color: 'var(--accent)', hatched: true },
+    { key: 'real', label: `${y}`, color: CHART.primary },
+    { key: 'proj', label: `${y} (previsão)`, color: CHART.primary, hatched: true },
     ...years.slice(1).map((yy, j) => ({ key: `y${j + 1}`, label: `${yy}`, color: colorOf(j) })),
   ]
   const endProj = proj.filter((v) => v != null).at(-1) ?? null
   const endPrev = prev[0]?.filter((v) => v != null).at(-1) ?? null
+  const metricName = ytdMetrics.find(([k]) => k === metric)![1]
+  const table: ChartTable = {
+    columns: ['Mês', ...rows.map((r) => r.label)],
+    rows: data.map((d) => ({ label: d.name, values: rows.map((r) => (d as Record<string, number | string | null>)[r.key] as number | null ?? null) })),
+  }
   return (
     <>
       <h3>Acumulado no ano</h3>
@@ -415,29 +424,31 @@ function YearToDate({ anchor, by, nowIx }: { anchor: number; by: Map<number, Ana
         {y} até agora contra os anos anteriores. Fim do ano previsto: <b>{fmt.eur(endProj)}</b>
         {endPrev != null && <> ({y - 1}: {fmt.eur(endPrev)})</>}.
       </p>
-      <div className="chart-bar">
-        <Legend rows={rows} />
-        <Segmented value={metric} onChange={setMetric} options={ytdMetrics} />
-      </div>
-      <div className="fill-chart"><ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
-          <CartesianGrid vertical={false} stroke="var(--grid)" />
-          <XAxis dataKey="name" {...axis} />
-          <YAxis {...axis} tickFormatter={fmt.eurShort} width={64} />
-          <Tooltip content={({ active, payload, label: l }) => !active || !payload?.length ? null : (
-            <div className="tooltip">
-              <div className="t">{l}</div>
-              {rows.filter((r) => payload.some((p) => p.dataKey === r.key && p.value != null)).map((r) => (
-                <div className="row" key={r.key}><span className="k"><i className={`swatch${r.hatched ? ' hatched' : ''}`} style={{ background: r.hatched ? undefined : r.color, color: r.color }} />{r.label}</span>
-                  <span>{fmt.eur(Number(payload.find((p) => p.dataKey === r.key)?.value))}</span></div>
-              ))}
-            </div>
-          )} />
-          {years.slice(1).map((_, j) => <Line key={j} dataKey={`y${j + 1}`} stroke={colorOf(j)} strokeWidth={2} dot={false} isAnimationActive={false} />).reverse()}
-          <Line dataKey="proj" stroke="var(--accent)" strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
-          <Line dataKey="real" stroke="var(--accent)" strokeWidth={2.5} dot={{ r: 3, fill: 'var(--accent)', stroke: 'var(--surface-1)', strokeWidth: 2 }} isAnimationActive={false} />
-        </LineChart>
-      </ResponsiveContainer></div>
+      <ChartFrame title={`Acumulado no ano: ${metricName.toLowerCase()}`} table={table} height="100%" className="fill-chart-frame"
+        legend={<Legend rows={rows} />}
+        actions={<Segmented value={metric} onChange={setMetric} options={ytdMetrics} />}>
+        {(R, anim) => (
+          <R.ResponsiveContainer width="100%" height="100%">
+            <R.LineChart data={data} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
+              <R.CartesianGrid vertical={false} />
+              <R.XAxis dataKey="name" {...AXIS} />
+              <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={64} />
+              <R.Tooltip content={({ active, payload, label: l }) => !active || !payload?.length ? null : (
+                <div className="tooltip">
+                  <div className="t">{l}</div>
+                  {rows.filter((r) => payload.some((p) => p.dataKey === r.key && p.value != null)).map((r) => (
+                    <div className="row" key={r.key}><span className="k"><i className={`swatch${r.hatched ? ' hatched' : ''}`} style={{ background: r.hatched ? undefined : r.color, color: r.color }} />{r.label}</span>
+                      <span>{fmt.eur(Number(payload.find((p) => p.dataKey === r.key)?.value))}</span></div>
+                  ))}
+                </div>
+              )} />
+              {years.slice(1).map((_, j) => <R.Line key={j} dataKey={`y${j + 1}`} stroke={colorOf(j)} strokeWidth={2} dot={false} {...anim} />).reverse()}
+              <R.Line dataKey="proj" stroke={CHART.primary} strokeWidth={2} strokeDasharray="5 4" dot={false} {...anim} />
+              <R.Line dataKey="real" stroke={CHART.primary} strokeWidth={2.5} dot={{ r: 3, fill: CHART.primary, stroke: CHART.surface, strokeWidth: 2 }} {...anim} />
+            </R.LineChart>
+          </R.ResponsiveContainer>
+        )}
+      </ChartFrame>
     </>
   )
 }

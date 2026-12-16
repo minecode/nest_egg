@@ -1,8 +1,5 @@
 /* @layer base: global rules that must win over the MVP stylesheet (@layer legacy). Keep it small. */
 
-/* Reduced motion for the MVP's only looping animation (the refresh icon while re-reading the file).
-   The button is disabled while it runs, so the pending state stays visible without the spin. */
-:root[data-motion='reduced'] .icon-btn.spinning .icon-svg { animation: none; }
 
 /* Engine crash banner (EngineBanner.tsx): the MVP .notice look, full width above the shell. */
 .engine-banner { display: flex; align-items: center; gap: 12px; margin: 0; border-radius: 0; border-width: 0 0 1px; }
