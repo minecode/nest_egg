@@ -1,0 +1,29 @@
+/** Icon paths (24 px grid, stroked). Rendered by <Icon> (Icon.tsx). */
+export const ICON_PATHS = {
+  // navigation (Sidebar)
+  dashboard: 'M4 13h6V4H4zm10 7h6v-9h-6zM4 20h6v-4H4zm10-11h6V4h-6z',
+  objetivos: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-4a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0-4a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z',
+  receitas: 'M12 19V5m0 0-6 6m6-6 6 6',
+  despesas: 'M12 5v14m0 0 6-6m-6 6-6-6',
+  contas: 'M3 10h18M5 10V18m4.67-8v8m4.66-8v8M19 10v8M3 21h18M12 3l9 5H3z',
+  extrato: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zm0 0v5h5M9 13h6m-6 4h4',
+  definicoes: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-5l-.4 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.4 2.6h5l.4-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z',
+  // actions
+  undo: 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
+  refresh: 'M20 11a8 8 0 0 0-14.9-3M4 4v4h4m-4 5a8 8 0 0 0 14.9 3M20 20v-4h-4',
+  plus: 'M12 5v14M5 12h14',
+  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  close: 'M18 6 6 18M6 6l12 12',
+  edit: 'M4 20h4L19 9l-4-4L4 16zm9-13 4 4',
+  trash: 'M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3',
+  chevronDown: 'm6 9 6 6 6-6',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  // states (Notice, Badge, Toast, Field error): never colour alone
+  check: 'm5 12 5 5L20 7',
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-5v-5m0-3h.01',
+  warning: 'M12 4 2.5 20h19zm0 6v4m0 3h.01',
+  error: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13v5m0 3h.01',
+} as const
+
+export type IconName = keyof typeof ICON_PATHS
+export const ICON_NAMES = Object.keys(ICON_PATHS) as IconName[]

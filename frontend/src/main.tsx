@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { StrictMode } from 'react'
+import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles/index.css'
 import App from './App.tsx'
@@ -8,6 +8,7 @@ import engineWorkerPath from './engine/worker.ts?worker&url'
 import { createEngineClient, engineWorkerURL, isWorkerMode, type EngineClient } from './engine/client'
 import { EngineBanner } from './EngineBanner'
 import { ErrorBoundary } from './ErrorBoundary'
+import { ConfirmProvider } from './primitives/Confirm'
 import { createQueryClient } from './queryClient'
 import { FolderGate } from './storage/FolderGate'
 import { FolderStore } from './storage/folderStore'
@@ -40,16 +41,27 @@ if (isWorkerMode()) {
   worker = { engine, folder }
 }
 
+// Dev-only gallery of the UI primitives (redesign M2): /__galeria. `import.meta.env.DEV` is false in a
+// build, so the import below is dead code there and the gallery is not in the bundle
+// (scripts/bundle/check.mjs and e2e/tests/gallery.spec.ts check it).
+const Gallery = import.meta.env.DEV && location.pathname === '/__galeria' ? lazy(() => import('./gallery/Gallery')) : null
+
 // App-wide providers. The engine and folder (worker mode) are created above, before the first render.
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary scope="root">
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
-          <EngineBanner />
-          {worker
-            ? <FolderGate store={worker.folder} engine={worker.engine}><App /></FolderGate>
-            : <App />}
+          <ConfirmProvider>
+            {Gallery
+              ? <Suspense fallback={null}><Gallery /></Suspense>
+              : <>
+                <EngineBanner />
+                {worker
+                  ? <FolderGate store={worker.folder} engine={worker.engine}><App /></FolderGate>
+                  : <App />}
+              </>}
+          </ConfirmProvider>
         </ToastProvider>
       </QueryClientProvider>
     </ErrorBoundary>

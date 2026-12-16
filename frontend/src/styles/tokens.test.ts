@@ -16,6 +16,8 @@ const legacyCss = read('../index.css')
 const motionCss = read('./motion.css')
 const baseCss = read('./base.css')
 const aliasesCss = read('./aliases.css')
+const componentsCss = read('./components.css')
+const galleryCss = read('../gallery/gallery.css')
 const proposalMd = read('../../../docs/design/redesign/tokens-proposta.md')
 
 type Check = { fg: string; bg: string; min: number; over?: string[] }
@@ -189,7 +191,13 @@ describe('aliases.css (old MVP names → Aurora tokens, until M5)', () => {
 })
 
 describe('hand-written style files', () => {
-  const files = { 'motion.css': motionCss, 'base.css': baseCss, 'aliases.css': aliasesCss }
+  const files = {
+    'motion.css': motionCss,
+    'base.css': baseCss,
+    'aliases.css': aliasesCss,
+    'components.css': componentsCss,
+    'gallery.css': galleryCss,
+  }
   it.each(Object.entries(files))('%s uses tokens, not literal colours or primitives', (_, css) => {
     const code = css.replace(/\/\*[\s\S]*?\*\//g, '')
     expect(code).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)

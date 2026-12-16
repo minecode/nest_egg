@@ -1,7 +1,8 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { useRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from './Toast'
-import { TOAST_MS, useToast, type ToastInput } from './toastContext'
+import { MAX_TOASTS, TOAST_INFO_MS, TOAST_MS, useToast, type ToastInput } from './toastContext'
 
 function Trigger({ toast }: { toast: ToastInput }) {
   const { show } = useToast()
@@ -70,9 +71,117 @@ describe('ToastProvider', () => {
     expect(screen.queryByText('Gravado')).toBeNull()
   })
 
-  it('a new toast replaces the current one', () => {
-    showToast({ message: 'Primeiro', tone: 'success', onUndo: vi.fn() })
-    fireEvent.click(screen.getByText('mostrar'))
+  // FE-7 queue: this replaced "a new toast replaces the current one" (one toast at a time, the MVP).
+  it('queues toasts, newest last, at most MAX_TOASTS on screen', () => {
+    render(<ToastProvider><Many /></ToastProvider>)
+    for (let i = 1; i <= MAX_TOASTS + 1; i++) fireEvent.click(screen.getByRole('button', { name: `info ${i}` }))
+    const shown = screen.getAllByRole('status').map((t) => t.textContent)
+    expect(shown).toHaveLength(MAX_TOASTS)
+    expect(shown[0]).toContain('Aviso 2')  // the oldest was pushed out
+    expect(shown.at(-1)).toContain(`Aviso ${MAX_TOASTS + 1}`)
+  })
+
+  it('each toast times out on its own; informative ones sooner than those with "Desfazer"', () => {
+    render(<ToastProvider><Many /></ToastProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'gravar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'info 1' }))
+    act(() => { vi.advanceTimersByTime(TOAST_INFO_MS + 50) })
+    expect(screen.queryByText('Aviso 1')).toBeNull()
+    expect(screen.queryByText('Gravado')).not.toBeNull()
+    act(() => { vi.advanceTimersByTime(TOAST_MS - TOAST_INFO_MS) })
+    expect(screen.queryByText('Gravado')).toBeNull()
+  })
+
+  it('scoped undo: only the newest toast offers "Desfazer", so an older one never undoes a later change', () => {
+    const first = vi.fn()
+    const second = vi.fn()
+    render(<ToastProvider><Many undo={[first, second]} /></ToastProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'gravar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'gravar' }))
+    const [older, newer] = screen.getAllByRole('status')
+    expect(within(older).queryByRole('button', { name: 'Desfazer' })).toBeNull()
+    fireEvent.click(within(newer).getByRole('button', { name: 'Desfazer' }))
+    expect(second).toHaveBeenCalledTimes(1)
+    expect(first).not.toHaveBeenCalled()
+  })
+
+  it('any newer toast (even an error) takes "Desfazer" away from an older success', () => {
+    render(<ToastProvider><Many /></ToastProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'gravar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'falhar' }))
+    expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull()
+    expect(screen.getByRole('status').textContent).toContain('Gravado')
+  })
+
+  it('regression: closing the newest toast does not give "Desfazer" back to the older success', () => {
+    const first = vi.fn()
+    render(<ToastProvider><Many undo={[first, vi.fn()]} /></ToastProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'gravar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'gravar' }))
+    const [, newer] = screen.getAllByRole('status')
+    fireEvent.click(within(newer).getByRole('button', { name: 'Fechar' }))
     expect(screen.getAllByRole('status')).toHaveLength(1)
+    // the engine's undo is "the last backup": here it would undo the second write, not the first
+    expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull()
+    expect(first).not.toHaveBeenCalled()
+  })
+
+  it('regression: a newer info toast that expires first does not give "Desfazer" back either', () => {
+    render(<ToastProvider><Many /></ToastProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'gravar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'info 1' }))
+    act(() => { vi.advanceTimersByTime(TOAST_INFO_MS + 50) })
+    expect(screen.queryByText('Aviso 1')).toBeNull()
+    expect(screen.queryByText('Gravado')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull()
+  })
+
+  it('regression: same after a newer error is closed', () => {
+    render(<ToastProvider><Many /></ToastProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'gravar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'falhar' }))
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Fechar' }))
+    expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull()
+  })
+
+  it('errors stay until closed (role="alert"), even with a short duration', () => {
+    render(<ToastProvider duration={1_000}><Many /></ToastProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'falhar' }))
+    act(() => { vi.advanceTimersByTime(10 * 60_000) })
+    expect(screen.getByRole('alert').textContent).toContain('Falhou a gravação')
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Fechar' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('a full queue drops the oldest non-error first', () => {
+    render(<ToastProvider><Many /></ToastProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'falhar' }))
+    for (let i = 1; i <= MAX_TOASTS; i++) fireEvent.click(screen.getByRole('button', { name: `info ${i}` }))
+    expect(screen.getByRole('alert').textContent).toContain('Falhou a gravação')
+    expect(screen.getAllByRole('status').map((t) => t.textContent)).toEqual([
+      expect.stringContaining('Aviso 2'), expect.stringContaining('Aviso 3'),
+    ])
+  })
+
+  it('"Fechar" closes only its own toast', () => {
+    render(<ToastProvider><Many /></ToastProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'info 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'info 2' }))
+    fireEvent.click(within(screen.getAllByRole('status')[0]).getByRole('button', { name: 'Fechar' }))
+    expect(screen.getAllByRole('status').map((t) => t.textContent)).toEqual([expect.stringContaining('Aviso 2')])
   })
 })
+
+function Many({ undo = [] }: { undo?: (() => void)[] }) {
+  const { show } = useToast()
+  const writes = useRef(0)
+  return (
+    <>
+      {Array.from({ length: MAX_TOASTS + 1 }, (_, i) => (
+        <button key={i} onClick={() => show({ message: `Aviso ${i + 1}`, tone: 'info' })}>info {i + 1}</button>
+      ))}
+      <button onClick={() => { const n = writes.current++; show({ message: 'Gravado', tone: 'success', onUndo: undo[n] ?? vi.fn() }) }}>gravar</button>
+      <button onClick={() => show({ message: 'Falhou a gravação', tone: 'error' })}>falhar</button>
+    </>
+  )
+}

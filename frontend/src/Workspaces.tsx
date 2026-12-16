@@ -3,12 +3,14 @@ import { useState } from 'react'
 import { api, type Workspace } from './api'
 import { saveFile } from './download'
 import { qk } from './queryKeys'
+import { useConfirm } from './primitives/confirmContext'
 import { ErrorText, Field, Modal } from './ui'
 
 export function WorkspacesDialog({ workspaces, current, onSelect, onClose }: {
   workspaces: Workspace[]; current: string | null; onSelect: (id: string) => void; onClose: () => void
 }) {
   const qc = useQueryClient()
+  const ask = useConfirm()
   const [name, setName] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
@@ -56,7 +58,7 @@ export function WorkspacesDialog({ workspaces, current, onSelect, onClose }: {
   })
 
   return (
-    <Modal title="Workspaces" onClose={onClose} width={680}>
+    <Modal title="Pastas" onClose={onClose} size="lg">
       <p className="hint">Cada workspace é um ficheiro .xlsx com o template do “Balanço financeiro”. A app lê e escreve nesse ficheiro; descarrega-o para o abrires no Excel ou importares no Google Sheets.</p>
       <ul className="ws-list">
         {workspaces.map((w) => (
@@ -80,13 +82,23 @@ export function WorkspacesDialog({ workspaces, current, onSelect, onClose }: {
               <button type="button" onClick={() => download.mutate(w.id)} disabled={download.isPending && download.variables === w.id}>Descarregar</button>
               <label className="button">
                 Substituir ficheiro
-                <input type="file" accept=".xlsx" hidden onChange={(e) => {
+                <input type="file" accept=".xlsx" hidden onChange={async (e) => {
                   const f = e.target.files?.[0]
-                  if (f && confirm(`Substituir o ficheiro de “${w.name}” por ${f.name}? As alterações feitas na app que não estejam nesse ficheiro deixam de aparecer (fica uma cópia de segurança).`)) replace.mutate({ id: w.id, f })
                   e.target.value = ''
+                  if (f && await ask({
+                    title: `Substituir o ficheiro de dados de «${w.name}»?`,
+                    body: `O Pé-de-meia passa a usar «${f.name}». O que mudaste na app e não está nesse ficheiro deixa de aparecer. Antes, guardamos uma cópia de segurança.`,
+                    confirmLabel: 'Substituir ficheiro',
+                  })) replace.mutate({ id: w.id, f })
                 }} />
               </label>
-              <button className="danger" onClick={() => confirm(`Apagar o workspace “${w.name}”? O ficheiro vai para a pasta .trash.`) && remove.mutate(w.id)}>Apagar</button>
+              <button onClick={async () => {
+                if (await ask({
+                  title: `Esquecer «${w.name}»?`,
+                  body: 'A pasta deixa de aparecer no Pé-de-meia. O ficheiro de dados não é apagado.',
+                  confirmLabel: 'Esquecer pasta',
+                })) remove.mutate(w.id)
+              }}>Esquecer pasta</button>
             </div>
           </li>
         ))}

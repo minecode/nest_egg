@@ -45,6 +45,5 @@ Stack: React 19, Vite 8, TypeScript 7, TanStack Query, Recharts, oxlint, Vitest 
 - Redesign Aurora em curso (migração M0–M5): lê `docs/design/redesign/fundacao-frontend.md` antes de mexer em estilos ou em componentes base.
 - Estado conhecido, ainda por resolver:
   - um único chunk de cerca de 1 MB, sem `lazy()` (FE-3);
-  - `Modal` ainda é um `div role="dialog"`, e o plano é passar a `<dialog>` (FE-7);
-  - ainda há 11 `confirm()` nativos;
-  - o formatador `eur` ainda não força o agrupamento de milhares com 4 dígitos.
+  - os primitivos de UI (M2) estão em `src/primitives/` (barrel `index.ts`) e na galeria de dev `/__galeria`; as páginas ainda usam sobretudo o CSS do MVP e passam aos primitivos no M4.
+- Diálogos: `Modal` (`ui.tsx`) usa o `<Dialog>` nativo dos primitivos. Para perguntar, `useConfirm()` (`primitives/confirmContext.ts`); o `nativeDialogs.test.ts` falha se voltar a aparecer `confirm()`, `alert()` ou `prompt()`. Num campo de um diálogo, usa `data-autofocus` (o `autoFocus` do React corre antes do `showModal`).

@@ -72,10 +72,10 @@ export default function App() {
               </select>
             )}
             <button className="icon-btn" onClick={undo} disabled={!ws || undoPending} title="Desfazer: repor o ficheiro como estava antes da última alteração" aria-label="Desfazer">
-              <Icon name="undo" />
+              <Icon name="undo" size={18} />
             </button>
             <button className={`icon-btn${refresh.isPending ? ' spinning' : ''}`} onClick={() => refresh.mutate()} disabled={!ws || refresh.isPending} title="Voltar a ler o ficheiro" aria-label="Atualizar">
-              <Icon name="refresh" />
+              <Icon name="refresh" size={18} />
             </button>
             {addKinds && (
               <button className="primary with-icon" onClick={() => { setSalaryEdit(null); setDialog('add') }} disabled={!meta.data}
