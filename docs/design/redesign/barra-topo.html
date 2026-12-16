@@ -383,7 +383,7 @@ const T = {
   pt: {
     skip: 'Saltar para o conteúdo', pages: 'Páginas', sections: (t) => `Secções de ${t}`,
     'nav.dashboard': 'Visão geral', 'nav.despesas': 'Despesas', 'nav.receitas': 'Receitas', 'nav.contas': 'Contas', 'nav.planear': 'Planear', 'nav.definicoes': 'Definições', 'nav.extrato': 'Importar extrato', importSt: 'Importar extrato', back: (t) => `‹ Voltar a ${t}`, backHome: '‹ Voltar à Visão geral',
-    sub: { dashboard: { geral: 'Geral', ano: 'Ano' }, despesas: { tabela: 'Mês a mês', analise: 'Por categoria' }, contas: { saldos: 'Saldos', movimentos: 'Movimentos', liquidacoes: 'Liquidações' },
+    sub: { dashboard: { geral: 'Geral', ano: 'Ano' }, despesas: { tabela: 'Mês a mês', analise: 'Por categoria' }, contas: { saldos: 'Saldos', movimentos: 'Movimentos', saidas: 'Saídas' },
       receitas: { resumo: 'Resumo', vencimentos: 'Vencimentos', outras: 'Outras receitas', irs: 'IRS' },
       planear: { objetivos: 'Objetivos', simular: 'Simular', autonomia: 'Autonomia' },
       definicoes: { categorias: 'Categorias', contas: 'Contas e poupança', pessoas: 'Pessoas', vencimento: 'Vencimento', irs: 'Tabelas de IRS', projecao: 'Projeção', aparencia: 'Aparência', ficheiro: 'Ficheiro e cópias' } },
@@ -418,7 +418,7 @@ const T = {
   en: {
     skip: 'Skip to content', pages: 'Pages', sections: (t) => `${t} sections`,
     'nav.dashboard': 'Overview', 'nav.despesas': 'Expenses', 'nav.receitas': 'Income', 'nav.contas': 'Accounts', 'nav.planear': 'Plan', 'nav.definicoes': 'Settings', 'nav.extrato': 'Import statement', importSt: 'Import statement', back: (t) => `‹ Back to ${t}`, backHome: '‹ Back to Overview',
-    sub: { dashboard: { geral: 'Summary', ano: 'Year' }, despesas: { tabela: 'By month', analise: 'By category' }, contas: { saldos: 'Balances', movimentos: 'Movements', liquidacoes: 'Withdrawals' },
+    sub: { dashboard: { geral: 'Summary', ano: 'Year' }, despesas: { tabela: 'By month', analise: 'By category' }, contas: { saldos: 'Balances', movimentos: 'Movements', saidas: 'Outflows' },
       receitas: { resumo: 'Summary', vencimentos: 'Salary', outras: 'Other income', irs: 'Income tax' },
       planear: { objetivos: 'Goals', simular: 'What if', autonomia: 'Runway' },
       definicoes: { categorias: 'Categories', contas: 'Accounts and savings', pessoas: 'People', vencimento: 'Salary', irs: 'Tax tables', projecao: 'Projection', aparencia: 'Appearance', ficheiro: 'File and backups' } },
@@ -457,7 +457,7 @@ const STATE_META = { ok: ['ok', 'i-folder-check'], saving: ['neutral', 'i-sync']
 const NAV = ['dashboard', 'despesas', 'receitas', 'contas', 'planear'];
 const SUBS = {
   dashboard: ['geral', 'ano'],
-  contas: ['saldos', 'movimentos', 'liquidacoes'],
+  contas: ['saldos', 'movimentos', 'saidas'],
   despesas: ['tabela', 'analise'],
   receitas: ['resumo', 'vencimentos', 'outras', 'irs'],
   planear: ['objetivos', 'simular', 'autonomia'],
@@ -476,6 +476,7 @@ function parseHash(h) {
   if (p === 'vencimentos') return { page: 'receitas', sub: 'vencimentos' };
   if (p === 'despesas' && s === 'extrato') return { page: 'extrato', sub: '' };
   if (p === 'dashboard' && s === 'analise') return { page: 'dashboard', sub: 'ano' }; /* decisão 9 (IA-1) */
+  if (p === 'contas' && s === 'liquidacoes') return { page: 'contas', sub: 'saidas' }; /* decisão 17 */
   if (p === 'objetivos') return { page: 'planear', sub: 'objetivos' };
   const page = PAGES.includes(p) ? p : 'dashboard';
   const subs = SUBS[page];

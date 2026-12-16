@@ -19,21 +19,58 @@
 > **Decisões do dono (2026-12-16, aprovação do modelo de conteúdo da #187, `painel.md` §9, na pasta de trabalho da #187)**: prevalecem sobre as anteriores. O desenho de referência das páginas é a maqueta `painel.html` da #187.
 > 9. **IA-1:** a Visão geral fica com **Geral · Ano**; a secção «Análise» sai e `#dashboard/analise` redireciona para `#dashboard/ano`. A comparação avançada passa a página de detalhe `#dashboard/ano/comparar`; a evolução do património passa a `#dashboard/patrimonio`.
 > 10. **IA-2:** confirma a decisão 7 (`#extrato`, página de detalhe).
-> 11. **IA-3:** Contas passa a ter as secções **Saldos · Movimentos · Liquidações**; `#contas` abre `#contas/saldos`.
+> 11. **IA-3:** Contas passa a ter as secções **Saldos · Movimentos · Saídas** (nome da decisão 17); `#contas` abre `#contas/saldos`.
 > 12. **IA-4:** «Ver a projeção atual» (Simular, §7) leva a `#dashboard/patrimonio`.
 > 13. **IA-5:** o **cabeçalho da página tem uma só linha de 52 px** (`--size-pagebar`), **sem descrição**: `h1` com o seletor de ano colado, secções na mesma linha, ações à direita (§5).
 > 14. **IA-6:** as páginas de topo não fazem scroll a partir de 1280 × 650 de área útil, por isso o **contorno inferior da barra e o `scroll-padding-top` só se aplicam às páginas de detalhe** (§2).
 > 15. **IA-7:** a faixa «Por nomear» (`AlertsBanner`) sai das páginas e dá lugar a um botão **«Por arrumar · N»** no cabeçalho, que abre a lista num painel lateral.
 > 16. **IA-8:** o **seletor de Ano** aparece também em **Contas** (as três secções) e em **Visão geral › Ano**.
+>
+> **Decisões do dono (2026-12-16, nomes propostos pelo copywriter para a #187)**: prevalecem sobre as anteriores.
+> 17. A secção «Liquidações» de Contas passa a chamar-se **«Saídas»**. Contas fica com **Saldos · Movimentos · Saídas**; a rota é `#contas/saidas`, e `#contas/liquidacoes` redireciona para lá. Altera a decisão 11.
+> 18. «Movimentos» fica com os dois usos: a secção de Contas e as linhas de um extrato.
+> 19. A frescura diz **«ficheiro lido às 14:05»**, e não «atualizado às» (§5).
+> 20. «Poupança prevista» passa a **«Saldo previsto em 2026»** e «Poupança acumulada» passa a **«Saldo acumulado»**.
+> 21. «habitual» fica reservado ao ritmo do mês (comparação com os meses anteriores); as categorias fixas chamam-se **«regulares»**.
+>
+> **Decisão do dono (2026-12-16, posições fixas)**: prevalece sobre as anteriores.
+> 22. **Os botões nunca mudam de lugar quando se anda entre páginas ou secções**, porque isso confunde e parece que o mesmo botão passou para outro sítio. Cada controlo do cabeçalho tem um lugar fixo, igual em todas as páginas e secções a uma dada largura. Um controlo que não se aplica guarda o lugar dele, vazio ou desativado com o motivo, e nunca encolhe. A regra vale também para as secções, as ações dos cartões, os paginadores e os botões dos painéis e janelas (§5).
+>
+> **Decisões do dono (2026-12-16, respostas sobre as posições fixas)**: prevalecem sobre as anteriores.
+> 23. **Afinação da 22:** os botões e títulos que só aparecem em algumas páginas **não deixam espaços em branco entre botões** onde faltam. Ficam num **grupo ao centro**. Os controlos que existem em todas as páginas ficam presos às margens e nunca mudam de lugar. Não há lugares vazios reservados (§5).
+> 24. «Importar extrato» aparece **só em Despesas e Receitas**: em todas as secções delas, menos IRS.
+> 25. Definições **mantém a lista de secções à esquerda**.
+> 26. Painel lateral (§1.2) modal ou não modal: **decide-se depois** do teste com o agregado (tarefa D6 da #187).
+>
+> **Decisões do dono (2026-12-16, respostas sobre o cabeçalho H)**: prevalecem sobre as anteriores. **O cabeçalho H fica aprovado.** As opções A, B e C da #187 foram rejeitadas.
+> 29. Entre 1100 e 1439 px, o indicador da pasta mostra o ícone e o nome da pasta, sem o texto do estado. O estado continua no ícone, na dica, no nome acessível e no popover.
+> 30. O nome do contador é **«Por completar»** (definitivo). Substitui «Por arrumar» e «Por nomear».
+> 31. O contador desaparece quando chega a 0. Nas páginas sem ano, conta o último ano escolhido ou, se não houver, o ano atual.
+> 32. O clique no contador abre o painel lateral com a lista.
+> 33. Na demonstração, «Importar extrato» usa um extrato de exemplo.
+> 34. O Ano aparece em todas as secções de Receitas (incluindo IRS) e de Contas. Na Visão geral, só em Ano.
+
+> **Decisão do dono (2026-12-16, barra de topo no cabeçalho H)**: prevalece sobre o que está abaixo dela.
+> 28. **A navegação da barra fica centrada.** Os itens novos não a podem tirar do centro. Se faltar espaço, «Importar extrato» e o contador juntam-se **num só botão com dois lados**, ao lado do indicador da pasta: o contador de um lado, «Importar extrato» do outro. Abaixo de 1100 px os dois lados mostram só ícones e o número. O contador chama-se «Por completar» (decisão 30).
+
+> **Decisão do dono (2026-12-16, cabeçalho híbrido «H»)**: prevalece sobre as anteriores, incluindo a 23 e a 24 onde houver conflito.
+> 27. **«Importar extrato» e o contador de movimentos por classificar saem do cabeçalho da página e passam para a barra de topo, ao lado do indicador da pasta**, visíveis em todas as páginas. «Por classificar» é um nome provisório, à espera da proposta do copywriter.
+>
+>     **No cabeçalho da página, o Ano é o único elemento condicional:** fica ao centro, com mais destaque, e só nas páginas que têm ano. O cabeçalho fica assim:
+>     - à esquerda, [‹ origem], `h1` e secções;
+>     - ao centro, o Ano;
+>     - à direita, a ação principal, a frescura, o Desfazer e «Ler o ficheiro outra vez».
+>
+>     As decisões 22 e 23 (posições fixas e nenhum espaço entre botões) e a IA-5 mantêm-se. Especificação: §2 e §5, e `painel.md` §3.7 da #187.
 
 ## 1. Arquitetura de informação
 
 | # | Página | Chave | Secções (chave › rótulo) | Ação principal |
 |---|---|---|---|---|
 | 1 | Visão geral | `dashboard` | `geral` Geral · `ano` Ano (decisão 9) | «Adicionar» (escolhe o tipo) |
-| 2 | Despesas | `despesas` | `tabela` Mês a mês · `analise` **Por categoria** | «Adicionar despesa»; secundária «Importar extrato» |
+| 2 | Despesas | `despesas` | `tabela` Mês a mês · `analise` **Por categoria** | «Adicionar despesa»; secundária «Importar extrato» (decisão 24) |
 | 3 | Receitas | `receitas` | `resumo` Resumo · `vencimentos` Vencimentos · `outras` Outras receitas · `irs` IRS (escondido no modo líquido) | «Adicionar receita»; secundária «Importar extrato» (nenhuma das duas aparece em `irs`) |
-| 4 | Contas | `contas` | `saldos` Saldos · `movimentos` Movimentos · `liquidacoes` Liquidações (decisão 11) | — (cada secção tem as suas ações; «Tirar dinheiro de uma conta» em Liquidações) |
+| 4 | Contas | `contas` | `saldos` Saldos · `movimentos` Movimentos · `saidas` Saídas (decisões 11 e 17) | — (cada secção tem as suas ações; «Tirar dinheiro de uma conta» em Saídas) |
 | 5 | **Planear** | `planear` | `objetivos` Objetivos · `simular` Simular · `autonomia` Autonomia | — (os Objetivos mantêm os seus botões dentro da página) |
 | — | Importar extrato (página de detalhe, fora da barra) | `extrato` | — | — (o fluxo tem os seus próprios passos) |
 | ⚙ | Definições | `definicoes` | Categorias · Contas e poupança · Pessoas · Vencimento · Tabelas de IRS · Projeção · Aparência (Tema e Animações) · mais tarde, `ficheiro` Ficheiro e cópias (DW-7, [ultimas-alteracoes.md](ultimas-alteracoes.md)) | — |
@@ -55,6 +92,7 @@
 | `#vencimentos` | `#receitas/vencimentos` | já existe |
 | `#receitas/*`, `#definicoes/*` | iguais | — |
 | `#contas` | `#contas/saldos` | **novo** (decisão 11) |
+| `#contas/liquidacoes` | `#contas/saidas` | **novo** (decisão 17) |
 | `#despesas`, `#despesas/analise` | iguais (a chave `analise` mantém-se e só muda o rótulo) | — |
 | `#extrato`, `?add=extrato` | `#extrato` (página de detalhe; `?add=extrato` passa a `#extrato`) | mantém-se; deixou de ser item da barra |
 | `#despesas/extrato` (só existiu durante a implementação da #173) | `#extrato` | **novo** |
@@ -76,13 +114,23 @@ As páginas de topo cabem num ecrã sem scroll. O que não cabe não se encolhe 
 | Movimento | Entra da direita com `transform: translateX` e `--motion-duration-enter`; com «Animações» Reduzidas, só opacidade | Igual às outras páginas (`movimento.md` #3) |
 | Fundo | O resto da página fica atrás de um véu (`backdrop`), sem scroll | — |
 
-**Página de detalhe na barra:** nenhum item da navegação fica com `aria-current`, e por isso a pílula não aparece. Antes do `h1`, na mesma linha do cabeçalho (decisão 13), há uma ligação «‹ Voltar a {página de origem}», que volta à página de onde a pessoa veio (Despesas, Receitas ou Visão geral). Se a pessoa chegou por um endereço direto, a ligação diz «‹ Voltar à Visão geral». O cabeçalho mostra o `h1` «Importar extrato», o Desfazer e o Atualizar, mas não mostra Ano nem ação principal.
+**Página de detalhe na barra:** nenhum item da navegação fica com `aria-current`, e por isso a pílula não aparece. Antes do `h1`, na mesma linha do cabeçalho (decisão 13), há uma ligação «‹ Voltar a {página de origem}», que volta à página de onde a pessoa veio (Despesas, Receitas ou Visão geral). Se a pessoa chegou por um endereço direto, a ligação diz «‹ Voltar à Visão geral». O cabeçalho mostra o `h1` «Importar extrato», o Desfazer e «Ler o ficheiro outra vez»; não há Ano nem ação principal, e os controlos da direita ficam no mesmo sítio (decisões 22 e 23).
 
 O painel lateral é um primitivo novo (`SidePanel`, sobre o `Dialog` do M2). Desenha-se e implementa-se na #187, quando a primeira página precisar dele.
 
 ## 2. A barra
 
-Ordem no DOM, que é também a ordem visual e a do Tab: **saltar para o conteúdo → marca → navegação (5) → indicador da pasta → [Descarregar ficheiro, só no modo limitado] → Definições**. É uma grelha de uma linha: `auto 1fr auto auto auto`, com a navegação centrada na coluna `1fr`.
+Ordem no DOM, que é também a ordem visual e a do Tab: **saltar para o conteúdo → marca → navegação (5) → [Por completar · N │ Importar extrato] → indicador da pasta → [Descarregar ficheiro, só no modo limitado] → Definições** (decisões 27 e 28). É uma grelha de três colunas, `minmax(0,1fr) auto minmax(0,1fr)`, com a **navegação centrada na barra**. A marca fica encostada à esquerda, e o resto encostado à direita.
+- **Botão de dois lados**, «Registar movimentos»:
+  - o contador fica do lado esquerdo, e quando chega a 0 desaparece sem mexer em nada;
+  - o divisor pertence ao lado do contador, para que o outro lado não mude de tamanho;
+  - o contador abre o painel lateral «Por completar»;
+  - «Importar extrato» (dica «Importar extrato do banco (PDF)», ícone de documento com seta a entrar) leva a `#extrato` e fica marcado como atual nessa página.
+- **Verificado na maqueta da #187**, a 12 larguras de 768 a 2560: a navegação fica centrada, nada se mexe quando o contador desaparece e não há sobreposições, também nos estados «Alterado fora da app» e modo limitado.
+- **A tabela abaixo muda para caber com a navegação centrada** (o ponto 3 é a decisão 29):
+  1. A navegação só mostra ícone e rótulo a partir de 1700 px (antes, a partir de 1440).
+  2. O botão de dois lados mostra ícones e número abaixo de 1920 px, o texto «Por completar» a partir de 1920 e os dois textos a partir de 2400.
+  3. **O indicador mostra o nome e só o ícone do estado entre 1100 e 1439 px** (máx. 200 px), e só o ícone abaixo de 900. O estado fica sempre no nome acessível e no popover. Entre 1440 e 1919 o máximo é 220 px, e a partir de 1920 é 270 px; os estados longos terminam em «…».
 
 | Largura | Marca | Navegação | Indicador | Descarregar (modo limitado) | Margem lateral |
 |---|---|---|---|---|---|
@@ -131,9 +179,38 @@ Usa o `Popover` (`popover="auto"`, `role="dialog"`). Fecha com Esc e com um cliq
 > Substituído pela decisão 13 (IA-5). O texto anterior (cabeçalho com descrição e ações que passavam à linha de baixo) deixa de valer.
 
 - **Uma só linha de 52 px** (`--size-pagebar`), não fixa, nas páginas de topo e nas de detalhe. Sem descrição.
-- **Ordem (DOM, visual e Tab):** [«‹ {origem}», só nas páginas de detalhe] · `h1` com o seletor de Ano colado («Despesas ‹ 2026 ›», só nas páginas anuais) · secções (sublinhado de 3 px e peso 800 na atual) · à direita: frescura («Despesas até 12 dez · atualizado às 14:05») · «Por arrumar · N» (Visão geral e páginas anuais) · Desfazer · Atualizar · [«Importar extrato», secundário, em Despesas › Mês a mês e Receitas › Resumo e Outras receitas] · ação principal.
-- **Quando falta largura** (abaixo de 1700 px): a frescura passa à forma curta («Até 12 dez · 14:05», com o texto completo na dica e no nome acessível) e «Importar extrato» passa a só ícone com dica. O `h1`, as secções e a ação principal nunca encolhem. Medido na maqueta da #187 a 1280, 1366, 1440, 1536, 1920 e 2560 px: cabe numa linha, sem sobreposições.
-- O Desfazer e o Atualizar são `IconButton`; quando não há nada para desfazer, o Desfazer fica `aria-disabled` e a dica diz porquê. A ação principal tem sempre ícone e texto.
+- **Três zonas (decisões 22, 23 e 27).** A ordem é a mesma no DOM, na vista e no Tab:
+  ```
+  | [‹ origem] h1 · secções |            ( ‹ 2026 › )            | [ação principal] frescura ↶ ⟳ |
+    esquerda, presa à margem   centro: o Ano, só onde há ano         direita, presa à margem
+  ```
+  - **Esquerda:** «‹ {origem}» (só nas páginas de detalhe), o `h1` e as secções. Começa sempre no mesmo x. Dentro de uma página as secções não se mexem, porque a largura em negrito da secção atual está reservada.
+  - **Centro:** o Ano, numa pílula de 40 px com contorno e «‹ 2026 ›» a 20 px e peso 800.
+    - Fica centrado **no cabeçalho**, por isso tem o mesmo x em todas as páginas que têm ano.
+    - Como está sozinho, quando falta não deixa nenhum espaço.
+    - O `h1` mantém o ano para leitores de ecrã.
+  - **Direita:**
+    - a ação principal (Visão geral, Despesas e Receitas, menos IRS), com a mesma caixa onde existe;
+    - a frescura («Despesas até 12 dez · ficheiro lido às 14:05», decisão 19);
+    - o Desfazer, sempre visível e desativado com o motivo quando não pode desfazer;
+    - «Ler o ficheiro outra vez».
+
+    O Desfazer, «Ler o ficheiro outra vez» e a frescura têm a mesma caixa em todas as páginas.
+  - **«Importar extrato» e o contador já não estão no cabeçalho:** estão na barra de topo (§2).
+  - **Abaixo de 1280 px (fallback):**
+    - o Ano passa para uma segunda linha, centrado;
+    - abaixo de 1100 px, a ação principal fica só com o «+» e as secções deslizam para o lado se não couberem.
+- **Quando falta largura** (abaixo de 1700 px), sempre igual em todas as páginas a essa largura:
+  - a frescura passa à forma curta («Até 12 dez · 14:05», com o texto completo na dica e no nome acessível);
+  - a ação principal e as secções ficam com menos padding.
+
+  O `h1`, as secções e a ação principal nunca encolhem nem saem. Medido na maqueta da #187 a 1280, 1366, 1440, 1536, 1920 e 2560 px: cabe numa linha, sem sobreposições. Os controlos persistentes e o Ano têm a mesma caixa em todas as páginas, e o Ano fica centrado no cabeçalho.
+- O Desfazer e «Ler o ficheiro outra vez» são `IconButton`. A ação principal tem sempre ícone e texto.
+- A **barra de topo** tem a mesma altura nas páginas de detalhe. Os **avisos** entram abaixo do cabeçalho, nunca acima.
+- **Cartões:** «Ver …» fica no canto superior direito. No paginador, «‹ ›» ficam presos à direita, com o texto do intervalo à esquerda, e um paginador que não é preciso desaparece todo.
+- **Painel lateral:** «Fechar» fica em cima à direita.
+- **Janelas:** a principal fica em último, à direita, com o «Cancelar» logo antes. Um botão condicional (por exemplo, «Remover acerto») vai para o lado esquerdo do rodapé, nunca entre os dois. Numa janela com tipos («Adicionar» da Visão geral), a janela fica ancorada em cima, com a altura do formulário mais alto e o rodapé preso ao fundo.
+- O que hoje muda de lugar na app, e o teste e2e proposto para o M4: `painel.md` §3.5 (#187).
 - **Definições:** a lista de secções fica à esquerda, dentro do conteúdo (não no cabeçalho), uma secção por ecrã.
 - Pormenores (frescura, painel lateral, páginas de detalhe, grelha): `painel.md` da #187.
 
@@ -142,7 +219,7 @@ Usa o `Popover` (`popover="auto"`, `role="dialog"`). Fecha com Esc e com um cliq
 - **Landmarks:** `<header>` (banner) com `<nav aria-label="Páginas">`; `<main id="main-content">`; secções em `<nav aria-label="Secções de {página}">`. O primeiro elemento focável é «Saltar para o conteúdo» (texto novo).
 - **Ligações reais:** todos os itens são `<a href>`, cada um é uma paragem do Tab e abre em separador novo. Não se usa roving tabindex. Depois de navegar, o foco vai para o `h1` (`focusHeading`, já existe).
 - **Forma, não só cor:** a página atual é uma pílula preenchida, a secção atual tem sublinhado de 4 px (`--space-1`) e peso 800 e as Definições ativas são um círculo preenchido. Com `forced-colors`, a pílula esconde-se e o item atual leva `Highlight` e um contorno de 2 px.
-- **Ordem do Tab a 1280 px:** saltar → marca → Visão geral → Despesas → Receitas → Contas → Planear → indicador → Definições → Ano → Desfazer → Atualizar → ação principal → secções.
+- **Ordem do Tab a 1280 px:** saltar → marca → Visão geral → Despesas → Receitas → Contas → Planear → Por completar → Importar extrato → indicador → Definições → [‹ origem] → secções → Ano → ação principal → Desfazer → Ler o ficheiro outra vez (a ordem visual, §2 e §5).
 - **Contraste** (tokens, WCAG 2.2, fundo da barra a 82 % no pior caso):
 
 | Par | Claro | Escuro | Mín. |
@@ -196,7 +273,7 @@ Sem JavaScript, ou antes da primeira medição, o item atual pinta o próprio fu
 
 ## 10. Impacto no código e nos testes e2e
 
-**Código:** `NAV` deixa de ter grupos; `Page` passa a `dashboard | despesas | receitas | contas | planear | extrato | definicoes`; `SUBS` ganha `planear` e `contas` (saldos, movimentos, liquidações), perde `dashboard.analise`, e `despesas.analise` passa a «Por categoria»; `extrato` sai de `NAV` mas continua em `PAGES`; `parseHash` ganha os redirecionamentos de `#objetivos`, `#despesas/extrato`, `#dashboard/analise` e `#contas`; `isYearly` inclui Contas e Visão geral › Ano; o cabeçalho perde a descrição e passa a uma linha (decisão 13); o `AlertsBanner` dá lugar a «Por arrumar · N»; o cabeçalho das Despesas e das Receitas ganha o botão secundário «Importar extrato»; `ADD_KINDS.dashboard` passa a ter todos os tipos e `ADD_LABEL` dá lugar aos rótulos explícitos; `Sidebar.tsx` dá lugar a `TopBar.tsx`; a `.storage-bar` sai da `FolderGate`; ícones novos `planear` e `download`, se ainda não existirem. A barra e as rotas entram **antes** do M4, para que cada página do M4 já nasça no cabeçalho definitivo.
+**Código:** `NAV` deixa de ter grupos; `Page` passa a `dashboard | despesas | receitas | contas | planear | extrato | definicoes`; `SUBS` ganha `planear` e `contas` (`saldos`, `movimentos`, `saidas`), perde `dashboard.analise`, e `despesas.analise` passa a «Por categoria»; `extrato` sai de `NAV` mas continua em `PAGES`; `parseHash` ganha os redirecionamentos de `#objetivos`, `#despesas/extrato`, `#dashboard/analise`, `#contas` e `#contas/liquidacoes`; `isYearly` inclui Contas e Visão geral › Ano; o cabeçalho perde a descrição e passa a uma linha (decisão 13); o `AlertsBanner` dá lugar ao contador «Por completar · N» e a «Importar extrato», num botão de dois lados na barra de topo (decisões 27 e 30); o cabeçalho ganha o Ano ao centro (decisão 34); `ADD_KINDS.dashboard` passa a ter todos os tipos e `ADD_LABEL` dá lugar aos rótulos explícitos; `Sidebar.tsx` dá lugar a `TopBar.tsx`; a `.storage-bar` sai da `FolderGate`; ícones novos `planear` e `download`, se ainda não existirem. A barra e as rotas entram **antes** do M4, para que cada página do M4 já nasça no cabeçalho definitivo.
 
 | Teste existente | Efeito |
 |---|---|
