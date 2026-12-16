@@ -1,4 +1,5 @@
 """Integration tests: the synthetic workbook always; the real one (data/data.xlsx) too when present."""
+import os
 from datetime import date
 from pathlib import Path
 
@@ -12,7 +13,12 @@ from tests.fixture_workbook import shared_path
 XLSX = shared_path()  # synthetic workbook (tests/fixture_workbook.py), never the real one
 
 REAL = Path(__file__).resolve().parents[2] / "data" / "data.xlsx"
-BOOKS = [pytest.param(XLSX, id="synthetic")] + ([pytest.param(REAL, id="real")] if REAL.exists() else [])
+# PDM_SKIP_REAL=1 turns the [real] cases off (shared screens, agents, recordings): they show as
+# skipped with this reason, so it is visible that the real workbook was not checked.
+SKIP_REAL = os.environ.get("PDM_SKIP_REAL", "").strip() == "1"
+_REAL_MARKS = [pytest.mark.skip(reason="PDM_SKIP_REAL=1: real workbook not checked")] if SKIP_REAL else []
+BOOKS = [pytest.param(XLSX, id="synthetic")] + (
+    [pytest.param(REAL, id="real", marks=_REAL_MARKS)] if REAL.exists() else [])
 
 
 @pytest.fixture(scope="module", params=BOOKS)
