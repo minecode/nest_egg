@@ -13,8 +13,9 @@ const themeIcon = (d: string) => (
 )
 const THEME_OPTIONS = OPTIONS.map(([k, l, d, tip]) => [k, l, themeIcon(d), tip] as const)
 
-/** Tema: Claro / Escuro / Sistema. A radio group with arrow keys (Segmented); in the sidebar only the
- *  icons show, with the name as a tooltip and for screen readers. */
+/** Tema: Claro / Escuro / Sistema. A radio group with arrow keys (Segmented), only in Definições ›
+ *  Aparência (#173: not in the top bar). With `labels={false}` only the icons show, with the name as
+ *  a tooltip and for screen readers. */
 export function ThemeSwitch({ pref, onChange, labels = false }: { pref: ThemePref; onChange: (p: ThemePref) => void; labels?: boolean }) {
   return <Segmented label="Tema" value={pref} onChange={onChange} options={THEME_OPTIONS} hideLabels={!labels} className="theme-switch" />
 }

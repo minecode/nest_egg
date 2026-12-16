@@ -1,15 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { api } from '../api'
-import { saveFile } from '../download'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { EngineClient, EngineLoad } from '../engine/client'
 import { loadPercent, preparingText } from '../preparing'
 import { Splash } from '../Splash'
 import { useToast } from '../toastContext'
 import { hasData, type FolderState, type FolderStore } from './folderStore'
-import { StorageIndicator } from './StorageIndicator'
-
-const PRIVACY = 'Os teus dados financeiros ficam guardados na pasta que escolheres e não são enviados para os servidores do Pé-de-meia.'
-const REMIND_AT_MIN = [3, 10]
+import { FolderContext, PRIVACY } from './folderContext'
 
 function useFolderState(store: FolderStore): FolderState {
   return useSyncExternalStore(store.subscribe, store.getState)
@@ -19,8 +14,8 @@ function useEngineLoad(engine: EngineClient): EngineLoad {
   return useSyncExternalStore(engine.subscribeLoad, engine.getLoad)
 }
 
-/** Worker mode: the entry screens until a folder (or a file, in limited mode) is open, then the app with
- *  the storage bar on top. Renders at once: the engine loads in the background (FE-3). */
+/** Worker mode: the entry screens until a folder (or a file, in limited mode) is open, then the app (the
+ *  top bar shows the storage indicator, from FolderContext). Renders at once: the engine loads in the background (FE-3). */
 export function FolderGate({ store, engine, children }: { store: FolderStore; engine: EngineClient; children: ReactNode }) {
   const state = useFolderState(store)
   const toast = useToast()
@@ -49,59 +44,28 @@ export function FolderGate({ store, engine, children }: { store: FolderStore; en
   // splash, phase 2: reading the remembered folder (a moment), same screen as before React
   if (state.status === 'checking') return <Splash engine={engine} />
   if (!hasData(state)) return <EntryScreen state={state} store={store} engine={engine} />
+  return <OpenFolder state={state} store={store}>{children}</OpenFolder>
+}
+
+/** A folder (or a file) is open: the app, with the folder's state in context for the top bar. */
+function OpenFolder({ state, store, children }: { state: Extract<FolderState, { ws: string }>; store: FolderStore; children: ReactNode }) {
+  const value = useMemo(() => ({ state, store }), [state, store])
   return (
-    <>
-      <StorageBar state={state} store={store} />
+    <FolderContext value={value}>
+      {state.status === 'limited' && state.demo && <DemoStrip store={store} />}
       {children}
-    </>
+    </FolderContext>
   )
 }
 
-// ---------------------------------------------------------------- the bar above the app
-function StorageBar({ state, store }: { state: Extract<FolderState, { ws: string }>; store: FolderStore }) {
-  const downloadCurrent = async () => {
-    try { saveFile(await api.downloadWorkspaceFile(state.ws)) } catch { /* the indicator already says what is wrong */ }
-  }
+// ---------------------------------------------------------------- above the app
+/** The demo strip sits above the top bar and scrolls away: the indicator already says «Dados de
+ *  exemplo» (proposal #173 §3). The indicator itself is in the top bar (App, shell chunk). */
+function DemoStrip({ store }: { store: FolderStore }) {
   return (
-    <div className="storage-bar">
-      <div className="storage-bar-row">
-        {state.status === 'limited' && state.demo && (
-          <p className="storage-banner" role="status">
-            <span>Estás a ver dados de exemplo. Nada é guardado.</span>
-            <button type="button" className="link" onClick={() => void store.leaveDemo()}>Começar com os meus dados</button>
-          </p>
-        )}
-        {state.status === 'locked-elsewhere' && (
-          <p className="storage-banner storage-banner-warning">
-            <span>Esta pasta está aberta noutra janela. Só uma pode guardar de cada vez.</span>
-            <button type="button" onClick={() => void store.useHere()}>Usar aqui</button>
-          </p>
-        )}
-        {state.status === 'limited' && !state.demo && <LimitedReminder state={state} store={store} />}
-        <span className="storage-bar-spacer" />
-        {state.status === 'limited' && !state.demo && (
-          <button type="button" className="primary" onClick={() => store.download()}>Descarregar ficheiro</button>
-        )}
-        <StorageIndicator state={state} store={store} onDownload={downloadCurrent} privacy={PRIVACY} />
-      </div>
-    </div>
-  )
-}
-
-/** "Tens 3 alterações por descarregar" at 3 and 10 minutes after the first change not downloaded (§5.4). */
-function LimitedReminder({ state, store }: { state: Extract<FolderState, { status: 'limited' }>; store: FolderStore }) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (state.firstDirtyAt == null) return
-    const timers = REMIND_AT_MIN.map((m) => setTimeout(() => setNow(Date.now()), Math.max(0, state.firstDirtyAt! + m * 60_000 - Date.now())))
-    return () => timers.forEach(clearTimeout)
-  }, [state.firstDirtyAt])
-  if (state.firstDirtyAt == null || now - state.firstDirtyAt < REMIND_AT_MIN[0] * 60_000) return null
-  const n = state.dirty
-  return (
-    <p className="storage-banner storage-banner-warning" role="status">
-      <span>Tens {n} {n === 1 ? 'alteração' : 'alterações'} por descarregar.</span>
-      <button type="button" onClick={() => store.download()}>Descarregar ficheiro</button>
+    <p className="storage-demo" role="status">
+      <span>Estás a ver dados de exemplo. Nada é guardado.</span>
+      <button type="button" className="link" onClick={() => void store.leaveDemo()}>Começar com os meus dados</button>
     </p>
   )
 }

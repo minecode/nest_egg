@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isYearly, parseHash, routeHash, subsFor } from './routing'
+import { addActionFor, canonicalHash, isYearly, NAV, PAGES, parseHash, routeHash, showsStatementLink, subsFor, SUBS } from './routing'
 
 describe('parseHash', () => {
   it('defaults to the dashboard and its first sub-page', () => {
@@ -20,13 +20,22 @@ describe('parseHash', () => {
 
   it('gives pages without sub-pages an empty sub', () => {
     expect(parseHash('#contas')).toEqual({ page: 'contas', sub: '' })
-    expect(parseHash('#extrato/whatever')).toEqual({ page: 'extrato', sub: '' })
+    expect(parseHash('#contas/whatever')).toEqual({ page: 'contas', sub: '' })
   })
 
   it('redirects old links', () => {
-    expect(parseHash('#patrimonio')).toEqual({ page: 'dashboard', sub: '' })
+    // #patrimonio used to land on the dashboard with no section, so no section link was current
+    expect(parseHash('#patrimonio')).toEqual({ page: 'dashboard', sub: 'geral' })
     expect(parseHash('#dashboard/resumo')).toEqual({ page: 'dashboard', sub: 'geral' })
     expect(parseHash('#vencimentos')).toEqual({ page: 'receitas', sub: 'vencimentos' })
+  })
+
+  it('redirects the pages that moved in the top bar (#173); the statement import is its own page', () => {
+    expect(parseHash('#extrato')).toEqual({ page: 'extrato', sub: '' })
+    expect(parseHash('#extrato/whatever')).toEqual({ page: 'extrato', sub: '' })
+    expect(parseHash('#despesas/extrato')).toEqual({ page: 'extrato', sub: '' })
+    expect(parseHash('#objetivos')).toEqual({ page: 'planear', sub: 'objetivos' })
+    expect(parseHash('#planear/autonomia')).toEqual({ page: 'planear', sub: 'autonomia' })
   })
 })
 
@@ -38,7 +47,7 @@ describe('routeHash', () => {
   })
 
   it('round-trips through parseHash', () => {
-    for (const hash of ['#receitas/vencimentos', '#definicoes/aparencia', '#objetivos', '#despesas']) {
+    for (const hash of ['#receitas/vencimentos', '#definicoes/aparencia', '#planear', '#planear/simular', '#despesas', '#extrato']) {
       expect(routeHash(parseHash(hash))).toBe(hash)
     }
   })
@@ -65,5 +74,48 @@ describe('subsFor (salary mode)', () => {
   it('gross mode keeps them', () => {
     expect(keys('receitas', 'bruto')).toContain('irs')
     expect(keys('definicoes', 'bruto')).toContain('irs')
+  })
+})
+
+describe('canonicalHash (old links shown under their new address)', () => {
+  it('maps old and non-canonical hashes', () => {
+    expect(canonicalHash('#despesas/extrato')).toBe('#extrato')
+    expect(canonicalHash('#extrato/whatever')).toBe('#extrato')
+    expect(canonicalHash('#objetivos')).toBe('#planear')
+    expect(canonicalHash('#planear/objetivos')).toBe('#planear')
+    expect(canonicalHash('#patrimonio')).toBe('#dashboard')
+    expect(canonicalHash('#vencimentos')).toBe('#receitas/vencimentos')
+  })
+  it('leaves canonical and empty hashes alone', () => {
+    for (const h of ['', '#', '#dashboard', '#despesas/analise', '#planear/autonomia', '#extrato']) expect(canonicalHash(h)).toBeNull()
+  })
+})
+
+describe('the top bar pages (#173, owner decisions 2026-12-16)', () => {
+  it('five pages in order; Definições and the statement page apart (not in the bar)', () => {
+    expect(NAV.map((n) => n.label)).toEqual(['Visão geral', 'Despesas', 'Receitas', 'Contas', 'Planear'])
+    expect(PAGES).toEqual(['dashboard', 'despesas', 'receitas', 'contas', 'planear', 'definicoes', 'extrato'])
+  })
+  it('sections: Despesas › Mês a mês, Por categoria; Planear › Objetivos, Simular, Autonomia', () => {
+    expect(SUBS.despesas).toEqual([['tabela', 'Mês a mês'], ['analise', 'Por categoria']])
+    expect(SUBS.planear?.map(([, l]) => l)).toEqual(['Objetivos', 'Simular', 'Autonomia'])
+  })
+  it('no year selector in the statement import nor in Planear', () => {
+    expect(isYearly('extrato', '')).toBe(false)
+    expect(isYearly('despesas', 'analise')).toBe(true)
+    expect(isYearly('planear', 'objetivos')).toBe(false)
+  })
+  it('explicit add buttons (none in IRS nor on the statement page); the statement link in Despesas and Receitas', () => {
+    expect(addActionFor('despesas', 'tabela')).toEqual({ label: 'Adicionar despesa', kinds: ['despesa'] })
+    expect(addActionFor('receitas', 'resumo')).toEqual({ label: 'Adicionar receita', kinds: ['salario', 'outra'] })
+    expect(addActionFor('dashboard', 'geral')).toEqual({ label: 'Adicionar', kinds: ['despesa', 'salario', 'outra', 'evento'] })
+    expect(addActionFor('extrato', '')).toBeUndefined()
+    expect(PAGES.filter((p) => showsStatementLink(p, 'resumo'))).toEqual(['despesas', 'receitas'])
+    // IRS has no add action, nor the statement link (review P3-1)
+    expect(showsStatementLink('receitas', 'irs')).toBe(false)
+    expect(showsStatementLink('despesas', 'analise')).toBe(true)
+    expect(addActionFor('receitas', 'irs')).toBeUndefined()
+    expect(addActionFor('planear', 'objetivos')).toBeUndefined()
+    expect(addActionFor('contas', '')).toBeUndefined()
   })
 })

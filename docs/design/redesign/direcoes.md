@@ -14,6 +14,8 @@
 > - Em B, o gradiente atrás dos valores **não pode parecer app de investimento/cripto**: suavizado (ver §10).
 > A secção §5 mantém a recomendação original (A) como registo; a decisão e o que mudou estão em **§10**.
 
+> **Decisões do dono do produto (2026-12-16), barra de topo (#173)**: prevalecem sobre o protótipo B e sobre o resto deste documento. A navegação de `direcao-b.html` (Visão geral · Objetivos · Receitas · Despesas · Contas · Definições, todas na pílula) foi substituída por **Visão geral · Despesas · Receitas · Contas · Planear**, com as Definições num ícone no fim da barra. O tema não aparece na barra: muda-se só em Definições › Aparência. A barra tem sempre uma linha e só mostra ícones abaixo de 1100 px. O protótipo B continua a ser a referência visual (pílula, indicador, cartões). A estrutura e a barra estão em [barra-topo.md](barra-topo.md) e [barra-topo.html](barra-topo.html).
+
 ---
 
 ## 0. Como experimentar os protótipos
@@ -188,7 +190,7 @@ Não verificado (fica para a implementação): leitores de ecrã reais (VoiceOve
 ## 7. Regras comuns às três (não dependem da direção escolhida)
 
 - **Nunca só cor:** valores negativos com `−` (U+2212), positivos com `+`; estados da pasta com ícone + texto; coluna do mês atual com a etiqueta "este mês"; erros de campo com ícone "!" e texto; "Extraordinária" é uma etiqueta com texto.
-- **Indicador de estado sempre visível** (barra lateral em A, barra de topo em B e C), com popover (API `popover` nativa: Esc e clique fora fecham) e a frase curta de privacidade. Erros (`Erro ao guardar`, `Sem acesso à pasta`) são persistentes, ganham contorno de 2 px e fundo de erro, e são anunciados com `role="alert"`; os restantes com `aria-live="polite"`. Nos estados que bloqueiam escrita, o botão "Adicionar despesa" fica `aria-disabled` e mostra o motivo por baixo.
+- **Indicador de estado sempre visível** (barra lateral em A, barra de topo em B e C; em B a barra fica fixa no topo e o popover passa a incluir a troca de pasta, ver [barra-topo.md](barra-topo.md) §3–4), com popover (API `popover` nativa: Esc e clique fora fecham) e a frase curta de privacidade. Erros (`Erro ao guardar`, `Sem acesso à pasta`) são persistentes, ganham contorno de 2 px e fundo de erro, e são anunciados com `role="alert"`; os restantes com `aria-live="polite"`. Nos estados que bloqueiam escrita, o botão "Adicionar despesa" fica `aria-disabled` e mostra o motivo por baixo.
 - **Teclado:** grelha com *roving tabindex* (um só `Tab` para entrar, setas para mover, `Home`/`End`, `Enter` para adicionar); gráfico focável como `slider` com setas; diálogo modal nativo (`<dialog>` com foco preso, Esc fecha, foco volta ao elemento que o abriu); `Ctrl`+`Z` desfaz a última ação enquanto o toast está visível.
 - **Gráfico:** uma série (não precisa de legenda), resumo em texto ("Subiu de … para …"), tooltip com rato e teclado, e **tabela equivalente** a um clique.
 - **Números:** `Intl` pt-PT com agrupamento sempre, `tabular-nums`, sinal tipográfico; nunca animar números dentro de campos nem enquanto o elemento tem foco (ver [movimento.md](movimento.md)).

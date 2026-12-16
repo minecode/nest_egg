@@ -9,8 +9,11 @@ import { ExtrasList } from './SalaryExtras'
 import { StatementImport } from './Statement'
 import { ErrorText, Field, Modal, Segmented } from './ui'
 
+/** The statement import page (routing.ts) */
+const STATEMENT_HREF = '#extrato'
+
 export type Kind = 'despesa' | 'extrato' | 'salario' | 'outra' | 'evento'
-const KIND_LABEL: Record<Kind, string> = { despesa: 'Despesa', extrato: 'Importar extrato', salario: 'Vencimento', outra: 'Outra receita', evento: 'Evento' }
+const KIND_LABEL: Record<Kind, string> = { despesa: 'Despesa', extrato: 'Importar extrato', salario: 'Vencimento', outra: 'Outra receita', evento: 'Acontecimento' }
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 
 function useDebounced<T>(value: T, ms = 300) {
@@ -30,9 +33,11 @@ function num(text: string): number | null {
 
 /** `initialYear`/`initialMonth` are an explicit choice (editing a payslip of the year on screen);
  *  otherwise a new entry goes to the current month of the current year (defaultEntryPeriod). */
-export function AddEntryDialog({ ws, meta, initialYear, kinds, initialKind, initialMonth, initialPerson, onClose, onDone }: {
+export function AddEntryDialog({ ws, meta, initialYear, kinds, initialKind, initialMonth, initialPerson, onClose, onDone, onImportStatement }: {
   ws: string; meta: Meta; initialYear?: number; kinds: Kind[]; initialKind?: Kind; initialMonth?: number; initialPerson?: number
   onClose: () => void; onDone: (message: string) => void
+  /** Visão geral: «Importar extrato» next to the type choice; it opens the statement page (#extrato) */
+  onImportStatement?: () => void
 }) {
   const [start] = useState(() => defaultEntryPeriod(meta.today, meta.years, { year: initialYear, month: initialMonth }))
   const [kind, setKind] = useState<Kind>(initialKind && kinds.includes(initialKind) ? initialKind : kinds[0])
@@ -50,6 +55,16 @@ export function AddEntryDialog({ ws, meta, initialYear, kinds, initialKind, init
   return (
     <Modal title={initialPerson != null ? 'Editar vencimento' : 'Adicionar'} onClose={onClose} size={kind === 'extrato' ? 'xl' : 'md'}>
       {kinds.length > 1 && <Segmented<Kind> value={kind} onChange={setKind} options={kinds.map((k) => [k, KIND_LABEL[k]])} />}
+      {onImportStatement && (
+        <p className="add-entry-statement">
+          <a href={STATEMENT_HREF} onClick={(e) => {
+            if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+            e.preventDefault()
+            onClose()
+            onImportStatement()
+          }}>Importar extrato</a>
+        </p>
+      )}
       {kind === 'extrato' && <div style={{ marginTop: 14 }}><StatementImport ws={ws} onDone={(msg) => { onDone(msg); onClose() }} /></div>}
       {kind !== 'extrato' && <div className="row-2" style={{ marginTop: 14 }}>
         <Field label="Ano">
@@ -402,15 +417,15 @@ function EventForm({ ws, year, month, onDone }: { ws: string; year: number; mont
   const [text, setText] = useState('')
   const m = useMutation({
     mutationFn: () => api.setEvent(ws, { year, month, text }),
-    onSuccess: (r) => onDone(text ? `Evento “${text}” em ${MONTH_SHORT[month - 1]} ${year}` : `Evento de ${MONTH_SHORT[month - 1]} ${year} removido`, r),
+    onSuccess: (r) => onDone(text ? `Acontecimento «${text}» em ${MONTH_SHORT[month - 1]} ${year}` : `Acontecimento de ${MONTH_SHORT[month - 1]} ${year} removido`, r),
   })
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); m.mutate() }}>
-      <Field label="Evento" hint="Grava na coluna “Eventos” do Sumário; aparece nos gráficos. Deixa vazio para remover.">
+      <Field label="Acontecimento" hint="Aparece nos gráficos. Deixa vazio para remover.">
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="ex.: Casamento, Carro novo" autoFocus data-autofocus />
       </Field>
       <ErrorText error={m.error} />
-      <div className="form-actions"><button type="submit" className="primary" disabled={m.isPending}>Gravar evento</button></div>
+      <div className="form-actions"><button type="submit" className="primary" disabled={m.isPending}>Gravar acontecimento</button></div>
     </form>
   )
 }

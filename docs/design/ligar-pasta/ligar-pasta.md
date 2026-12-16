@@ -5,6 +5,12 @@
 > Texto: [glossário](../glossario.md), [voz](../voz.md), [mensagens](../mensagens.md), [privacidade](../privacidade.md) (§6 priming e §7 estados, que este documento **substitui na parte visual** e completa). Coerente com [../redesign/direcao-b.html](../redesign/direcao-b.html) e [../redesign/ultimas-alteracoes.md](../redesign/ultimas-alteracoes.md).
 > Critério de sucesso (plano, DW-3): **≥ 4 em 5** pessoas de teste ligam uma pasta sem ajuda **e** sabem dizer onde estão os dados.
 
+> **Decisões do dono do produto (2026-12-16), barra de topo (#173, #175)**: prevalecem sobre o resto deste documento. Detalhe em [../redesign/barra-topo.md](../redesign/barra-topo.md) §2–4.
+> - O indicador passa a viver na **barra de topo fixa** (`position: sticky`), sempre visível, e deixa a faixa própria da `FolderGate`. **Nunca fica só com o ícone**: mostra sempre o nome da pasta e o rótulo do estado, cortados com «…» quando não cabem.
+> - O **popover** ganha os **nomes das pessoas** da casa por baixo do nome da pasta (a linha desaparece quando não há pessoas) e a secção **«Mudar de pasta»**, com as pastas recentes (a atual marcada como «aberta») e «Escolher outra pasta». Na demonstração e no modo limitado essa secção não aparece. Com alterações por guardar, mudar de pasta pede confirmação com o `Confirm`, nunca com `confirm()`.
+> - Modo limitado (§5): **«Descarregar ficheiro»** fica na barra, mas abaixo de 1280 px mostra só o ícone, com o nome acessível e uma dica visível.
+> - Demonstração (§2 [D]): a faixa fica **acima** da barra e sai com o scroll. O indicador continua a dizer «Dados de exemplo».
+
 ## 0. Factos em que assenta
 
 | Facto | Consequência |
@@ -39,7 +45,7 @@ Abrir o Pé-de-meia
 - Nota pequena: "Se a pasta estiver no OneDrive, iCloud ou Google Drive, esse serviço também guarda uma cópia."
 - Enquanto o motor carrega: o botão primário funciona (o seletor não precisa do motor); depois de escolher, aparece "A preparar a app…" com progresso.
 
-**[D] Demonstração** — dados inventados de uma casa de exemplo, em memória, sem pasta. Faixa permanente no topo: "Estás a ver dados de exemplo. Nada é guardado. **[Começar com os meus dados]**". O indicador mostra **Dados de exemplo** (neutro). Fechar o separador não pergunta nada.
+**[D] Demonstração** — dados inventados de uma casa de exemplo, em memória, sem pasta. Faixa permanente no topo, **acima da barra, que sai com o scroll** (2026-12-16): "Estás a ver dados de exemplo. Nada é guardado. **[Começar com os meus dados]**". O indicador mostra **Dados de exemplo** (neutro). Fechar o separador não pergunta nada.
 
 **Seletor do navegador** (não controlamos). Resultados possíveis:
 
@@ -83,7 +89,7 @@ Depois de 3a/3b: entra na app com o estado **Guardado agora mesmo** e um toast �
 
 1. **[L0] Explicação** (antes de entrar): "Neste navegador, o Pé-de-meia funciona em modo limitado. Podes abrir o teu ficheiro e fazer alterações, mas no fim tens de o **descarregar** para não as perderes. As cópias de segurança automáticas não funcionam. Para guardar diretamente na tua pasta, usa o Chrome ou o Edge num computador." [**Continuar em modo limitado**] [Como instalar o Chrome] [Ver os dados de exemplo]
 2. **[L1] Abrir**: [**Abrir ficheiro de dados**] (seletor de ficheiro `.xlsx`) · [Começar um ficheiro novo] · [Ver os dados de exemplo].
-3. **Na app**: indicador **Modo limitado · tudo descarregado** (neutro) → depois da 1.ª alteração **Modo limitado · 3 alterações por descarregar** (aviso, persistente) + botão **Descarregar ficheiro** sempre visível na barra de topo. O ficheiro descarregado tem o mesmo nome (`data.xlsx`); o navegador pode juntar "(1)" — a ajuda diz para substituir o antigo.
+3. **Na app**: indicador **Modo limitado · tudo descarregado** (neutro) → depois da 1.ª alteração **Modo limitado · 3 alterações por descarregar** (aviso, persistente) + botão **Descarregar ficheiro** sempre visível na barra de topo (abaixo de 1280 px só com o ícone, o nome acessível e uma dica visível; 2026-12-16). O ficheiro descarregado tem o mesmo nome (`data.xlsx`); o navegador pode juntar "(1)" — a ajuda diz para substituir o antigo.
 4. **Fechar o separador com alterações por descarregar**: `beforeunload` mostra a **pergunta genérica do navegador** ("Sair do site? As alterações que fizeste podem não ser guardadas.") — o texto não é personalizável. Por isso avisamos **antes**: aos 3 e aos 10 minutos sem descarregar, faixa "Tens 3 alterações por descarregar. [Descarregar ficheiro]"; e o indicador passa a **erro** se a pessoa tentar sair com alterações. Sem alterações por descarregar, fechar não pergunta nada.
 5. Se a pessoa sair na mesma: as alterações perdem-se (não há cópia). Na próxima visita não há nada a recuperar — dizer isto em L0 ("no fim tens de o descarregar").
 
@@ -93,7 +99,7 @@ Depois de 3a/3b: entra na app com o estado **Guardado agora mesmo** e um toast �
 
 ## 7. Tabela de estados do indicador
 
-Indicador = botão no topo (pílula em B) com **ícone + nome da pasta + rótulo curto**; abre um popover (estado, detalhe, ações, 3 últimas alterações, frase curta de privacidade). Cor nunca é o único sinal. Tokens de B ([tokens-proposta.md](../redesign/tokens-proposta.md)).
+Indicador = botão na **barra de topo fixa** (pílula em B), sempre visível e **nunca só com o ícone**, com **ícone + nome da pasta + rótulo curto**. Abre um popover com, por esta ordem: nome da pasta e nomes das pessoas; estado, detalhe e ações; as 3 últimas alterações; «Mudar de pasta» (pastas recentes e «Escolher outra pasta», sem esta secção na demonstração e no modo limitado, com `Confirm` quando há alterações por guardar); a frase curta de privacidade (2026-12-16, [../redesign/barra-topo.md](../redesign/barra-topo.md) §3–4). Cor nunca é o único sinal. Tokens de B ([tokens-proposta.md](../redesign/tokens-proposta.md)).
 
 **Tons** (como em `direcao-b.html`):
 - **ok** — ícone `--color-positive` sobre `--color-positive-soft`; contorno `--color-border`.

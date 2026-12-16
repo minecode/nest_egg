@@ -4,6 +4,8 @@
 > Cada nome corresponde 1:1 a uma propriedade CSS (`--color-surface-raised`) e a um caminho em `tokens.json` (`color.surface-raised`; ver §9). Os valores são os de `direcao-b.html`: as tabelas de cor foram **geradas a partir do próprio protótipo** por script, para não haver diferenças.
 > Convenção: `--{categoria}-{papel}[-{variante}]`. Os componentes usam só papéis (nunca hex). Tema em `html[data-theme="light|dark"]`; movimento em `html[data-motion="full|reduced"]`; ambos são preferências **deste dispositivo** (Definições › Aparência neste computador), guardadas no navegador e não no ficheiro de dados. Por omissão: **Sistema**.
 > **Alterações de 2026-12-16 (revisão de design do M3):** novo `--color-on-brand` (`#FFFFFF` nos dois temas: moedas do logótipo sobre o gradiente `brand-*`); `--motion-duration-page` passa de 300ms para **250ms**; novo `--motion-duration-chart` (**400ms**: entrada dos gráficos do Recharts). Prevalecem sobre o resto do texto.
+> **Alterações de 2026-12-16 (barra de topo, #173, [barra-topo.md](barra-topo.md)):** novo `--size-topbar` (**68px**: altura da barra fixa, `scroll-padding-top` e `top` das listas coladas). Mantém-se a regra de `--breakpoint-compact` (navegação só com ícones abaixo de 1100 px), agora detalhada: o rótulo fica no DOM como texto visualmente escondido (não `aria-label`), cada ícone tem uma dica visível com o rato e o foco, e a página atual distingue-se pela pílula preenchida e por `aria-current`. A barra tem sempre uma linha. Prevalecem sobre o resto do texto.
+> **Alteração de 2026-12-16 (decisão do dono, #173):** novos `--breakpoint-wide` (**1280px**) e `--breakpoint-xwide` (**1440px**), que substituem as constantes locais da `TopBar` de [barra-topo.md](barra-topo.md) §9. As media queries não leem propriedades CSS, por isso o CSS repete o valor ao lado do nome do token.
 
 ## 1. Cor
 
@@ -229,7 +231,10 @@ Pesos: 500 (texto), 600 (rótulos de linha), 700 (botões, números), 800 (títu
 | `--pad-hero` | 30px | interior do cartão de destaque |
 | `--pad-page-x` | 32px | margem lateral da página |
 | `--breakpoint-min` | 768px | abaixo: mensagem + demonstração (decisão de produto) |
-| `--breakpoint-compact` | 1100px | destaque em 2 colunas; navegação só com ícones (com `aria-label`); Definições numa coluna |
+| `--breakpoint-compact` | 1100px | destaque em 2 colunas; navegação só com ícones (nome em texto visualmente escondido + dica visível; ver [barra-topo.md](barra-topo.md) §2); Definições numa coluna |
+| `--breakpoint-wide` | 1280px | barra de topo: nome do produto junto do logótipo e «Descarregar ficheiro» com texto ([barra-topo.md](barra-topo.md) §2). Decisão do dono, 2026-12-16 |
+| `--breakpoint-xwide` | 1440px | barra de topo: ícones ao lado dos rótulos das páginas ([barra-topo.md](barra-topo.md) §2). Decisão do dono, 2026-12-16 |
+| `--size-topbar` | 68px | altura da barra de topo fixa; `scroll-padding-top` (com `--space-4`) e `top` das listas coladas |
 
 ## 4. Raios
 

@@ -55,7 +55,7 @@ export function indicatorView(s: FolderState, now: number): IndicatorView | null
     case 'read-only':
       return { label: 'Só leitura', tone: 'warning', icon: 'eye', announce: 'polite', title: 'Só leitura', detail: 'Podes ver e descarregar tudo, mas não fazer alterações.' }
     case 'limited':
-      if (s.demo) return { label: 'Dados de exemplo', tone: 'neutral', icon: 'folder', announce: 'none', title: 'Estás a ver dados de exemplo.', detail: 'Nada é guardado.' }
+      if (s.demo) return { label: 'Nada é guardado', tone: 'neutral', icon: 'folder', announce: 'none', title: 'Estás a ver dados de exemplo.', detail: 'Nada é guardado.' }
       if (s.dirty === 0) return { label: 'Modo limitado · tudo descarregado', tone: 'neutral', icon: 'download', announce: 'polite', title: 'Modo limitado', detail: 'As alterações ficam só nesta janela até descarregares o ficheiro.' }
       return {
         label: `Modo limitado · ${alteracoes(s.dirty)} por descarregar`, tone: s.leaving ? 'error' : 'warning', icon: 'download',
@@ -70,3 +70,13 @@ export function indicatorView(s: FolderState, now: number): IndicatorView | null
       return null
   }
 }
+
+const LIST = new Intl.ListFormat('pt-PT', { type: 'conjunction' })
+/** «Ana», «Ana e Bruno», «Ana, Bruno e Carla». */
+export const peopleText = (people: string[]) => LIST.format(people)
+
+export const STORAGE_HINT = 'Estado da pasta. Carrega para ver os detalhes ou mudar de pasta.'
+
+/** Changes that would be lost by leaving this folder: the last save failed, or access to the folder
+ *  was lost (what was not saved yet stays only in this window). */
+export const hasUnsaved = (s: FolderState) => (s.status === 'ready' && s.save.state === 'failed') || s.status === 'lost'

@@ -151,6 +151,7 @@
   --size-control: 44px;
   --size-control-sm: 36px;
   --size-nav-item: 40px;
+  --size-topbar: 68px;
   --size-cell: 40px;
   --size-icon: 20px;
   --size-illustration: 160px 120px;
@@ -161,6 +162,8 @@
   --pad-page-x: 32px;
   --breakpoint-min: 768px;
   --breakpoint-compact: 1100px;
+  --breakpoint-wide: 1280px;
+  --breakpoint-xwide: 1440px;
   --radius-control: var(--p-radius-14);
   --radius-card: var(--p-radius-28);
   --radius-pill: var(--p-radius-full);

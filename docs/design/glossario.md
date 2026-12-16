@@ -61,6 +61,9 @@ Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o
 | Versão da app | **versão** ("versão 2027.01.3") | build, release, hash | — | — |
 | Recalcular | *(não dizer)* — o resultado aparece | fórmulas recalculadas, recalcular a folha, reprocessar | — | — |
 | Recarregar dados | **Ler o ficheiro outra vez** | Atualizar, refresh | — | — |
+| Página de planeamento | **Planear** (Objetivos · Simular · Autonomia) | Planeamento, Futuro, Metas | Objetivos, simulações e quanto tempo dura o teu dinheiro. | — |
+| Meses cobertos sem receitas | **Autonomia** | runway, fundo de emergência (como nome da secção), sobrevivência | Durante quantos meses consegues pagar as despesas habituais se deixares de ter receitas. | Dica |
+| Secção ainda não feita | **Em preparação** (etiqueta) | Em breve, Brevemente, Beta, Disponível a… (sem datas prometidas) | Ainda não está disponível; mostra um estado vazio honesto. | — |
 
 ## 3. Dinheiro do dia a dia
 

@@ -4,43 +4,69 @@ import type { AlertTarget } from './AlertsBanner'
 import type { IconName } from './Brand'
 import { motionIsFull } from './motion'
 
-/** Hash routing: `#page` or `#page/sub`. The table of pages lives here so App only lays them out. */
-export type Page = 'dashboard' | 'objetivos' | 'receitas' | 'despesas' | 'contas' | 'extrato' | 'definicoes'
+/** Hash routing: `#page` or `#page/sub`. The table of pages lives here so App only lays them out.
+ *  Top bar (#173): five pages in this order, then Definições as a gear at the end of the bar.
+ *  `extrato` is a detail page outside the bar (statements bring expenses and incomes; owner decision
+ *  2026-12-16): reached from the add dialog of Visão geral and from Despesas and Receitas. */
+export type Page = 'dashboard' | 'despesas' | 'receitas' | 'contas' | 'planear' | 'definicoes' | 'extrato'
 export type Route = { page: Page; sub: string }
 type NavItem = { page: Page; label: string; icon: IconName }
 
-export const NAV: { title?: string; items: NavItem[] }[] = [
-  { items: [{ page: 'dashboard', label: 'Visão geral', icon: 'dashboard' }, { page: 'objetivos', label: 'Objetivos', icon: 'objetivos' }] },
-  { title: 'Dinheiro', items: [
-    { page: 'receitas', label: 'Receitas', icon: 'receitas' },
-    { page: 'despesas', label: 'Despesas', icon: 'despesas' },
-    { page: 'contas', label: 'Contas', icon: 'contas' },
-  ] },
-  { title: 'Ferramentas', items: [{ page: 'extrato', label: 'Importar extrato', icon: 'extrato' }] },
+export const NAV: NavItem[] = [
+  { page: 'dashboard', label: 'Visão geral', icon: 'dashboard' },
+  { page: 'despesas', label: 'Despesas', icon: 'despesas' },
+  { page: 'receitas', label: 'Receitas', icon: 'receitas' },
+  { page: 'contas', label: 'Contas', icon: 'contas' },
+  { page: 'planear', label: 'Planear', icon: 'planear' },
 ]
-export const PAGES: Page[] = ['dashboard', 'objetivos', 'receitas', 'despesas', 'contas', 'extrato', 'definicoes']
+export const SETTINGS_LABEL = 'Definições'
+export const PAGES: Page[] = [...NAV.map((n) => n.page), 'definicoes', 'extrato']
 
 /** Sub-pages, shown as tabs under the page title. The first is the default. */
 export const SUBS: Partial<Record<Page, [string, string][]>> = {
   dashboard: [['geral', 'Geral'], ['ano', 'Ano'], ['analise', 'Análise']],
+  despesas: [['tabela', 'Mês a mês'], ['analise', 'Por categoria']],
   receitas: [['resumo', 'Resumo'], ['vencimentos', 'Vencimentos'], ['outras', 'Outras receitas'], ['irs', 'IRS']],
-  despesas: [['tabela', 'Mês a mês'], ['analise', 'Análise']],
+  planear: [['objetivos', 'Objetivos'], ['simular', 'Simular'], ['autonomia', 'Autonomia']],
   definicoes: [['categorias', 'Categorias'], ['contas', 'Contas e poupança'], ['pessoas', 'Pessoas'], ['vencimento', 'Vencimento'], ['irs', 'Tabelas de IRS'], ['projecao', 'Projeção'], ['aparencia', 'Aparência']],
 }
 export const TITLES: Record<Page, [string, string]> = {
   dashboard: ['Visão geral', 'Onde está o dinheiro, como evoluiu e o ano em números.'],
-  objetivos: ['Objetivos', 'Metas de património com a data e o caminho para lá chegar.'],
-  receitas: ['Receitas', 'Vencimentos, outras receitas e o IRS de cada mês.'],
   despesas: ['Despesas', 'As despesas do agregado, categoria a categoria.'],
+  receitas: ['Receitas', 'Vencimentos, outras receitas e o IRS de cada mês.'],
   contas: ['Contas', 'Saldos, reforços e rendimentos de cada conta.'],
-  extrato: ['Importar extrato', 'Lê o PDF do banco, compara-o com a folha e lança o que falta.'],
+  planear: ['Planear', 'Objetivos, simulações e quanto tempo dura o teu dinheiro.'],
   definicoes: ['Definições', 'Categorias, contas, pessoas, IRS, projeção e aparência.'],
+  extrato: ['Importar extrato', 'Lê o PDF do banco, compara-o com a folha e lança o que falta.'],
 }
-/** What "+ Adicionar" offers on each page (nothing elsewhere). */
-export const ADD_KINDS: Partial<Record<Page, Kind[]>> = { despesas: ['despesa'], receitas: ['salario', 'outra'], dashboard: ['evento'] }
-export const ADD_LABEL: Record<Kind, string> = { despesa: 'Despesa', extrato: 'Extrato', salario: 'Vencimento', outra: 'Outra receita', evento: 'Evento' }
+/** The add button in the page header: an explicit label, and the kinds its dialog offers (the first is
+ *  chosen). Nothing on the other pages (barra-topo.md §1). */
+const ADD_ACTION: Partial<Record<Page, { label: string; kinds: Kind[] }>> = {
+  dashboard: { label: 'Adicionar', kinds: ['despesa', 'salario', 'outra', 'evento'] },
+  despesas: { label: 'Adicionar despesa', kinds: ['despesa'] },
+  receitas: { label: 'Adicionar receita', kinds: ['salario', 'outra'] },
+}
+/** The add action of a page and section: none in IRS. */
+export const addActionFor = (page: Page, sub: string) =>
+  page === 'receitas' && sub === 'irs' ? undefined : ADD_ACTION[page]
 
-/** Pages (and sub-pages) that depend on the selected year: only these show the year selector. */
+/** Pages whose header links to the statement import (a secondary action next to the add button);
+ *  not in IRS, which has no add action either. */
+export const showsStatementLink = (page: Page, sub: string) =>
+  page === 'despesas' || (page === 'receitas' && sub !== 'irs')
+
+/** The «Voltar a …» link of the statement page, by the page it was opened from. */
+export const BACK_LABEL: Record<Page, string> = {
+  dashboard: 'Voltar à Visão geral', despesas: 'Voltar a Despesas', receitas: 'Voltar a Receitas',
+  contas: 'Voltar a Contas', planear: 'Voltar a Planear', definicoes: 'Voltar a Definições',
+  extrato: 'Voltar à Visão geral',
+}
+
+/** Planear's sections that are not built yet (#180, #181): shown with «Em preparação». */
+export const IN_PREPARATION: Partial<Record<Page, string[]>> = { planear: ['simular', 'autonomia'] }
+
+/** Pages (and sub-pages) that depend on the selected year: only these show the year selector. The
+ *  statement import (its own page) has its own period (STMT-1). */
 export const isYearly = (page: Page, sub: string) =>
   (page === 'dashboard' && sub === 'ano') || (page === 'receitas' && sub !== 'irs') || page === 'despesas' || page === 'contas'
 
@@ -53,9 +79,12 @@ export const subsFor = (page: Page, salaryMode: 'bruto' | 'liquido' | undefined)
 /** Route of a location hash ('#receitas/irs'), including the redirects of old links. */
 export function parseHash(hash: string): Route {
   const [p, s] = hash.replace(/^#/, '').split('/')
-  if (p === 'patrimonio') return { page: 'dashboard', sub: '' }
+  if (p === 'patrimonio') return { page: 'dashboard', sub: 'geral' }
   if (p === 'dashboard' && s === 'resumo') return { page: 'dashboard', sub: 'geral' }
   if (p === 'vencimentos') return { page: 'receitas', sub: 'vencimentos' }
+  // #173: the goals live in Planear; the statement import was briefly a Despesas section
+  if (p === 'despesas' && s === 'extrato') return { page: 'extrato', sub: '' }
+  if (p === 'objetivos') return { page: 'planear', sub: 'objetivos' }
   const page = PAGES.includes(p as Page) ? p as Page : 'dashboard'
   const subs = SUBS[page]
   return { page, sub: subs ? (subs.some(([k]) => k === s) ? s : subs[0][0]) : '' }
@@ -64,6 +93,14 @@ export function parseHash(hash: string): Route {
 /** The hash of a route; the default sub-page is left out. */
 export function routeHash({ page, sub }: Route): string {
   return `#${page}${sub && sub !== defaultSub(page) ? `/${sub}` : ''}`
+}
+
+/** The address to show for a hash that is an old link or an unknown section ('#objetivos' →
+ *  '#planear'), or null when it is already the right one (or empty). */
+export function canonicalHash(hash: string): string | null {
+  if (hash === '' || hash === '#') return null
+  const canonical = routeHash(parseHash(hash))
+  return canonical === hash ? null : canonical
 }
 
 export type NavOptions = {
@@ -82,16 +119,25 @@ export const hrefOf = (page: Page, sub?: string) => routeHash({ page, sub: sub ?
 export const fromKeyboard = (e: { detail: number }) => e.detail === 0
 
 /** Current route, the alert to focus on arrival, and `go` to navigate. `?add=extrato` opens the
- *  statement import on load.
+ *  statement import (#extrato) on load. An old link is shown under its new address
+ *  (history.replaceState: no new history entry).
  *
  *  Navigation is a React transition (startTransition) with full motion: React keeps the current page until the new
  *  one's lazy chunk is in (FE-3), and a <ViewTransition> around the page animates the swap (M3).
  *  Under reduced motion (read at each navigation) it is a plain update, so nothing animates.
  *  `pending` is true while the next page is loading. `headingSeq` grows each time a navigation asks
  *  for the focus to move to the heading. */
+const STATEMENT: Route = { page: 'extrato', sub: '' }
+
+/** Replaces an old link in the address bar with its new address, in place. */
+function fixAddress() {
+  const next = canonicalHash(location.hash)
+  if (next) history.replaceState(null, '', next)
+}
+
 export function useRoute(addParam: string | null) {
   const [route, setRoute] = useState<Route>(() =>
-    addParam === 'extrato' ? { page: 'extrato', sub: '' } : parseHash(location.hash))
+    addParam === 'extrato' ? STATEMENT : parseHash(location.hash))
   const [focus, setFocus] = useState<AlertTarget | null>(null)
   const [headingSeq, setHeadingSeq] = useState(0)
   const [pending, startNav] = useTransition()
@@ -115,8 +161,16 @@ export function useRoute(addParam: string | null) {
     window.scrollTo({ top: 0 })
   }, [route])
   useEffect(() => {
-    if (addParam === 'extrato') history.replaceState(null, '', routeHash({ page: 'extrato', sub: '' }))
+    // ?add=… is read once (App): take it out of the address, so a reload or a shared link does not
+    // open the dialog again
+    if (addParam) {
+      const q = new URLSearchParams(location.search)
+      q.delete('add')
+      const search = q.size ? `?${q}` : ''
+      history.replaceState(null, '', `${location.pathname}${search}${addParam === 'extrato' ? routeHash(STATEMENT) : canonicalHash(location.hash) ?? location.hash}`)
+    } else fixAddress()
     const on = () => {
+      fixAddress()
       const apply = () => setRoute(parseHash(location.hash))
       if (motionIsFull()) startNav(apply)
       else apply()
