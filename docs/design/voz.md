@@ -3,6 +3,9 @@
 > Para: dono do produto e programadores do frontend. Estado: **aprovado (2026-12-15)**; alterações seguintes entram como decisões datadas no topo.
 > Termos: ver [glossario.md](glossario.md). Mensagens concretas: ver [mensagens.md](mensagens.md).
 
+**Decisões do dono**
+- **2026-12-16: separador de milhares.** No dinheiro, os milhares separam-se com o espaço que não parte a linha (U+00A0, o que o `Intl` pt-PT já produz) e agrupam-se sempre, mesmo com 4 dígitos (`1 234,50 €`). Substitui o «espaço fino» da tabela de formatos. Medido com a Plus Jakarta Sans: o espaço fino (U+202F) cola os algarismos, e o U+2009 deixa partir um valor entre linhas.
+
 ## 1. Quem somos a falar
 
 | Princípio | Quer dizer | Exemplo |
@@ -31,7 +34,7 @@ Usar sempre `Intl` com `pt-PT` (já existe `fmt` em `frontend/src/api.ts:459-473
 
 | Tipo | Regra | Exemplo certo | Errado |
 |---|---|---|---|
-| Dinheiro | símbolo depois, com espaço; vírgula decimal; espaço fino nos milhares | `1 234,50 €` · `12 345,67 €` | `€1,234.50`, `1.234,50€`, `EUR 1234.5` |
+| Dinheiro | símbolo depois, com espaço; vírgula decimal; espaço sem quebra (U+00A0) nos milhares | `1 234,50 €` · `12 345,67 €` | `€1,234.50`, `1.234,50€`, `EUR 1234.5` |
 | Agrupar milhares | `Intl` pt-PT **não agrupa números de 4 dígitos** (`1234,50 €`). Proposta: `useGrouping: 'always'` em todos os valores monetários, para as colunas alinharem | `1 234,50 €` | `1234,50 €` ao lado de `12 345,67 €` |
 | Negativos | sinal menos antes do número, sem parênteses; reembolsos a verde **e** com sinal (nunca só a cor) | `−80,00 €` | `(80,00 €)`, `80,00 €` só em vermelho |
 | Valores curtos (gráficos) | `notation: 'compact'` só em eixos e etiquetas de gráfico; nunca em tabelas ou formulários | `12,3 mil €` | `12.3K` |
