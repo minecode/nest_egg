@@ -43,7 +43,7 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 | Frontend | `cd frontend && npm run lint && npm run build && npm test` (só o `build` corre o `tsc`) |
 | Arrancar em dev (agentes) | `cd backend && .venv/bin/python -m scripts.make_demo && WORKSPACES_DIR=$(mktemp -d) SEED_XLSX=../data/demo.xlsx .venv/bin/python -m uvicorn app.main:app --port 8765` + `cd frontend && npm run dev` → http://localhost:5180 |
 | Docker | `docker compose up --build`: usa os dados reais, só a pedido do dono |
-| Quadro do plano no GitHub | `python3 scripts/sync_plan_board.py` (dry-run); `--apply` só depois de um push e a pedido do dono, numa sessão de cada vez (duas em paralelo duplicam issues) |
+| Quadro do plano no GitHub | `python3 scripts/sync_plan_board.py` (dry-run): atualiza Status, «Commit» e «Data do commit» das issues referidas por `Refs`/`Closes #N` e lista commits sem issue; `--apply` só depois de um push e a pedido do dono |
 
 ## Testes e validação
 | Se mexeste em… | Corre |
@@ -61,7 +61,7 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 - **Pronto** quer dizer: as suites da matriz passaram sem skips novos, a resposta lista os comandos corridos e o número de testes passados e saltados, e diz o que ficou por validar. Se mexeste na escrita, explica porque o livro não pode ficar corrompido; se mexeste na leitura, explica a compatibilidade com livros antigos.
 
 ## Língua e texto da interface
-- **UI e mensagens para o utilizador:** português de Portugal, tratando o utilizador por «tu». **Identificadores:** inglês, com os conceitos de domínio em português sem acentos (`situacao`, `reforco`, `vencimento`); não traduzir os que já existem. **Comentários e commits:** inglês; commits no imperativo, com o ID do item entre parênteses (`… (DW-3)`).
+- **UI e mensagens para o utilizador:** português de Portugal, tratando o utilizador por «tu». **Identificadores:** inglês, com os conceitos de domínio em português sem acentos (`situacao`, `reforco`, `vencimento`); não traduzir os que já existem. **Comentários e commits:** inglês; commits no imperativo, com o ID do item entre parênteses (`… (DW-3)`) e, no corpo, a ligação à issue desse item: `Refs #N` (avança) ou `Closes #N` (conclui). Cada item do plano é uma issue no Project «Pé-de-meia — plano»; um item novo entra primeiro como issue.
 - Fontes canónicas em `docs/design/`: `glossario.md` (termos), `voz.md` (tom e formatação), `privacidade.md`, `mensagens.md` (catálogo e códigos de erro). `glossario.md`, `voz.md` e `mensagens.md` estão aprovados (2026-12-15); mudanças entram como **decisões datadas do dono** no topo, que prevalecem sobre o resto do texto.
 - Regras-chave:
   - na UI escreve-se «pasta», nunca «workspace»;

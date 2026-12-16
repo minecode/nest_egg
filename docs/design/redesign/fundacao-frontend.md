@@ -441,7 +441,7 @@ Button e IconButton 0,5 · Card 0,5 · Dialog e useConfirm 1 · Toast e fila 1 �
 
 Tudo foi feito em `/private/tmp/claude-501/s/886539388050/scratchpad/` (`fe-spike/`, `fe-dist/`, `ftvenv/`). **Nada foi alterado em `frontend/src` nem no repositório** (`git status` limpo).
 
-- **Bundle atual** (após o commit `6ddd91a`): `vite build --outDir <scratchpad>` → 1 chunk JS de 992.758 B min / 275.812 B gzip / 228.897 B brotli. CSS: 37.584 B / 7.984 B gzip.
+- **Bundle atual** (após o commit `0ca600e`): `vite build --outDir <scratchpad>` → 1 chunk JS de 992.758 B min / 275.812 B gzip / 228.897 B brotli. CSS: 37.584 B / 7.984 B gzip.
 - **Custo das bibliotecas:** entradas mínimas compiladas com Vite 8 + `@vitejs/plugin-react` e comparadas com uma base React 19.3.1 (219.098 B min). Versões: motion 15.0.2, @radix-ui/react-dialog 1.3.4, @radix-ui/react-tabs 1.2.4, react-aria-components 1.23.0, @base-ui/react 1.9.0, lucide-react 1.92.0. Os resultados estão na §3.1 e na §4.2. São medições de um *import* mínimo representativo. O uso real adiciona código próprio, mas a ordem de grandeza mantém-se.
 - **CSP e View Transitions:** página compilada servida em `localhost`, com a CSP `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; require-trusted-types-for 'script'; trusted-types 'none'` (via `<meta>`), e testada com **Chrome 159 headless** (playwright-core + o Chrome instalado) nos contextos `reducedMotion: no-preference` e `reduce`:
   - `setState` normal → 0 chamadas a `document.startViewTransition`. `startTransition` + `<ViewTransition>` → **1 chamada**, e a transição terminou (`finished` resolvido). O conteúdo mudou como esperado.

@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""Mirror pushed commits onto the GitHub plan board.
+"""Keep the GitHub plan board in step with the commits on origin/main.
 
-For every commit on origin/main that has no issue yet, create one in
-minecode/nest_egg (title = commit subject, body = commit link + message with
-bullets as checked tasks), close it as completed and add it to the org Project
-"Pé-de-meia — plano" with Status Done, "Commit", "Data do commit" and
-"ID do plano". Commits are matched to issues by the full hash in the body, so
-running it again only touches new commits. Issues left half-done by an
-interrupted run (not on the board) are closed and added.
+Every plan item (P0-1, FE-3, QA-D2, R-7, …) is one issue in minecode/nest_egg,
+on the org Project "Pé-de-meia — plano", with its ID in the "ID do plano" field
+and as a label. Commits link to their item's issue with "Refs #N" (work towards
+it) or "Closes #N" (finishes it) in the message; GitHub then lists the commit in
+the issue and closes it on "Closes".
 
-Dry run by default; pass --apply to write. Needs `gh` logged in as an account
-with access to minecode (scopes: repo, project). Uses only commit metadata:
-never reads workbook or statement files.
+For every issue referenced by a commit on origin/main, this script:
+- sets the board fields "Commit" and "Data do commit" to its latest commit;
+- moves Status from "Todo" to "In Progress" while the issue is open, and to
+  "Done" once it is closed;
+- reports commits that reference no issue and references to unknown issues.
+
+Dry run by default; pass --apply to write. Needs `gh` logged in with access to
+minecode (scopes: repo, project). Uses only commit metadata: never reads
+workbook or statement files.
 
     python3 scripts/sync_plan_board.py            # show what would change
     python3 scripts/sync_plan_board.py --apply    # do it
@@ -27,12 +31,8 @@ OWNER = "minecode"
 PROJECT_TITLE = "Pé-de-meia — plano"
 REV = "origin/main"
 
-ID_RE = re.compile(r"\b(P\d-\d+|FE-\d+|DW-\d+|ADR-\d+|M\d+|0\.\d+)\b")
-COMMIT_URL_RE = re.compile(r"/commit/([0-9a-f]{40})")
-PLAN_COLORS = {"P0": "b60205", "P1": "d93f0b", "P2": "fbca04", "FE": "1d76db",
-               "DW": "5319e7", "ADR": "0e8a16", "M": "c5def5", "0.": "bfdadc"}
-OTHER_COLORS = {"backend": "006b75", "frontend": "0052cc", "docs": "0075ca",
-                "infra": "666666", "privacidade": "e99695"}
+REF_RE = re.compile(r"\b(?:Refs|Closes|Fixes|Resolves)\b:?\s+((?:#\d+[,\s]*)+)", re.I)
+NUM_RE = re.compile(r"#(\d+)")
 
 
 def run(args, cwd=None):
@@ -46,73 +46,18 @@ def gh_json(args):
     return json.loads(run(["gh"] + args))
 
 
-# --- commits -----------------------------------------------------------------
-
 def commits(root):
-    out = run(["git", "log", "--reverse", "--format=%H%x1f%h%x1f%ad%x1f%s%x1f%b%x1e",
+    out = run(["git", "log", "--reverse", "--format=%H%x1f%h%x1f%ad%x1f%s%x1f%B%x1e",
                "--date=short", REV], cwd=root)
     for rec in out.split("\x1e"):
         rec = rec.strip("\n")
         if not rec:
             continue
         full, short, date, subject, body = rec.split("\x1f")
-        files = run(["git", "show", "--name-only", "--format=", full], cwd=root).split()
-        yield {"full": full, "short": short, "date": date, "subject": subject,
-               "body": body, "files": files}
-
-
-def plan_ids(subject):
-    m = re.search(r"\(([^()]*)\)\s*$", subject)
-    return ID_RE.findall(m.group(1)) if m else []
-
-
-def labels_for(c):
-    areas = set()
-    for f in c["files"]:
-        if f.startswith("backend/"):
-            areas.add("backend")
-        if f.startswith("frontend/"):
-            areas.add("frontend")
-        if f.startswith("docs/") or f.endswith(".md"):
-            areas.add("docs")
-        if f.startswith((".github/", "scripts/", "e2e/")) or "docker" in f.lower():
-            areas.add("infra")
-    extra = ["privacidade"] if "fictitious" in c["subject"].lower() else []
-    return plan_ids(c["subject"]) + sorted(areas) + extra
-
-
-def issue_body(c):
-    lines = [l for l in c["body"].splitlines() if not l.startswith("Co-Authored-By:")]
-    text = re.sub(r"(?m)^- ", "- [x] ", "\n".join(lines).strip())
-    if "- [x] " not in text:
-        text = (text + "\n\n" if text else "") + "- [x] Implementado e commitado"
-    files = c["files"]
-    top = sorted({f.split("/")[0] + ("/" if "/" in f else "") for f in files})
-    foot = (f"<sub>{len(files)} ficheiros alterados em: {', '.join(top)}</sub>" if files
-            else "<sub>Commit sem alterações de ficheiros.</sub>")
-    return (f"**Commit:** https://github.com/{REPO}/commit/{c['full']} "
-            f"(`{c['short']}`, {c['date']})\n\n{text}\n\n{foot}")
-
-
-def label_color(name):
-    for prefix, color in PLAN_COLORS.items():
-        if name.startswith(prefix):
-            return color
-    return OTHER_COLORS.get(name, "ededed")
-
-
-# --- GitHub ------------------------------------------------------------------
-
-def existing_issues():
-    """Map full commit hash -> {number, state, url} for issues already mirrored."""
-    issues = gh_json(["issue", "list", "-R", REPO, "--state", "all", "--limit", "5000",
-                      "--json", "number,state,url,body"])
-    found = {}
-    for i in issues:
-        m = COMMIT_URL_RE.search(i["body"] or "")
-        if m:
-            found[m.group(1)] = i
-    return found
+        refs = []
+        for m in REF_RE.finditer(body):
+            refs += [int(n) for n in NUM_RE.findall(m.group(1))]
+        yield {"full": full, "short": short, "date": date, "subject": subject, "refs": refs}
 
 
 def board():
@@ -128,27 +73,13 @@ def board():
             sys.exit(f"Project field «{name}» is missing.")
     items = gh_json(["project", "item-list", num, "--owner", OWNER, "--limit", "5000",
                      "--format", "json"])["items"]
-    on_board = {i["content"].get("number") for i in items
-                if i.get("content", {}).get("repository") == REPO}
-    return num, proj["id"], fields, on_board
+    by_number = {i["content"]["number"]: i for i in items
+                 if i.get("content", {}).get("repository") == REPO and "number" in i.get("content", {})}
+    return num, proj["id"], fields, by_number
 
 
-def put_on_board(c, url, num, pid, fields):
-    item = gh_json(["project", "item-add", num, "--owner", OWNER, "--url", url, "--format", "json"])["id"]
-    done = next(o["id"] for o in fields["Status"]["options"] if o["name"] == "Done")
-    edits = [(fields["Status"]["id"], ["--single-select-option-id", done]),
-             (fields["Data do commit"]["id"], ["--date", c["date"]]),
-             (fields["Commit"]["id"], ["--text", c["short"]])]
-    ids = plan_ids(c["subject"])
-    if ids:
-        edits.append((fields["ID do plano"]["id"], ["--text", ", ".join(ids)]))
-    for fid, value in edits:
-        run(["gh", "project", "item-edit", "--id", item, "--project-id", pid, "--field-id", fid] + value)
-
-
-def close(c, ref):
-    run(["gh", "issue", "close", str(ref), "-R", REPO, "--reason", "completed",
-         "--comment", f"Concluída no commit {c['full']}."])
+def status_option(fields, name):
+    return next(o["id"] for o in fields["Status"]["options"] if o["name"] == name)
 
 
 def main():
@@ -160,50 +91,67 @@ def main():
     root = run(["git", "rev-parse", "--show-toplevel"]).strip()
     if not args.no_fetch:
         run(["git", "fetch", "--quiet", "origin", "main"], cwd=root)
-    run(["gh", "repo", "view", REPO, "--json", "name"])  # fails early without access
 
     all_commits = list(commits(root))
-    issues = existing_issues()
-    num, pid, fields, on_board = board()
+    issues = {i["number"]: i for i in gh_json(["issue", "list", "-R", REPO, "--state", "all",
+                                               "--limit", "5000", "--json", "number,state,title"])}
+    num, pid, fields, by_number = board()
 
-    new = [c for c in all_commits if c["full"] not in issues]
-    repair = [(c, issues[c["full"]]) for c in all_commits
-              if c["full"] in issues and issues[c["full"]]["number"] not in on_board]
+    latest, unlinked, unknown = {}, [], []
+    for c in all_commits:
+        if not c["refs"]:
+            unlinked.append(c)
+        for n in c["refs"]:
+            if n in issues:
+                latest[n] = c
+            else:
+                unknown.append((c, n))
 
-    print(f"{len(all_commits)} commits on {REV}, {len(issues)} already mirrored, "
-          f"{len(new)} new, {len(repair)} to repair.")
-    for c in new:
-        print(f"  + {c['short']} {c['date']} {c['subject']}  {labels_for(c)}")
-    for c, i in repair:
-        print(f"  ~ #{i['number']} {c['short']} not on the board")
+    changes, off_board = [], []
+    for n, c in sorted(latest.items()):
+        item = by_number.get(n)
+        if not item:
+            off_board.append((n, c))
+            continue
+        edits = []
+        if item.get("commit") != c["short"]:
+            edits.append((fields["Commit"]["id"], ["--text", c["short"]], f"Commit={c['short']}"))
+        if item.get("data do commit") != c["date"]:
+            edits.append((fields["Data do commit"]["id"], ["--date", c["date"]], f"Data={c['date']}"))
+        status = item.get("status")
+        if issues[n]["state"] == "CLOSED":
+            want = "Done"
+        else:
+            want = "In Progress" if status in (None, "", "Todo") else status
+        if want != status:
+            edits.append((fields["Status"]["id"], ["--single-select-option-id", status_option(fields, want)],
+                          f"Status={want}"))
+        if edits:
+            changes.append((n, item["id"], edits))
+
+    print(f"{len(all_commits)} commits on {REV}; {len(latest)} issues referenced; "
+          f"{len(changes)} board items to update.")
+    for n, _, edits in changes:
+        print(f"  ~ #{n} {issues[n]['title'][:60]}: {', '.join(e[2] for e in edits)}")
+    for n, c in off_board:
+        print(f"  ! #{n} is referenced by {c['short']} but is not on the board")
+    for c in unlinked:
+        print(f"  ? {c['short']} {c['subject'][:70]}: no 'Refs #N' / 'Closes #N'")
+    for c, n in unknown:
+        print(f"  ! {c['short']} references #{n}, which does not exist")
     unpushed = run(["git", "rev-list", "--count", f"{REV}..HEAD"], cwd=root).strip()
     if unpushed != "0":
         print(f"Note: {unpushed} local commits are not on {REV} yet and are skipped until pushed.")
     if not args.apply:
-        if new or repair:
+        if changes:
             print("Dry run: nothing written. Re-run with --apply.")
         return
 
-    wanted = {l for c in new for l in labels_for(c)}
-    have = {l["name"] for l in gh_json(["label", "list", "-R", REPO, "--limit", "500", "--json", "name"])}
-    for name in sorted(wanted - have):
-        run(["gh", "label", "create", name, "-R", REPO, "--color", label_color(name)])
-
-    for c, i in repair:
-        if i["state"] == "OPEN":
-            close(c, i["number"])
-        put_on_board(c, i["url"], num, pid, fields)
-        print(f"repaired {c['short']} -> {i['url']}", flush=True)
-
-    for c in new:
-        cmd = ["gh", "issue", "create", "-R", REPO, "--title", c["subject"], "--body", issue_body(c)]
-        for name in labels_for(c):
-            cmd += ["--label", name]
-        url = run(cmd).strip().splitlines()[-1]
-        close(c, url)
-        put_on_board(c, url, num, pid, fields)
-        print(f"{c['short']} -> {url}", flush=True)
-
+    for n, item_id, edits in changes:
+        for fid, value, _ in edits:
+            run(["gh", "project", "item-edit", "--id", item_id, "--project-id", pid,
+                 "--field-id", fid] + value)
+        print(f"updated #{n}", flush=True)
     print(f"Board: https://github.com/orgs/{OWNER}/projects/{num}")
 
 

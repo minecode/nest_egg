@@ -152,7 +152,7 @@ def test_grids_come_from_one_snapshot_of_the_file(tmp_path):
 
 
 def test_lazy_grids_use_the_fast_reader_and_see_cells_beyond_the_dimension(tmp_path):
-    """A declared <dimension> smaller than the data must not hide cells (see ee16aea)."""
+    """A declared <dimension> smaller than the data must not hide cells (see 3794c92)."""
     path = write_xlsx(tmp_path / "dim.xlsx", '<row r="1"><c r="A1"><v>1</v></c><c r="H1"><v>8</v></c></row>',
                       dimension='<dimension ref="A1"/>')
     values, formulas = LazyGrids(path, True), LazyGrids(path, False)
