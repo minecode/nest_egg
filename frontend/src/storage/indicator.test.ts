@@ -43,6 +43,6 @@ describe('indicatorView', () => {
     expect(indicatorView({ ...lim, dirty: 0 }, at)).toMatchObject({ label: 'Modo limitado · tudo descarregado', tone: 'neutral' })
     expect(indicatorView({ ...lim, dirty: 1 }, at)).toMatchObject({ label: 'Modo limitado · 1 alteração por descarregar', tone: 'warning' })
     expect(indicatorView({ ...lim, dirty: 3, leaving: true }, at)).toMatchObject({ label: 'Modo limitado · 3 alterações por descarregar', tone: 'error', announce: 'alert' })
-    expect(indicatorView({ ...lim, dirty: 0, demo: true }, at)).toMatchObject({ label: 'Dados de exemplo', tone: 'neutral' })
+    expect(indicatorView({ ...lim, dirty: 0, demo: true }, at)).toMatchObject({ label: 'Nada é guardado', tone: 'neutral' })
   })
 })

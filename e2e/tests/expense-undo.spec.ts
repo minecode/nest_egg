@@ -11,7 +11,7 @@ const MONTH = 3 // março
 async function openAddExpense(page: import('@playwright/test').Page, ws: string) {
   await page.goto(`/?ws=${ws}#despesas`)
   await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible()
-  const add = page.getByRole('main').getByRole('button', { name: 'Despesa', exact: true })
+  const add = page.getByRole('main').getByRole('button', { name: 'Adicionar despesa', exact: true })
   await expect(add).toBeEnabled()
   await add.focus()
   await page.keyboard.press('Enter')
@@ -81,7 +81,7 @@ test.describe('add expense and undo', () => {
     const after1 = await workspace.backups()
     expect(after1.length).toBe(n0 + 1)
 
-    await page.getByRole('main').getByRole('button', { name: 'Despesa', exact: true }).focus()
+    await page.getByRole('main').getByRole('button', { name: 'Adicionar despesa', exact: true }).focus()
     await page.keyboard.press('Enter')
     dialog = page.getByRole('dialog', { name: 'Adicionar' })
     await addExpenseByKeyboard(page, dialog, '2', 'E2E dois')

@@ -78,11 +78,13 @@ const HIDE_DELAY_MS = 120
  * - `kind="description"` (default): extra information, linked to the trigger with aria-describedby.
  * - `kind="label"`: repeats the trigger's own accessible name (an icon button's aria-label) for sighted
  *   users; hidden from assistive tech, so it is not read twice.
- * The child must be one focusable element (a button or link).
+ * The child must be one focusable element (a button or link). `placement="below"` for triggers at the
+ * top of the viewport (the top bar), where there is no room above.
  */
-export function Tooltip({ content, kind = 'description', children }: {
+export function Tooltip({ content, kind = 'description', placement = 'above', children }: {
   content: string
   kind?: 'description' | 'label'
+  placement?: 'above' | 'below'
   children: ReactElement<Record<string, unknown>>
 }) {
   const id = useId()
@@ -115,11 +117,11 @@ export function Tooltip({ content, kind = 'description', children }: {
     if (!t || !wrap.current) return
     if (open) {
       t.showPopover?.()
-      anchor(wrap.current, t, anchorName(id), 'above')
+      anchor(wrap.current, t, anchorName(id), placement)
     } else if (t.matches?.(':popover-open')) {
       t.hidePopover?.()
     }
-  }, [open, id])
+  }, [open, id, placement])
 
   const describedBy = kind === 'description'
     ? [children.props['aria-describedby'], tipId].filter(Boolean).join(' ')
@@ -131,7 +133,7 @@ export function Tooltip({ content, kind = 'description', children }: {
       {cloneElement(children, { 'aria-describedby': describedBy })}
       {(kind === 'description' || open) && (
         <span ref={tip} id={tipId} popover="manual" role={kind === 'description' ? 'tooltip' : undefined}
-          aria-hidden={kind === 'label' || undefined} className="ui-tooltip" data-open={open || undefined}
+          aria-hidden={kind === 'label' || undefined} className={`ui-tooltip${placement === 'below' ? ' ui-tooltip--below' : ''}`} data-open={open || undefined}
           onPointerEnter={() => clearTimeout(timer.current)} onPointerLeave={hide}>
           {content}
         </span>

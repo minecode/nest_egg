@@ -1,4 +1,4 @@
-/* Folder entry screens, storage bar and storage indicator (src/storage/, ligar-pasta.md §2–§7).
+/* Folder entry screens, demo strip and storage indicator (in the top bar) (src/storage/, ligar-pasta.md §2–§7).
    Tones per §7: ok / neutral / warning / error. Colour is never the only signal (icon + label). */
 @layer components {
   .entry { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--color-bg); }
@@ -14,39 +14,60 @@
   .entry-muted { color: var(--color-text-muted); font-size: var(--text-xs-size); }
   .entry-problem { color: var(--color-negative); font-weight: 600; }
 
-  .storage-bar { border-bottom: 1px solid var(--color-border); background: var(--color-surface); }
-  .storage-bar-row { display: flex; align-items: center; gap: 12px; padding: 8px 16px; flex-wrap: wrap; }
-  .storage-bar-spacer { flex: 1; }
-  .storage-banner { display: flex; align-items: center; gap: 12px; margin: 0; font-size: var(--text-sm-size); color: var(--color-text); }
-  .storage-banner-warning { padding: 4px 12px; border-radius: var(--radius-pill); background: var(--color-warning-soft); border: 1px solid var(--color-warning); }
+  /* demo strip: above the top bar, scrolls away (the indicator keeps saying «Dados de exemplo») */
+  .storage-demo {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-3); margin: 0;
+    padding: var(--space-2) var(--space-4); background: var(--color-primary-soft); color: var(--color-text); font-size: var(--text-sm-size);
+  }
 
   .storage { position: relative; }
+  /* in the top bar: never icon only (ligar-pasta.md, barra-topo.md §3): the folder's name and the state
+     label, cut with «…» when they do not fit (the full text is in the accessible name and the popover) */
   .storage-pill {
-    display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px;
+    display: inline-flex; align-items: center; gap: var(--space-2); min-inline-size: 0;
+    max-inline-size: calc(var(--space-10) * 3); min-block-size: var(--size-control);
+    padding: var(--space-1) var(--space-4) var(--space-1) var(--space-1); text-align: start;
     border-radius: var(--radius-storage); border: 1px solid var(--color-border); background: var(--color-surface);
-    color: var(--color-text); font-size: var(--text-xs-size); box-shadow: none;
+    color: var(--color-text); font-size: var(--text-xs-size); box-shadow: var(--shadow-1);
   }
+  .storage-pill:hover { border-color: var(--color-border-strong); }
+  @media (min-width: 1100px) { .storage-pill { max-inline-size: calc(var(--space-10) * 3 + var(--space-8)); } }
   .storage-pill:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
-  .storage-icon { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-storage-icon); }
+  .storage-icon { display: inline-grid; place-items: center; flex: none; inline-size: var(--size-control-sm); block-size: var(--size-control-sm); border-radius: var(--radius-storage-icon); }
   .storage-icon-svg { fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: var(--icon-cap); stroke-linejoin: var(--icon-join); }
-  .storage-name { font-weight: 600; }
+  .storage-text { display: grid; min-inline-size: 0; line-height: 1.25; }
+  .storage-name, .storage-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .storage-name { font-weight: 700; font-size: var(--text-sm-size); }
   .storage-label { color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
 
-  .storage-ok .storage-icon { color: var(--color-positive); background: var(--color-positive-soft); }
-  .storage-neutral .storage-icon { color: var(--color-text-muted); background: var(--color-surface-sunken); }
-  .storage-warning { border-color: var(--color-warning); }
-  .storage-warning .storage-icon { color: var(--color-warning); background: var(--color-warning-soft); }
-  .storage-error { border: 2px solid var(--color-negative); background: var(--color-negative-soft); }
-  .storage-error .storage-icon { color: var(--color-on-primary); background: var(--color-negative); }
+  :is(.storage-ok .storage-icon, .storage-icon.storage-ok) { color: var(--color-positive); background: var(--color-positive-soft); }
+  :is(.storage-neutral .storage-icon, .storage-icon.storage-neutral) { color: var(--color-text-muted); background: var(--color-surface-sunken); }
+  .storage-pill.storage-warning { border-color: var(--color-warning); }
+  :is(.storage-warning .storage-icon, .storage-icon.storage-warning) { color: var(--color-warning); background: var(--color-warning-soft); }
+  .storage-pill.storage-error { border: 2px solid var(--color-negative); background: var(--color-negative-soft); }
+  :is(.storage-error .storage-icon, .storage-icon.storage-error) { color: var(--color-on-primary); background: var(--color-negative); }
   .storage-error .storage-label { color: var(--color-text); font-weight: 600; }
 
-  .storage-popover {
-    position: fixed; inset: auto; top: 56px; right: 16px; left: auto; margin: 0; width: min(360px, 90vw);
-    padding: 16px; border-radius: var(--radius-card); border: 1px solid var(--color-border);
-    background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow-2); font-size: var(--text-sm-size);
+  /* the popover (M2 Popover, anchored under the indicator): min(360px, 100vw − 24px) */
+  .ui-popover.storage-popover { inline-size: min(calc(var(--space-10) * 4 + var(--space-8)), calc(100vw - var(--space-6))); max-inline-size: none; font-size: var(--text-sm-size); }
+  .storage-popover p { margin: 0 0 var(--space-2); line-height: 1.5; }
+  .storage-popover .ui-popover__title { overflow-wrap: anywhere; }
+  .storage-people { margin-block-start: calc(-1 * var(--space-1)); }
+  .storage-popover-state { display: flex; align-items: flex-start; gap: var(--space-3); margin-block-start: var(--space-3); }
+  .storage-popover-state .storage-icon { flex: none; }
+  .storage-popover-title { font-weight: 700; }
+  .storage-popover-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; }
+  .storage-popover-actions:empty { display: none; }
+  .storage-popover-section { display: grid; justify-items: start; gap: var(--space-2); border-block-start: 1px solid var(--color-border); padding-block-start: var(--space-3); margin-block-start: var(--space-3); }
+  .storage-folders { display: grid; gap: var(--space-2); justify-self: stretch; }
+  .storage-folders[hidden] { display: none; }
+  .storage-folders ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+  .storage-folder {
+    display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); inline-size: 100%;
+    padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); border: 1px solid var(--color-border);
+    background: transparent; color: var(--color-text); text-align: start; font-size: var(--text-sm-size);
   }
-  .storage-popover p { margin: 0 0 8px; line-height: 1.5; }
-  .storage-popover-title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-  .storage-popover-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+  /* the open folder: a 2 px outline (shape), «aberta» and aria-current */
+  .storage-folder--current { border: 2px solid var(--color-primary); font-weight: 700; }
   .storage-muted { color: var(--color-text-muted); font-size: var(--text-xs-size); }
 }

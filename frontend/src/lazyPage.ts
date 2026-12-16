@@ -55,5 +55,5 @@ export const PAGE_MODULES = {
   statement: () => import('./Statement'),
 }
 
-// The app shell (sidebar, header, pages' frame, react-query): its own chunk, after the folder layer.
+// The app shell (top bar with the storage indicator, page header, pages' frame, react-query): its own chunk, after the folder layer.
 export const SHELL_MODULE = () => import('./AppShell')

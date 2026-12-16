@@ -10,13 +10,15 @@ const PAGES: [hash: string, heading: RegExp][] = [
   ['#despesas', /Despesas/],
   ['#receitas', /Receitas/],
   ['#contas', /Contas/],
-  ['#objetivos', /Objetivos/],
+  ['#planear', /Planear/],
+  ['#extrato', /Importar extrato/],
+  ['#planear/simular', /Planear/],
   ['#definicoes', /Definições/],
 ]
 
 for (const theme of ['light', 'dark'] as const) {
   for (const [hash, heading] of PAGES) {
-    const label = theme === 'light' ? hash.slice(1) : `${hash.slice(1)}-dark`
+    const label = (theme === 'light' ? hash.slice(1) : `${hash.slice(1)}-dark`).replace('/', '-')
     test(`page ${hash} (${theme}) renders and passes the axe smoke check`, async ({ page, workspace, axeCheck }) => {
       await page.addInitScript((t) => localStorage.setItem('financial-tool:theme', t), theme)
       await page.goto(`/?ws=${workspace.id}${hash}`)
@@ -31,7 +33,7 @@ for (const theme of ['light', 'dark'] as const) {
 
 test('add-expense dialog passes the axe smoke check', async ({ page, workspace, axeCheck }) => {
   await page.goto(`/?ws=${workspace.id}#despesas`)
-  await page.getByRole('main').getByRole('button', { name: 'Despesa', exact: true }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Adicionar despesa', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'Adicionar' })).toBeVisible()
   await page.waitForLoadState('networkidle')
   await axeCheck(page, 'dialog-adicionar')

@@ -1,54 +1,147 @@
-/* The app shell (redesign M3, fundacao-frontend.md §6.2; Aurora, direcao-b.html): sidebar with the
-   brand and the page navigation as pills, page header, sub-navigation, page transitions and the
-   loading state of a page. Tokens only. The storage bar (storage.css) stays above the shell.
+/* The app shell (redesign M3; top bar #173, docs/design/redesign/barra-topo.md): skip link, sticky top
+   bar (brand, the five pages with the sliding current-page pill, the storage indicator, the settings
+   gear), page header, sub-navigation, page transitions and the loading state of a page. Tokens only.
 
-   The prototype puts the navigation in a top bar; the app keeps its sidebar (7 pages, the workspace
-   switch and the theme switch do not fit a top bar at 768 px). Under 960 px the sidebar folds into a
-   bar above the page, as before. */
+   Media queries cannot read custom properties, so the breakpoints repeat the token values:
+   --breakpoint-compact 1100px (pages as icons only below), --breakpoint-wide 1280px (product name,
+   «Descarregar ficheiro» with text), --breakpoint-xwide 1440px (icons next to the page labels). */
 @layer components {
-  /* sidebar width: 248 px, as before (3 × space-10 + space-2) */
-  .shell { display: grid; grid-template-columns: calc(var(--space-10) * 3 + var(--space-2)) minmax(0, 1fr); min-block-size: 100vh; }
+  /* the sticky bar never covers what gets the focus or is an anchor's target (WCAG 2.4.11) */
+  html { scroll-padding-block-start: calc(var(--size-topbar) + var(--space-4)); }
 
-  /* ── sidebar ── */
-  .sidebar {
-    position: sticky; inset-block-start: 0; block-size: 100vh; overflow-y: auto;
-    display: flex; flex-direction: column; gap: var(--space-4);
-    padding: var(--space-5) var(--space-3) var(--space-4);
-    background: var(--color-surface); border-inline-end: 1px solid var(--color-border);
-  }
-  .brand { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-2) var(--space-1); }
-  .brand .logo { flex: none; border-radius: var(--radius-control); }
-  .brand-name { font-family: var(--font-display); font-size: var(--text-h2-size); font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
-  .brand-tag { font-size: var(--text-xs-size); color: var(--color-text-muted); }
-  .ws-switch { display: flex; align-items: center; gap: var(--space-2); }
-  .ws-switch select { flex: 1; min-inline-size: 0; font-weight: 700; }
-  .ws-people { font-size: var(--text-xs-size); color: var(--color-text-muted); padding: 0 var(--space-2); margin-block-start: calc(-1 * var(--space-2)); }
+  .shell { min-block-size: 100vh; }
 
-  .nav { display: flex; flex-direction: column; gap: var(--space-4); flex: 1; }
-  .nav-group { display: flex; flex-direction: column; gap: var(--space-1); }
-  .nav-group--foot { margin-block-start: auto; }
-  .nav-title {
-    font-size: var(--text-xs-size); font-weight: 700; text-transform: uppercase; letter-spacing: .07em;
-    color: var(--color-text-muted); padding: 0 var(--space-4) var(--space-1);
+  /* ── skip link: first Tab stop, visible only when focused ── */
+  .skip-link {
+    position: absolute; inset-inline-start: var(--space-3); inset-block-start: var(--space-3); z-index: calc(var(--z-sticky) + 1);
+    padding: var(--space-2) var(--space-4); border-radius: var(--radius-control);
+    background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-2);
+    font-weight: 700; text-decoration: none;
+    transform: translateY(calc(-1 * (100% + var(--space-6))));
   }
-  /* pills: the current page is filled with the primary colour (a shape, not only a colour, and
-     aria-current for assistive tech); on-primary text on primary is the primary button's pair (≥ 4.5:1) */
-  .nav-item {
-    display: flex; align-items: center; gap: var(--space-3); min-block-size: var(--size-nav-item);
-    padding: 0 var(--space-4); border-radius: var(--radius-pill);
-    color: var(--color-text-muted); font-size: var(--text-sm-size); font-weight: 700; text-decoration: none;
-    transition: background-color var(--motion-duration-fade) linear, color var(--motion-duration-fade) linear;
+  .skip-link:focus { transform: none; }
+  .skip-link:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
+  .main:focus { outline: none; }
+
+  /* ── top bar: one row at every width (owner decision 3), sticky, never hides (#175) ── */
+  .topbar {
+    position: sticky; inset-block-start: 0; z-index: var(--z-sticky);
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3);
+    block-size: var(--size-topbar); padding: 0 var(--space-4);
+    background: var(--color-bg);
+    border-block-end: 1px solid transparent;
+    transition: border-color var(--motion-duration-fade) linear;
+    /* its own view transition group: not cross-faded with the page; the live new view shows the pill slide */
+    view-transition-name: topbar;
   }
-  .nav-item:hover { background: var(--color-surface-sunken); color: var(--color-text); }
-  .nav-item[aria-current='page'] { background: var(--color-primary); color: var(--color-on-primary); }
-  .nav-item:focus-visible, .subnav-item:focus-visible {
+  /* --color-bg at 82 % with a 14 px blur (barra-topo.md §2); solid without backdrop-filter or with reduced transparency */
+  @supports (backdrop-filter: blur(1px)) {
+    .topbar { background: color-mix(in srgb, var(--color-bg) 82%, transparent); backdrop-filter: blur(14px); }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .topbar { background: var(--color-bg); backdrop-filter: none; }
+  }
+  .topbar[data-scrolled] { border-block-end-color: var(--color-border); }
+  ::view-transition-old(topbar) { display: none; }
+  ::view-transition-new(topbar) { animation: none; }
+
+  .topbar-brand {
+    display: inline-flex; align-items: center; gap: var(--space-3); border-radius: var(--radius-control);
+    color: var(--color-text); text-decoration: none;
+    font-family: var(--font-display); font-size: var(--text-h2-size); font-weight: 800; letter-spacing: -.02em;
+  }
+  .topbar-brand .logo { flex: none; border-radius: var(--radius-control); }
+  .topbar-brand-name { display: none; }
+
+  /* the track of page links; the pill is an absolute element behind them (TopBar usePill) */
+  .topnav {
+    position: relative; justify-self: center; display: flex; gap: var(--space-1); max-inline-size: 100%;
+    padding: var(--space-1); border-radius: var(--radius-pill); background: var(--color-surface); box-shadow: var(--shadow-1);
+  }
+  .topnav-pill {
+    position: absolute; inset-block: var(--space-1); inset-inline-start: 0; inline-size: 0;
+    border-radius: var(--radius-pill); background: var(--color-primary); opacity: 0; pointer-events: none;
+  }
+  .topnav-pill[data-on] { opacity: 1; }
+  /* movimento.md #3: slides with full motion; jumps when reduced (and on resize: no data-animate) */
+  .topnav-pill[data-animate] {
+    transition: transform var(--motion-duration-move) var(--motion-easing-pop), width var(--motion-duration-move) var(--motion-easing-pop);
+  }
+  :root[data-motion='reduced'] .topnav-pill { transition: none; }
+  .topnav-item {
+    position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+    min-block-size: var(--size-nav-item); min-inline-size: var(--size-control); padding: 0 var(--space-3);
+    border-radius: var(--radius-pill); color: var(--color-text-muted);
+    font-size: var(--text-sm-size); font-weight: 700; text-decoration: none; white-space: nowrap;
+    transition: color var(--motion-duration-fade) linear;
+  }
+  .topnav-item:hover { color: var(--color-text); }
+  .topnav-item[aria-current='page'] { color: var(--color-on-primary); }
+  /* before the pill is measured (or without JS) the current link paints its own pill */
+  .topnav:not([data-pill]) .topnav-item[aria-current='page'] { background: var(--color-primary); }
+  /* below --breakpoint-compact: icons only; the name stays in the link as visually hidden text and shows as a tooltip */
+  .topnav-label {
+    position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+
+  .topbar-end { display: flex; align-items: center; gap: var(--space-3); min-inline-size: 0; }
+  .topbar-settings {
+    display: inline-grid; place-items: center; inline-size: var(--size-control); block-size: var(--size-control);
+    border-radius: var(--radius-pill); color: var(--color-text-muted); text-decoration: none;
+  }
+  .topbar-settings:hover { color: var(--color-text); background: var(--color-surface); }
+  /* current: a filled circle (shape), plus aria-current */
+  .topbar-settings[aria-current='page'] { color: var(--color-on-primary); background: var(--color-primary); }
+  .topbar-download { padding-inline: 0; inline-size: var(--size-control); justify-content: center; }
+  .topbar-download-label {
+    position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  :is(.topnav-item, .topbar-brand, .topbar-settings):focus-visible, .subnav-item:focus-visible {
     outline: var(--focus-width) solid var(--color-focus);
     outline-offset: var(--focus-offset);
   }
-  .sidebar-foot { display: flex; flex-direction: column; gap: var(--space-3); border-block-start: 1px solid var(--color-border); padding-block-start: var(--space-3); }
+
+  @media (min-width: 1100px) {
+    .topbar { padding: 0 var(--space-6); gap: var(--space-4); }
+    .topnav-item { padding: 0 var(--space-4); }
+    .topnav-item .ui-icon { display: none; }
+    .topnav-label { position: static; inline-size: auto; block-size: auto; overflow: visible; clip-path: none; }
+    /* the label is visible: no tooltip repeating it */
+    .topnav .ui-tooltip { display: none; }
+  }
+  @media (min-width: 1280px) {
+    .topbar { padding: 0 var(--pad-page-x); }
+    .topbar-brand-name { display: inline; }
+    .topbar-download { padding-inline: var(--space-4); inline-size: auto; }
+    .topbar-download-label { position: static; inline-size: auto; block-size: auto; overflow: visible; clip-path: none; }
+    .topbar-end .ui-tooltip-anchor:has(.topbar-download) .ui-tooltip { display: none; }
+  }
+  @media (min-width: 1440px) {
+    .topnav-item .ui-icon { display: inline-block; }
+  }
+  @media (forced-colors: active) {
+    .topnav-pill { display: none; }
+    .topnav-item[aria-current='page'], .topbar-settings[aria-current='page'] {
+      forced-color-adjust: none; background: Highlight; color: HighlightText; outline: 2px solid CanvasText;
+    }
+    .subnav-item[aria-current='page'] { box-shadow: inset 0 calc(-1 * var(--space-1)) 0 CanvasText; }
+  }
+
+  /* notices about the open folder (StorageNotices), at the top of <main>, not sticky */
+  .storage-notice {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-4);
+    padding: var(--space-2) var(--space-4); border-radius: var(--radius-control); font-size: var(--text-sm-size); color: var(--color-text);
+  }
+  .storage-notice--warning { background: var(--color-warning-soft); border: 1px solid var(--color-warning); }
 
   /* ── main column and page header ── */
-  .main { padding: var(--space-7) var(--pad-page-x) var(--space-10); inline-size: 100%; max-inline-size: 1920px; /* as before: very wide screens keep a readable line */ min-inline-size: 0; }
+  .main {
+    padding: var(--space-6) var(--space-4) var(--space-10); margin-inline: auto; inline-size: 100%;
+    max-inline-size: 1920px; /* as before: very wide screens keep a readable line */ min-inline-size: 0;
+  }
+  /* the same side margins as the bar */
+  @media (min-width: 1100px) { .main { padding-inline: var(--space-6); } }
+  @media (min-width: 1280px) { .main { padding-inline: var(--pad-page-x); } }
   .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; margin-block-end: var(--space-5); }
   .page-title h1 {
     margin: 0; font-family: var(--font-display); font-size: var(--text-h1-size); font-weight: 800;
@@ -57,6 +150,12 @@
   .page-title h1:focus { outline: none; }
   .page-title h1:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); border-radius: var(--radius-cell); }
   .page-title .title-year { color: var(--color-text-muted); font-weight: 500; }
+  .page-back {
+    display: inline-block; margin-block-end: var(--space-1); color: var(--color-text-muted);
+    font-size: var(--text-sm-size); font-weight: 600; text-decoration: none; border-radius: var(--radius-cell);
+  }
+  .page-back:hover { color: var(--color-text); text-decoration: underline; }
+  .page-back:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
   .page-title p { margin: var(--space-1) 0 0; color: var(--color-text-muted); font-size: var(--text-sm-size); }
   .controls { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; justify-content: flex-end; }
   .year-select { font-weight: 700; }
@@ -76,7 +175,7 @@
     border-radius: var(--radius-control) var(--radius-control) 0 0;
   }
   .subnav-item:hover { color: var(--color-text); background: var(--color-surface-sunken); }
-  .subnav-item[aria-current='page'] { color: var(--color-text); box-shadow: inset 0 calc(-1 * var(--space-1)) 0 var(--color-primary); }
+  .subnav-item[aria-current='page'] { color: var(--color-text); font-weight: 800; box-shadow: inset 0 calc(-1 * var(--space-1)) 0 var(--color-primary); }
   .subnav-item:focus-visible { outline-offset: calc(-1 * var(--focus-width)); }
 
   /* a page or a query on its way (App.tsx PageLoading, QueryState): the skeleton shows only if it takes
@@ -86,22 +185,27 @@
   :is(.page-loading, .query-loading) .ui-skeleton { animation: skeleton-in var(--motion-duration-fade) linear 300ms both; }
   @keyframes skeleton-in { from { opacity: 0; } }
 
-  @media (max-width: 960px) {
-    .shell { grid-template-columns: 1fr; }
-    .sidebar {
-      position: sticky; z-index: var(--z-sticky); block-size: auto; flex-direction: row; flex-wrap: wrap; align-items: center;
-      gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-4); border-inline-end: none; border-block-end: 1px solid var(--color-border);
-    }
-    .brand { padding: 0; }
-    .brand-tag, .ws-people, .nav-title { display: none; }
-    .ws-switch { order: 3; }
-    .nav { order: 4; flex-direction: row; flex-basis: 100%; overflow-x: auto; gap: var(--space-1); }
-    .nav-group { flex-direction: row; }
-    .nav-group--foot { margin: 0; }
-    .nav-item { white-space: nowrap; }
-    .sidebar-foot { order: 2; margin-inline-start: auto; flex-direction: row; border: none; padding: 0; align-items: center; }
-    .main { padding: var(--space-5) var(--space-4) var(--space-10); }
+  /* Definições: the sections as a vertical list on the left from --breakpoint-compact, sticking under the bar */
+  .subnav-tag {
+    margin-inline-start: var(--space-2); padding: 0 var(--space-2); border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-pill); color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 600;
   }
+  @media (min-width: 1100px) {
+    .page-sections[data-layout='side'] {
+      display: grid; grid-template-columns: calc(var(--space-10) * 2 + var(--space-9) + var(--space-1)) minmax(0, 1fr);
+      gap: var(--space-6); align-items: start;
+    }
+    .page-sections[data-layout='side'] > .subnav {
+      position: sticky; inset-block-start: calc(var(--size-topbar) + var(--space-4));
+      flex-direction: column; gap: var(--space-1); margin: 0; border-block-end: 0; overflow: visible;
+    }
+    .page-sections[data-layout='side'] .subnav-item { border-radius: var(--radius-control); }
+    .page-sections[data-layout='side'] .subnav-item[aria-current='page'] {
+      background: var(--color-primary-soft); box-shadow: inset var(--space-1) 0 0 var(--color-primary);
+    }
+  }
+  .page-sections__body { min-inline-size: 0; }
+  .add-entry-statement { margin: var(--space-2) 0 0; font-size: var(--text-sm-size); }
 
   /* ── page transition (movimento.md §4 #3; fundacao-frontend.md §3.4): the page that leaves fades and
      rises a little, the new one comes up from below. ≤ 250 ms in total, so the next click is not held

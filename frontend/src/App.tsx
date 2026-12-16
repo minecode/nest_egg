@@ -10,11 +10,13 @@ import { lazyNamed, PAGE_MODULES, prefetchWhenIdle } from './lazyPage'
 import { useMotionOK } from './motion'
 import { PageBody } from './Pages'
 import { Button, IconButton } from './primitives/Button'
+import { Icon } from './primitives/Icon'
 import { Skeleton } from './primitives/Feedback'
 import { qk } from './queryKeys'
-import { ADD_KINDS, ADD_LABEL, isYearly, subsFor, TITLES, useRoute } from './routing'
-import { NavLink, Sidebar } from './Sidebar'
+import { addActionFor, BACK_LABEL, IN_PREPARATION, isYearly, showsStatementLink, subsFor, TITLES, useRoute, type Route } from './routing'
+import { StorageNotices } from './storage/StorageNotices'
 import { useTheme } from './themePref'
+import { MAIN_ID, NavLink, SkipLink, TopBar } from './TopBar'
 import { useUndo } from './useUndo'
 import { useWorkspace } from './useWorkspace'
 
@@ -36,11 +38,21 @@ export default function App() {
   const { page, sub } = route
   const motionOK = useMotionOK()
   const heading = useRef<HTMLHeadingElement>(null)
-  // after a navigation from the sidebar, the keyboard focus goes to the new page's heading
+  // after a navigation from the top bar, the keyboard focus goes to the new page's heading
   useEffect(() => { if (headingSeq) heading.current?.focus() }, [headingSeq])
   // the other pages' chunks, once the first screen is up (FE-3)
   useEffect(() => { prefetchWhenIdle([...Object.values(PAGE_MODULES), ...Object.values(DIALOG_MODULES)]) }, [])
-  const [dialog, setDialog] = useState<'workspaces' | 'add' | null>(add && add !== 'extrato' ? 'add' : null)
+  // ?add=<kind> opens the add dialog only where that kind is offered (not ?add=despesa#contas, which
+  // would otherwise open it later, on the first page that has an add button)
+  const [dialog, setDialog] = useState<'workspaces' | 'add' | null>(() =>
+    add && addActionFor(page, sub)?.kinds.includes(add) ? 'add' : null)
+  // the page the statement import was opened from, for its «Voltar a …» link (none when opened directly)
+  const [prevRoute, setPrevRoute] = useState<Route>(route)
+  const [backTo, setBackTo] = useState<Route | null>(null)
+  if (prevRoute !== route) {
+    setPrevRoute(route)
+    if (page === 'extrato' && prevRoute.page !== 'extrato') setBackTo(prevRoute)
+  }
   const [salaryEdit, setSalaryEdit] = useState<{ month: number; person: number } | null>(null)
   const { undo, undoPending, notifyWrite } = useUndo(ws)
 
@@ -57,7 +69,8 @@ export default function App() {
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.ws(ws) }),
   })
 
-  const addKinds = ADD_KINDS[page]
+  const addAction = addActionFor(page, sub)
+  const addKinds = addAction?.kinds
   const [title, desc] = TITLES[page]
   const yearly = isYearly(page, sub)
   const salaryMode = meta.data?.salary_mode
@@ -70,13 +83,20 @@ export default function App() {
   return (
     <ColorsProvider value={{ map: meta.data?.workspace.settings.colors ?? {}, ws }}>
     <div className="shell">
-      <Sidebar workspaces={list} ws={ws} onSelectWs={setWs} onManage={() => setDialog('workspaces')} people={meta.data?.people}
-        page={page} go={go} theme={theme} setTheme={setTheme} />
+      <SkipLink />
+      <TopBar page={page} go={go} people={meta.data?.people}
+        workspaces={list} ws={ws} onSelectWs={setWs} onManage={() => setDialog('workspaces')} />
 
-      <main className="main" aria-busy={pending || undefined}>
+      <main className="main" id={MAIN_ID} tabIndex={-1} aria-busy={pending || undefined}>
         <ChartDefs />
+        <StorageNotices />
         <header className="page-head">
           <div className="page-title">
+            {page === 'extrato' && (
+              <NavLink page={backTo?.page ?? 'dashboard'} sub={backTo?.sub} current={false} go={go} className="page-back" focusHeading>
+                <span aria-hidden="true">‹ </span>{BACK_LABEL[backTo?.page ?? 'dashboard']}
+              </NavLink>
+            )}
             <h1 ref={heading} tabIndex={-1}>{title}{yearly && year != null && <span className="title-year"> {year}</span>}</h1>
             <p>{shownDesc}</p>
           </div>
@@ -89,10 +109,15 @@ export default function App() {
             <IconButton icon="undo" label="Desfazer" onClick={undo} disabled={!ws || undoPending} />
             <IconButton icon="refresh" label="Ler o ficheiro outra vez" className={refresh.isPending ? 'spinning' : undefined}
               onClick={() => refresh.mutate()} disabled={!ws || refresh.isPending} />
-            {addKinds && (
-              <Button variant="primary" icon="plus" onClick={() => { setSalaryEdit(null); setDialog('add') }} disabled={!meta.data}
-                title={`Adicionar: ${addKinds.map((k) => ADD_LABEL[k].toLowerCase()).join(', ')}`}>
-                {addKinds.length === 1 ? ADD_LABEL[addKinds[0]] : 'Adicionar'}
+            {/* statements bring expenses and incomes: their own page (#extrato), linked from both */}
+            {showsStatementLink(page, sub) && (
+              <NavLink page="extrato" current={false} go={go} className="ui-button ui-button--secondary" focusHeading>
+                <Icon name="extrato" size={18} />Importar extrato
+              </NavLink>
+            )}
+            {addAction && (
+              <Button variant="primary" icon="plus" aria-haspopup="dialog" onClick={() => { setSalaryEdit(null); setDialog('add') }} disabled={!meta.data}>
+                {addAction.label}
               </Button>
             )}
           </div>
@@ -109,18 +134,28 @@ export default function App() {
             <AddEntryDialog ws={ws} meta={meta.data} initialYear={salaryEdit ? year ?? undefined : undefined}
               kinds={salaryEdit ? ['salario'] : addKinds!} initialKind={salaryEdit ? 'salario' : add ?? undefined}
               initialMonth={salaryEdit?.month} initialPerson={salaryEdit?.person}
-              onClose={() => setDialog(null)} onDone={notifyWrite} />
+              onClose={() => setDialog(null)} onDone={notifyWrite}
+              onImportStatement={!salaryEdit && page === 'dashboard' ? () => go('extrato', undefined, null, { focusHeading: true }) : undefined} />
           )}
           </Suspense>
         </ErrorBoundary>
 
+        {/* Definições: the sections are a vertical list on the left from --breakpoint-compact (shell.css) */}
+        <div className="page-sections" data-layout={page === 'definicoes' ? 'side' : undefined}>
         {subs && (
           <nav className="subnav" aria-label={`Secções de ${title}`}>
             {subs.map(([k, l]) => (
-              <NavLink key={k} page={page} sub={k} current={sub === k} go={go} className="subnav-item">{l}</NavLink>
+              // a section not built yet: a text tag, and «Simular, em preparação» as its name (the visible
+              // name comes first: WCAG 2.5.3)
+              <NavLink key={k} page={page} sub={k} current={sub === k} go={go} className="subnav-item"
+                aria-label={IN_PREPARATION[page]?.includes(k) ? `${l}, em preparação` : undefined}>
+                {l}
+                {IN_PREPARATION[page]?.includes(k) && <span className="subnav-tag" aria-hidden>Em preparação</span>}
+              </NavLink>
             ))}
           </nav>
         )}
+        <div className="page-sections__body">
 
         {ws && year != null && meta.data && page !== 'definicoes' && page !== 'extrato' && (
           <AlertsBanner ws={ws} year={year} today={meta.data.today} onGo={(t) => {
@@ -146,6 +181,8 @@ export default function App() {
             </PageTransition>
           </Suspense>
         ) : !workspaces.error && !meta.error && (!workspaces.data || ws) && <PageLoading />}
+        </div>
+        </div>
       </main>
 
     </div>

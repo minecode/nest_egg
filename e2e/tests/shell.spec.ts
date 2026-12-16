@@ -99,8 +99,9 @@ test('switching to «Reduzidas» in Definições applies to the very next page c
   await page.goto(`/?ws=${workspace.id}#dashboard`)
   await expect(page.getByRole('heading', { level: 1, name: /Visão geral/ })).toBeVisible()
   const nav = page.getByRole('navigation', { name: 'Páginas' })
-  // the settings page is mounted with full motion (inside a view transition)
-  await nav.getByRole('link', { name: 'Definições' }).click()
+  // the settings page is mounted with full motion (inside a view transition); Definições is the gear
+  // at the end of the top bar, outside the five pages (#173)
+  await page.getByRole('banner').getByRole('link', { name: 'Definições' }).click()
   await expect(page.getByRole('heading', { level: 1, name: /Definições/ })).toBeVisible()
   await page.getByRole('navigation', { name: 'Secções de Definições' }).getByRole('link', { name: 'Aparência' }).click()
   const radio = page.getByRole('radiogroup', { name: 'Animações' }).getByRole('radio', { name: 'Reduzidas' })
@@ -172,15 +173,15 @@ test('a page whose chunk fails to load: the shell stays, «Recarregar» download
   await page.goto(`/?ws=${workspace.id}#dashboard`)
   await expect(page.getByRole('heading', { level: 1, name: /Visão geral/ })).toBeVisible()
   const nav = page.getByRole('navigation', { name: 'Páginas' })
-  await nav.getByRole('link', { name: 'Objetivos' }).click()
+  await nav.getByRole('link', { name: 'Planear' }).click()
   const alert = page.getByRole('main').getByRole('alert').filter({ hasText: 'Não foi possível mostrar esta página.' })
   await expect(alert).toBeVisible()
-  await expect(nav.getByRole('link', { name: 'Objetivos' })).toHaveAttribute('aria-current', 'page') // shell still there
+  await expect(nav.getByRole('link', { name: 'Planear' })).toHaveAttribute('aria-current', 'page') // shell still there
   fail = false
   await alert.getByRole('button', { name: 'Recarregar' }).click()
   await expect(alert).toHaveCount(0)
   await expect(page.getByRole('main').getByRole('heading', { level: 2 }).first()).toBeVisible()
-  expect(page.url()).toContain('#objetivos') // retried in place, not by reloading the tab
+  expect(page.url()).toContain('#planear') // retried in place, not by reloading the tab
 })
 
 test('a dialog whose chunk fails to load: the shell stays, «Recarregar» opens it', async ({ page, workspace, mode }) => {
@@ -189,7 +190,7 @@ test('a dialog whose chunk fails to load: the shell stays, «Recarregar» opens 
   await page.route(/\/assets\/AddEntry-[\w-]+\.js$/, (r) => (fail ? r.abort() : r.fallback()))
   await page.goto(`/?ws=${workspace.id}#despesas`)
   await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible()
-  await page.getByRole('main').getByRole('button', { name: 'Despesa', exact: true }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Adicionar despesa', exact: true }).click()
   const alert = page.getByRole('main').getByRole('alert').filter({ hasText: 'Não foi possível abrir esta janela.' })
   await expect(alert).toBeVisible()
   await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible()

@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
+import { useConfirm } from '../primitives/confirmContext'
+import { Popover } from '../primitives/Popover'
 import type { FolderState, FolderStore } from './folderStore'
-import { indicatorView, type IconName } from './indicator'
+import { hasUnsaved, indicatorView, peopleText, STORAGE_HINT, type IconName } from './indicator'
 
 const PATHS: Record<IconName, string> = {
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
@@ -16,7 +18,7 @@ const PATHS: Record<IconName, string> = {
   copy: 'M8 8h11v11H8zM5 16V5h11',
 }
 
-function StateIcon({ name }: { name: IconName }) {
+export function StateIcon({ name }: { name: IconName }) {
   return (
     <svg className="storage-icon-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
       <path d={PATHS[name]} />
@@ -34,17 +36,60 @@ function useMinuteClock(): number {
   return now
 }
 
-/** The storage indicator (ligar-pasta §7): a pill with icon + folder name + short label that opens a
- *  popover with the state, what to do and the privacy sentence. Colour is never the only signal (icon +
- *  text). Errors are announced with role="alert"; other changes politely, except routine saves. */
-export function StorageIndicator({ state, store, onDownload, privacy }: {
+export type FolderOption = { id: string; name: string; current: boolean }
+
+/** «Mudar de pasta» in the indicator's popover (barra-topo.md §4). With recent folders: a disclosure
+ *  that lists them (the open one marked «Aberta», aria-current) and a last button to pick another one.
+ *  When the open folder is the only one, that last button shows directly (no disclosure). */
+export function FolderSwitch({ folders, onOpen, chooseLabel, onChoose }: {
+  folders: FolderOption[]; onOpen?: (id: string, e: MouseEvent<HTMLButtonElement>) => void
+  chooseLabel: string; onChoose: (e: MouseEvent<HTMLButtonElement>) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const listId = useId()
+  const others = folders.some((f) => !f.current)
+  if (!others) {
+    return (
+      <div className="storage-popover-section">
+        <button type="button" onClick={onChoose}>{chooseLabel}</button>
+      </div>
+    )
+  }
+  return (
+    <div className="storage-popover-section">
+      <button type="button" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((o) => !o)}>Mudar de pasta</button>
+      <div id={listId} className="storage-folders" hidden={!open}>
+        <ul>
+          {folders.map((f) => f.current
+            ? <li key={f.id} className="storage-folder storage-folder--current" aria-current="true"><span>{f.name}</span><span className="storage-muted">Aberta</span></li>
+            : <li key={f.id}><button type="button" className="storage-folder" aria-label={`Abrir «${f.name}»`} onClick={(e) => onOpen?.(f.id, e)}><span>{f.name}</span><span className="storage-muted" aria-hidden>Abrir</span></button></li>)}
+        </ul>
+        <button type="button" className="link" onClick={onChoose}>{chooseLabel}</button>
+      </div>
+    </div>
+  )
+}
+
+/** Closes the popover a button sits in (the M2 Popover does not hand out its element). */
+const closeFrom = (el: Element) => {
+  const pop = el.closest('[popover]') as HTMLElement | null
+  try { pop?.hidePopover() } catch { /* not open */ }
+}
+
+/** The storage indicator (ligar-pasta §7), in the top bar (#173, always visible: #175): a pill with
+ *  icon + folder name + short label that opens a popover (M2 Popover) with the folder's name, the
+ *  people, the state, what to do, «Mudar de pasta» and the privacy sentence. Colour is never the only
+ *  signal (icon + text). Errors are announced with role="alert"; other changes politely, except
+ *  routine saves. */
+export function StorageIndicator({ state, store, onDownload, privacy, people }: {
   state: Extract<FolderState, { ws: string }>; store: FolderStore; onDownload: () => void; privacy: string
+  /** the names of the people in the file, shown under the folder's name */
+  people?: string[]
 }) {
   const now = useMinuteClock()
   const view = indicatorView(state, now)
-  const popId = useId()
-  const pop = useRef<HTMLDivElement>(null)
-  const close = () => { try { pop.current?.hidePopover() } catch { /* not open */ } }
+  const ask = useConfirm()
+  const hintId = useId()
 
   // polite announcement only when the state changes kind (not on every save)
   const [announced, setAnnounced] = useState('')
@@ -58,24 +103,50 @@ export function StorageIndicator({ state, store, onDownload, privacy }: {
   }, [kind, view, state.status])
 
   if (!view) return null
-  const act = (fn: () => unknown) => () => { close(); void fn() }
+  const act = (fn: () => unknown) => (e: MouseEvent<HTMLButtonElement>) => { closeFrom(e.currentTarget); void fn() }
+  // a folder can be swapped for another where there is a folder picker (not in limited mode); when access
+  // is lost, «Escolher outra pasta» is already one of the actions
+  const canSwitch = state.status !== 'limited' && state.status !== 'lost'
+  /** Leaving the folder (another one, or forgetting it) with changes not saved asks first (Confirm). The
+   *  popover closes before the question; on «Cancelar» the focus goes back to the indicator. */
+  const leave = (kind: 'switch' | 'forget', fn: () => unknown) => async (e: MouseEvent<HTMLButtonElement>) => {
+    const pill = e.currentTarget.closest('.storage')?.querySelector<HTMLElement>('.storage-pill') ?? null
+    closeFrom(e.currentTarget)
+    if (hasUnsaved(state)) {
+      const ok = await ask({
+        title: kind === 'switch' ? 'Mudar de pasta sem guardar?' : 'Esquecer esta pasta sem guardar?',
+        body: (state.status === 'lost'
+          ? 'Sem acesso a esta pasta, as alterações que ainda não foram guardadas ficam só nesta janela. '
+          : 'Não foi possível guardar as últimas alterações nesta pasta. ')
+          + (kind === 'switch' ? 'Se mudares agora, perdes essas alterações.' : 'Se esqueceres esta pasta agora, perdes essas alterações.'),
+        confirmLabel: kind === 'switch' ? 'Mudar e perder alterações' : 'Esquecer e perder alterações', tone: 'danger',
+      })
+      if (!ok) { pill?.focus(); return }
+    }
+    void fn()
+  }
 
   return (
     <div className="storage">
-      <button type="button" className={`storage-pill storage-${view.tone}`} popoverTarget={popId}
-        data-state={state.status} data-save={state.status === 'ready' ? state.save.state : undefined} data-tone={view.tone}
-        aria-label={`${state.name}: ${view.label}. Ver estado da pasta`}>
-        <span className="storage-icon"><StateIcon name={view.icon} /></span>
-        <span className="storage-name">{state.name}</span>
-        <span className="storage-label">{view.label}</span>
-      </button>
-      <span className="sr-only" aria-live="polite">{announced}</span>
-      {view.announce === 'alert' && (
-        <p className="sr-only" role="alert">{view.title} {view.detail}</p>
-      )}
-      <div id={popId} ref={pop} popover="auto" className="storage-popover" role="dialog" aria-label="Estado da pasta">
-        <p className="storage-popover-title"><StateIcon name={view.icon} /> {view.title}</p>
-        {view.detail && <p>{view.detail}</p>}
+      <Popover title={state.name} className="storage-popover" trigger={(p) => (
+        <button {...p} type="button" className={`storage-pill storage-${view.tone}`}
+          data-state={state.status} data-save={state.status === 'ready' ? state.save.state : undefined} data-tone={view.tone}
+          aria-label={`${state.name}: ${view.label}`} aria-describedby={hintId}>
+          <span className="storage-icon"><StateIcon name={view.icon} /></span>
+          <span className="storage-text">
+            <span className="storage-name">{state.name}</span>
+            <span className="storage-label">{view.label}</span>
+          </span>
+        </button>
+      )}>
+        {people?.length ? <p className="storage-muted storage-people">{peopleText(people)}</p> : null}
+        <div className="storage-popover-state">
+          <span className={`storage-icon storage-${view.tone}`}><StateIcon name={view.icon} /></span>
+          <div>
+            <p className="storage-popover-title">{view.title}</p>
+            {view.detail && <p>{view.detail}</p>}
+          </div>
+        </div>
         <div className="storage-popover-actions">
           {state.status === 'ready' && state.save.state === 'failed' && <>
             <button type="button" className="primary" onClick={act(() => store.retrySave())}>Tentar outra vez</button>
@@ -86,7 +157,7 @@ export function StorageIndicator({ state, store, onDownload, privacy }: {
           )}
           {state.status === 'lost' && <>
             <button type="button" className="primary" onClick={act(() => store.grant())}>Dar acesso outra vez</button>
-            <button type="button" onClick={act(() => store.choose())}>Escolher outra pasta</button>
+            <button type="button" onClick={leave('switch', () => store.choose())}>Escolher outra pasta</button>
             <button type="button" onClick={act(onDownload)}>Descarregar ficheiro</button>
           </>}
           {state.status === 'external-change' && (
@@ -101,12 +172,23 @@ export function StorageIndicator({ state, store, onDownload, privacy }: {
           {state.status === 'limited' && state.demo && (
             <button type="button" className="primary" onClick={act(() => store.leaveDemo())}>Começar com os meus dados</button>
           )}
-          {state.status !== 'limited' && (
-            <button type="button" className="link" onClick={act(() => store.forget())}>Esquecer esta pasta</button>
-          )}
         </div>
-        <p className="storage-muted">{privacy}</p>
-      </div>
+        {canSwitch && (
+          <FolderSwitch folders={[{ id: state.ws, name: state.name, current: true }]} chooseLabel="Escolher outra pasta"
+            onChoose={leave('switch', () => store.choose())} />
+        )}
+        {state.status !== 'limited' && (
+          <div className="storage-popover-section">
+            <button type="button" className="link" onClick={leave('forget', () => store.forget())}>Esquecer esta pasta</button>
+          </div>
+        )}
+        <p className="storage-muted storage-popover-section">{privacy}</p>
+      </Popover>
+      <span className="sr-only" id={hintId}>{STORAGE_HINT}</span>
+      <span className="sr-only" aria-live="polite">{announced}</span>
+      {view.announce === 'alert' && (
+        <p className="sr-only" role="alert">{view.title} {view.detail}</p>
+      )}
     </div>
   )
 }
