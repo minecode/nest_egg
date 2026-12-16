@@ -4,11 +4,13 @@ import { api, fmt, MONTH_SHORT, SERIES } from './api'
 import { qk } from './queryKeys'
 import { ColorPick } from './colors'
 import { usePalette } from './colorsContext'
+import { useConfirm } from './primitives/confirmContext'
 import { ErrorText } from './ui'
 
 /** People with income (one column per person in each 'Receitas AA' month). */
 export function PeopleSettings({ ws, onDone }: { ws: string; onDone: (msg: string) => void }) {
   const qc = useQueryClient()
+  const ask = useConfirm()
   const q = useQuery({ queryKey: qk.people(ws), queryFn: () => api.people(ws) })
   const [editing, setEditing] = useState<string | null>(null)  // '' = new
   const [name, setName] = useState('')
@@ -38,7 +40,7 @@ export function PeopleSettings({ ws, onDone }: { ws: string; onDone: (msg: strin
         {people.map((p, i) => (
           <li key={p}>
             {editing === p ? (
-              <form className="inline-edit" style={{ flex: 1 }} onSubmit={(e) => { e.preventDefault(); go(() => api.renamePerson(ws, p, name), `“${p}” passou a “${name}”`) }}>
+              <form className="inline-edit" style={{ flex: 1 }} onSubmit={(e) => { e.preventDefault(); go(() => api.renamePerson(ws, p, name), `«${p}» passou a «${name}»`) }}>
                 <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Novo nome" autoFocus />
                 <button type="submit" className="primary" disabled={!name.trim() || m.isPending}>Guardar</button>
                 <button type="button" onClick={() => setEditing(null)}>Cancelar</button>
@@ -49,7 +51,13 @@ export function PeopleSettings({ ws, onDone }: { ws: string; onDone: (msg: strin
                 <span className="actions">
                   <button className="link" onClick={() => { setEditing(p); setName(p) }}>Renomear</button>
                   <button className="link danger" disabled={people.length < 2 || m.isPending}
-                    onClick={() => confirm(`Remover “${p}”? A coluna de ${p} é apagada em todos os separadores de receitas (dá para desfazer).`) && go(() => api.removePerson(ws, p), `“${p}” removida`)}>Remover</button>
+                    onClick={async () => {
+                      if (await ask({
+                        title: `Apagar «${p}»?`,
+                        body: `Os vencimentos de ${p} em todos os anos deixam de contar.`,
+                        confirmLabel: `Apagar ${p}`, tone: 'danger',
+                      })) go(() => api.removePerson(ws, p), `Pessoa «${p}» apagada`)
+                    }}>Apagar</button>
                 </span>
               </>
             )}

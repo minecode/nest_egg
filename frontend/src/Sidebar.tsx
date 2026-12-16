@@ -25,7 +25,7 @@ export function Sidebar({ workspaces, ws, onSelectWs, onManage, people, page, go
           {workspaces?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
         </select>
         <button className="icon-btn" onClick={onManage} title="Workspaces: criar, renomear, descarregar ou substituir ficheiros" aria-label="Gerir workspaces">
-          <Icon name="folder" />
+          <Icon name="folder" size={18} />
         </button>
       </div>
       {people?.length ? <div className="ws-people">{people.join(' & ')}</div> : null}
@@ -36,7 +36,7 @@ export function Sidebar({ workspaces, ws, onSelectWs, onManage, people, page, go
             {g.title && <div className="nav-title">{g.title}</div>}
             {g.items.map((it) => (
               <button key={it.page} className={`nav-item${page === it.page ? ' active' : ''}`} aria-current={page === it.page ? 'page' : undefined} onClick={() => go(it.page)}>
-                <Icon name={it.icon} /><span>{it.label}</span>
+                <Icon name={it.icon} size={18} /><span>{it.label}</span>
               </button>
             ))}
           </div>
@@ -45,7 +45,7 @@ export function Sidebar({ workspaces, ws, onSelectWs, onManage, people, page, go
 
       <div className="sidebar-foot">
         <button className={`nav-item${page === 'definicoes' ? ' active' : ''}`} aria-current={page === 'definicoes' ? 'page' : undefined} onClick={() => go('definicoes')}>
-          <Icon name="definicoes" /><span>Definições</span>
+          <Icon name="definicoes" size={18} /><span>Definições</span>
         </button>
         <ThemeSwitch pref={theme} onChange={setTheme} />
       </div>

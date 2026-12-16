@@ -5,6 +5,7 @@ import { api, fmt, MONTH_SHORT, SERIES, type Accounts, type LiqKind, type Moveme
 import { qk } from './queryKeys'
 import { Legend } from './charts'
 import { useColor } from './colorsContext'
+import { useConfirm } from './primitives/confirmContext'
 import { ErrorText, Field, Segmented } from './ui'
 
 const axis = { stroke: 'var(--text-secondary)', fontSize: 12, tickLine: false, axisLine: false } as const
@@ -165,12 +166,13 @@ type LiqDraft = { row?: number; account: string; month: number; amount: string; 
 /** Take money out of an account and say where it went; one row (two for a transfer) in "Movimentos contas". */
 export function Liquidations({ acc, ws, year, onDone }: { acc: Accounts; ws: string; year: number; onDone: (msg: string) => void }) {
   const qc = useQueryClient()
+  const ask = useConfirm()
   const today = new Date(acc.today)
   const active = acc.accounts.filter((a) => a.active)
   const [draft, setDraft] = useState<LiqDraft | null>(null)
   const del = useMutation({
     mutationFn: (row: number) => api.deleteLiquidation(ws, row),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); onDone('Liquidação removida') },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); onDone('Saída apagada') },
   })
   // a transfer is shown once, from its source (the row with the negative reforço)
   const list = acc.movements.filter((m) => m.kind && m.year === year && !(m.kind === 'transferencia' && m.reforco > 0))
@@ -213,7 +215,9 @@ export function Liquidations({ acc, ws, year, onDone }: { acc: Accounts; ws: str
                   <td className="muted">{m.note ?? ''}</td>
                   <td className="actions">
                     <button className="link" onClick={() => setDraft(editOf(m))}>Editar</button>
-                    <button className="link danger" disabled={del.isPending} onClick={() => confirm('Remover esta liquidação?') && del.mutate(m.row)}>Remover</button>
+                    <button className="link danger" disabled={del.isPending} onClick={async () => {
+                      if (await ask({ title: 'Apagar esta saída?', confirmLabel: 'Apagar saída', tone: 'danger' })) del.mutate(m.row)
+                    }}>Apagar</button>
                   </td>
                 </tr>
               ))}

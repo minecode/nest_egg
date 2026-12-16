@@ -6,6 +6,7 @@ import { Donut } from './charts'
 import { ColorPick } from './colors'
 import { useColor } from './colorsContext'
 import { AccountsEvolution, Liquidations } from './AccountsExtra'
+import { useConfirm } from './primitives/confirmContext'
 import { ErrorText } from './ui'
 
 const BUCKET_HINT: Record<Bucket, string> = {
@@ -196,6 +197,7 @@ export function AccountsSettings({ ws, onDone }: { ws: string; onDone: (msg: str
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); setTypeForm(null); setAccForm(null) },
   })
   const go = (f: () => Promise<unknown>, msg: string) => run.mutate(async () => { await f(); onDone(msg) })
+  const ask = useConfirm()
   if (q.isLoading) return <section className="card span-12"><div className="empty">A carregar…</div></section>
   const d = q.data
   if (!d) return <section className="card span-12"><ErrorText error={q.error} /></section>
@@ -231,7 +233,9 @@ export function AccountsSettings({ ws, onDone }: { ws: string; onDone: (msg: str
               <span><ColorPick ws={ws} kind="types" name={t.name} fallback={SERIES[d.types.indexOf(t) % SERIES.length]} /><b>{t.name}</b> <span className="hint">→ {t.bucket || '?'} · {d.accounts.filter((a) => a.type === t.name).length} conta(s)</span></span>
               <span className="actions">
                 <button className="link" onClick={() => setTypeForm({ old: t.name, name: t.name, bucket: (t.bucket || 'Investimento') as Bucket })}>Editar</button>
-                <button className="link danger" onClick={() => confirm(`Remover o tipo “${t.name}”?`) && go(() => api.deleteAccountType(ws, t.name), `Tipo “${t.name}” removido`)}>Remover</button>
+                <button className="link danger" onClick={async () => {
+                  if (await ask({ title: `Apagar o tipo «${t.name}»?`, confirmLabel: 'Apagar tipo', tone: 'danger' })) go(() => api.deleteAccountType(ws, t.name), `Tipo «${t.name}» apagado`)
+                }}>Apagar</button>
               </span>
             </li>
           ))}
@@ -275,8 +279,10 @@ export function AccountsSettings({ ws, onDone }: { ws: string; onDone: (msg: str
               </span>
               <span className="actions">
                 <button className="link" onClick={() => setAccForm({ old: a.name, name: a.name, type: a.type, initial: String(a.initial).replace('.', ','), note: a.note ?? '' })}>Editar</button>
-                <button className="link" onClick={() => go(() => api.updateAccount(ws, { old: a.name, active: !a.active }), `Conta “${a.name}” ${a.active ? 'desativada' : 'ativada'}`)}>{a.active ? 'Desativar' : 'Ativar'}</button>
-                <button className="link danger" onClick={() => confirm(`Remover “${a.name}” e todos os seus movimentos?`) && go(() => api.deleteAccount(ws, a.name), `Conta “${a.name}” removida`)}>Remover</button>
+                <button className="link" onClick={() => go(() => api.updateAccount(ws, { old: a.name, active: !a.active }), `Conta «${a.name}» ${a.active ? 'desativada' : 'ativada'}`)}>{a.active ? 'Desativar' : 'Ativar'}</button>
+                <button className="link danger" onClick={async () => {
+                  if (await ask({ title: `Apagar a conta «${a.name}»?`, body: 'Os movimentos desta conta também são apagados e deixam de contar no património.', confirmLabel: 'Apagar conta', tone: 'danger' })) go(() => api.deleteAccount(ws, a.name), `Conta «${a.name}» apagada`)
+                }}>Apagar</button>
               </span>
             </li>
           ))}

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { api, fmt, MONTH_SHORT, type ExpensesDetail, type WriteResult } from './api'
 import { qk } from './queryKeys'
+import { useConfirm } from './primitives/confirmContext'
 import { ErrorText } from './ui'
 
 type Section = 'regular' | 'temporaria'
@@ -109,6 +110,7 @@ function CellPanel({ ws, d, sel, group, amount, items, onDone, onClose }: {
   onDone: (msg: string) => void; onClose: () => void
 }) {
   const qc = useQueryClient()
+  const ask = useConfirm()
   const [editing, setEditing] = useState<number | null>(null)
   const [copying, setCopying] = useState<number | null>(null)
   const [adding, setAdding] = useState(!items?.length)
@@ -123,7 +125,7 @@ function CellPanel({ ws, d, sel, group, amount, items, onDone, onClose }: {
     mutationFn: (i: number) => api.editExpenseItem(ws, {
       year: d.year, month: sel.month, section: sel.section, category: sel.cat, index: i, expected: items![i].amount, delete: true,
     }),
-    onSuccess: (r, i) => finish(`Removido ${fmt.eur(items![i].amount)} de ${where}`, r),
+    onSuccess: (r, i) => finish(`Compra de ${fmt.eur(items![i].amount)} apagada em ${where}`, r),
   })
 
   return (
@@ -154,7 +156,13 @@ function CellPanel({ ws, d, sel, group, amount, items, onDone, onClose }: {
                     <button className="link" onClick={() => { setCopying(null); setEditing(i) }}>Editar</button>
                     <button className="link" onClick={() => { setEditing(null); setCopying(i) }} title="Copiar esta despesa para outro mês">Copiar</button>
                     <button className="link danger" disabled={del.isPending}
-                      onClick={() => confirm(`Remover ${fmt.eur(it.amount)}${it.note ? ` (${it.note})` : ''} de ${where}?`) && del.mutate(i)}>Remover</button>
+                      onClick={async () => {
+                        if (await ask({
+                          title: 'Apagar esta compra?',
+                          body: `${fmt.eur(it.amount)}${it.note ? ` («${it.note}»)` : ''} em ${where}.`,
+                          confirmLabel: 'Apagar compra', tone: 'danger',
+                        })) del.mutate(i)
+                      }}>Apagar</button>
                   </span>
                 </>
               )}

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/bundle/check.mjs",
     "lint": "oxlint",
     "test": "vitest run",
     "preview": "vite preview",
@@ -13,7 +13,8 @@
     "tokens:check": "node scripts/tokens/build.mjs --check",
     "engine": "node scripts/engine/build.mjs",
     "dev:worker": "npm run engine && VITE_ENGINE=worker vite",
-    "build:worker": "npm run engine && VITE_ENGINE=worker npm run build"
+    "build:worker": "npm run engine && VITE_ENGINE=worker npm run build",
+    "bundle:check": "node scripts/bundle/check.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",

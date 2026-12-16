@@ -6,7 +6,7 @@
                  until M5) and the motion switch
    - legacy:     the MVP stylesheet, unchanged; it shrinks page by page during the redesign (M4) and goes in M5
    - base:       new global rules
-   - components: primitives (each *.module.css opens with `@layer components { … }`)
+   - components: primitives (components.css opens with `@layer components { … }`)
    - utilities:  last-resort helpers */
 @layer reset, tokens, legacy, base, components, utilities;
 
@@ -15,6 +15,7 @@
 @import './motion.css' layer(tokens);
 @import '../index.css' layer(legacy);
 @import './base.css' layer(base);
+@import './components.css';
 @import './storage.css';
 @import './fonts.css';
 @import './statement.css';

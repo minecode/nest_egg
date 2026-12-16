@@ -48,7 +48,7 @@ export function AddEntryDialog({ ws, meta, initialYear, kinds, initialKind, init
   }
 
   return (
-    <Modal title={initialPerson != null ? 'Editar vencimento' : 'Adicionar'} onClose={onClose} width={kind === 'extrato' ? 1180 : 640}>
+    <Modal title={initialPerson != null ? 'Editar vencimento' : 'Adicionar'} onClose={onClose} size={kind === 'extrato' ? 'xl' : 'md'}>
       {kinds.length > 1 && <Segmented<Kind> value={kind} onChange={setKind} options={kinds.map((k) => [k, KIND_LABEL[k]])} />}
       {kind === 'extrato' && <div style={{ marginTop: 14 }}><StatementImport ws={ws} onDone={(msg) => { onDone(msg); onClose() }} /></div>}
       {kind !== 'extrato' && <div className="row-2" style={{ marginTop: 14 }}>
@@ -130,7 +130,7 @@ function ExpenseForm({ ws, year, month, onDone }: { ws: string; year: number; mo
       </Field>
       {category === '__new__' && <Field label="Nome da nova categoria"><input value={newCat} onChange={(e) => setNewCat(e.target.value)} required /></Field>}
       <div className="row-2">
-        <Field label="Valor (€)" hint="Negativo para reembolsos."><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" required autoFocus /></Field>
+        <Field label="Valor (€)" hint="Negativo para reembolsos."><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" required autoFocus data-autofocus /></Field>
         <Field label="Nota (opcional)" hint={<>Fica na folha como <code>+N("nota")</code>, sem mudar o total.</>}>
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="ex.: Pingo Doce" />
         </Field>
@@ -308,12 +308,12 @@ function SalaryForm({ ws, meta, year, month, initialPerson, onDone }: { ws: stri
 
       {mode === 'liquido' ? (
         <Field label="Vencimento líquido (€)" hint="Substitui o “Vencimento líquido” na folha.">
-          <input inputMode="decimal" value={net} onChange={(e) => setNet(e.target.value)} required autoFocus />
+          <input inputMode="decimal" value={net} onChange={(e) => setNet(e.target.value)} required autoFocus data-autofocus />
         </Field>
       ) : (
         <>
           <div className="row-2">
-            <Field label="Vencimento base bruto (€)"><input inputMode="decimal" value={gross} onChange={(e) => setGross(e.target.value)} required autoFocus /></Field>
+            <Field label="Vencimento base bruto (€)"><input inputMode="decimal" value={gross} onChange={(e) => setGross(e.target.value)} required autoFocus data-autofocus /></Field>
             <Field label="Situação familiar" hint={`Tabela ${table}${period?.tables[table] ? ` — ${period.tables[table].name}` : ''}${period ? ` · ${period.name}${period.factor ? ` · fator ${period.factor}` : ''}` : ''}`}>
               <select value={situacao} onChange={(e) => setSituacao(e.target.value as Situacao)}>
                 {(Object.keys(SITUACOES) as Situacao[]).map((k) => <option key={k} value={k}>{SITUACOES[k]}</option>)}
@@ -384,7 +384,7 @@ function OtherIncomeForm({ ws, year, month, onDone }: { ws: string; year: number
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); m.mutate() }}>
       <div className="row-3">
-        <Field label="Valor (€)" hint="Negativo para acertos."><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus /></Field>
+        <Field label="Valor (€)" hint="Negativo para acertos."><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus data-autofocus /></Field>
         <Field label="Categoria">
           <input list="income-cats" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="ex.: Reembolsos" />
           <datalist id="income-cats">{(history.data?.categories ?? []).map((c) => <option key={c} value={c} />)}</datalist>
@@ -407,7 +407,7 @@ function EventForm({ ws, year, month, onDone }: { ws: string; year: number; mont
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); m.mutate() }}>
       <Field label="Evento" hint="Grava na coluna “Eventos” do Sumário; aparece nos gráficos. Deixa vazio para remover.">
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="ex.: Casamento, Carro novo" autoFocus />
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="ex.: Casamento, Carro novo" autoFocus data-autofocus />
       </Field>
       <ErrorText error={m.error} />
       <div className="form-actions"><button type="submit" className="primary" disabled={m.isPending}>Gravar evento</button></div>

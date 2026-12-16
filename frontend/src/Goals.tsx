@@ -5,10 +5,12 @@ import { qk } from './queryKeys'
 import { GoalPlanChart } from './charts'
 import { goalField, goalPlan, type GoalPlan } from './goalPlan'
 import { goalBadge, goalDateLabel, months, verdict, ymLabel } from './goalText'
+import { useConfirm } from './primitives/confirmContext'
 import { ErrorText, Field, Segmented } from './ui'
 
 export function GoalsPanel({ ws, goals, rows, today }: { ws: string; goals: Goal[]; rows: TimelineRow[]; today: string }) {
   const qc = useQueryClient()
+  const ask = useConfirm()
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<number | null>(null)
   const [open, setOpen] = useState<number | null>(goals[0]?.row ?? null)
@@ -58,7 +60,9 @@ export function GoalsPanel({ ws, goals, rows, today }: { ws: string; goals: Goal
                 <p className={`goal-verdict ${v.tone}`}>{v.text}</p>
                 <div className="goal-actions" onClick={(e) => e.stopPropagation()}>
                   <button className="link" onClick={() => { setEditing(g.row); setAdding(false) }}>Editar</button>
-                  <button className="link danger" onClick={() => confirm(`Apagar o objetivo “${g.name}”?`) && del.mutate(g.row)}>Apagar</button>
+                  <button className="link danger" onClick={async () => {
+                    if (await ask({ title: `Apagar o objetivo «${g.name}»?`, confirmLabel: 'Apagar objetivo', tone: 'danger' })) del.mutate(g.row)
+                  }}>Apagar</button>
                 </div>
               </div>
             )

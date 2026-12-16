@@ -5,6 +5,7 @@ import { api, fmt, MONTH_SHORT, type IncomeHistory, type OtherIncomeItem } from 
 import { qk } from './queryKeys'
 import { IncomeYearsChart } from './charts'
 import { IrsCheckCard, IrsSituationCard } from './IrsSituation'
+import { useConfirm } from './primitives/confirmContext'
 import { ErrorText } from './ui'
 
 const UNCAT = 'Sem categoria'
@@ -94,6 +95,7 @@ type Draft = { amount: string; category: string; note: string; month: number }
 
 function OtherIncomeYear({ ws, h, year, onDone, initialFilter = '' }: { ws: string; h: IncomeHistory; year: number; onDone: (msg: string) => void; initialFilter?: string }) {
   const qc = useQueryClient()
+  const ask = useConfirm()
   const items = h.items.filter((i) => i.year === year)
   const [editing, setEditing] = useState<string | null>(null)  // `${month}-${index}` or `new-${month}`
   const [draft, setDraft] = useState<Draft>({ amount: '', category: '', note: '', month: 1 })
@@ -112,7 +114,7 @@ function OtherIncomeYear({ ws, h, year, onDone, initialFilter = '' }: { ws: stri
   })
   const del = useMutation({
     mutationFn: (it: OtherIncomeItem) => api.editOtherIncome(ws, { year, month: it.month, index: it.index, expected: it.amount, delete: true }),
-    onSuccess: (_r, it) => done(`Receita de ${fmt.eur(it.amount)} removida (${MONTH_SHORT[it.month - 1]} ${year})`),
+    onSuccess: (_r, it) => done(`Receita de ${fmt.eur(it.amount)} apagada (${MONTH_SHORT[it.month - 1]} ${year})`),
   })
   const open = (key: string, d: Draft) => { setEditing(key); setDraft(d) }
   const shownItems = catFilter === NO_DESC ? items.filter((i) => !i.description) : catFilter ? items.filter((i) => (i.category ?? UNCAT) === catFilter) : items
@@ -179,7 +181,9 @@ function OtherIncomeYear({ ws, h, year, onDone, initialFilter = '' }: { ws: stri
                           <td>{it.description ?? <span className="muted">—</span>}</td>
                           <td className="nowrap">
                             <button className="link" onClick={() => open(key, { amount: String(it.amount).replace('.', ','), category: it.category ?? '', note: it.description ?? '', month })}>Editar</button>{' '}
-                            <button className="link danger" disabled={del.isPending} onClick={() => { if (confirm(`Remover ${fmt.eur(it.amount)} de ${label}?`)) del.mutate(it) }}>Remover</button>
+                            <button className="link danger" disabled={del.isPending} onClick={async () => {
+                              if (await ask({ title: 'Apagar esta receita?', body: `${fmt.eur(it.amount)} em ${label}.`, confirmLabel: 'Apagar receita', tone: 'danger' })) del.mutate(it)
+                            }}>Apagar</button>
                           </td>
                         </tr>
                         {editing === key && editor(it)}

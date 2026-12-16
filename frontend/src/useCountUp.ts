@@ -11,7 +11,17 @@ export interface CountUpOptions {
   resetKey?: unknown
   /** Defaults to the motion-duration-count token. */
   duration?: number
+  /** Count against the page budget of MAX_COUNT_UPS headline numbers (movimento.md §3): beyond it the
+   *  value shows at once. MoneyDisplay sets it. */
+  budget?: boolean
 }
+
+/** At most this many headline numbers count on a page (movimento.md §3, §8). */
+export const MAX_COUNT_UPS = 6
+/** Elements that take part in the budget, in the order they mounted (first come, first served). */
+const budgeted = new Set<Element>()
+/** How many budgeted count-ups are mounted (tests, gallery). */
+export const countUpsMounted = () => budgeted.size
 
 /**
  * Animates a number's text towards `value` and returns the ref for the element that shows it.
@@ -20,14 +30,15 @@ export interface CountUpOptions {
  *   It never starts from a stored "last visit" value (product decision, 2026-12-15).
  * - A later change of `value` with the same `resetKey` (e.g. after the user adds an expense) counts
  *   from the number on screen.
- * - Shows the final value at once under reduced motion (useMotionOK), when the element has focus
+ * - Shows the final value at once under reduced motion (useMotionOK), beyond the page budget of
+ *   MAX_COUNT_UPS (with `budget`), when the element has focus
  *   (never move what is being read) or when nothing changes.
  *
  * The hook owns the element's text: render the element **without React children**. `aria-busy` is set
  * while counting so screen readers announce only the final value; numbers should use
  * `font-variant-numeric: tabular-nums` so the width does not jump.
  */
-export function useCountUp<T extends HTMLElement = HTMLElement>(value: number, { format, resetKey, duration = durationMs['motion-duration-count'] }: CountUpOptions): RefObject<T | null> {
+export function useCountUp<T extends HTMLElement = HTMLElement>(value: number, { format, resetKey, duration = durationMs['motion-duration-count'], budget = false }: CountUpOptions): RefObject<T | null> {
   const ref = useRef<T>(null)
   const formatRef = useRef(format)
   const shown = useRef<number | null>(null)  // the number on screen (mid-count included)
@@ -35,6 +46,14 @@ export function useCountUp<T extends HTMLElement = HTMLElement>(value: number, {
   const motionOK = useMotionOK()
 
   useLayoutEffect(() => { formatRef.current = format })
+
+  // declared before the counting effect so the element holds its place in the budget when that runs
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!budget || !el) return
+    budgeted.add(el)
+    return () => { budgeted.delete(el) }
+  }, [budget])
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -46,7 +65,8 @@ export function useCountUp<T extends HTMLElement = HTMLElement>(value: number, {
       el.textContent = formatRef.current(n)
       shown.current = n
     }
-    if (!motionOK || duration <= 0 || from === value || el.contains(document.activeElement)) {
+    const overBudget = budget && [...budgeted].indexOf(el) >= MAX_COUNT_UPS
+    if (!motionOK || overBudget || duration <= 0 || from === value || el.contains(document.activeElement)) {
       paint(value)
       return
     }
@@ -63,7 +83,7 @@ export function useCountUp<T extends HTMLElement = HTMLElement>(value: number, {
       cancelAnimationFrame(frame)
       el.removeAttribute('aria-busy')
     }
-  }, [value, resetKey, motionOK, duration])
+  }, [value, resetKey, motionOK, duration, budget])
 
   return ref
 }

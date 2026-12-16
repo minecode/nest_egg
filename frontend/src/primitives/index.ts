@@ -1,0 +1,18 @@
+// UI primitives of the redesign (M2, fundacao-frontend.md §4). Styles: src/styles/components.css
+// (@layer components). Gallery: /__galeria in dev (src/gallery/).
+export { Badge, EmptyState, Notice, Skeleton, type Tone } from './Feedback'
+export { Button, IconButton, type ButtonSize, type ButtonVariant } from './Button'
+export { Card, CardHeader } from './Card'
+export { ConfirmProvider } from './Confirm'
+export { useConfirm, type Confirm, type ConfirmOptions } from './confirmContext'
+export { Dialog, type DialogSize } from './Dialog'
+export { ErrorText, Field, Input, Select } from './Field'
+export { Icon, type IconName } from './Icon'
+export { ICON_NAMES } from './icons'
+export { MoneyDisplay, type MoneySize } from './MoneyDisplay'
+export { formatDecimal, parseDecimal } from './number'
+export { NumberField } from './NumberField'
+export { Popover, Tooltip } from './Popover'
+export { Segmented, type SegmentedOption } from './Segmented'
+export { Cluster, Stack, type Space } from './Stack'
+export { Tabs, type TabItem } from './Tabs'

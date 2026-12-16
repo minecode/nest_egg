@@ -1,0 +1,22 @@
+/* Layout of the dev-only gallery (/__galeria). Tokens only, like every stylesheet. */
+@layer components {
+  .gallery { max-inline-size: var(--size-content-max); margin: 0 auto; padding: var(--space-7) var(--pad-page-x) var(--space-10); color: var(--color-text); }
+  .gallery__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-5); margin-block-end: var(--space-6); }
+  .gallery__head h1 { margin: 0; font: 800 var(--text-h1-size)/1.15 var(--font-display); letter-spacing: -.025em; }
+  .gallery__lead, .gallery__note { margin: var(--space-1) 0 0; color: var(--color-text-muted); font-size: var(--text-sm-size); }
+  .gallery__control { display: grid; gap: var(--space-1); font-size: var(--text-sm-size); font-weight: 600; }
+  .gallery__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 32em), 1fr)); gap: var(--gap-cards); align-items: start; }
+  .gallery__wide { grid-column: 1 / -1; }
+  .gallery__form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }
+  .gallery__money { display: grid; grid-template-columns: repeat(auto-fill, minmax(14em, 1fr)); gap: var(--space-5); }
+  .gallery__money > div:first-child { grid-column: 1 / -1; }
+  .gallery__money > div { display: grid; gap: var(--space-1); }
+  .gallery__label { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm-size); font-weight: 600; }
+  .gallery__sep { border-collapse: collapse; margin-block-start: var(--space-2); }
+  .gallery__sep :is(th, td) { padding: var(--space-2) var(--space-4); border-block-end: 1px solid var(--color-border); text-align: start; }
+  .gallery__sep thead th { color: var(--color-text-muted); font-size: var(--text-xs-size); }
+  .gallery__box { padding: var(--space-2) var(--space-3); border-radius: var(--radius-cell); background: var(--color-surface-sunken); font-size: var(--text-sm-size); }
+  .gallery__icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(9em, 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+  .gallery__icons li { display: flex; align-items: center; gap: var(--space-2); }
+  .gallery__icons code { color: var(--color-text-muted); font-size: var(--text-xs-size); }
+}

@@ -1,6 +1,6 @@
 # Styles
 
-Foundation for the visual redesign (Direção B, Aurora). Plan: `docs/design/redesign/fundacao-frontend.md`. Step M1 is in: the app wears the Aurora tokens through aliases of the MVP names; components are not rebuilt yet (M2–M4).
+Foundation for the visual redesign (Direção B, Aurora). Plan: `docs/design/redesign/fundacao-frontend.md`. Step M1 is in: the app wears the Aurora tokens through aliases of the MVP names. Step M2 is in: the UI primitives live in `src/primitives/` (styled by `components.css`, shown in the dev gallery); pages adopt them in M4.
 
 | File | What it is |
 |---|---|
@@ -10,8 +10,9 @@ Foundation for the visual redesign (Direção B, Aurora). Plan: `docs/design/red
 | `aliases.css` | The MVP names (`--bg`, `--surface-1`, `--accent`, `--series-n`…) as `var()` aliases of the Aurora tokens, in `@layer tokens`. Only aliases (tested). Removed in M5. |
 | `motion.css` | `--motion-scale` (1 = full, 0 = reduced) from `<html data-motion>`, and View Transitions cancelled under reduced motion. |
 | `base.css` | Global rules that must beat the MVP CSS (reduced motion for the refresh spinner). |
+| `components.css` | `@layer components`: the styles of the primitives in `src/primitives/` (`ui-*` classes: button, card, dialog, toast, field, number field, money, skeleton, empty state, badge, notice, segmented, tabs, popover/tooltip, stack) and the focus ring. Tokens only (tested). |
 | `fonts.css` | `@font-face` for the self-hosted Plus Jakarta Sans (`src/assets/fonts/`), the app font (`--font-body`). The build preloads it (`vite.config.ts`). |
-| `contrast.ts` | WCAG contrast ratio (and `flatten` for translucent layers). The token tests check every pair in `tokens.json › $checks.contrast` in both themes (the pairs of the proposal §1.8 plus every chart series). |
+| `contrast.ts` | WCAG contrast ratio (and `flatten` for translucent layers). The token tests check every pair in `tokens.json › $checks.contrast` in both themes (the pairs of the proposal §1.8, every chart series and the pairs the primitives add). |
 | `proposal.ts` | Test-only parser of the token tables in `tokens-proposta.md`. |
 | `../index.css` | The MVP stylesheet inside `@layer legacy`; since M1 it no longer defines colour values (it reads the aliases). It shrinks page by page (M4) and goes away (M5). |
 
@@ -20,3 +21,4 @@ Rules:
 - Components use semantic or component tokens (`var(--color-surface)`), never primitives (`--p-*`) or literal colours.
 - New token names must not reuse an MVP name (`--bg`, `--accent`, `--radius`…). A test checks this, and that every `var(--x)` read anywhere in `src/` is defined.
 - Motion: JS animations ask `useMotionOK()` (`src/motion.ts`). CSS keys reduced variants on `html[data-motion='reduced']` and multiplies distances by `--motion-scale`. Count-ups use `useCountUp` (`src/useCountUp.ts`). Numbers need `font-variant-numeric: tabular-nums`.
+- Dev gallery: `npm run dev`, then open `/__galeria` (`src/gallery/`). Lazy and DEV-only; `npm run build` fails if it reaches the bundle (`scripts/bundle/check.mjs`). `e2e/tests/gallery.spec.ts` runs axe and keyboard checks on it.

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, fmt, MONTH_SHORT, type IrsBracket, type IrsCheckMonth, type IrsPeriod } from './api'
 import { qk } from './queryKeys'
+import { useConfirm } from './primitives/confirmContext'
 import { ErrorText, Field } from './ui'
 
 type Form = { id?: string; name: string; from: string; to: string; factor: string; exceptLast: boolean; copy: string }
@@ -24,6 +25,7 @@ const num = (s: string) => {
  *  applies to; "Aplicar aos vencimentos" writes it into the payslips of that window. */
 export function IrsTablesSettings({ ws, onDone }: { ws: string; onDone: (msg: string) => void }) {
   const qc = useQueryClient()
+  const ask = useConfirm()
   const q = useQuery({ queryKey: qk.irsTables(ws), queryFn: () => api.irsTables(ws) })
   const check = useQuery({ queryKey: qk.irsCheck(ws), queryFn: () => api.irsCheck(ws) })
   const [form, setForm] = useState<Form | null>(null)
@@ -59,7 +61,7 @@ export function IrsTablesSettings({ ws, onDone }: { ws: string; onDone: (msg: st
             <h2>Tabelas de retenção de IRS</h2>
             <p className="hint">
               Cada tabela aplica-se aos vencimentos de um intervalo de meses (o mês conta se a tabela estiver em vigor no dia 1; se houver duas, ganha
-              a que começa mais tarde). As oficiais vêm dos despachos. Ao editar uma oficial fica uma cópia tua no lugar dela, e “Repor oficial” volta atrás.
+              a que começa mais tarde). As oficiais vêm dos despachos. Ao editar uma oficial fica uma cópia tua no lugar dela, e «Voltar à oficial» volta atrás.
               Depois de mudar uma tabela, <b>Aplicar aos vencimentos</b> escreve-a nos meses desse intervalo. Ficam guardadas no workspace, não no ficheiro;
               na folha fica o resultado (“tabela + acerto”).
             </p>
@@ -122,8 +124,16 @@ export function IrsTablesSettings({ ws, onDone }: { ws: string; onDone: (msg: st
                       <button className="link" onClick={() => open(p)}>Escalões</button>
                       <button className="link" disabled={!used.length} onClick={() => { setForm(null); setBrackets(null); setApplying(p.id) }}>Aplicar aos vencimentos</button>
                       {p.overrides
-                        ? <button className="link danger" onClick={() => confirm(`Repor a tabela oficial “${p.name}”? As tuas alterações perdem-se.`) && m.mutate({ run: () => api.deleteIrsPeriod(ws, p.id), msg: `Tabela oficial “${p.name}” reposta` })}>Repor oficial</button>
-                        : p.custom ? <button className="link danger" onClick={() => confirm(`Apagar a tabela “${p.name}”?`) && m.mutate({ run: () => api.deleteIrsPeriod(ws, p.id), msg: `Tabela “${p.name}” apagada` })}>Apagar</button> : null}
+                        ? <button className="link danger" onClick={async () => {
+                          if (await ask({ title: 'Voltar à tabela oficial?', body: `As tuas alterações à tabela «${p.name}» perdem-se.`, confirmLabel: 'Voltar à oficial', tone: 'danger' })) {
+                            m.mutate({ run: () => api.deleteIrsPeriod(ws, p.id), msg: `Tabela «${p.name}» voltou à oficial` })
+                          }
+                        }}>Voltar à oficial</button>
+                        : p.custom ? <button className="link danger" onClick={async () => {
+                          if (await ask({ title: `Apagar a tabela «${p.name}»?`, confirmLabel: 'Apagar tabela', tone: 'danger' })) {
+                            m.mutate({ run: () => api.deleteIrsPeriod(ws, p.id), msg: `Tabela «${p.name}» apagada` })
+                          }
+                        }}>Apagar</button> : null}
                     </td>
                   </tr>
                 )

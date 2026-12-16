@@ -469,11 +469,14 @@ export const api = {
   simulate: (body: Record<string, unknown>) => send<IrsResult>('POST', '/api/irs/simulate', body),
 }
 
-const eur = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' })
+// Money is always grouped, also with 4 digits (`1 234,50 €`, voz.md V2): Intl pt-PT leaves 1234,50 alone,
+// and amounts in a column would not line up. The group separator is Intl's no-break space (U+00A0).
+const eur = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', useGrouping: 'always' })
 const eurShort = new Intl.NumberFormat('pt-PT', {
   style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1,
 })
-const num = new Intl.NumberFormat('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+// grouped like `eur`, so a page never mixes «8 766,65 €» with «2171,60»
+const num = new Intl.NumberFormat('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' })
 const pct = new Intl.NumberFormat('pt-PT', { style: 'percent', maximumFractionDigits: 1 })
 const pct2 = new Intl.NumberFormat('pt-PT', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
