@@ -1,7 +1,7 @@
 # Glossário pt-PT — Pé-de-meia (DW-1)
 
-> Para: dono do produto e programadores do frontend. Estado: **proposta para aprovação**.
-> Regra-mãe: o ecrã fala da vida da família (dinheiro, contas, salários), nunca do ficheiro por dentro (separadores, células, fórmulas).
+> Para: dono do produto e programadores do frontend. Estado: **aprovado (2026-12-15)**; alterações seguintes entram como decisões datadas no topo.
+> Regra-mãe: o ecrã fala da vida da família (dinheiro, contas, vencimentos), nunca do ficheiro por dentro (separadores, células, fórmulas).
 > Ver também: [voz.md](voz.md), [privacidade.md](privacidade.md), [mensagens.md](mensagens.md).
 
 **Como ler a coluna "Ajuda"**
@@ -70,7 +70,7 @@ Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o
 | Grupo de categorias | **grupo** | — | — | — |
 | Reembolso (despesa negativa) | **reembolso** / **devolução** | despesa negativa, `−X` | — | Dica: "Escreve o valor com sinal menos." |
 | Receita (qualquer entrada) | **receita** / **dinheiro que entrou** | rendimento | — | — |
-| Outras receitas | **outras receitas** | linha "Outras receitas" da folha | Tudo o que entra além dos salários (vendas, reembolsos, juros…). | — |
+| Outras receitas | **outras receitas** | linha "Outras receitas" da folha | Tudo o que entra além dos vencimentos (vendas, reembolsos, juros…). | — |
 | Evento no gráfico | **acontecimento** | evento, coluna Eventos do Sumário | Um marco que queres ver nos gráficos (ex.: "Carro novo"). | — |
 | Objetivo | **objetivo** | meta (aceitável), métrica | — | — |
 | Métrica do objetivo | **o que queres acompanhar** (património, poupança…) | métrica | — | — |
@@ -84,7 +84,7 @@ Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o
 
 | Conceito | Usar | Evitar | Definição simples | Ajuda |
 |---|---|---|---|---|
-| Conta principal | **conta principal** | Disponível do Sumário, conta à ordem principal | A conta onde recebes o salário e de onde pagas o dia a dia. | Dica |
+| Conta principal | **conta principal** | Disponível do Sumário, conta à ordem principal | A conta onde recebes o vencimento e de onde pagas o dia a dia. | Dica |
 | Tipo de conta + "Agrega em" | **tipo** + **conta como**: Poupança · Investimento · Outra | Agrega em, bucket, coluna do Sumário | Diz em que total do património entra esta conta. | Dica |
 | Reforço | **reforço** (coluna "Reforço") — *decidido pelo dono, 2026-12-15* | aporte, depósito, "posto" | Dinheiro que passaste da conta principal para esta conta. | Glossário |
 | Rendimento (de uma conta) | **rendimento** (coluna "Rendimento") — *decidido pelo dono, 2026-12-15* | ganhos, juros (só quando são juros), valorização | Juros, dividendos ou valorização no mês. Negativo se perdeu valor. | Glossário |
@@ -103,7 +103,7 @@ Princípio (DW-10): por omissão o utilizador indica só o **líquido**. Os term
 
 | Conceito | Usar | Evitar | Definição simples | Ajuda |
 |---|---|---|---|---|
-| Vencimento | **vencimento** (decidido 2026-12-15; documento: **recibo de vencimento**) | salário (como título), ordenado | — | — |
+| Vencimento | **vencimento** (decidido 2026-12-15; documento: **recibo de vencimento**) | salário (como título), ordenado | Em botões, títulos, menus, contagens e mensagens diz-se sempre "vencimento(s)". "Salário" só na expressão fixa **"salário ou pensão"** (situação familiar de IRS e pessoas do agregado), próxima da linguagem oficial. | — |
 | Líquido | **líquido (o que recebes)** | — | O valor que chega à conta. | Dica |
 | Bruto | **bruto (antes de descontos)** | vencimento base bruto | O valor do contrato, antes de IRS e Segurança Social. | Dica |
 | Retenção na fonte | **IRS descontado** | retenção, retenção IRS, taxa de retenção (por omissão) | O IRS que a entidade patronal desconta todos os meses. No recibo aparece como "retenção na fonte". | Glossário |

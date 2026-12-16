@@ -1,6 +1,6 @@
 # Voz e tom — Pé-de-meia (DW-1)
 
-> Para: dono do produto e programadores do frontend. Estado: **proposta para aprovação**.
+> Para: dono do produto e programadores do frontend. Estado: **aprovado (2026-12-15)**; alterações seguintes entram como decisões datadas no topo.
 > Termos: ver [glossario.md](glossario.md). Mensagens concretas: ver [mensagens.md](mensagens.md).
 
 ## 1. Quem somos a falar
@@ -8,7 +8,7 @@
 | Princípio | Quer dizer | Exemplo |
 |---|---|---|
 | **Claro antes de completo** | Uma ideia por frase. O pormenor vai para "Saber mais" ou para Avançado. | "Despesa adicionada." e não "Despesa adicionada a Supermercado (mar 2026) → F12 · 214 fórmulas recalculadas" |
-| **Fala da casa, não do ficheiro** | Dinheiro, contas, salários. Nunca separadores, células, fórmulas. | "Guardado." e não "Escrito no separador Despesas 26" |
+| **Fala da casa, não do ficheiro** | Dinheiro, contas, vencimentos. Nunca separadores, células, fórmulas. | "Guardado." e não "Escrito no separador Despesas 26" |
 | **Calmo e honesto** | Sem alarmismo, sem promessas que não podemos cumprir, sem cadeados decorativos. | "Não foi possível guardar. As tuas alterações continuam aqui." |
 | **Próximo, sem ser fofo** | Trata por tu, sem pontos de exclamação, sem emojis, sem trocadilhos. | "Pronto. Já podes adicionar a primeira despesa." |
 | **O utilizador decide** | Explicamos as consequências; não decidimos por ele quando há dados em jogo. | "Esquecer esta pasta? Os ficheiros ficam no teu computador." |
@@ -63,7 +63,7 @@ Usar sempre `Intl` com `pt-PT` (já existe `fmt` em `frontend/src/api.ts:459-473
 
 | Regra | Certo | Errado |
 |---|---|---|
-| Verbo primeiro, no infinitivo, + objeto quando não é óbvio | `Adicionar despesa`, `Guardar salário`, `Escolher pasta` | `Nova despesa`, `OK`, `Sim` |
+| Verbo primeiro, no infinitivo, + objeto quando não é óbvio | `Adicionar despesa`, `Guardar vencimento`, `Escolher pasta` | `Nova despesa`, `OK`, `Sim` |
 | O botão principal repete o verbo do título | Título "Apagar objetivo?" → `Apagar objetivo` / `Cancelar` | `Sim` / `Não` |
 | **Guardar** (não "Gravar") | `Guardar` | `Gravar` (hoje em ~15 sítios) |
 | **Apagar** = destrói dados que o utilizador criou (pode desfazer-se) | `Apagar despesa` | `Remover despesa` |
@@ -82,7 +82,7 @@ Regra: **se dá para desfazer de forma fiável, não perguntes — faz e oferece
 |---|---|---|
 | Adicionar, editar, mover uma despesa/receita | Sem confirmação. Toast com **Desfazer** que nomeia a ação | "Despesa de 48,00 € adicionada a Supermercado. **Desfazer**" |
 | Apagar um item | Sem confirmação. Toast com Desfazer | "Compra de 12,40 € apagada. **Desfazer**" |
-| Ação que muda muitos meses ou o ficheiro todo (apagar pessoa, aplicar tabela IRS, acompanhar contas em separado, preparar ano) | Diálogo de confirmação **com o impacto em números** + Desfazer depois | "Apagar «Ana»? Os salários dela em 3 anos deixam de contar. Podes desfazer logo a seguir." |
+| Ação que muda muitos meses ou o ficheiro todo (apagar pessoa, aplicar tabela IRS, acompanhar contas em separado, preparar ano) | Diálogo de confirmação **com o impacto em números** + Desfazer depois | "Apagar «Ana»? Os vencimentos dela em 3 anos deixam de contar. Podes desfazer logo a seguir." |
 | Repor uma cópia | Confirmação; dizer que se faz uma cópia do estado atual antes | "Repor a cópia de hoje às 09:12? Antes guardamos uma cópia do que tens agora." |
 | Esquecer pasta | Confirmação; dizer que não apaga ficheiros | — |
 | Sair com alterações por descarregar (modo limitado) | Aviso do navegador + banner persistente | "Tens 3 alterações por descarregar." |

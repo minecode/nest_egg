@@ -1,0 +1,98 @@
+# Pé-de-meia: instruções para agentes
+
+Web app de finanças pessoais sobre um livro `.xlsx` (o "Balanço financeiro"). O livro é a fonte de verdade e tem de continuar a funcionar sozinho no Excel e no Google Sheets.
+
+**Produto alvo (decidido a 2026-12-15):** app estática servida por um SaaS. A UI e o motor Python correm no browser (Pyodide num Web Worker). Na pasta escolhida pelo utilizador só ficam `data.xlsx` e `backups/`, e nenhum dado financeiro sobe para a rede. A primeira versão é gratuita e sem contas; a monetização vem no fim. Hoje ainda corre em local: FastAPI como harness e Vite em dev.
+
+Instruções detalhadas por área: [backend/CLAUDE.md](backend/CLAUDE.md) e [frontend/CLAUDE.md](frontend/CLAUDE.md). Funcionalidades e API: [README.md](README.md).
+
+## Privacidade: regra n.º 1
+- `data/data.xlsx`, `workspaces/` e os extratos bancários são **dados financeiros reais do dono**. Não os abras, não os imprimas e não copies nada deles (valores, nomes, comerciantes, datas de eventos) para código, testes, docs, commits ou relatórios.
+- Testes e exemplos usam sempre o livro sintético `backend/tests/fixture_workbook.py`. Para demos: `cd backend && .venv/bin/python -m scripts.make_demo`.
+- Quando `data/data.xlsx` existe, `test_workbook.py` acrescenta casos `[real]`, só de leitura. Se um deles falhar, descreve a falha sem colar a mensagem, porque pode conter valores reais.
+- Logs nunca levam valores, nomes nem descrições: só chaves, tipos e frames. O `detail` mostrado ao utilizador pode repetir um nome que ele escreveu, mas nunca valores nem fórmulas (o código antigo ainda o faz: não copies esse padrão).
+- **Nunca arranques a app nem o Docker com a configuração por omissão:** semeia a partir de `data/data.xlsx` e escreve em `workspaces/`. Para ver a app a funcionar, usa um diretório temporário (ver Comandos). `docker compose up` só quando o dono pedir.
+
+## Arquitetura (resumo)
+```
+frontend/src/api.ts → transport/ (Transport: FetchTransport em dev, WorkerTransport no alvo)
+  → backend/app/worker_api.handle()  |  main.py (FastAPI, só harness de dev/testes)
+  → router.py + api.py (rotas sem framework, modelos pydantic)
+  → engine.py Workbook(path) (camada de serviço)
+  → workbook_ops.py transaction() → xlsx_reader / xlsx_writer / formula + workbook_calc / storage.py
+```
+Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings.py`). O tema e as "Animações" são preferências do dispositivo e ficam no browser.
+
+## Invariantes: não quebrar
+- **Nada de rede no motor** (`backend/app/`): nem imports de rede nem subprocessos. No frontend, só `transport/fetch.ts` chama `fetch`.
+- **O motor tem de correr em Pyodide:** só stdlib, `openpyxl`, `pydantic` e `pdfplumber`, sem extensões nativas novas. O `fastapi` só pode aparecer em `main.py` e nos testes.
+- **Escrita cirúrgica:** só mudam as células tocadas, e gráficos, estilos e fórmulas ficam intactos. Nunca gravar com openpyxl. Manter `_check_xml` e o recálculo completo depois de escrever, para que os valores em cache fiquem certos.
+- **Uma ação do utilizador = um commit = um save, um backup, um Desfazer.** O commit é `transaction()`/`_commit` ou, para alterações estruturais, `_commit_structural`, que não pode correr dentro de uma transação. Nada de escrever fora de `workbook_ops` nem de saltar o lock ou o backup.
+- **I/O de ficheiros:** os backups, o redo e os restauros passam só por `storage.py`, e substituir é sempre atómico. Ainda há I/O legado em `xlsx_writer.save`, `workspaces.py`, `api._upload_to_temp` e nos `unlink` de `workbook_ops`: não acrescentar mais fora de `storage.py`.
+- **Compatibilidade com livros existentes:** aceitar rótulos antigos, não renomear folhas nem rótulos do utilizador, preservar chaves desconhecidas de `_app` e não migrar sem backup. Ainda não há versão do template (P0-8 por fazer).
+- **Frontend:** as páginas falam com o motor só pela `Transport` (`api.ts`). Texto vindo do livro é sempre texto: `dangerouslySetInnerHTML`, `eval` e scripts inline são proibidos (CSP estrita é o alvo).
+
+## Comandos
+| O quê | Comando |
+|---|---|
+| Tudo o que o CI corre (+ `tokens:check`) | `scripts/check.sh` (`--fast` salta o Pyodide) |
+| Backend: setup | `cd backend && python3.13 -m venv .venv && .venv/bin/pip install -r requirements.lock` |
+| Backend: testes | `cd backend && .venv/bin/python -m pytest -q -rs` (cerca de 12 s) |
+| Motor em Pyodide | `cd backend/pyodide && npm test`; na primeira vez `npm ci && ./fetch_wheels.sh`, que faz downloads |
+| Frontend | `cd frontend && npm run lint && npm run build && npm test` (só o `build` corre o `tsc`) |
+| Arrancar em dev (agentes) | `cd backend && .venv/bin/python -m scripts.make_demo && WORKSPACES_DIR=$(mktemp -d) SEED_XLSX=../data/demo.xlsx .venv/bin/uvicorn app.main:app --port 8765` + `cd frontend && npm run dev` → http://localhost:5180 |
+| Docker | `docker compose up --build`: usa os dados reais, só a pedido do dono |
+
+## Testes e validação
+| Se mexeste em… | Corre |
+|---|---|
+| `backend/app/` | backend + Pyodide |
+| escrita (`xlsx_writer`, `workbook_ops`, `storage`, `workbook_cache`) | backend completo; confirma `test_write_safety`, `test_history`, `test_cache`, `test_ops` |
+| leitura de livros (`xlsx_reader`, `legacy_reader`, `structure`) | backend + Pyodide; acrescenta à fixture o caso de livro antigo |
+| `api.py`, `router.py`, `worker_api.py`, `frontend/src/api.ts`, `transport/` | backend + frontend (paridade nos dois lados) |
+| `frontend/src/` | lint + build + test |
+| datas e períodos | um teste com "hoje" fixado em 31 dez e outro em 1 jan |
+| dependências ou `requirements.lock` | as três suites |
+
+- Nunca enfraqueças, apagues, saltes nem marques como `todo` um teste, nem atualizes um snapshot, só para ficar verde. Exceção prevista: o snapshot de paridade quando acrescentas uma chamada (ver frontend/CLAUDE.md); revê o diff.
+- Cada bug corrigido leva um teste de regressão que falha sem a correção. Os testes do motor não dependem da rede nem do relógio real: na leitura, `today=date(...)`; na escrita e nas fórmulas, `formula.TODAY_OVERRIDE`, sempre reposto num `finally`.
+- **Pronto** quer dizer: as suites da matriz passaram sem skips novos, a resposta lista os comandos corridos e o número de testes passados e saltados, e diz o que ficou por validar. Se mexeste na escrita, explica porque o livro não pode ficar corrompido; se mexeste na leitura, explica a compatibilidade com livros antigos.
+
+## Língua e texto da interface
+- **UI e mensagens para o utilizador:** português de Portugal, tratando o utilizador por «tu». **Identificadores:** inglês, com os conceitos de domínio em português sem acentos (`situacao`, `reforco`, `vencimento`); não traduzir os que já existem. **Comentários e commits:** inglês; commits no imperativo, com o ID do item entre parênteses (`… (DW-3)`).
+- Fontes canónicas em `docs/design/`: `glossario.md` (termos), `voz.md` (tom e formatação), `privacidade.md`, `mensagens.md` (catálogo e códigos de erro). Quando o cabeçalho de um documento diz "proposta", prevalecem as **decisões datadas do dono** escritas no topo.
+- Regras-chave:
+  - na UI escreve-se «pasta», nunca «workspace»;
+  - «Vencimento», nunca «Salário»;
+  - as categorias temporárias chamam-se «Extraordinária»;
+  - mantêm-se «Reforço» e «Rendimento»;
+  - as situações de IRS incluem «união de facto»;
+  - aspas sempre «»;
+  - dinheiro com separador de milhares, `1 234,50 €`;
+  - sem jargão de folha (separador, célula, fórmula, Sumário) no texto que aparece por omissão;
+  - sem `(s)` nos plurais, sem «!» e sem emojis.
+- A frase de privacidade é exatamente esta: «Os teus dados financeiros ficam guardados na pasta que escolheres e não são enviados para os servidores do Pé-de-meia.» Nunca prometer «grátis para sempre», «100% privado» nem «encriptado».
+- O código ainda tem desvios conhecidos a estas regras: aspas “” e '…', «workspace», `confirm()` nativo, valores e fórmulas no `detail` dos erros, mensagens em inglês em `legacy_reader.py`. Corrige-os só quando o teu trabalho tocar nesses sítios ou quando for pedido.
+
+## Design e UX
+- A direção visual é a B «Aurora», toda em sans-serif (Plus Jakarta Sans). A referência fica em `docs/design/redesign/` (`direcoes.md`, `tokens-proposta.md`, `movimento.md`, `ultimas-alteracoes.md`); a pasta, o indicador de armazenamento e o modo limitado estão em `docs/design/ligar-pasta/`.
+- Contraste WCAG 2.2 nos dois temas: texto ≥ 4,5:1, contornos, foco e gráficos ≥ 3:1. Nunca usar só a cor para transmitir um estado.
+- Tudo tem de funcionar com o teclado, e o foco tem de ser visível. Não usar `confirm()`, `alert()` nem `prompt()` nativos. Só tokens, nunca hex ou espaçamentos soltos.
+- Respeitar a preferência «Animações» (Sistema / Reduzidas / Completas). Só os números de destaque contam a partir de 0, no máximo 6 por página.
+- A app exige pelo menos 768 px de largura; nos telemóveis aparece uma mensagem e a demo. O indicador de armazenamento é a principal superfície de confiança.
+
+## Equipa (agentes em `~/.claude/agents/`)
+Consulta o especialista quando a tarefa entra na área dele. Não chames a equipa toda por rotina.
+- `software-architect`: limites entre motor, worker e armazenamento, contratos, segurança, Pyodide.
+- `senior-backend-developer`: motor Python. `senior-frontend-developer`: React, transporte, tokens.
+- `senior-product-designer`: ecrãs, fluxos e componentes novos; tokens; Desfazer e histórico; indicador de armazenamento.
+- `product-copywriter`: qualquer texto novo da UI que o glossário não cubra.
+- `qa-engineer`: escrita no livro, viragem de ano, compatibilidade de livros antigos, risco de release.
+- `code-reviewer`: depois de alterações ao caminho de escrita ou aos contratos.
+- `product-strategist`, `ux-researcher`: âmbito, prioridades, validação com utilizadores.
+
+Se encontrares um conflito entre o código e os documentos de design, assinala-o; não o resolvas em silêncio.
+
+## Roadmap e decisões
+- O plano canónico (ADR-001..004, fases, decisões do dono) ainda está fora do repositório, em `~/.claude/plans/pasted-content-id-2945-i-want-toasty-lemur.md`, com uma cópia `.pt.md` que tem de se manter sincronizada. Os IDs P0-x, FE-x e DW-x que aparecem nos commits e nos comentários vêm daí.
+- Não faças commit nem push sem pedido explícito. Nada foi enviado para nenhum remoto.

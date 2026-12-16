@@ -1,6 +1,6 @@
 # Catálogo de mensagens a mudar — Pé-de-meia (DW-1)
 
-> Para: frontend (FE-0, FE-1, FE-7) e backend/motor. Estado: **proposta**; linhas lidas em `main` a 2026-12-15 (o frontend está a ser refeito em paralelo — procurar pelo texto, não só pela linha).
+> Para: frontend (FE-0, FE-1, FE-7) e backend/motor. Estado: **aprovado (2026-12-15)**; alterações seguintes entram como decisões datadas no topo; linhas lidas em `main` a 2026-12-15 (o frontend está a ser refeito em paralelo — procurar pelo texto, não só pela linha).
 > Termos: [glossario.md](glossario.md) · Regras: [voz.md](voz.md) · Privacidade e estados de armazenamento: [privacidade.md](privacidade.md).
 
 **Prioridade**
@@ -31,7 +31,7 @@ Regra geral: **retirar sempre** `· {n} fórmulas recalculadas` e `→ {cell}`. 
 |---|---|---|---|---|
 | AddEntry.tsx:40 | `{msg} · {n} fórmulas recalculadas` (sufixo em todas as escritas do diálogo Adicionar) | `{msg}` | Detalhe de engenharia; não ajuda a decidir nada | P1 |
 | AddEntry.tsx:87 | `Despesa de {valor} adicionada a {categoria} ({mês} {ano}) → {cell}` | `Despesa de {valor} adicionada a {categoria}, {mês} de {ano}.` | Referência de célula | P1 |
-| AddEntry.tsx:215 | `Vencimento de {pessoa} {quando} gravado: líquido {valor}` | `Vencimento de {pessoa} guardado: {valor} líquido {quando}.` | Glossário (salário, guardar) | P2 |
+| AddEntry.tsx:215 | `Vencimento de {pessoa} {quando} gravado: líquido {valor}` | `Vencimento de {pessoa} guardado: {valor} líquido {quando}.` | Glossário (vencimento, guardar) | P2 |
 | AddEntry.tsx:338 | `Receita de {valor} adicionada ({mês} {ano})` | `Receita de {valor} adicionada a {mês} de {ano}.` | Formato de data | P2 |
 | AddEntry.tsx:361 | `Evento “{texto}” em {mês} {ano}` / `Evento de … removido` | `Acontecimento «{texto}» adicionado a {mês} de {ano}.` / `Acontecimento de {mês} de {ano} apagado.` | Glossário | P2 |
 | Expenses.tsx:117 | `{msg} · {n} fórmulas recalculadas` | `{msg}` | idem AddEntry:40 | P1 |
@@ -45,12 +45,12 @@ Regra geral: **retirar sempre** `· {n} fórmulas recalculadas` e `→ {cell}`. 
 | Statement.tsx:122 | `{categoria} de {mês}: {antes} → {depois}` | `{categoria}, {mês}: valor corrigido de {antes} para {depois}.` | Seta é código, não frase | P2 |
 | Statement.tsx:240 | `{n} valor(es) passaram de despesa negativa para “Outras receitas” · total de despesas e de receitas sobem o mesmo, a poupança não muda` | `{n} reembolsos passaram a receitas. A tua poupança não muda.` | Longo, jargão | P1 |
 | Payslips.tsx:27 | `{pessoa} · {mês} {ano}: marcado como recebido (y)` / `por receber (n)` | `Vencimento de {pessoa} de {mês} marcado como recebido.` / `…como por receber.` | `y`/`n` são da folha | P1 |
-| Payslips.tsx:40 | `{n} vencimento(s) futuros marcados como por receber (n) — as projeções não mudam` | `{n} salários futuros marcados como por receber. A previsão não muda.` | idem | P1 |
+| Payslips.tsx:40 | `{n} vencimento(s) futuros marcados como por receber (n) — as projeções não mudam` | `{n} vencimentos futuros marcados como por receber. A previsão não muda.` | idem | P1 |
 | IrsSituation.tsx:34 | `Situação IRS gravada no separador “Situação IRS”` | `Situação familiar guardada.` | Nome de separador | P1 |
 | IrsSituation.tsx:109-110 | `Acerto registado em {n} mês(es): a retenção e o líquido ficaram iguais` / `{n} mês(es) com a retenção da tabela; o líquido acompanha` | `Diferenças registadas em {n} meses. O IRS descontado e o líquido não mudaram.` / `IRS de {n} meses atualizado pela tabela oficial. O líquido foi ajustado.` | Jargão fiscal + plural | P1 |
-| IrsTables.tsx:47 | `Tabela “{nome}” criada: … Usa “Aplicar aos vencimentos” para a escrever na folha.` | `Tabela «{nome}» criada. Para a usar nos salários, escolhe Aplicar aos salários.` | "folha" | P1 |
-| IrsTables.tsx:146 | `Escalões de “{nome}” gravados … — usa “Aplicar aos vencimentos” para os escrever na folha` | `Escalões de «{nome}» guardados. Para os usar, escolhe Aplicar aos salários.` | idem | P1 |
-| IrsTables.tsx:173 | `“{nome}” aplicada a {n} vencimento(s) · {k} com retenção e líquido diferentes` / `· valores da folha iguais` | `Tabela aplicada a {n} salários. {k} mudaram de valor líquido.` / `…Nenhum valor mudou.` | idem | P1 |
+| IrsTables.tsx:47 | `Tabela “{nome}” criada: … Usa “Aplicar aos vencimentos” para a escrever na folha.` | `Tabela «{nome}» criada. Para a usar nos vencimentos, escolhe Aplicar aos vencimentos.` | "folha" | P1 |
+| IrsTables.tsx:146 | `Escalões de “{nome}” gravados … — usa “Aplicar aos vencimentos” para os escrever na folha` | `Escalões de «{nome}» guardados. Para os usar, escolhe Aplicar aos vencimentos.` | idem | P1 |
+| IrsTables.tsx:173 | `“{nome}” aplicada a {n} vencimento(s) · {k} com retenção e líquido diferentes` / `· valores da folha iguais` | `Tabela aplicada a {n} vencimentos. {k} mudaram de valor líquido.` / `…Nenhum valor mudou.` | idem | P1 |
 | SettingsMore.tsx:29 | `“{nome}” adicionada aos separadores de receitas` | `{nome} faz agora parte do agregado.` | Separadores; evita género | P1 |
 | SettingsMore.tsx:123 | `Regra da poupança atualizada (Configurações A5/B5/C5) — a projeção foi recalculada` | `Poupança automática atualizada.` | Referências de célula | P1 |
 | Reconciliation.tsx:24 / :89 | `Saldo do banco gravado para {n} mês(es)` / `Saldo final de {n} mês(es) gravado como saldo real da conta principal` | `Saldo do banco guardado para {n} meses.` | Plural, glossário | P2 |
@@ -100,7 +100,7 @@ O diálogo é substituído pelo fluxo de pastas (DW-3). Textos de referência:
 | AddEntry.tsx:107 | `Negativo para reembolsos.` | `Se for um reembolso, escreve com sinal menos (ex.: −20).` | Clareza | P2 |
 | AddEntry.tsx:228 | `Introduzir: Bruto (IRS Portugal) / Só o líquido` (bruto por omissão) | Por omissão: campo **Vencimento líquido (o que recebes)**; link `Calcular a partir do bruto` abre o resto (DW-10) | Mostra IRS a quem não precisa | P0 |
 | AddEntry.tsx:246 | `Até dezembro de {ano} (último separador de Receitas).` | `Até dezembro de {ano} (o último ano preparado).` | Separador | P1 |
-| AddEntry.tsx:263 | `Escreve o mesmo vencimento em cada mês do intervalo nos separadores “Receitas” (…). O “Já recebido” só se aplica ao primeiro mês. As colunas “Salário base” do Sumário não são alteradas.` | `Guarda o mesmo salário em todos os meses escolhidos. O IRS é calculado mês a mês. Só o primeiro mês fica marcado como recebido.` | Separadores, Sumário | P1 |
+| AddEntry.tsx:263 | `Escreve o mesmo vencimento em cada mês do intervalo nos separadores “Receitas” (…). O “Já recebido” só se aplica ao primeiro mês. As colunas “Salário base” do Sumário não são alteradas.` | `Guarda o mesmo vencimento em todos os meses escolhidos. O IRS é calculado mês a mês. Só o primeiro mês fica marcado como recebido.` | Separadores, Sumário | P1 |
 | AddEntry.tsx:266 | `Vencimento líquido (€)` · `Substitui o “Vencimento líquido” na folha.` | `Vencimento líquido (€)` · `Substitui o valor deste mês.` | "folha" | P1 |
 | AddEntry.tsx:272 | `Vencimento base bruto (€)` | `Vencimento bruto (€)` + Dica "O valor do contrato, antes de IRS e Segurança Social." | Glossário | P1 |
 | AddEntry.tsx:273 | dica `Tabela {I-VII} — {nome} · {período} · fator {x}` | Esconder; mostrar só em Avançado | Interno fiscal | P1 |
@@ -120,7 +120,7 @@ O diálogo é substituído pelo fluxo de pastas (DW-3). Textos de referência:
 | Accounts.tsx:97 | aria-label `Reforço/Rendimento {conta} {mês}` | `Reforço/Rendimento em {conta}, {mês}` | Glossário (leitores de ecrã também leem) | P2 |
 | Accounts.tsx:178-179 | `… Na Poupança o Sumário soma ainda a transferência automática configurada em “Configurações” (A5/B5), que não aparece aqui.` | `A poupança automática não aparece nesta lista, mas conta para o total de Poupança.` | Célula | P1 |
 | Accounts.tsx:207 | `Cada tipo agrega numa coluna do Sumário: … Separador “Tipos de conta”.` | `O tipo diz em que total entra a conta: Poupança, Investimento ou Outra.` | idem | P1 |
-| Accounts.tsx:242 / :322 | `A conta principal é o “Disponível” do Sumário …` / `“Disponível” do Sumário` | `A conta principal é onde recebes o salário; o saldo dela é o Disponível.` / `Conta principal` | Sumário | P1 |
+| Accounts.tsx:242 / :322 | `A conta principal é o “Disponível” do Sumário …` / `“Disponível” do Sumário` | `A conta principal é onde recebes o vencimento; o saldo dela é o Disponível.` / `Conta principal` | Sumário | P1 |
 | AccountsExtra.tsx:150 | `Receita recebida` · `Reforço noutra conta` · `Levantamento direto` · `Conta principal` | `Já o registei como receita` · `Passou para outra conta` · `Gastei-o ou levantei-o diretamente` · `Voltou para a conta principal` | Glossário (liquidação) | P1 |
 | AccountsExtra.tsx:152-156 | dicas com "reforço negativo", "Disponível não volta a subir" | Uma frase de efeito por destino, ex.: `Passou para outra conta`: "O total não muda: sai desta e entra na outra." | Jargão | P1 |
 | AccountsExtra.tsx:194 | `Dinheiro que sai de uma conta … Cada liquidação é uma linha própria em “Movimentos contas” (colunas “Liquidação” e “Ligado a”).` | `Tiraste dinheiro desta conta? Diz para onde foi, para os totais ficarem certos.` | Separador, colunas | P1 |
@@ -130,8 +130,8 @@ O diálogo é substituído pelo fluxo de pastas (DW-3). Textos de referência:
 | Statement.tsx:250-252 | `Estes créditos estão na folha como despesa negativa …` | `Estas entradas estão registadas como reembolsos, mas parecem receitas (transferências de amigos, vendas…). Passá-las para receitas não muda a tua poupança.` | "folha", "crédito" | P1 |
 | Statement.tsx:298-299 | `Na folha sem movimento neste extrato ({n})` | `Registadas, mas não aparecem neste extrato ({n})` | "folha" | P1 |
 | Statement.tsx:13-24 | estados `Em falta` · `Dividida na folha` · `Ano sem separador` | `Por registar` · `Dividido em várias compras` · `Ano ainda não preparado` | Glossário | P1 |
-| Payslips.tsx:45-47 | `Recibo de vencimento mês a mês, tal como está no separador “{tab}”. O estado alterna entre recebido (y) e por receber (n) …` | `Os teus salários, mês a mês. Carrega no estado para marcar como recebido ou por receber. Os meses futuros contam sempre para a previsão.` | Separador, y/n | P1 |
-| Payslips.tsx:51 | `{n} vencimento(s) de meses futuros estão marcados como recebidos (“y” na folha). …` | `{n} salários de meses futuros estão marcados como recebidos. Marca-os como por receber; continuam a contar para a previsão.` | y/n, folha | P1 |
+| Payslips.tsx:45-47 | `Recibo de vencimento mês a mês, tal como está no separador “{tab}”. O estado alterna entre recebido (y) e por receber (n) …` | `Os teus vencimentos, mês a mês. Carrega no estado para marcar como recebido ou por receber. Os meses futuros contam sempre para a previsão.` | Separador, y/n | P1 |
+| Payslips.tsx:51 | `{n} vencimento(s) de meses futuros estão marcados como recebidos (“y” na folha). …` | `{n} vencimentos de meses futuros estão marcados como recebidos. Marca-os como por receber; continuam a contar para a previsão.` | y/n, folha | P1 |
 | Payslips.tsx:89 / :126 | títulos `(na folha {valor})` · `Na folha: y — clica para marcar como recebido (y)` | `(no recibo: {valor})` · `Recebido. Carrega para marcar como por receber.` | idem | P1 |
 | Payslips.tsx:156-157 | `Tabela de retenção no separador` · `Lida do fundo do separador “{tab}”.` | Mover para Avançado | Separador | P1 |
 | Expenses.tsx:75 | `Clica num valor para ver, editar, mover ou remover as compras que o compõem (os argumentos de =SUM(…) na folha) …` | `Carrega num valor para ver as compras desse mês, ou num espaço vazio para adicionar.` | Fórmula; também deve funcionar por teclado (FE-0) | P1 |
@@ -145,7 +145,7 @@ O diálogo é substituído pelo fluxo de pastas (DW-3). Textos de referência:
 | Settings.tsx:76 | `… Definidas no separador “Template despesas” e usadas por todos os separadores “Despesas AA”. …` | `As categorias valem para todos os anos. Renomear muda o nome em todos.` | Separadores, template | P1 |
 | Settings.tsx:121 | `Fora do “Total” da folha; cada ano tem as suas.` | `Cada ano tem as suas categorias pontuais.` | idem | P1 |
 | SettingsMore.tsx:24 | `Titulares de vencimento. Adicionar insere uma coluna em cada mês de todos os separadores “Receitas AA” …` | `Pessoas do agregado que recebem salário ou pensão.` | Titulares, separadores | P1 |
-| SettingsMore.tsx:50 | confirm `Remover “X”? A coluna de X é apagada em todos os separadores de receitas (dá para desfazer).` | **Apagar {X}?** "Os salários de {X} em todos os anos deixam de contar. Podes desfazer logo a seguir." [Apagar {X}] [Cancelar] | Coluna/separador | P1 |
+| SettingsMore.tsx:50 | confirm `Remover “X”? A coluna de X é apagada em todos os separadores de receitas (dá para desfazer).` | **Apagar {X}?** "Os vencimentos de {X} em todos os anos deixam de contar. Podes desfazer logo a seguir." [Apagar {X}] [Cancelar] | Coluna/separador | P1 |
 | SettingsMore.tsx:57 | `A reorganizar as colunas e a recalcular a folha…` | `A atualizar…` | Interno | P1 |
 | SettingsMore.tsx:143-144 | `Na projeção do Sumário … Fica no separador “Configurações” (A5, B5 e C5 = ativa).` | `Quando a conta principal passa de {limite}, {valor} vão para a poupança nesse mês (só na previsão).` | Células | P1 |
 | SettingsMore.tsx:158 / :165-166 | `… (n até ao fim do Sumário)` · `Essas transferências estão na Poupança do Sumário mas em nenhuma conta …` | `… até onde vão os teus dados` · `Estas transferências contam para a Poupança mas não estão em nenhuma conta. [Associar a uma conta]` | Sumário | P1 |
@@ -156,7 +156,7 @@ O diálogo é substituído pelo fluxo de pastas (DW-3). Textos de referência:
 | IrsSituation.tsx:126 | `Compara a retenção de cada mês na folha com a das tabelas em vigor …` | `Confirma se o IRS descontado em cada recibo bate certo com a tabela oficial.` | Jargão | P1 |
 | IrsAdjust.tsx:56 / :62 | `na folha hoje: {valor}` · `Valor da folha ({x})` | `no recibo: {valor}` · `Valor do recibo ({x})` | folha | P1 |
 | Goals.tsx:56 | `Guardados no separador “Objetivos” do ficheiro. O ritmo é quanto o valor subiu em média nos últimos 12 meses.` | `O ritmo é quanto juntaste, em média, por mês nos últimos 12 meses.` | Separador | P1 |
-| Income.tsx:32 / :67 / :144 | `… em todos os separadores “Receitas” …` · `A categoria fica na nota de cada valor na folha` · `Cada valor da linha “Outras receitas” da folha …` | `Vencimentos e outras receitas de todos os anos.` · *(remover)* · `Tudo o que entrou além dos salários, mês a mês.` | Separadores, folha | P1 |
+| Income.tsx:32 / :67 / :144 | `… em todos os separadores “Receitas” …` · `A categoria fica na nota de cada valor na folha` · `Cada valor da linha “Outras receitas” da folha …` | `Vencimentos e outras receitas de todos os anos.` · *(remover)* · `Tudo o que entrou além dos vencimentos, mês a mês.` | Separadores, folha | P1 |
 | Projection.tsx:27 / :64-66 / :74 / :90 | `fim da folha ({ano})` · `O Sumário projeta até … sem escrever nada no ficheiro: os últimos 12 meses da folha repetem-se …` | `até onde vão os teus dados ({ano})` · `Depois de {mês} de {ano}, a previsão repete os últimos 12 meses. Podes acrescentar subidas abaixo.` | Sumário, folha | P1 |
 | charts.tsx:260 / :276 / :329 / :465 | `(projeção da app)` / `(projeção da folha)` · `tracejado: projeção da folha` · `fim da folha` · `Projeção (folha e app)` | `(previsão)` · `tracejado: previsão` · `fim dos dados` · `Previsão` | A distinção folha/app não interessa ao utilizador | P1 |
 | Analysis.tsx:206 / :239 / :263 | `… meses futuros com a projeção do Sumário` · `sem Sumário` · `… despesa projetada pelo Sumário` | `… meses futuros com a previsão` · `sem dados` · `… despesa prevista` | Sumário | P1 |
@@ -199,7 +199,7 @@ Hoje `main.py:57-60` devolve `str(exc)` de `OpError`/`WorkspaceError` como `deta
 | workbook_ops.py:290 / :340 / :430 / :471 / main.py:847,940 | `Nada para adicionar` / `Nada para gravar` | `validation` (`nothing_selected`) | `Escolhe pelo menos um item.` (melhor: botão desativado com esta razão) | P2 |
 | workbook_ops.py:500 | `Âmbito inválido (usa 'mes' ou 'a_partir')` | `engine_bug` | (nunca devia chegar ao ecrã) → texto de `engine_crash` | P1 |
 | workbook_ops.py:546 / :681 / :712 | `Pessoa {n} não existe em {sheet}` | `not_found` (`person`) | `Esta pessoa não está registada em {ano}.` | P1 |
-| workbook_ops.py:666 | `Os vencimentos líquidos já estão arredondados ao cêntimo` | (informação) | `Os salários já estão arredondados ao cêntimo. Não há nada a mudar.` | P2 |
+| workbook_ops.py:666 | `Os vencimentos líquidos já estão arredondados ao cêntimo` | (informação) | `Os vencimentos já estão arredondados ao cêntimo. Não há nada a mudar.` | P2 |
 | workbook_ops.py:763 | `Data do objetivo deve ser AAAA, AAAA-MM ou AAAA-MM-DD` | `validation` (`date_format`) | `Escolhe uma data.` (usar seletor de mês/ano, não texto livre) | P1 |
 | workbook_ops.py:794 / :821 | `Métrica desconhecida: {x}` | `engine_bug` | → `engine_crash` | P1 |
 | workbook_ops.py:927 | `A folha não tem 'Template despesas' e separadores 'Despesas AA' — não é possível gerir categorias` | `file_damaged` | ver linha `file_damaged` acima | P1 |
@@ -213,7 +213,7 @@ Hoje `main.py:57-60` devolve `str(exc)` de `OpError`/`WorkspaceError` como `deta
 | people.py:121 / :197 | `'{tab}' tem {w} colunas por mês mas o Sumário tem {n} pessoas` | `file_damaged` | ver `file_damaged` | P1 |
 | people.py:190 | `Tem de ficar pelo menos uma pessoa` | `validation` | `O agregado precisa de pelo menos uma pessoa.` | P2 |
 | savings_rule.py:109 | `A folha não tem o separador 'Configurações'` | `file_damaged` | ver `file_damaged` | P1 |
-| irs_situation.py:178 | `Não há tabelas de IRS para {mm/aaaa}: cria uma em Definições → Tabelas de IRS` | `irs_table_missing` | `Ainda não temos as tabelas de IRS de {mês} de {ano}. Escreve o salário líquido ou cria uma tabela em Definições › Avançado.` | P1 |
+| irs_situation.py:178 | `Não há tabelas de IRS para {mm/aaaa}: cria uma em Definições → Tabelas de IRS` | `irs_table_missing` | `Ainda não temos as tabelas de IRS de {mês} de {ano}. Escreve o vencimento líquido ou cria uma tabela em Definições › Avançado.` | P1 |
 | main.py:1079-1087 | `Tabela {id}: o último escalão tem de ser 'sem limite'` … | `validation` | (Avançado; manter, em pt-PT, com o nome da tabela) | P2 |
 | xlsx_writer.py:294 | `Gravação recusada: a parte {name} do ficheiro ficaria inválida ({e})` | `write_refused` | `Não guardámos esta alteração porque podia estragar o ficheiro de dados. Nada foi alterado. [Detalhes para o suporte]` | P1 |
 | main.py:63-68 (422) | mensagens de validação do FastAPI em inglês (`field required`…) | `validation` | Texto genérico: `Falta preencher um campo.` (só no harness; em produção não existe FastAPI) | P2 |
