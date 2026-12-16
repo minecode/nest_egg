@@ -49,3 +49,18 @@ export function contrastRatio(fg: string, bg: string, backdrop = '#ffffff'): num
   const L2 = luminance(base)
   return (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05)
 }
+
+/** The opaque colour seen through a stack of colours, nearest first; the last one must be opaque
+ *  (e.g. a translucent glass card over a gradient end). Returned as rgb(), for contrastRatio. */
+export function flatten(stack: readonly string[]): string {
+  if (!stack.length) throw new Error('contrast: empty stack')
+  const parsed = stack.map((c) => {
+    const p = parseColor(c)
+    if (!p) throw new Error(`contrast: unsupported colour ${c}`)
+    return p
+  })
+  let out = parsed[parsed.length - 1]
+  if (out[3] !== 1) throw new Error(`contrast: the bottom of the stack must be opaque, got ${stack[stack.length - 1]}`)
+  for (let i = parsed.length - 2; i >= 0; i--) out = composite(parsed[i], out)
+  return `rgb(${out[0]} ${out[1]} ${out[2]})`
+}

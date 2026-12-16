@@ -1,6 +1,6 @@
-/* Self-hosted fonts (see src/assets/fonts/README.md). Declaring a face does not download it: the browser
-   fetches the file only when an element uses the family. In M0 nothing uses it, so the MVP look and the
-   network traffic are unchanged. M1 adds the preload and a metric-adjusted fallback. */
+/* Self-hosted fonts (see src/assets/fonts/README.md). The app font since the redesign M1 (--font-body on
+   :root). The build preloads the file (vite.config.ts, preloadAppFont), so the text rarely paints in
+   the fallback first; a metric-adjusted fallback face is not needed for that and is not declared. */
 @font-face {
   font-family: 'Plus Jakarta Sans';
   src: url('../assets/fonts/plus-jakarta-sans-pt-wght400-800.woff2') format('woff2');

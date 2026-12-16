@@ -1,84 +1,9 @@
-/* ───────────── Pé-de-meia — design tokens ─────────────
-   The theme is resolved on <html data-theme="light|dark"> (index.html + theme.tsx).
-   Series colours are the validated chart palette (one set per theme); the accent is UI only. */
-:root, :root[data-theme='light'] {
-  color-scheme: light;
-  --bg: #f3f5f2;
-  --surface-1: #ffffff;
-  --surface-2: #f6f8f5;
-  --sidebar: #fafbf9;
-  --border: #e2e6e0;
-  --border-strong: #c9d0c7;
-  --grid: #eaede8;
-  --text-primary: #16201c;
-  --text-secondary: #5c6a63;
-  --accent: #0f766e;
-  --accent-hover: #0b5f58;
-  --accent-soft: #e2f1ee;
-  --accent-text: #0b6b63;
-  --on-accent: #ffffff;
-  --shadow-sm: 0 1px 2px rgb(16 32 28 / 0.05), 0 1px 4px rgb(16 32 28 / 0.04);
-  --shadow-lg: 0 18px 50px rgb(16 32 28 / 0.18);
-  --series-1: #257de0;
-  --series-2: #f47230;
-  --series-3: #00b894;
-  --series-4: #f2a600;
-  --series-5: #ee7fac;
-  --series-6: #008a17;
-  --series-7: #6a4ce2;
-  --series-8: #ec4647;
-  --series-9: #a83aa0;
-  --series-10: #b5651d;
-  --series-11: #0a8f9e;
-  --series-12: #6f8f00;
-  --good: #0a7d2c;
-  --warning: #a35f00;
-  --warn: #d9a400;
-  --critical: #c62828;
-  --warning-bg: #fff6e5;
-  --radius: 14px;
-}
-
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --bg: #0b100f;
-  --surface-1: #131a18;
-  --surface-2: #19211f;
-  --sidebar: #0f1513;
-  --border: #222c29;
-  --border-strong: #34413d;
-  --grid: #1e2725;
-  --text-primary: #e6eeea;
-  --text-secondary: #93a39c;
-  --accent: #2fb5a3;
-  --accent-hover: #4cc6b5;
-  --accent-soft: #12302b;
-  --accent-text: #63d2c2;
-  --on-accent: #052019;
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
-  --shadow-lg: 0 20px 60px rgb(0 0 0 / 0.55);
-  --series-1: #338ced;
-  --series-2: #e76624;
-  --series-3: #00a888;
-  --series-4: #d28e05;
-  --series-5: #e24d8b;
-  --series-6: #0aac23;
-  --series-7: #9887ef;
-  --series-8: #eb6263;
-  --series-9: #c95fc0;
-  --series-10: #c98146;
-  --series-11: #1fa2ae;
-  --series-12: #7f9d10;
-  --good: #3cc463;
-  --warning: #f0a830;
-  --warn: #e0ad2a;
-  --critical: #ff6b6b;
-  --warning-bg: #2a2110;
-}
-
+/* ───────────── Pé-de-meia — MVP stylesheet (@layer legacy) ─────────────
+   Its token names (--bg, --surface-1, --accent, --series-n…) are aliases of the Aurora design tokens
+   since the redesign M1: see src/styles/aliases.css and tokens.json. Both themes come from light-dark(). */
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  font-feature-settings: 'tnum', 'cv11';
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   color: var(--text-primary);
   background: var(--bg);
@@ -501,14 +426,14 @@ table.other-income td { vertical-align: middle; }
 /* alerts banner */
 .alerts-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 18px; padding: 10px 14px;
   border: 1px solid color-mix(in srgb, var(--warn, #d9a400) 45%, transparent); border-radius: 10px;
-  background: color-mix(in srgb, var(--warn, #d9a400) 10%, transparent); font-size: 13px; }
+  background: var(--warning-bg); font-size: 13px; }
 .alerts-title { font-weight: 600; }
 .alert-chip { padding: 4px 11px; border-radius: 999px; font-size: 13px; box-shadow: none; }
 .alert-chip:hover { border-color: var(--warn); }
 .alerts-banner .hint { margin: 0; flex: 1 1 200px; }
 .alerts-close { margin-left: auto; }
-td.cell.unnamed { position: relative; background: color-mix(in srgb, var(--warn, #d9a400) 10%, transparent); }
-td.cell.unnamed::after { content: ''; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: color-mix(in srgb, var(--warn, #d9a400) 55%, transparent); }
+td.cell.unnamed { position: relative; background: var(--warning-bg); }
+td.cell.unnamed::after { content: ''; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--warning); }
 td.cell.unnamed.all::after { background: var(--warn, #d9a400); }
 .unnamed-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn, #d9a400); vertical-align: middle; margin-right: 2px; }
 .no-note { color: var(--warn, #b58900); font-style: italic; }
@@ -576,7 +501,7 @@ td.nowrap > button.link + button.link { margin-left: 10px; }
 .insights li { line-height: 1.5; }
 .analysis-table { width: 100%; }
 .analysis-table th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
-.analysis-table th.sortable.on { color: var(--text); }
+.analysis-table th.sortable.on { color: var(--text-primary); }
 .analysis-table td .swatch, .analysis-table td i.swatch { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
 .analysis-table tfoot td { border-top: 1px solid var(--border-strong); padding-top: 8px; }
 .share { display: inline-block; width: 46px; height: 6px; border-radius: 3px; background: var(--grid); margin-right: 8px; vertical-align: middle; overflow: hidden; }

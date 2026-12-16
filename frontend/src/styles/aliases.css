@@ -1,0 +1,54 @@
+/* Redesign M1 (fundacao-frontend.md §6.2): the MVP's token names as aliases of the Aurora tokens, so the
+   MVP stylesheet (@layer legacy) and the inline var(--…) in the .tsx files change skin without being
+   touched. Imported into @layer tokens after tokens.css. Only `--old: var(--aurora-token)` here (a test
+   checks it): no literal values. The aliases go away in M5, once no page reads the old names.
+   Both themes come from the tokens' light-dark(), so nothing here is keyed on data-theme. */
+:root {
+  /* surfaces and text */
+  --bg: var(--color-bg);
+  --surface-1: var(--color-surface);
+  --surface-2: var(--color-surface-sunken);
+  --sidebar: var(--color-surface);
+  --border: var(--color-border);
+  --border-strong: var(--color-border-strong);
+  --grid: var(--color-chart-grid);
+  --text-primary: var(--color-text);
+  --text-secondary: var(--color-text-muted);
+
+  /* the MVP "accent" was the action colour: Aurora's primary (Aurora's own accent is the mint) */
+  --accent: var(--color-primary);
+  --accent-hover: var(--color-primary-hover);
+  --accent-soft: var(--color-primary-soft);
+  --accent-text: var(--color-primary);
+  --on-accent: var(--color-on-primary);
+
+  /* states */
+  --good: var(--color-positive);
+  --warning: var(--color-warning);
+  --warn: var(--color-warning);
+  --warning-bg: var(--color-warning-soft);
+  --critical: var(--color-negative);
+
+  /* elevation and shape */
+  --shadow-sm: var(--shadow-1);
+  --shadow-lg: var(--shadow-3);
+  --radius: var(--radius-card);
+
+  /* Categorical slots. Aurora has 6 series (tokens-proposta.md §1.5); the MVP has 12 slots (8 for
+     people, groups and accounts, cycled with % 8; 4 more for temporary categories). Slots 7–12 reuse
+     the 6 so that no two consecutive slots match (also 8 → 1 and 12 → 1, the wraps) and slot 7
+     («Conta principal / Disponível») differs from slots 1, 3 and 4 beside it on the Painel. Designer
+     review of M1; tokens.test.ts checks it. More series or «Outras»: open question for M4. */
+  --series-1: var(--color-chart-series-1);
+  --series-2: var(--color-chart-series-2);
+  --series-3: var(--color-chart-series-3);
+  --series-4: var(--color-chart-series-4);
+  --series-5: var(--color-chart-series-5);
+  --series-6: var(--color-chart-series-6);
+  --series-7: var(--color-chart-series-5);
+  --series-8: var(--color-chart-series-2);
+  --series-9: var(--color-chart-series-3);
+  --series-10: var(--color-chart-series-4);
+  --series-11: var(--color-chart-series-6);
+  --series-12: var(--color-chart-series-5);
+}

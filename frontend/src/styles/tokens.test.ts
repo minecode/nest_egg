@@ -1,8 +1,11 @@
 /// <reference types="node" />
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { generate, parseTokens, resolveValue, toCss, toTs } from '../../scripts/tokens/lib.mjs'
-import { contrastRatio } from './contrast'
+import { contrastRatio, flatten } from './contrast'
+import { comparableValue, parseProposal } from './proposal'
 
 // read from disk: Vitest replaces CSS imports (even ?raw) with an empty string
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -12,8 +15,11 @@ const tokensTs = read('./tokens.ts')
 const legacyCss = read('../index.css')
 const motionCss = read('./motion.css')
 const baseCss = read('./base.css')
+const aliasesCss = read('./aliases.css')
+const proposalMd = read('../../../docs/design/redesign/tokens-proposta.md')
 
-const doc = JSON.parse(tokensJson) as { $checks: { contrast: { fg: string; bg: string; min: number }[] } }
+type Check = { fg: string; bg: string; min: number; over?: string[] }
+const doc = JSON.parse(tokensJson) as { $checks: { contrast: Check[] } }
 
 /** A minimal valid document, extended per test. */
 const mini = (over: Record<string, unknown> = {}) => ({
@@ -82,28 +88,108 @@ describe('tokens.json', () => {
     expect(tokensTs).toBe(out.ts)
   })
 
-  it('never redefines a custom property of the MVP stylesheet (that would change the current look)', () => {
-    const legacy = new Set([...legacyCss.matchAll(/(--[a-z0-9-]+)\s*:/gi)].map((m) => m[1]))
-    expect(legacy.size).toBeGreaterThan(20)
+  it('never reuses a name of the MVP stylesheet (old names live only as aliases until M5)', () => {
+    const old = new Set([...`${legacyCss}\n${aliasesCss}`.matchAll(/(--[a-z0-9-]+)\s*:/gi)].map((m) => m[1]))
+    expect(old.size).toBeGreaterThan(20)
     const tokens = [...parseTokens(JSON.parse(tokensJson)).keys()].map((n) => `--${n}`)
-    expect(tokens.filter((t) => legacy.has(t))).toEqual([])
+    expect(tokens.filter((t) => old.has(t))).toEqual([])
   })
 
   describe.each(['light', 'dark'] as const)('contrast in the %s theme (WCAG 2.2: 4.5:1 text, 3:1 non-text)', (theme) => {
     const tokens = parseTokens(JSON.parse(tokensJson))
-    it.each(doc.$checks.contrast)('$fg on $bg ≥ $min', ({ fg, bg, min }) => {
-      const ratio = contrastRatio(resolveValue(tokens, fg, theme), resolveValue(tokens, bg, theme))
+    const v = (name: string) => resolveValue(tokens, name, theme)
+    it.each(doc.$checks.contrast)('$fg on $bg ≥ $min', ({ fg, bg, min, over }) => {
+      const ratio = contrastRatio(v(fg), v(bg), flatten((over ?? ['color-bg']).map(v)))
       expect(Number(ratio.toFixed(2))).toBeGreaterThanOrEqual(min)
     })
   })
 
-  // TODO(redesign M1): enable when the designer's final tokens-proposta.md for Direção B lands. Parse its
-  // token tables and require the same set of non-primitive names as tokens.json (1:1, both directions).
-  it.todo('has exactly the token names of docs/design/redesign/tokens-proposta.md')
+  it('checks every chart series against the card surface (WCAG 1.4.11)', () => {
+    const series = [...parseTokens(JSON.parse(tokensJson)).keys()].filter((n) => n.startsWith('color-chart-series-'))
+    expect(series.length).toBeGreaterThanOrEqual(6)
+    for (const s of series) expect(doc.$checks.contrast).toContainEqual({ fg: s, bg: 'color-surface', min: 3 })
+  })
+})
+
+describe('tokens.json matches docs/design/redesign/tokens-proposta.md (§2.5)', () => {
+  const proposal = parseProposal(proposalMd)
+  const tokens = parseTokens(JSON.parse(tokensJson))
+  // Named in the proposal but deliberately not tokens: they mean "no z-index" (native top layer).
+  const NOT_TOKENS = ['z-popover', 'z-dialog']
+  const raw = (name: string) => tokens.get(name)!.light.replace(/\{([a-z0-9-]+)\}/g, 'var(--$1)')
+
+  it('the proposal parses into a sensible number of tokens', () => {
+    expect(proposal.size).toBeGreaterThan(140)
+    expect(proposal.get('color-bg')).toEqual({ name: 'color-bg', light: '#F4F5FB', dark: '#0D0E19' })
+  })
+
+  it('has exactly the token names of the proposal (both directions; primitives excluded)', () => {
+    const json = [...tokens.values()].filter((t) => t.layer !== 'primitive').map((t) => t.name).sort()
+    const md = [...proposal.keys()].filter((n) => !NOT_TOKENS.includes(n)).sort()
+    expect(json).toEqual(md)
+  })
+
+  it.each(['light', 'dark'] as const)('has the proposal values of every themed token (%s)', (theme) => {
+    const diff = [...proposal.values()].filter((p) => p[theme] !== undefined && tokens.has(p.name))
+      .map((p) => ({ name: p.name, json: resolveValue(tokens, p.name, theme), md: p[theme]! }))
+      .filter((d) => d.json.toLowerCase().replace(/\s+/g, ' ') !== d.md.toLowerCase().replace(/\s+/g, ' '))
+    expect(diff).toEqual([])
+  })
+
+  it('has the proposal value of every one-value token whose value is not prose', () => {
+    const singles = [...proposal.values()].filter((p) => p.light === undefined && tokens.has(p.name))
+    const compared = singles.filter((p) => comparableValue(p.value) !== undefined)
+    expect(compared.length).toBeGreaterThan(60)
+    const diff = compared.map((p) => ({ name: p.name, json: resolveValue(tokens, p.name, 'light'), md: comparableValue(p.value)! }))
+      .filter((d) => d.json !== d.md && raw(d.name) !== d.md)
+    expect(diff).toEqual([])
+  })
+})
+
+describe('aliases.css (old MVP names → Aurora tokens, until M5)', () => {
+  const tokens = parseTokens(JSON.parse(tokensJson))
+  const code = aliasesCss.replace(/\/\*[\s\S]*?\*\//g, '')
+  const decls = [...code.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)].map((m) => ({ name: m[1], value: m[2].trim() }))
+
+  it('only aliases: every value is var() of a non-primitive token', () => {
+    expect(decls.length).toBeGreaterThan(30)
+    const bad = decls.filter(({ value }) => {
+      const m = /^var\(--([a-z0-9-]+)\)$/.exec(value)
+      return !m || !tokens.has(m[1]) || tokens.get(m[1])!.layer === 'primitive'
+    })
+    expect(bad).toEqual([])
+  })
+
+  it('series slots: no two consecutive slots share a colour (with the wraps 8 → 1 and 12 → 1), and slot 7 differs from 1, 3 and 4', () => {
+    const slot = new Map(decls.filter((d) => /^--series-\d+$/.test(d.name)).map((d) => [Number(d.name.slice(9)), d.value]))
+    expect([...slot.keys()].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    // SERIES (api.ts) cycles slots 1..8; TEMP_PALETTE (colorsContext.ts) and donuts run 1..12 and wrap
+    const pairs = [...Array.from({ length: 11 }, (_, i) => [i + 1, i + 2]), [8, 1], [12, 1]]
+    expect(pairs.filter(([a, b]) => slot.get(a) === slot.get(b))).toEqual([])
+    expect([1, 3, 4].filter((n) => slot.get(n) === slot.get(7))).toEqual([])
+  })
+
+  it('the MVP stylesheet no longer defines its own colour values', () => {
+    expect(legacyCss).not.toMatch(/^\s*--(bg|surface-1|text-primary|accent|series-1)\s*:/m)
+  })
+
+  it('every custom property the app reads is defined (tokens, aliases or a local definition)', () => {
+    const src = join(dirname(fileURLToPath(import.meta.url)), '..')
+    const sources = (readdirSync(src, { recursive: true }) as string[])
+      .filter((f) => /\.(css|tsx?)$/.test(f) && !/\.test\.tsx?$/.test(f) && !f.startsWith('test'))
+      .map((f) => readFileSync(join(src, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, ''))
+    expect(sources.length).toBeGreaterThan(20)
+    const all = sources.join('\n')
+    const defined = new Set([...all.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]))
+    // dynamic slots built in JS: `var(--series-${n})` (api.ts, colorsContext.ts)
+    for (let n = 1; n <= 12; n++) expect(defined, `--series-${n}`).toContain(`--series-${n}`)
+    const used = new Set([...all.matchAll(/var\((--[a-z0-9-]+)[,)]/g)].map((m) => m[1]))
+    expect([...used].filter((u) => !defined.has(u))).toEqual([])
+  })
 })
 
 describe('hand-written style files', () => {
-  const files = { 'motion.css': motionCss, 'base.css': baseCss }
+  const files = { 'motion.css': motionCss, 'base.css': baseCss, 'aliases.css': aliasesCss }
   it.each(Object.entries(files))('%s uses tokens, not literal colours or primitives', (_, css) => {
     const code = css.replace(/\/\*[\s\S]*?\*\//g, '')
     expect(code).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)

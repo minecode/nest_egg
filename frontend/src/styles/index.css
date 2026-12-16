@@ -2,7 +2,8 @@
    Cascade layers, lowest to highest priority. Any rule in a later layer beats any rule in an earlier
    one, whatever its specificity, so new primitives (components) win over the MVP stylesheet (legacy)
    without !important. Every style rule must live in a layer: unlayered rules beat all layers.
-   - tokens:     generated custom properties (tokens.css) and the motion switch
+   - tokens:     generated custom properties (tokens.css), the MVP names as aliases of them (aliases.css,
+                 until M5) and the motion switch
    - legacy:     the MVP stylesheet, unchanged; it shrinks page by page during the redesign (M4) and goes in M5
    - base:       new global rules
    - components: primitives (each *.module.css opens with `@layer components { … }`)
@@ -10,6 +11,7 @@
 @layer reset, tokens, legacy, base, components, utilities;
 
 @import './tokens.css' layer(tokens);
+@import './aliases.css' layer(tokens);
 @import './motion.css' layer(tokens);
 @import '../index.css' layer(legacy);
 @import './base.css' layer(base);
