@@ -345,15 +345,6 @@ button.extras-cell { font-variant-numeric: tabular-nums; }
 .other-editor { display: grid; grid-template-columns: 110px 190px minmax(200px, 1fr) 90px auto auto; gap: 8px; align-items: center; padding: 6px 0; }
 table.other-income td { vertical-align: middle; }
 
-/* alerts banner */
-.alerts-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 18px; padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--warn, #d9a400) 45%, transparent); border-radius: 10px;
-  background: var(--warning-bg); font-size: 13px; }
-.alerts-title { font-weight: 600; }
-.alert-chip { padding: 4px 11px; border-radius: 999px; font-size: 13px; box-shadow: none; }
-.alert-chip:hover { border-color: var(--warn); }
-.alerts-banner .hint { margin: 0; flex: 1 1 200px; }
-.alerts-close { margin-left: auto; }
 td.cell.unnamed { position: relative; background: var(--warning-bg); }
 td.cell.unnamed::after { content: ''; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--warning); }
 td.cell.unnamed.all::after { background: var(--warn, #d9a400); }

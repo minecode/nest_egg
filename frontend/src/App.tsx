@@ -1,19 +1,21 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Suspense, useEffect, useRef, useState, ViewTransition, type ReactNode } from 'react'
+import { Suspense, useEffect, useId, useRef, useState, ViewTransition, type ReactNode } from 'react'
 import type { Kind } from './AddEntry'
-import { AlertsBanner } from './AlertsBanner'
 import { api } from './api'
 import { ChartDefs } from './ChartFrame'
 import { ColorsProvider } from './colorsContext'
 import { ErrorBoundary } from './ErrorBoundary'
 import { lazyNamed, PAGE_MODULES, prefetchWhenIdle } from './lazyPage'
 import { useMotionOK } from './motion'
+import { TARGET_ROUTE, useIncomplete } from './incomplete'
+import { IncompletePanel } from './IncompletePanel'
+import { PageHead, SectionNav } from './PageHead'
+import { UNDO_NOTHING } from './pageHeadText'
 import { PageBody } from './Pages'
-import { Button, IconButton } from './primitives/Button'
-import { Icon } from './primitives/Icon'
 import { Skeleton } from './primitives/Feedback'
 import { qk } from './queryKeys'
-import { addActionFor, BACK_LABEL, IN_PREPARATION, isYearly, showsStatementLink, subsFor, TITLES, useRoute, type Route } from './routing'
+import { addActionFor, BACK_LABEL, isYearly, subsFor, TITLES, useRoute, type Route } from './routing'
+import { useFolder } from './storage/folderContext'
 import { StorageNotices } from './storage/StorageNotices'
 import { useTheme } from './themePref'
 import { MAIN_ID, NavLink, SkipLink, TopBar } from './TopBar'
@@ -71,57 +73,69 @@ export default function App() {
 
   const addAction = addActionFor(page, sub)
   const addKinds = addAction?.kinds
-  const [title, desc] = TITLES[page]
+  const [title] = TITLES[page]
   const yearly = isYearly(page, sub)
   const salaryMode = meta.data?.salary_mode
   const subs = subsFor(page, salaryMode)
   // an IRS link while in net mode (old bookmark, mode just switched): go to the first tab
   const hidden = !!subs && !!meta.data && !subs.some(([k]) => k === sub)
   useEffect(() => { if (hidden && subs) go(page, subs[0][0]) }, [hidden, subs, go, page])
-  const shownDesc = salaryMode === 'liquido' && page === 'receitas' ? 'Vencimentos e outras receitas de cada mês.' : desc
+
+  // «Por completar» (top bar counter and its non-modal side panel, #193)
+  const incomplete = useIncomplete(ws, year, meta.data?.today)
+  const [panelOpen, setPanelOpen] = useState(false)
+  const panelId = useId()
+  const counter = useRef<HTMLButtonElement>(null)
+
+  // the header's persistent controls (painel.md §3.7): Desfazer is always there, with the reason when it
+  // cannot undo (a folder with no backups yet has nothing to undo)
+  const folder = useFolder()
+  const fs = folder?.state
+  const limited = fs?.status === 'limited'
+  // (limited mode and the demo keep their backups in memory: undo works there too, checked in #193)
+  const undoBlocked = (fs?.status === 'ready' && fs.backups === 0) || !ws ? UNDO_NOTHING : null
+  const demo = fs?.status === 'limited' && fs.demo
+  // «ficheiro lido às …»: the last time the app asked the engine for the file's data (each answer re-reads
+  // the file when it changed); limited mode: when the file was opened (the first answer for it)
+  const readAt = meta.dataUpdatedAt
+  const [opened, setOpened] = useState<{ ws: string | null; at: number } | null>(null)
+  if (readAt && (!opened || opened.ws !== ws)) setOpened({ ws, at: readAt })
 
   return (
     <ColorsProvider value={{ map: meta.data?.workspace.settings.colors ?? {}, ws }}>
-    <div className="shell">
+    {/* while the side panel is open, the page reserves its width (shell.css), so nothing focusable hides under it (WCAG 2.4.11) */}
+    <div className="shell" data-panel-open={panelOpen && incomplete ? '' : undefined}>
       <SkipLink />
       <TopBar page={page} go={go} people={meta.data?.people}
-        workspaces={list} ws={ws} onSelectWs={setWs} onManage={() => setDialog('workspaces')} />
+        workspaces={list} ws={ws} onSelectWs={setWs} onManage={() => setDialog('workspaces')}
+        incomplete={incomplete} panelId={panelId} panelOpen={panelOpen} onTogglePanel={() => setPanelOpen((o) => !o)} counterRef={counter} />
+      {/* Keyboard path: the panel comes right after the top bar in the DOM, before <main>. Tab goes
+          «Por completar» → «Importar extrato» → folder → Definições → the panel («Fechar», its rows) → the page
+          header and content; Shift+Tab goes back the same way. Esc closes it from anywhere. */}
+      {panelOpen && incomplete && (
+        <IncompletePanel id={panelId} data={incomplete} onClose={() => setPanelOpen(false)}
+          // back to the counter; once it is gone (everything complete), to «Importar extrato», else <main>
+          returnFocus={() => counter.current ?? document.querySelector<HTMLElement>('.topbar-rec-import') ?? document.getElementById(MAIN_ID)}
+          onGo={(t, instant) => { setPanelOpen(false); const [p, sb] = TARGET_ROUTE[t]; go(p, sb, t, { focusHeading: true, instant }) }} />
+      )}
 
       <main className="main" id={MAIN_ID} tabIndex={-1} aria-busy={pending || undefined}>
         <ChartDefs />
+        <PageHead
+          title={title} headingRef={heading}
+          back={page === 'extrato' && (
+            <NavLink page={backTo?.page ?? 'dashboard'} sub={backTo?.sub} current={false} go={go} className="page-back" focusHeading>
+              <span aria-hidden="true">‹ </span>{BACK_LABEL[backTo?.page ?? 'dashboard']}
+            </NavLink>
+          )}
+          sections={subs && page !== 'definicoes' ? <SectionNav page={page} sub={sub} title={title} subs={subs} go={go} /> : undefined}
+          year={yearly && year != null && meta.data ? { value: year, years: meta.data.years, set: setYear } : undefined}
+          action={addAction && { label: addAction.label, onClick: () => { setSalaryEdit(null); setDialog('add') }, disabled: !meta.data }}
+          fresh={meta.data && readAt ? { today: meta.data.today, readAt, openedAt: opened?.at ?? readAt, limited, demo } : null}
+          undo={{ onClick: undo, busy: undoPending, blocked: undoBlocked }}
+          refresh={{ onClick: () => refresh.mutate(), busy: refresh.isPending, disabled: !ws }} />
+        {/* notices about the folder go under the header, never above it (painel.md §3.5) */}
         <StorageNotices />
-        <header className="page-head">
-          <div className="page-title">
-            {page === 'extrato' && (
-              <NavLink page={backTo?.page ?? 'dashboard'} sub={backTo?.sub} current={false} go={go} className="page-back" focusHeading>
-                <span aria-hidden="true">‹ </span>{BACK_LABEL[backTo?.page ?? 'dashboard']}
-              </NavLink>
-            )}
-            <h1 ref={heading} tabIndex={-1}>{title}{yearly && year != null && <span className="title-year"> {year}</span>}</h1>
-            <p>{shownDesc}</p>
-          </div>
-          <div className="controls">
-            {yearly && (
-              <select className="ui-select ui-input--sm ui-input--auto year-select" value={year ?? ''} onChange={(e) => setYear(Number(e.target.value))} aria-label="Ano">
-                {meta.data?.years.map((y) => <option key={y} value={y}>{y}</option>)}
-              </select>
-            )}
-            <IconButton icon="undo" label="Desfazer" onClick={undo} disabled={!ws || undoPending} />
-            <IconButton icon="refresh" label="Ler o ficheiro outra vez" className={refresh.isPending ? 'spinning' : undefined}
-              onClick={() => refresh.mutate()} disabled={!ws || refresh.isPending} />
-            {/* statements bring expenses and incomes: their own page (#extrato), linked from both */}
-            {showsStatementLink(page, sub) && (
-              <NavLink page="extrato" current={false} go={go} className="ui-button ui-button--secondary" focusHeading>
-                <Icon name="extrato" size={18} />Importar extrato
-              </NavLink>
-            )}
-            {addAction && (
-              <Button variant="primary" icon="plus" aria-haspopup="dialog" onClick={() => { setSalaryEdit(null); setDialog('add') }} disabled={!meta.data}>
-                {addAction.label}
-              </Button>
-            )}
-          </div>
-        </header>
 
         {/* a dialog whose chunk fails to load shows its error here, under the page head; the shell keeps working.
             The dialogs themselves open in the top layer (showModal), wherever they sit in the DOM. */}
@@ -142,28 +156,9 @@ export default function App() {
 
         {/* Definições: the sections are a vertical list on the left from --breakpoint-compact (shell.css) */}
         <div className="page-sections" data-layout={page === 'definicoes' ? 'side' : undefined}>
-        {subs && (
-          <nav className="subnav" aria-label={`Secções de ${title}`}>
-            {subs.map(([k, l]) => (
-              // a section not built yet: a text tag, and «Simular, em preparação» as its name (the visible
-              // name comes first: WCAG 2.5.3)
-              <NavLink key={k} page={page} sub={k} current={sub === k} go={go} className="subnav-item"
-                aria-label={IN_PREPARATION[page]?.includes(k) ? `${l}, em preparação` : undefined}>
-                {l}
-                {IN_PREPARATION[page]?.includes(k) && <span className="subnav-tag" aria-hidden>Em preparação</span>}
-              </NavLink>
-            ))}
-          </nav>
-        )}
+        {subs && page === 'definicoes' && <SectionNav page={page} sub={sub} title={title} subs={subs} go={go} />}
         <div className="page-sections__body">
 
-        {ws && year != null && meta.data && page !== 'definicoes' && page !== 'extrato' && (
-          <AlertsBanner ws={ws} year={year} today={meta.data.today} onGo={(t) => {
-            if (t === 'despesas_sem_nota') go('despesas', 'tabela', t)
-            else if (t === 'extras_sem_nota') go('receitas', 'vencimentos', t)
-            else go('receitas', 'outras', t)
-          }} />
-        )}
         {workspaces.error && <div className="notice">Não foi possível ligar ao backend: {String(workspaces.error.message)}</div>}
         {meta.error && <div className="notice">{String(meta.error.message)}</div>}
         {ws && meta.data ? (

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -8,6 +8,8 @@ import type { EngineClient, EngineLoad } from './engine/client'
 import { QueryState } from './QueryState'
 import { fromKeyboard, hrefOf } from './routing'
 import { Splash } from './Splash'
+import { FolderContext, type FolderContextValue } from './storage/folderContext'
+import type { FolderStore } from './storage/folderStore'
 import { ToastProvider } from './Toast'
 
 // the top bar <header> (the page head is a <header> inside <main>, which jsdom's role lookup also calls banner)
@@ -102,7 +104,8 @@ describe('top bar (#173)', () => {
       .filter((el) => el.classList.contains('skip-link') || banner.contains(el))
       .filter((el) => !el.closest('[popover]'))
       .map((el) => el.getAttribute('aria-label') ?? el.textContent)
-    expect(focusables).toEqual(['Saltar para o conteúdo', 'Pé-de-meia, Visão geral', 'Visão geral', 'Despesas', 'Receitas', 'Contas', 'Planear', 'Casa: Guardado', 'Definições'])
+    // «Por completar» is not there until its count is known and above 0 (the data never arrives here)
+    expect(focusables).toEqual(['Saltar para o conteúdo', 'Pé-de-meia, Visão geral', 'Visão geral', 'Despesas', 'Receitas', 'Contas', 'Planear', 'Importar extrato', 'Casa: Guardado', 'Definições'])
     expect(within(banner).getByRole('navigation', { name: 'Páginas' })).toBeTruthy()
     expect(screen.getByRole('main').id).toBe('main-content')
   })
@@ -152,19 +155,12 @@ describe('top bar (#173)', () => {
     expect(screen.queryByRole('navigation', { name: /^Secções de/ })).toBeNull()
   })
 
-  it.each([['#despesas', 'Despesas'], ['#receitas', 'Receitas']])('%s links to the statement page from its header', async (hash, title) => {
+  it.each(['#despesas', '#receitas', '#receitas/irs', '#contas', '#planear', '#dashboard'])('%s: «Importar extrato» is in the top bar, not in the page (#193)', async (hash) => {
     history.replaceState(null, '', `/${hash}`)
     renderApp()
-    await screen.findByRole('heading', { level: 1, name: new RegExp(title) })
-    expect(within(screen.getByRole('main')).getByRole('link', { name: 'Importar extrato' }).getAttribute('href')).toBe('#extrato')
-    const sections = screen.getByRole('navigation', { name: `Secções de ${title}` })
-    expect(within(sections).queryByRole('link', { name: 'Importar extrato' })).toBeNull()
-  })
-
-  it('#receitas/irs has no statement link (review P3-1)', async () => {
-    history.replaceState(null, '', '/#receitas/irs')
-    renderApp()
-    await screen.findByRole('heading', { level: 1, name: /Receitas/ })
+    await screen.findByRole('heading', { level: 1 })
+    const group = await within(topBar()).findByRole('group', { name: 'Despesas e receitas' })
+    expect(within(group).getByRole('link', { name: 'Importar extrato' }).getAttribute('href')).toBe('#extrato')
     expect(within(screen.getByRole('main')).queryByRole('link', { name: 'Importar extrato' })).toBeNull()
   })
 
@@ -174,7 +170,7 @@ describe('top bar (#173)', () => {
     renderApp()
     await screen.findByRole('heading', { level: 1, name: /Despesas/ })
     // from the keyboard: an instant navigation (jsdom has no view transitions)
-    within(screen.getByRole('main')).getByRole('link', { name: 'Importar extrato' }).focus()
+    ;(await within(topBar()).findByRole('link', { name: 'Importar extrato' })).focus()
     await user.keyboard('{Enter}')
     await screen.findByRole('heading', { level: 1, name: /Importar extrato/ })
     const back = screen.getByRole('link', { name: 'Voltar a Despesas' })
@@ -183,6 +179,8 @@ describe('top bar (#173)', () => {
     expect(screen.queryByLabelText('Ano')).toBeNull()
     expect(within(screen.getByRole('main')).queryByRole('button', { name: /^Adicionar/ })).toBeNull()
     expect(within(screen.getByRole('navigation', { name: 'Páginas' })).queryByRole('link', { current: 'page' })).toBeNull()
+    // the import side of the top bar is the current one there
+    expect(within(topBar()).getByRole('link', { name: 'Importar extrato' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('button', { name: 'Desfazer' })).toBeTruthy()
     back.focus()
     await user.keyboard('{Enter}')
@@ -264,6 +262,194 @@ describe('top bar (#173)', () => {
     expect(within(pop).getByRole('button', { name: /Casa da praia/, hidden: true })).toBeTruthy()
     await user.click(within(pop).getByRole('button', { name: 'Gerir pastas', hidden: true }))
     expect(await screen.findByRole('dialog', { name: 'Pastas', hidden: true })).toBeTruthy()
+  })
+})
+
+describe('«Por completar» and the page header (#193)', () => {
+  // invented data: one expense with no description (March), one other income with no category (April)
+  const expenses = { year: 2026, tab: 'D', rows: [{ section: 'regular', group: 'Casa', category: 'Luz', total: 12, months: { 3: { amount: 12, items: [{ expr: '12', amount: 12, note: null }] } } }] }
+  const incomeHist = { today: '2026-06-10', people: [], categories: [], years: [], items: [{ year: 2026, month: 4, is_future: false, index: 0, expr: '40', amount: 40, note: null, category: null, description: 'Venda' }] }
+  const complete = { ...incomeHist, items: [{ ...incomeHist.items[0], category: 'Vendas' }] }
+  function mockData(h: object = incomeHist, e: object = expenses) {
+    vi.spyOn(api, 'expenses').mockResolvedValue(e as unknown as Awaited<ReturnType<typeof api.expenses>>)
+    vi.spyOn(api, 'incomeHistory').mockResolvedValue(h as unknown as Awaited<ReturnType<typeof api.incomeHistory>>)
+    vi.spyOn(api, 'income').mockResolvedValue({ year: 2026, tab: 'R', people: [], payslips: [], irs_table: [] })
+  }
+  beforeEach(() => {
+    localStorage.clear()
+    window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
+    vi.spyOn(api, 'workspaces').mockResolvedValue({ workspaces: [ws] } as Awaited<ReturnType<typeof api.workspaces>>)
+    vi.spyOn(api, 'meta').mockResolvedValue(meta)
+    for (const k of ['summary', 'categories', 'timeline', 'goals', 'accounts', 'analytics'] as const) {
+      if (k in api) vi.spyOn(api as unknown as Record<string, () => unknown>, k).mockReturnValue(pending())
+    }
+  })
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('the counter says how many, with the year; it opens a non-modal side panel; Esc closes it and the focus goes back', async () => {
+    const user = userEvent.setup()
+    mockData()
+    history.replaceState(null, '', '/#contas')
+    renderApp()
+    const counter = await within(topBar()).findByRole('button', { name: 'Por completar · 2: 1 despesa e 1 receita por completar em 2026' })
+    expect(counter.textContent).toContain('2')
+    expect(counter.getAttribute('aria-expanded')).toBe('false')
+    await user.click(counter)
+    const panel = screen.getByRole('complementary', { name: 'Por completar' })
+    expect(counter.getAttribute('aria-expanded')).toBe('true')
+    expect(counter.getAttribute('aria-controls')).toBe(panel.id)
+    expect(within(panel).getByText('Despesas e receitas sem descrição ou sem categoria, até hoje.')).toBeTruthy()
+    // one name with commas (the parts are not read glued together)
+    expect(within(panel).getByRole('button', { name: 'mar 2026, Luz, sem descrição, 12,00\u00a0€' })).toBeTruthy()
+    expect(within(panel).getByRole('button', { name: /^abr 2026, Venda, sem categoria, / })).toBeTruthy()
+    expect(document.activeElement).toBe(within(panel).getByRole('button', { name: 'Fechar' }))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(document.activeElement).toBe(counter)
+  })
+
+  it('changing the year with the panel open keeps it mounted and leaves the focus on the year (review P2-1)', async () => {
+    const user = userEvent.setup()
+    mockData()
+    vi.spyOn(api, 'meta').mockResolvedValue({ ...meta, years: [2025, 2026] })
+    // the other year's answers take a while: the panel must not unmount meanwhile
+    let release = () => {}
+    vi.spyOn(api, 'expenses').mockImplementation((_ws, y) => y === 2026
+      ? Promise.resolve(expenses as unknown as Awaited<ReturnType<typeof api.expenses>>)
+      : new Promise((ok) => { release = () => ok({ ...expenses, year: 2025 } as unknown as Awaited<ReturnType<typeof api.expenses>>) }))
+    history.replaceState(null, '', '/#despesas')
+    renderApp()
+    await user.click(await within(topBar()).findByRole('button', { name: /^Por completar · 2/ }))
+    const panel = screen.getByRole('complementary', { name: 'Por completar' })
+    const prev = within(screen.getByRole('group', { name: 'Ano' })).getByRole('button', { name: 'Ano anterior' })
+    await user.click(prev)
+    expect(await within(screen.getByRole('group', { name: 'Ano' })).findByText('2025')).toBeTruthy()
+    expect(screen.getByRole('complementary', { name: 'Por completar' })).toBe(panel)
+    await act(async () => { release(); await new Promise((r) => setTimeout(r, 20)) })
+    expect(screen.getByRole('complementary', { name: 'Por completar' })).toBe(panel)
+    expect(document.activeElement).toBe(prev)
+  })
+
+  it('when the counter is gone (everything complete), closing the panel gives the focus to «Importar extrato» (review P3-1)', async () => {
+    const user = userEvent.setup()
+    mockData()
+    history.replaceState(null, '', '/#contas')
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={qc}><ToastProvider><App /></ToastProvider></QueryClientProvider>)
+    await user.click(await within(topBar()).findByRole('button', { name: /^Por completar · 2/ }))
+    // everything gets completed (e.g. in another window), and the answers come back
+    vi.spyOn(api, 'expenses').mockResolvedValue({ year: 2026, tab: 'D', rows: [] } as unknown as Awaited<ReturnType<typeof api.expenses>>)
+    vi.spyOn(api, 'incomeHistory').mockResolvedValue(complete as unknown as Awaited<ReturnType<typeof api.incomeHistory>>)
+    // not awaited: the pages' own queries never answer in these tests
+    act(() => { void qc.invalidateQueries() })
+    const panel = screen.getByRole('complementary', { name: 'Por completar' })
+    expect(await within(panel).findByText('Está tudo completo.')).toBeTruthy()
+    expect(within(topBar()).queryByRole('button', { name: /^Por completar/ })).toBeNull()
+    await user.click(within(panel).getByRole('button', { name: 'Fechar' }))
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(document.activeElement).toBe(within(topBar()).getByRole('link', { name: 'Importar extrato' }))
+  })
+
+  it('a row leads to where the entry is completed and closes the panel', async () => {
+    const user = userEvent.setup()
+    mockData()
+    history.replaceState(null, '', '/#contas')
+    renderApp()
+    await user.click(await within(topBar()).findByRole('button', { name: /^Por completar · 2/ }))
+    within(screen.getByRole('complementary')).getByRole('button', { name: /Luz/ }).focus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('heading', { level: 1, name: /Despesas/ })).toBeTruthy()
+    expect(location.hash).toBe('#despesas')
+    expect(screen.queryByRole('complementary')).toBeNull()
+  })
+
+  it('at 0 the counter is not there; «Importar extrato» still is', async () => {
+    mockData(complete, { year: 2026, tab: 'D', rows: [] })
+    history.replaceState(null, '', '/#dashboard')
+    renderApp()
+    const group = await within(topBar()).findByRole('group', { name: 'Despesas e receitas' })
+    await waitFor(() => expect(api.income).toHaveBeenCalled())
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(within(group).queryByRole('button', { name: /^Por completar/ })).toBeNull()
+    expect(within(group).getByRole('link', { name: 'Importar extrato' })).toBeTruthy()
+  })
+
+  it('header slots, left to right: h1 and sections | year | action, freshness, Desfazer, «Ler o ficheiro outra vez»', async () => {
+    mockData()
+    history.replaceState(null, '', '/#despesas')
+    renderApp()
+    await screen.findByRole('group', { name: 'Ano' })
+    const head = screen.getByRole('heading', { level: 1, name: /Despesas/ }).closest('header')!
+    await waitFor(() => expect(head.querySelector('[data-slot=fresh]')).toBeTruthy())
+    const slots = [...head.querySelectorAll('[data-slot]')].map((el) => el.getAttribute('data-slot'))
+    expect(slots).toEqual(['title', 'year', 'action', 'fresh', 'undo', 'refresh'])
+    // the h1 keeps the year for screen readers; no description under it
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Despesas 2026')
+    expect(head.querySelector('p:not([data-slot])')).toBeNull()
+    // the action keeps the width of its widest label: the others are in it, hidden, out of its name
+    const action = within(head).getByRole('button', { name: 'Adicionar despesa' })
+    expect([...action.querySelectorAll('span[aria-hidden]')].map((el) => el.textContent)).toEqual(['Adicionar', 'Adicionar receita'])
+    expect(head.querySelector('[data-slot=fresh]')!.textContent).toMatch(/^Despesas de junho · ficheiro lido às \d\d:\d\d/)
+    expect(within(head).getByRole('button', { name: 'Ler o ficheiro outra vez' })).toBeTruthy()
+    // the sections reserve their bold width
+    const sections = within(head).getByRole('navigation', { name: 'Secções de Despesas' })
+    expect(sections.querySelector('[aria-current] .subnav-label')!.getAttribute('data-label')).toBe('Mês a mês')
+  })
+
+  it.each([['#planear'], ['#extrato'], ['#definicoes']])('%s: no action, no year, the persistent controls are still there', async (hash) => {
+    mockData()
+    history.replaceState(null, '', `/${hash}`)
+    renderApp()
+    const head = (await screen.findByRole('heading', { level: 1 })).closest('header')!
+    await waitFor(() => expect(head.querySelector('[data-slot=undo]')).toBeTruthy())
+    expect(head.querySelector('[data-slot=action]')).toBeNull()
+    expect(head.querySelector('[data-slot=year]')).toBeNull()
+    expect(head.querySelector('[data-slot=refresh]')).toBeTruthy()
+  })
+
+  it('Receitas › IRS shows the year (owner decision 34)', async () => {
+    mockData()
+    history.replaceState(null, '', '/#receitas/irs')
+    renderApp()
+    expect(await screen.findByRole('group', { name: 'Ano' })).toBeTruthy()
+  })
+
+  const renderWithFolder = (state: object) => {
+    const value = { state, store: { getState: () => state, subscribe: () => () => {} } as unknown as FolderStore } as FolderContextValue
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<FolderContext.Provider value={value}><QueryClientProvider client={qc}><ToastProvider><App /></ToastProvider></QueryClientProvider></FolderContext.Provider>)
+  }
+
+  it('Desfazer stays, aria-disabled with the reason, in a folder with no backups yet', async () => {
+    mockData()
+    history.replaceState(null, '', '/#planear')
+    renderWithFolder({ status: 'ready', name: 'Casa', ws: 'w1', save: { state: 'idle' }, backups: 0 })
+    await within(topBar()).findByRole('group', { name: 'Despesas e receitas' }) // the folder is open
+    const undo = await screen.findByRole('button', { name: 'Desfazer' })
+    expect(undo.getAttribute('aria-disabled')).toBe('true')
+    expect(undo.hasAttribute('disabled')).toBe(false) // still focusable
+    expect(document.getElementById(undo.getAttribute('aria-describedby')!)?.textContent).toBe('Não há nada para desfazer.')
+  })
+
+  it.each([
+    ['limited mode', { status: 'limited', name: 'data.xlsx', ws: 'w1', demo: false, dirty: 0, firstDirtyAt: null, leaving: false }, /^Ficheiro aberto às \d\d:\d\d$/],
+    ['the demo', { status: 'limited', name: 'Exemplo', ws: 'w1', demo: true, dirty: 0, firstDirtyAt: null, leaving: false }, /^Dados de exemplo$/],
+  ])('%s: Desfazer is enabled (the engine keeps its backups in memory); its own freshness text', async (_, state, fresh) => {
+    mockData()
+    history.replaceState(null, '', '/#planear')
+    renderWithFolder(state)
+    const undo = await screen.findByRole('button', { name: 'Desfazer' })
+    await waitFor(() => expect(undo.getAttribute('aria-disabled')).toBeNull())
+    const slot = await waitFor(() => { const el = document.querySelector('[data-slot=fresh] .page-fresh-long'); if (!el) throw new Error('no freshness'); return el })
+    expect(slot.textContent).toMatch(fresh)
+  })
+
+  it('the dev harness can undo: Desfazer is enabled', async () => {
+    mockData()
+    history.replaceState(null, '', '/#planear')
+    renderApp()
+    await within(topBar()).findByRole('group', { name: 'Despesas e receitas' })
+    expect(screen.getByRole('button', { name: 'Desfazer' }).getAttribute('aria-disabled')).toBeNull()
   })
 })
 

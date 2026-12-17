@@ -74,7 +74,7 @@ test.describe('visual review shots', () => {
         await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible()
         await settle()
         await page.screenshot({ path: join(OUT!, `review-despesas-${theme}-${w}.png`), animations: 'disabled' })
-        await page.getByRole('main').getByRole('link', { name: 'Importar extrato' }).click()
+        await page.getByRole('banner').getByRole('link', { name: 'Importar extrato' }).first().click()
         await expect(page.getByRole('link', { name: 'Voltar a Despesas' })).toBeVisible()
         await settle()
         await page.screenshot({ path: join(OUT!, `review-extrato-from-despesas-${theme}-${w}.png`), animations: 'disabled' })

@@ -135,6 +135,8 @@
   --text-h2-size: var(--p-size-19);
   --text-h2-weight: 800;
   --text-h1-size: var(--p-size-30);
+  --text-pagebar-title: clamp(20px, 2.6vh, 28px);
+  --text-year-size: 20px;
   --text-kpi-size: var(--p-size-30);
   --text-display-size: var(--p-size-52);
   --text-amount-input: var(--p-size-32);
@@ -152,6 +154,11 @@
   --size-control-sm: 36px;
   --size-nav-item: 40px;
   --size-topbar: 68px;
+  --size-pagebar: 52px;
+  --size-year: 40px;
+  --size-year-step: 34px;
+  --size-dialog-add: 640px;
+  --size-side-panel: 440px;
   --size-cell: 40px;
   --size-icon: 20px;
   --size-illustration: 160px 120px;
@@ -164,6 +171,9 @@
   --breakpoint-compact: 1100px;
   --breakpoint-wide: 1280px;
   --breakpoint-xwide: 1440px;
+  --breakpoint-pagebar-full: 1700px;
+  --breakpoint-topbar-count: 1920px;
+  --breakpoint-topbar-full: 2400px;
   --radius-control: var(--p-radius-14);
   --radius-card: var(--p-radius-28);
   --radius-pill: var(--p-radius-full);
@@ -176,6 +186,7 @@
   --focus-width: 3px;
   --focus-offset: 2px;
   --z-sticky: 20;
+  --z-panel: 30;
   --z-toast: 40;
   --motion-duration-press: 90ms;
   --motion-duration-fade: 140ms;

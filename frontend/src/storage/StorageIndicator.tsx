@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 import { useConfirm } from '../primitives/confirmContext'
-import { Popover } from '../primitives/Popover'
+import { Popover, Tooltip } from '../primitives/Popover'
 import type { FolderState, FolderStore } from './folderStore'
 import { hasUnsaved, indicatorView, peopleText, STORAGE_HINT, type IconName } from './indicator'
 
@@ -129,6 +129,8 @@ export function StorageIndicator({ state, store, onDownload, privacy, people }: 
   return (
     <div className="storage">
       <Popover title={state.name} className="storage-popover" trigger={(p) => (
+        // below 900 px the pill is its state icon only: the tooltip shows its name (only there)
+        <Tooltip content={`${state.name}: ${view.label}`} kind="label" placement="below" media="(max-width: 899px)">
         <button {...p} type="button" className={`storage-pill storage-${view.tone}`}
           data-state={state.status} data-save={state.status === 'ready' ? state.save.state : undefined} data-tone={view.tone}
           aria-label={`${state.name}: ${view.label}`} aria-describedby={hintId}>
@@ -138,6 +140,7 @@ export function StorageIndicator({ state, store, onDownload, privacy, people }: 
             <span className="storage-label">{view.label}</span>
           </span>
         </button>
+        </Tooltip>
       )}>
         {people?.length ? <p className="storage-muted storage-people">{peopleText(people)}</p> : null}
         <div className="storage-popover-state">

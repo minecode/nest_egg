@@ -81,10 +81,13 @@ const HIDE_DELAY_MS = 120
  * The child must be one focusable element (a button or link). `placement="below"` for triggers at the
  * top of the viewport (the top bar), where there is no room above.
  */
-export function Tooltip({ content, kind = 'description', placement = 'above', children }: {
+export function Tooltip({ content, kind = 'description', placement = 'above', media, children }: {
   content: string
   kind?: 'description' | 'label'
   placement?: 'above' | 'below'
+  /** Show it only while this media query matches (a label tooltip for a control that is icon only at
+   *  some widths); otherwise it never opens, so it does not take an Esc either. */
+  media?: string
   children: ReactElement<Record<string, unknown>>
 }) {
   const id = useId()
@@ -94,7 +97,12 @@ export function Tooltip({ content, kind = 'description', placement = 'above', ch
   const tip = useRef<HTMLSpanElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const later = (fn: () => void, ms: number) => { clearTimeout(timer.current); timer.current = setTimeout(fn, ms) }
-  const show = (delay: number) => (delay ? later(() => setOpen(true), delay) : (clearTimeout(timer.current), setOpen(true)))
+  const allowed = () => !media || typeof matchMedia === 'undefined' || matchMedia(media).matches
+  const show = (delay: number) => {
+    if (!allowed()) return
+    if (delay) later(() => setOpen(true), delay)
+    else { clearTimeout(timer.current); setOpen(true) }
+  }
   const hide = () => later(() => setOpen(false), HIDE_DELAY_MS)
 
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -129,7 +137,11 @@ export function Tooltip({ content, kind = 'description', placement = 'above', ch
   return (
     <span ref={wrap} className="ui-tooltip-anchor"
       onPointerEnter={() => show(SHOW_DELAY_MS)} onPointerLeave={hide}
-      onFocus={() => show(0)} onBlur={() => { clearTimeout(timer.current); setOpen(false) }}>
+      onFocus={(e) => {
+        // a programmatic focus marked quiet (a side panel focusing its «Fechar» on opening) shows no tip
+        if ((e.target as HTMLElement).hasAttribute?.('data-quiet-focus')) { (e.target as HTMLElement).removeAttribute('data-quiet-focus'); return }
+        show(0)
+      }} onBlur={() => { clearTimeout(timer.current); setOpen(false) }}>
       {cloneElement(children, { 'aria-describedby': describedBy })}
       {(kind === 'description' || open) && (
         <span ref={tip} id={tipId} popover="manual" role={kind === 'description' ? 'tooltip' : undefined}

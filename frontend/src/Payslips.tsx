@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Fragment, useState } from 'react'
-import type { AlertTarget } from './AlertsBanner'
+import type { AlertTarget } from './incomplete'
 import { api, fmt, MONTH_SHORT, SERIES, type IncomeDetail } from './api'
 import { qk } from './queryKeys'
 import { useColor } from './colorsContext'

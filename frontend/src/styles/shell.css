@@ -3,8 +3,11 @@
    gear), page header, sub-navigation, page transitions and the loading state of a page. Tokens only.
 
    Media queries cannot read custom properties, so the breakpoints repeat the token values:
-   --breakpoint-compact 1100px (pages as icons only below), --breakpoint-wide 1280px (product name,
-   «Descarregar ficheiro» with text), --breakpoint-xwide 1440px (icons next to the page labels). */
+   --breakpoint-compact 1100px (pages as icons only below), --breakpoint-wide 1280px (product name; the
+   year on the header's row), --breakpoint-xwide 1440px (the indicator's state text, decision 29),
+   --breakpoint-pagebar-full 1700px (icons next to the page labels, long freshness), --breakpoint-topbar-count
+   1920px («Por completar» written), --breakpoint-topbar-full 2400px («Importar extrato» and, in limited
+   mode, «Descarregar ficheiro» written). The short forms depend on the window width only, never on the page. */
 @layer components {
   /* the sticky bar never covers what gets the focus or is an anchor's target (WCAG 2.4.11) */
   html { scroll-padding-block-start: calc(var(--size-topbar) + var(--space-4)); }
@@ -26,7 +29,8 @@
   /* ── top bar: one row at every width (owner decision 3), sticky, never hides (#175) ── */
   .topbar {
     position: sticky; inset-block-start: 0; z-index: var(--z-sticky);
-    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3);
+    /* the pages are centred on the bar (decision 28): two equal side columns around them */
+    display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-3);
     block-size: var(--size-topbar); padding: 0 var(--space-4);
     background: var(--color-bg);
     border-block-end: 1px solid transparent;
@@ -46,7 +50,7 @@
   ::view-transition-new(topbar) { animation: none; }
 
   .topbar-brand {
-    display: inline-flex; align-items: center; gap: var(--space-3); border-radius: var(--radius-control);
+    justify-self: start; display: inline-flex; align-items: center; gap: var(--space-3); border-radius: var(--radius-control);
     color: var(--color-text); text-decoration: none;
     font-family: var(--font-display); font-size: var(--text-h2-size); font-weight: 800; letter-spacing: -.02em;
   }
@@ -84,7 +88,62 @@
     position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
 
-  .topbar-end { display: flex; align-items: center; gap: var(--space-3); min-inline-size: 0; }
+  /* The right column of the bar. The indicator never takes the room the count leaves at 0 (so nothing moves
+     when it goes): its widest box is fixed by the column (container units) minus a room reserved for the
+     count side, the import side, Definições and the gaps (and «Descarregar ficheiro» in limited mode). */
+  .topbar-end {
+    --topbar-end-reserve: calc(var(--space-10) + var(--space-2) + var(--size-control) * 2 + var(--space-3) * 3);
+    container-type: inline-size; justify-self: stretch; justify-content: flex-end;
+    display: flex; align-items: center; gap: var(--space-3); min-inline-size: 0;
+  }
+  .topbar-end:has(.topbar-download) { --topbar-end-reserve: calc(var(--space-10) + var(--space-2) + var(--size-control) * 3 + var(--space-3) * 4); }
+  .topbar-end > * { flex: none; }
+  /* never narrower than its icon (the name is cut with «…» first) */
+  .topbar-end .storage-pill { min-inline-size: calc(var(--size-control-sm) + var(--space-5)); }
+  /* below the 1280 px guarantee (best effort): tighter gaps and count side so the bar still fits in one row */
+  @media (max-width: 1279px) {
+    .topbar-end { gap: var(--space-2); --topbar-end-reserve: calc(var(--space-10) + var(--size-control) * 2 + var(--space-2) * 3); }
+    .topbar-end:has(.topbar-download) { --topbar-end-reserve: calc(var(--space-10) + var(--size-control) * 3 + var(--space-2) * 4); }
+    .topbar-rec-count.topbar-rec-count { inline-size: var(--space-10); padding: 0 var(--space-2); }
+  }
+  .topbar-end .storage-pill { max-inline-size: min(calc(var(--space-10) * 2 + var(--space-8)), calc(100cqi - var(--topbar-end-reserve))); } /* 200 px below 1440 */
+
+  /* «Despesas e receitas» (painel.md §3.7): one pill, two sides. The divider belongs to the count side, so
+     the import side keeps its size when the count goes away at 0 */
+  .topbar-rec {
+    display: flex; block-size: var(--size-control); border-radius: var(--radius-pill); overflow: hidden;
+    background: var(--color-surface); box-shadow: var(--shadow-1);
+  }
+  .topbar-rec .ui-tooltip-anchor { display: flex; }
+  .topbar-rec-side {
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+    block-size: 100%; min-inline-size: var(--size-control); padding: 0 var(--space-3); border: 0;
+    background: none; color: var(--color-text); font: inherit; font-size: var(--text-sm-size); font-weight: 700;
+    text-decoration: none; white-space: nowrap; cursor: pointer;
+  }
+  .topbar-rec-side:hover { background: var(--color-surface-sunken); }
+  .topbar-rec-side:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: calc(-1 * var(--focus-width)); }
+  .topbar-rec-count { box-shadow: inset -1px 0 0 var(--color-border-strong); }
+  /* below 1920 px the count side has one width (up to 4 digits), the room the indicator leaves for it */
+  @media (max-width: 1919px) { .topbar-rec-count { inline-size: calc(var(--space-10) + var(--space-2)); } }
+  /* the panel it opened is showing: a 2 px outline (shape), plus aria-expanded */
+  .topbar-rec-count[aria-expanded='true'] { background: var(--color-primary-soft); box-shadow: inset 0 0 0 2px var(--color-primary); }
+  .topbar-rec-import { padding: 0; inline-size: var(--size-control); }
+  .topbar-rec-import[aria-current='page'] { background: var(--color-primary); color: var(--color-on-primary); }
+  .topbar-rec-n {
+    display: inline-grid; place-items: center; min-inline-size: var(--space-6); block-size: var(--space-6); padding: 0 var(--space-2);
+    border-radius: var(--radius-pill); border: 1px solid var(--color-border-strong); background: var(--color-surface-sunken);
+    font-size: var(--text-xs-size); font-weight: 800; font-variant-numeric: tabular-nums;
+  }
+  .topbar-rec-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* below 900 px the indicator is its state icon only (barra-topo.md §2 and §3): the folder's name and the
+     state stay in its accessible name and in its popover */
+  @media (max-width: 899px) {
+    .topbar .storage-name { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .topbar .storage-pill { padding-inline-end: var(--space-1); }
+  }
+  /* the indicator shows its state as an icon only below 1440 px (decision 29); the state stays in its name and popover */
+  .topbar .storage-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .topbar-settings {
     display: inline-grid; place-items: center; inline-size: var(--size-control); block-size: var(--size-control);
     border-radius: var(--radius-pill); color: var(--color-text-muted); text-decoration: none;
@@ -103,7 +162,7 @@
 
   @media (min-width: 1100px) {
     .topbar { padding: 0 var(--space-6); gap: var(--space-4); }
-    .topnav-item { padding: 0 var(--space-4); }
+    .topnav-item { padding: 0 var(--space-2); }
     .topnav-item .ui-icon { display: none; }
     .topnav-label { position: static; inline-size: auto; block-size: auto; overflow: visible; clip-path: none; }
     /* the label is visible: no tooltip repeating it */
@@ -112,16 +171,40 @@
   @media (min-width: 1280px) {
     .topbar { padding: 0 var(--pad-page-x); }
     .topbar-brand-name { display: inline; }
+    .topnav-item { padding: 0 var(--space-3); }
+  }
+  @media (min-width: 1440px) {
+    .topnav-item { padding: 0 var(--space-4); }
+    /* back to the indicator's own rule: cut with «…» when it does not fit */
+    .topbar .storage-label { position: static; inline-size: auto; block-size: auto; overflow: hidden; clip-path: none; }
+    .topbar-end .storage-pill { max-inline-size: min(calc(var(--space-10) * 2 + var(--space-8) + var(--space-5)), calc(100cqi - var(--topbar-end-reserve))); } /* 220 px */
+  }
+  @media (min-width: 1700px) {
+    .topnav-item .ui-icon { display: inline-block; }
+  }
+  @media (min-width: 1920px) {
+    .topbar-end { --topbar-end-reserve: calc(var(--space-10) * 2 + var(--space-9) + var(--space-1) + var(--size-control) * 2 + var(--space-3) * 3); }
+    .topbar-end:has(.topbar-download) { --topbar-end-reserve: calc(var(--space-10) * 2 + var(--space-9) + var(--space-1) + var(--size-control) * 3 + var(--space-3) * 4); }
+    .topbar-end .storage-pill { max-inline-size: min(calc(var(--space-10) * 3 + var(--space-7)), calc(100cqi - var(--topbar-end-reserve))); } /* 272 px */
+    .topbar-rec-label--count { position: static; inline-size: auto; block-size: auto; overflow: visible; clip-path: none; }
+    /* «Por completar» written: one width again (220 px), so the indicator's room does not depend on it */
+    .topbar-rec-count { inline-size: calc(var(--space-10) * 2 + var(--space-9) + var(--space-1)); padding: 0 var(--space-4); }
+  }
+  @media (min-width: 2400px) {
+    /* «Importar extrato» written too (about 160 px more) */
+    .topbar-end { --topbar-end-reserve: calc(var(--space-10) * 4 + var(--space-9) + var(--space-1) + var(--size-control) * 2 + var(--space-3) * 3); }
+    /* count 220 + import about 160 + «Descarregar ficheiro» about 200 */
+    .topbar-end:has(.topbar-download) { --topbar-end-reserve: calc(var(--space-10) * 6 + var(--space-9) + var(--space-8) + var(--space-1) + var(--size-control) * 2 + var(--space-3) * 4); }
+    /* with the pages centred, «Descarregar ficheiro» has room for its text only from here */
     .topbar-download { padding-inline: var(--space-4); inline-size: auto; }
     .topbar-download-label { position: static; inline-size: auto; block-size: auto; overflow: visible; clip-path: none; }
     .topbar-end .ui-tooltip-anchor:has(.topbar-download) .ui-tooltip { display: none; }
-  }
-  @media (min-width: 1440px) {
-    .topnav-item .ui-icon { display: inline-block; }
+    .topbar-rec-label { position: static; inline-size: auto; block-size: auto; overflow: visible; clip-path: none; }
+    .topbar-rec-import { inline-size: auto; padding: 0 var(--space-4); }
   }
   @media (forced-colors: active) {
     .topnav-pill { display: none; }
-    .topnav-item[aria-current='page'], .topbar-settings[aria-current='page'] {
+    .topnav-item[aria-current='page'], .topbar-settings[aria-current='page'], .topbar-rec-import[aria-current='page'] {
       forced-color-adjust: none; background: Highlight; color: HighlightText; outline: 2px solid CanvasText;
     }
     .subnav-item[aria-current='page'] { box-shadow: inset 0 calc(-1 * var(--space-1)) 0 CanvasText; }
@@ -142,41 +225,99 @@
   /* the same side margins as the bar */
   @media (min-width: 1100px) { .main { padding-inline: var(--space-6); } }
   @media (min-width: 1280px) { .main { padding-inline: var(--pad-page-x); } }
-  .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; margin-block-end: var(--space-5); }
-  .page-title h1 {
-    margin: 0; font-family: var(--font-display); font-size: var(--text-h1-size); font-weight: 800;
-    letter-spacing: -.025em; line-height: 1.15;
+  /* the page header (painel.md §3.7, #193): one row of 52 px. Left and right zones pinned to the margins,
+     the year centred on the header (two equal side columns), so it has one x on every page with a year */
+  .page-head {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: var(--space-4);
+    block-size: var(--size-pagebar); margin-block-end: var(--space-5);
   }
-  .page-title h1:focus { outline: none; }
-  .page-title h1:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); border-radius: var(--radius-cell); }
-  .page-title .title-year { color: var(--color-text-muted); font-weight: 500; }
+  .page-head__left { display: flex; align-items: center; gap: var(--space-4); min-inline-size: 0; }
+  .page-head__mid { grid-column: 2; }
+  .page-head__right { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: var(--space-2); }
+  .page-head h1 {
+    margin: 0; font-family: var(--font-display); font-size: var(--text-pagebar-title); font-weight: 800;
+    letter-spacing: -.025em; line-height: 1.15; white-space: nowrap;
+  }
+  .page-head h1:focus { outline: none; }
+  .page-head h1:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); border-radius: var(--radius-cell); }
   .page-back {
-    display: inline-block; margin-block-end: var(--space-1); color: var(--color-text-muted);
-    font-size: var(--text-sm-size); font-weight: 600; text-decoration: none; border-radius: var(--radius-cell);
+    flex: none; display: inline-flex; align-items: center; min-block-size: var(--size-control-sm); color: var(--color-text-muted);
+    font-size: var(--text-sm-size); font-weight: 600; text-decoration: none; border-radius: var(--radius-cell); white-space: nowrap;
   }
   .page-back:hover { color: var(--color-text); text-decoration: underline; }
   .page-back:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
-  .page-title p { margin: var(--space-1) 0 0; color: var(--color-text-muted); font-size: var(--text-sm-size); }
-  .controls { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; justify-content: flex-end; }
-  .year-select { font-weight: 700; }
+
+  /* the year: a pill «‹ 2026 ›», 40 px, 20 px at weight 800, round 34 px buttons */
+  .page-year {
+    display: inline-flex; align-items: center; block-size: var(--size-year); padding: 0 var(--space-1);
+    border-radius: var(--radius-pill); border: 1px solid var(--color-border-strong); background: var(--color-surface); box-shadow: var(--shadow-1);
+    font-size: var(--text-year-size); font-weight: 800; font-variant-numeric: tabular-nums;
+  }
+  .page-year-value { padding: 0 var(--space-2); }
+  .page-year .page-year-step { inline-size: var(--size-year-step); block-size: var(--size-year-step); border-radius: var(--radius-pill); }
+
+  /* enabled icon buttons in full text colour, so a disabled Desfazer (muted, ≥ 4.5:1, no opacity) differs
+     from an enabled «Ler o ficheiro outra vez» */
+  .page-head__right .ui-icon-button:not([aria-disabled='true']) { color: var(--color-text); }
+
+  /* the side panel is open: the page under the header reserves its width (plus the gap), so nothing
+     focusable hides under it (WCAG 2.4.11); the header itself does not move */
+  .shell[data-panel-open] :is(.page-sections, .storage-notice) {
+    margin-inline-end: calc(min(var(--size-side-panel), 38vw) + var(--space-4));
+  }
+
+  /* the main action keeps one box wherever it shows: as wide as its widest label, the label centred */
+  .page-action-labels { display: inline-grid; justify-items: center; }
+  .page-action-labels > * { grid-area: 1 / 1; }
+  .page-action-ghost { visibility: hidden; }
+
+  /* the freshness: long from 1700 px, short below (the long text is always the accessible one) */
+  .page-fresh {
+    display: flex; align-items: center; gap: var(--space-2); margin: 0 0 0 var(--space-2);
+    color: var(--color-text-muted); font-size: var(--text-xs-size); white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .page-fresh-dot { flex: none; inline-size: var(--space-2); block-size: var(--space-2); border-radius: var(--radius-pill); background: var(--color-positive); }
+  .page-fresh[data-tone='warning'] .page-fresh-dot { background: var(--color-warning); }
+  .page-fresh-long { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @media (min-width: 1700px) {
+    .page-fresh-long { position: static; inline-size: auto; block-size: auto; overflow: visible; clip-path: none; }
+    .page-fresh-short { display: none; }
+  }
+  /* below the guarantee (1280 px): the year on a second row, centred */
+  @media (max-width: 1279px) {
+    .page-head { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: var(--size-pagebar) auto; block-size: auto; row-gap: var(--space-2); }
+    .page-head__mid { grid-row: 2; grid-column: 1 / -1; justify-self: center; }
+    .page-head__right { grid-row: 1; grid-column: 2; }
+  }
+  /* below 1100 px: the action shows only its «+» (the name stays), the sections slide sideways */
+  @media (max-width: 1099px) {
+    .page-head .page-action { inline-size: var(--size-control); padding-inline: 0; }
+    .page-action-labels { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .page-head__left .subnav { overflow-x: auto; }
+  }
   /* refresh: the icon turns while the file is re-read (the button is disabled meanwhile, so the state
      stays visible without the turn under reduced motion) */
   .ui-icon-button.spinning .ui-icon { animation: ui-spin 900ms linear infinite; }
   :root[data-motion='reduced'] .ui-icon-button.spinning .ui-icon { animation: none; }
 
-  /* ── sub-navigation: links with an underline bar on the current one (shape + weight, not colour alone) ── */
-  .subnav {
-    display: flex; gap: var(--space-1); border-block-end: 1px solid var(--color-border); margin: 0 0 var(--space-5);
-    overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
-  }
+  /* ── sections: links with an underline bar on the current one (shape + weight, not colour alone). In the
+     page header; in Definições, a list on the left of the content ── */
+  .subnav { display: flex; gap: var(--space-1); min-inline-size: 0; scrollbar-width: none; }
   .subnav-item {
-    padding: var(--space-2) var(--space-4); white-space: nowrap; text-decoration: none;
+    display: inline-flex; align-items: center; min-block-size: var(--size-nav-item);
+    padding: 0 var(--space-2); white-space: nowrap; text-decoration: none;
     color: var(--color-text-muted); font-size: var(--text-sm-size); font-weight: 700;
     border-radius: var(--radius-control) var(--radius-control) 0 0;
   }
   .subnav-item:hover { color: var(--color-text); background: var(--color-surface-sunken); }
   .subnav-item[aria-current='page'] { color: var(--color-text); font-weight: 800; box-shadow: inset 0 calc(-1 * var(--space-1)) 0 var(--color-primary); }
   .subnav-item:focus-visible { outline-offset: calc(-1 * var(--focus-width)); }
+  /* the bold width of every label is reserved, so the current section never pushes the next ones */
+  .subnav-label { display: inline-grid; }
+  .subnav-label::after { content: attr(data-label); block-size: 0; overflow: hidden; visibility: hidden; font-weight: 800; }
+  @media (min-width: 1700px) { .subnav-item { padding: 0 var(--space-4); } }
+  /* Definições below --breakpoint-compact: the list runs across, above the content */
+  .page-sections > .subnav { overflow-x: auto; border-block-end: 1px solid var(--color-border); margin: 0 0 var(--space-5); }
 
   /* a page or a query on its way (App.tsx PageLoading, QueryState): the skeleton shows only if it takes
      more than 300 ms (movimento.md #14), so quick answers do not flash */
@@ -206,6 +347,35 @@
   }
   .page-sections__body { min-inline-size: 0; }
   .add-entry-statement { margin: var(--space-2) 0 0; font-size: var(--text-sm-size); }
+  /* «Adicionar» with kinds (Visão geral, #193): anchored at the top, one height for every kind (capped by the
+     window), the form's button pinned to the bottom; the kind selector and the button never move */
+  .ui-dialog.add-entry-dialog--kinds { margin-block: var(--space-7) auto; }
+  .add-entry-dialog--kinds .ui-dialog__card { block-size: min(calc(100dvh - var(--space-7) * 2), var(--size-dialog-add)); overflow: hidden; }
+  .add-entry-dialog--kinds .ui-dialog__body { flex: 1; min-block-size: 0; overflow: auto; display: flex; flex-direction: column; }
+  .add-entry-dialog--kinds .ui-dialog__body > .form { flex: 1 0 auto; }
+  .add-entry-dialog--kinds .form-actions {
+    position: sticky; inset-block-end: 0; margin-block-start: auto; padding-block-start: var(--space-3);
+    background: var(--color-surface-raised);
+  }
+
+  /* «Por completar» in the side panel */
+  .incomplete-group h3 { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 var(--space-2); font-size: var(--text-sm-size); font-weight: 800; }
+  .incomplete-n { color: var(--color-text-muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .incomplete-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+  .incomplete-row {
+    display: grid; grid-template-columns: calc(var(--space-9) + var(--space-3)) minmax(0, 1fr) auto; align-items: center; gap: var(--space-3);
+    inline-size: 100%; min-block-size: var(--size-cell); padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius-control);
+    background: none; box-shadow: none; color: var(--color-text); font: inherit; font-size: var(--text-sm-size); text-align: start; cursor: pointer;
+  }
+  .incomplete-row:hover { background: var(--color-surface-sunken); }
+  .incomplete-row:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: calc(-1 * var(--focus-width)); }
+  .incomplete-month { color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+  .incomplete-what { display: grid; min-inline-size: 0; }
+  .incomplete-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .incomplete-missing { color: var(--color-text-muted); font-size: var(--text-xs-size); }
+  .incomplete-amount { font-variant-numeric: tabular-nums; font-weight: 700; }
+  .incomplete-empty p { margin: 0 0 var(--space-2); }
+  .incomplete-empty-title { font-weight: 700; }
 
   /* ── page transition (movimento.md §4 #3; fundacao-frontend.md §3.4): the page that leaves fades and
      rises a little, the new one comes up from below. ≤ 250 ms in total, so the next click is not held

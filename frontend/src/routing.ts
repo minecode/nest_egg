@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react'
 import type { Kind } from './AddEntry'
-import type { AlertTarget } from './AlertsBanner'
+import type { AlertTarget } from './incomplete'
 import type { IconName } from './Brand'
 import { motionIsFull } from './motion'
 
@@ -46,14 +46,12 @@ const ADD_ACTION: Partial<Record<Page, { label: string; kinds: Kind[] }>> = {
   despesas: { label: 'Adicionar despesa', kinds: ['despesa'] },
   receitas: { label: 'Adicionar receita', kinds: ['salario', 'outra'] },
 }
+/** Every label the main action can have: its box is as wide as the widest one, so it keeps one size
+ *  on every page where it shows (painel.md §3.5). */
+export const ADD_LABELS = [...new Set(Object.values(ADD_ACTION).map((a) => a.label))]
 /** The add action of a page and section: none in IRS. */
 export const addActionFor = (page: Page, sub: string) =>
   page === 'receitas' && sub === 'irs' ? undefined : ADD_ACTION[page]
-
-/** Pages whose header links to the statement import (a secondary action next to the add button);
- *  not in IRS, which has no add action either. */
-export const showsStatementLink = (page: Page, sub: string) =>
-  page === 'despesas' || (page === 'receitas' && sub !== 'irs')
 
 /** The «Voltar a …» link of the statement page, by the page it was opened from. */
 export const BACK_LABEL: Record<Page, string> = {
@@ -65,10 +63,11 @@ export const BACK_LABEL: Record<Page, string> = {
 /** Planear's sections that are not built yet (#180, #181): shown with «Em preparação». */
 export const IN_PREPARATION: Partial<Record<Page, string[]>> = { planear: ['simular', 'autonomia'] }
 
-/** Pages (and sub-pages) that depend on the selected year: only these show the year selector. The
- *  statement import (its own page) has its own period (STMT-1). */
+/** Pages (and sub-pages) that show the year (centred in the header): every section of Despesas, Receitas
+ *  (IRS included, owner decision 34) and Contas, and Visão geral › Ano. Not the statement import (its own
+ *  period, STMT-1), Planear nor Definições. */
 export const isYearly = (page: Page, sub: string) =>
-  (page === 'dashboard' && sub === 'ano') || (page === 'receitas' && sub !== 'irs') || page === 'despesas' || page === 'contas'
+  (page === 'dashboard' && sub === 'ano') || page === 'receitas' || page === 'despesas' || page === 'contas'
 
 const defaultSub = (page: Page) => SUBS[page]?.[0][0] ?? ''
 

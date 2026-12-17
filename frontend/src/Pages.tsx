@@ -11,7 +11,7 @@ import { EmptyState } from './primitives/Feedback'
 import { MotionSwitch, ThemeSwitch } from './theme'
 import { NavLink } from './TopBar'
 import type { ThemePref } from './themePref'
-import type { AlertTarget } from './AlertsBanner'
+import type { AlertTarget } from './incomplete'
 
 const load = PAGE_MODULES
 
@@ -119,8 +119,8 @@ export function PageBody({ ws, meta, year, route: { page, sub }, focus, go, noti
     <>
       {missing != null && isYearly(page, sub) && year !== missing && (
         <div className="notice" role="status">
-          O ano {missing} ainda não existe no ficheiro: estás a ver {year}. Para registar movimentos de {missing}, acrescenta
-          ao ficheiro os separadores de {missing} (por exemplo, a partir dos de {meta.years.at(-1)}) e carrega em Atualizar.
+          O ano {missing} ainda não existe no ficheiro: estás a ver {year}. Para registar despesas e receitas de {missing}, acrescenta
+          ao ficheiro os separadores de {missing} (por exemplo, a partir dos de {meta.years.at(-1)}) e carrega em «Ler o ficheiro outra vez».
         </div>
       )}
       {page === 'dashboard' && sub === 'ano' && summary.data && summary.data.warnings.length > 0 && (
