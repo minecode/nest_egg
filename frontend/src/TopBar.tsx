@@ -1,8 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from 'react'
 import { api, type Workspace } from './api'
 import { Icon, Logo } from './Brand'
 import { BRAND } from './branding'
 import { saveFile } from './download'
+import { INCOMPLETE_LABEL, incompleteName, incompleteText, type Incomplete } from './incomplete'
 import { motionIsFull } from './motion'
 import { Button } from './primitives/Button'
 import { Popover, Tooltip } from './primitives/Popover'
@@ -100,15 +101,19 @@ function useScrolled() {
 }
 
 /**
- * The top bar (#173): brand, the five pages, the storage indicator (always visible: sticky, #175), and
- * Definições as a gear. DOM order = visual order = Tab order. Below --breakpoint-compact the pages are
+ * The top bar (#173, #193): brand, the five pages centred on the bar, «Despesas e receitas» (Por completar
+ * │ Importar extrato), the storage indicator (always visible: sticky, #175), and Definições as a gear.
+ * DOM order = visual order = Tab order. Below --breakpoint-compact the pages are
  * icons only, each with its name (visually hidden text) and a visible tooltip; the current page is a
  * filled pill + aria-current, never colour alone.
  */
-export function TopBar({ page, go, people, workspaces, ws, onSelectWs, onManage }: {
+export function TopBar({ page, go, people, workspaces, ws, onSelectWs, onManage, incomplete, panelId, panelOpen, onTogglePanel, counterRef }: {
   page: Page; go: Go; people: string[] | undefined
   /** dev harness only (no folder layer): the API server's workspaces */
   workspaces: Workspace[] | undefined; ws: string | null; onSelectWs: (id: string) => void; onManage: () => void
+  /** «Por completar» (null until known) and its side panel */
+  incomplete: Incomplete | null; panelId: string; panelOpen: boolean; onTogglePanel: () => void
+  counterRef: Ref<HTMLButtonElement>
 }) {
   const { nav, pill } = usePill(page)
   const scrolled = useScrolled()
@@ -138,6 +143,8 @@ export function TopBar({ page, go, people, workspaces, ws, onSelectWs, onManage 
       </nav>
 
       <div className="topbar-end">
+        {ws && <RecordButtons page={page} go={go} incomplete={incomplete} panelId={panelId} panelOpen={panelOpen}
+          onTogglePanel={onTogglePanel} counterRef={counterRef} />}
         {folder
           ? <>
             <StorageIndicator state={folder.state} store={folder.store} privacy={PRIVACY} people={people}
@@ -187,6 +194,8 @@ function HarnessFolder({ workspaces, ws, people, onSelect, onManage }: {
   return (
     <div className="storage">
       <Popover title={current.name} className="storage-popover" trigger={(p) => (
+        // below 900 px the pill is its state icon only: the tooltip shows its name (only there)
+        <Tooltip content={`${current.name}: Guardado`} kind="label" placement="below" media="(max-width: 899px)">
         <button {...p} type="button" className="storage-pill storage-ok" data-state="ready" data-tone="ok"
           aria-label={`${current.name}: Guardado`} aria-describedby={hintId}>
           <span className="storage-icon"><StateIcon name="folder-check" /></span>
@@ -195,6 +204,7 @@ function HarnessFolder({ workspaces, ws, people, onSelect, onManage }: {
             <span className="storage-label">Guardado</span>
           </span>
         </button>
+        </Tooltip>
       )}>
         {people?.length ? <p className="storage-muted storage-people">{peopleText(people)}</p> : null}
         <FolderSwitch folders={workspaces!.map((w) => ({ id: w.id, name: w.name, current: w.id === ws }))}
@@ -202,6 +212,44 @@ function HarnessFolder({ workspaces, ws, people, onSelect, onManage }: {
           chooseLabel="Gerir pastas" onChoose={(e) => { close(e.currentTarget); onManage() }} />
       </Popover>
       <span className="sr-only" id={hintId}>{STORAGE_HINT}</span>
+    </div>
+  )
+}
+
+/**
+ * «Despesas e receitas» (painel.md §3.7, decision 28; group name: owner, 2026-12-17): one pill with two sides, next to the indicator.
+ * - Left, «Por completar · N»: entries of the year with no description or category; it opens the side
+ *   panel. At 0 (or until known) the side is not there, and nothing else moves: the group is pinned to
+ *   the right, the divider belongs to this side, and the pages are centred on the bar.
+ * - Right, «Importar extrato»: the statement page (#extrato), marked current there.
+ * The texts show by width only (shell.css): the number always, «Por completar» from 1920 px, «Importar
+ * extrato» from 2400 px; the names stay in the DOM (visually hidden text), the tooltips say more.
+ */
+function RecordButtons({ page, go, incomplete, panelId, panelOpen, onTogglePanel, counterRef }: {
+  page: Page; go: Go; incomplete: Incomplete | null; panelId: string; panelOpen: boolean; onTogglePanel: () => void
+  counterRef: Ref<HTMLButtonElement>
+}) {
+  const nExp = incomplete?.expenses.length ?? 0
+  const nInc = incomplete?.incomes.length ?? 0
+  const n = nExp + nInc
+  return (
+    <div className="topbar-rec" role="group" aria-label="Despesas e receitas" data-bar="record">
+      {incomplete && n > 0 && (
+        <Tooltip content={incompleteText(nExp, nInc, incomplete.year)} kind="label" placement="below">
+          <button ref={counterRef} type="button" className="topbar-rec-side topbar-rec-count" data-bar="incomplete"
+            aria-label={incompleteName(nExp, nInc, incomplete.year)} aria-expanded={panelOpen} aria-controls={panelOpen ? panelId : undefined}
+            onClick={onTogglePanel}>
+            <Icon name="tray" size={20} />
+            <span className="topbar-rec-label topbar-rec-label--count">{INCOMPLETE_LABEL}</span>
+            <span className="topbar-rec-n">{n}</span>
+          </button>
+        </Tooltip>
+      )}
+      <Tooltip content="Importar extrato do banco (PDF)" kind="label" placement="below">
+        <NavLink page="extrato" current={page === 'extrato'} go={go} className="topbar-rec-side topbar-rec-import" focusHeading>
+          <Icon name="importDoc" size={20} /><span className="topbar-rec-label">Importar extrato</span>
+        </NavLink>
+      </Tooltip>
     </div>
   )
 }

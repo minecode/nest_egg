@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { api, type ExpensesDetail, type Meta } from './api'
@@ -32,7 +32,14 @@ describe('App shell (smoke)', () => {
   it('shows the last year with a notice when the current year has no tab', async () => {
     renderApp()
     expect(await screen.findByText(/O ano 2027 ainda não existe no ficheiro: estás a ver 2026/)).toBeTruthy()
-    expect((screen.getByLabelText('Ano') as HTMLSelectElement).value).toBe('2026')
+    // the year in the header (#193): «‹ 2026 ›»; no next year in the file, so «›» says why it is disabled
+    const year = screen.getByRole('group', { name: 'Ano' })
+    expect(within(year).getByText('2026')).toBeTruthy()
+    const next = within(year).getByRole('button', { name: 'Ano seguinte' })
+    expect(next.getAttribute('aria-disabled')).toBe('true')
+    expect(document.getElementById(next.getAttribute('aria-describedby')!)?.textContent).toBe('O ficheiro não tem anos depois de 2026.')
+    fireEvent.click(within(year).getByRole('button', { name: 'Ano anterior' }))
+    expect(await within(year).findByText('2025')).toBeTruthy()
   })
 
   it('expense matrix cells are buttons that open the cell panel', async () => {

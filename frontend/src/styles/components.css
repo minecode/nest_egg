@@ -100,6 +100,9 @@
   .ui-icon-button--secondary { border-color: var(--color-border-strong); }
   .ui-icon-button:hover:not(:disabled) { background: var(--color-surface-sunken); color: var(--color-text); }
   .ui-icon-button:disabled { opacity: .62; cursor: not-allowed; }
+  /* aria-disabled: still focusable (its reason is reachable); muted colour, kept ≥ 4.5:1 (no opacity) */
+  .ui-icon-button[aria-disabled='true'] { color: var(--color-text-muted); cursor: not-allowed; }
+  .ui-icon-button[aria-disabled='true']:hover { background: transparent; color: var(--color-text-muted); }
 
   /* ── Tooltip ── */
   .ui-tooltip-anchor { display: inline-flex; }
@@ -274,6 +277,23 @@
   .ui-dialog__body { min-inline-size: 0; }
   .ui-dialog__body h3 { margin: var(--space-5) 0 var(--space-2); font-size: var(--text-sm-size); font-weight: 800; }
   .ui-dialog__foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); }
+
+  /* ── Side panel (painel.md §5.1, decision 36): not modal, no scrim; under the page header, on the right,
+     never over the left of the page; scrolls inside. Slides in with full motion, only appears when reduced ── */
+  .ui-side-panel {
+    position: fixed; z-index: var(--z-panel);
+    inset-block: calc(var(--size-topbar) + var(--space-6) + var(--size-pagebar)) var(--space-4);
+    inset-inline-end: var(--pad-page-x); inline-size: min(var(--size-side-panel), 38vw);
+    display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5);
+    border-radius: var(--radius-card); background: var(--color-surface-raised); box-shadow: var(--shadow-3); color: var(--color-text);
+    animation: ui-side-panel-in var(--motion-duration-enter) var(--motion-easing-enter) both;
+  }
+  :root[data-motion='reduced'] .ui-side-panel { animation: none; }
+  @keyframes ui-side-panel-in { from { opacity: 0; transform: translateX(calc(var(--space-6) * var(--motion-scale))); } }
+  .ui-side-panel__head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); }
+  .ui-side-panel__title { margin: 0; font: var(--text-h2-weight) var(--text-h2-size)/1.2 var(--font-display); letter-spacing: -.02em; }
+  .ui-side-panel__desc { margin-block-start: var(--space-1); color: var(--color-text-muted); font-size: var(--text-sm-size); }
+  .ui-side-panel__body { flex: 1; min-block-size: 0; overflow: auto; margin-inline: calc(-1 * var(--space-2)); padding-inline: var(--space-2); }
 
   /* ── Toast ── */
   .ui-toast-region {

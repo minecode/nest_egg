@@ -68,21 +68,29 @@ test('with «Animações» reduced the pill jumps (no transition)', async ({ pag
   expect(t.split(',').every((d) => parseFloat(d) === 0)).toBe(true)
 })
 
-test('the Tab order starts with the skip link, then brand, pages, folder, Definições, then the page head', async ({ page, workspace }) => {
+test('the Tab order starts with the skip link, then brand, pages, «Despesas e receitas», folder, Definições, then the page head', async ({ page, workspace }) => {
   await page.goto(`/?ws=${workspace.id}#despesas`)
   await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible()
   await expect(bar(page).getByRole('button', { name: /: Guardado$/ })).toBeVisible()
+  await expect(bar(page).getByRole('button', { name: /^Por completar · / })).toBeVisible()
   const names: string[] = []
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 18; i++) {
     await page.keyboard.press('Tab')
     names.push(await page.evaluate(() => {
       const el = document.activeElement as HTMLElement
-      return el.getAttribute('aria-label') ?? (el.textContent ?? '').trim()
+      // the visible name, without what is hidden from assistive tech (the action's other labels, #193)
+      const copy = el.cloneNode(true) as HTMLElement
+      copy.querySelectorAll('[aria-hidden]').forEach((n) => n.remove())
+      return el.getAttribute('aria-label') ?? (copy.textContent ?? '').trim()
     }))
   }
   expect(names.slice(0, 7)).toEqual(['Saltar para o conteúdo', 'Pé-de-meia, Visão geral', ...PAGES])
-  expect(names[7]).toMatch(/: Guardado$/)
-  expect(names.slice(8, 14)).toEqual(['Definições', 'Ano', 'Desfazer', 'Ler o ficheiro outra vez', 'Importar extrato', 'Adicionar despesa'])
+  // #193: the counter and «Importar extrato» before the folder; then the header: left (sections), centre
+  // (the year), right (action, Desfazer, «Ler o ficheiro outra vez»)
+  expect(names[7]).toMatch(/^Por completar · \d+: /)
+  expect(names[8]).toBe('Importar extrato')
+  expect(names[9]).toMatch(/: Guardado$/)
+  expect(names.slice(10, 18)).toEqual(['Definições', 'Mês a mês', 'Por categoria', 'Ano anterior', 'Ano seguinte', 'Adicionar despesa', 'Desfazer', 'Ler o ficheiro outra vez'])
 })
 
 test('the skip link moves the focus to the main region and keeps the route', async ({ page, workspace }) => {
@@ -109,9 +117,32 @@ for (const w of [768, 1024] as const) {
       await expect(link.locator('svg')).toBeVisible()
     }
     await noHorizontalOverflow(page)
-    // the indicator is never icon only: the folder's name is shown
-    await expect(bar(page).locator('.storage-name')).toBeVisible()
-    expect(await width(bar(page).locator('.storage-name'))).toBeGreaterThan(10)
+    // the indicator: the folder's name from 900 px; below, its state icon only (barra-topo.md §2 point 3,
+    // decision 29), the name and state staying in its accessible name and popover
+    const pillName = bar(page).locator('.storage-name')
+    if (w >= 900) expect(await width(pillName)).toBeGreaterThan(10)
+    else expect(await width(pillName)).toBeLessThanOrEqual(1) // visually hidden, still in the name
+    await expect(bar(page).locator('.storage-pill')).toHaveAccessibleName(new RegExp(`^${await pillName.textContent()}: Guardado$`))
+    // below 900 px a visible tooltip says what the icon stands for: the same text as the name (#193 review)
+    const storagePill = bar(page).locator('.storage-pill')
+    const pillText = `${await pillName.textContent()}: Guardado`
+    await storagePill.hover()
+    if (w < 900) {
+      await expect(page.locator('.ui-tooltip:popover-open')).toHaveText(pillText)
+      const [tb, pb] = [await page.locator('.ui-tooltip:popover-open').boundingBox(), await storagePill.boundingBox()]
+      expect(tb!.y).toBeGreaterThan(pb!.y + pb!.height - 1) // below the bar item
+      await page.mouse.move(w / 2, 600)
+      await expect(page.locator('.ui-tooltip:popover-open')).toHaveCount(0)
+      await storagePill.focus()
+      await expect(page.locator('.ui-tooltip:popover-open')).toHaveText(pillText)
+      await page.keyboard.press('Escape')
+      await expect(page.locator('.ui-tooltip:popover-open')).toHaveCount(0)
+      await storagePill.blur()
+    } else {
+      await page.waitForTimeout(450) // past the tooltip delay: the name is on screen, no tooltip repeats it
+      await expect(page.locator('.ui-tooltip:popover-open')).toHaveCount(0) // not even open (it would take an Esc)
+    }
+    await page.mouse.move(w / 2, 600)
 
     // hover: the tooltip shows the name, below the icon
     const contas = nav(page).getByRole('link', { name: 'Contas' })
@@ -158,7 +189,7 @@ test('old addresses redirect in place: #despesas/extrato, #objetivos, ?add=extra
   // a detail page outside the bar: no current page, no sections, no year (the statement has its own period)
   await expect(nav(page).locator('[aria-current]')).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: /^Secções de/ })).toHaveCount(0)
-  await expect(page.getByRole('combobox', { name: 'Ano', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Ano' })).toHaveCount(0)
   await page.goBack()
   await expect(page.getByRole('heading', { level: 1, name: /Visão geral/ })).toBeVisible()
 
@@ -179,21 +210,25 @@ test('old addresses redirect in place: #despesas/extrato, #objetivos, ?add=extra
   await expect(back).toHaveAttribute('href', '#dashboard')
 })
 
-test('statements bring expenses and incomes: «Importar extrato» from the Despesas and Receitas headers opens its page', async ({ page, workspace }) => {
-  for (const [hash, title] of [['#despesas', 'Despesas'], ['#receitas', 'Receitas']] as const) {
+test('statements bring expenses and incomes: «Importar extrato» in the top bar (every page, #193) opens its page', async ({ page, workspace }) => {
+  for (const [hash, title] of [['#despesas', 'Despesas'], ['#receitas', 'Receitas'], ['#contas', 'Contas']] as const) {
     await page.goto(`/?ws=${workspace.id}${hash}`)
     await expect(page.getByRole('heading', { level: 1, name: new RegExp(title) })).toBeVisible()
-    await expect(page.getByRole('navigation', { name: `Secções de ${title}` }).getByRole('link', { name: 'Importar extrato' })).toHaveCount(0)
-    await page.getByRole('main').getByRole('link', { name: 'Importar extrato' }).click()
+    await expect(page.getByRole('main').getByRole('link', { name: 'Importar extrato' })).toHaveCount(0)
+    await bar(page).getByRole('link', { name: 'Importar extrato' }).click()
     const h1 = page.getByRole('heading', { level: 1, name: /Importar extrato/ })
     await expect(h1).toBeVisible()
     await expect(h1).toBeFocused()
     expect(new URL(page.url()).hash).toBe('#extrato')
-    // «‹ Voltar a …» above the title, back to where it came from; Desfazer and Atualizar stay, no year nor add
+    // «‹ Voltar a …» before the title on the same row (one-row header), back to where it came from;
+    // Desfazer and «Ler o ficheiro outra vez» stay, no year nor add; the import side is the current one
     const back = page.getByRole('main').getByRole('link', { name: `Voltar a ${title}` })
     await expect(back).toBeVisible()
-    expect((await back.boundingBox())!.y).toBeLessThan((await h1.boundingBox())!.y)
-    await expect(page.getByRole('combobox', { name: 'Ano', exact: true })).toHaveCount(0)
+    const [bb, hb] = [(await back.boundingBox())!, (await h1.boundingBox())!]
+    expect(bb.x + bb.width).toBeLessThanOrEqual(hb.x)
+    expect(Math.abs((bb.y + bb.height / 2) - (hb.y + hb.height / 2))).toBeLessThan(4)
+    await expect(bar(page).getByRole('link', { name: 'Importar extrato' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('group', { name: 'Ano' })).toHaveCount(0)
     await expect(page.getByRole('main').getByRole('button', { name: /^Adicionar/ })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Desfazer' })).toBeVisible()
     await expect(nav(page).locator('[aria-current]')).toHaveCount(0)
@@ -209,7 +244,7 @@ test('Simular and Autonomia: reachable, «em preparação», an empty state with
   await sections.getByRole('link', { name: 'Simular, em preparação' }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'Simular uma despesa' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Ver a Análise' })).toHaveAttribute('href', '#dashboard/analise')
-  await expect(page.getByRole('combobox', { name: 'Ano', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Ano' })).toHaveCount(0)
   await expect(page.getByRole('main').getByRole('button', { name: /^Adicionar/ })).toHaveCount(0)
   await sections.getByRole('link', { name: 'Autonomia, em preparação' }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'Quanto tempo dura o teu dinheiro' })).toBeVisible()
@@ -316,7 +351,7 @@ test.describe('worker mode (engine in the browser, demo data)', () => {
 test.describe('worker mode: limited mode and an error in the bar', () => {
   test.skip(({ mode }) => mode !== 'dev', 'dev project only (the engine files come from public/engine)')
 
-  test('limited mode: «Descarregar ficheiro» is in the bar, icon only with a tooltip below 1280 px, with text from 1280 px', async ({ page, syntheticXlsx }) => {
+  test('limited mode: «Descarregar ficheiro» is in the bar, icon only with a tooltip below 2400 px, with text from 2400 px (#193)', async ({ page, syntheticXlsx }) => {
     test.setTimeout(90_000)
     await page.setViewportSize({ width: 1024, height: 700 })
     await page.goto('/?engine=worker&storage=limited#dashboard')
@@ -344,7 +379,9 @@ test.describe('worker mode: limited mode and an error in the bar', () => {
     await page.keyboard.press('Escape')
     await expect(pop).toBeHidden()
 
-    await page.setViewportSize({ width: 1280, height: 700 })
+    await page.setViewportSize({ width: 1920, height: 900 })
+    expect(await width(download.locator('.topbar-download-label'))).toBeLessThanOrEqual(1)
+    await page.setViewportSize({ width: 2400, height: 900 })
     expect(await width(download.locator('.topbar-download-label'))).toBeGreaterThan(40)
     await noHorizontalOverflow(page)
     const saved = page.waitForEvent('download')

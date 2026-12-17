@@ -4,6 +4,13 @@
 > Maqueta: [barra-topo.html](barra-topo.html). Abre-se sem servidor e sem rede. A barra escura não faz parte do produto: muda a largura, o tema, as animações, a língua, o estado da pasta e o assistente, e mostra a ordem do Tab. Também tem endereços antigos para testar.
 > Base: [direcoes.md](direcoes.md) (B, Aurora), [tokens-proposta.md](tokens-proposta.md), [movimento.md](movimento.md) #3 e #16, [ultimas-alteracoes.md](ultimas-alteracoes.md) §3, [../ligar-pasta/ligar-pasta.md](../ligar-pasta/ligar-pasta.md) §5 e §7. Código de partida: `routing.ts` (`NAV`, `SUBS`, `ADD_KINDS`, `parseHash`), `Sidebar.tsx`, `App.tsx`, `primitives/Popover.tsx` (`Tooltip kind="label"`).
 
+> **Decisões do dono (2026-12-17, revisão da implementação da #193)**: prevalecem sobre o resto deste documento.
+> 37. O grupo do botão de dois lados chama-se **«Despesas e receitas»** (nome acessível), e não «Registar movimentos».
+> 38. **Na demonstração, a frescura diz «Dados de exemplo»**, em tom neutro (sem ponto de aviso) e na mesma caixa da frescura.
+> 39. **Janela «Adicionar» com tipos:** uma só altura para todos os tipos, que chega para Despesa, Outra receita e Acontecimento sem scroll (`--size-dialog-add`, 640 px, limitada pela janela do browser). O formulário de Vencimento, mais alto, faz scroll dentro do corpo da janela. O seletor de tipos fica em cima e o rodapé com o botão fica preso ao fundo, sempre no mesmo sítio.
+> 40. **«Descarregar ficheiro»** (modo limitado) só mostra o texto a partir de **2400 px**; abaixo, só o ícone, com dica. Com as páginas centradas, não há espaço para o texto mais cedo.
+> 41. A instrução de ano em falta mantém a palavra «separadores» (exceção registada); fica uma issue para uma ação «Preparar {ano}».
+
 > **Decisão do dono (2026-12-16, painel lateral)**: prevalece sobre a §1.2 e sobre a decisão 26. O painel lateral **não é modal**: abre à direita sem véu, sem prender o foco, e a página por trás continua visível e utilizável. Esc fecha e devolve o foco a quem o abriu. Pormenor em `painel/painel.md` (decisão 36, §5.1).
 
 > **Decisões do dono (2026-12-16)**: prevalecem sobre o resto deste documento e sobre a proposta que lhe deu origem.
@@ -123,7 +130,7 @@ O painel lateral é um primitivo novo (`SidePanel`, sobre o `Dialog` do M2). Des
 ## 2. A barra
 
 Ordem no DOM, que é também a ordem visual e a do Tab: **saltar para o conteúdo → marca → navegação (5) → [Por completar · N │ Importar extrato] → indicador da pasta → [Descarregar ficheiro, só no modo limitado] → Definições** (decisões 27 e 28). É uma grelha de três colunas, `minmax(0,1fr) auto minmax(0,1fr)`, com a **navegação centrada na barra**. A marca fica encostada à esquerda, e o resto encostado à direita.
-- **Botão de dois lados**, «Registar movimentos»:
+- **Botão de dois lados**, grupo «Despesas e receitas» (decisão 37):
   - o contador fica do lado esquerdo, e quando chega a 0 desaparece sem mexer em nada;
   - o divisor pertence ao lado do contador, para que o outro lado não mude de tamanho;
   - o contador abre o painel lateral «Por completar»;
@@ -132,7 +139,7 @@ Ordem no DOM, que é também a ordem visual e a do Tab: **saltar para o conteúd
 - **A tabela abaixo muda para caber com a navegação centrada** (o ponto 3 é a decisão 29):
   1. A navegação só mostra ícone e rótulo a partir de 1700 px (antes, a partir de 1440).
   2. O botão de dois lados mostra ícones e número abaixo de 1920 px, o texto «Por completar» a partir de 1920 e os dois textos a partir de 2400.
-  3. **O indicador mostra o nome e só o ícone do estado entre 1100 e 1439 px** (máx. 200 px), e só o ícone abaixo de 900. O estado fica sempre no nome acessível e no popover. Entre 1440 e 1919 o máximo é 220 px, e a partir de 1920 é 270 px; os estados longos terminam em «…».
+  3. **O indicador mostra o nome e só o ícone do estado entre 1100 e 1439 px** (máx. 200 px), e só o ícone abaixo de 900. O estado fica sempre no nome acessível e no popover. Entre 1440 e 1919 o máximo é 220 px, e a partir de 1920 é 270 px; os estados longos terminam em «…». **Alinhado com a implementação (#193):** 200 / 220 / 272 px; além disso, o máximo nunca passa do espaço que a coluna da direita deixa depois de reservar o lado do contador, «Importar extrato», a engrenagem e (no modo limitado) «Descarregar ficheiro». Assim, nada se mexe quando o contador chega a 0, mas um nome de pasta longo é cortado mais cedo.
 
 | Largura | Marca | Navegação | Indicador | Descarregar (modo limitado) | Margem lateral |
 |---|---|---|---|---|---|
@@ -160,7 +167,7 @@ Ordem no DOM, que é também a ordem visual e a do Tab: **saltar para o conteúd
 ## 3. Indicador da pasta na barra
 
 - É o mesmo componente e os mesmos estados de `ligar-pasta.md` §7: tons, anúncios e o estado mais grave primeiro. Muda só o sítio: sai da `.storage-bar` da `FolderGate` e passa para a barra, **sempre visível**.
-- Nunca fica só com o ícone, a nenhuma largura. Mostra sempre o nome da pasta (cortado com «…») e o rótulo do estado (também cortado com «…» só se não couber; o texto completo está no popover e no nome acessível).
+- ~~Nunca fica só com o ícone, a nenhuma largura.~~ **Alinhado com a implementação (#193) e com a §2:** abaixo de 900 px mostra só o ícone do estado; o nome da pasta e o estado ficam no nome acessível e no popover. Entre 900 e 1439 px mostra o ícone e o nome (cortado com «…»), sem o texto do estado (decisão 29). A partir de 1440 px mostra o nome e o rótulo do estado (cortados com «…» se não couberem; o texto completo está no popover e no nome acessível).
 - `aria-describedby` com a ajuda «Estado da pasta. Abre para ver detalhes e mudar de pasta.» O texto é novo e vai ao copywriter.
 - **Implementação:** a `FolderGate` expõe o estado da pasta num contexto e a `TopBar` desenha o indicador. No harness de dev (sem pasta), o indicador mostra o nome do workspace e o estado `ready`.
 

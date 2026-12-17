@@ -368,7 +368,7 @@ Página de detalhe   | [‹ Visão geral] Importar extrato ··········�
 
 **Barra de topo (aprovada, decisões 28 a 33):**
 - **Ordem:** marca · páginas (centradas na barra) · **[Por completar · N │ Importar extrato]** · indicador da pasta · Definições.
-- **O botão de dois lados** é um grupo «Registar movimentos» com dois botões numa só pílula.
+- **O botão de dois lados** é um grupo «Despesas e receitas» (decisão do dono de 2026-12-17, `barra-topo.md` decisão 37; antes «Registar movimentos») com dois botões numa só pílula.
   - O contador fica do lado esquerdo. Quando chega a 0 e desaparece, o lado «Importar extrato», o indicador e a engrenagem ficam onde estavam, e as páginas não se mexem porque estão centradas na barra.
   - O divisor pertence ao lado do contador, por isso o outro lado não muda de tamanho.
   - Verificado a 768, 900, 1024, 1100, 1280, 1366, 1440, 1536, 1700, 1920, 2400 e 2560 px.
@@ -408,6 +408,7 @@ Página de detalhe   | [‹ Visão geral] Importar extrato ··········�
   - é `aria-disabled`, por isso continua focável, e o motivo vem por `aria-describedby` e pela dica;
   - sem histórico: «Não há nada para desfazer.»;
   - no modo limitado: «No modo limitado não dá para desfazer, porque não há cópias de segurança.»
+  - **Correção de facto (#193, não é decisão):** no modo limitado e na demonstração o motor guarda as cópias de segurança em memória, e o Desfazer **funciona** (verificado no modo worker: «Última alteração desfeita.»). Por isso, a implementação não o desativa nesses modos e este texto não é usado.
 
 **Abaixo da garantia (fallback):**
 - Abaixo de 1280 px, o Ano passa para uma segunda linha, centrado.

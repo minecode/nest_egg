@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addActionFor, canonicalHash, isYearly, NAV, PAGES, parseHash, routeHash, showsStatementLink, subsFor, SUBS } from './routing'
+import { ADD_LABELS, addActionFor, canonicalHash, isYearly, NAV, PAGES, parseHash, routeHash, subsFor, SUBS } from './routing'
 
 describe('parseHash', () => {
   it('defaults to the dashboard and its first sub-page', () => {
@@ -57,7 +57,9 @@ describe('isYearly', () => {
   it('shows the year selector only where the year matters', () => {
     expect(isYearly('despesas', 'tabela')).toBe(true)
     expect(isYearly('receitas', 'resumo')).toBe(true)
-    expect(isYearly('receitas', 'irs')).toBe(false)
+    // owner decision 34 (painel.md, #193): every section of Receitas, IRS included, and of Contas
+    expect(isYearly('receitas', 'irs')).toBe(true)
+    expect(isYearly('contas', '')).toBe(true)
     expect(isYearly('dashboard', 'ano')).toBe(true)
     expect(isYearly('dashboard', 'geral')).toBe(false)
     expect(isYearly('definicoes', 'categorias')).toBe(false)
@@ -105,15 +107,13 @@ describe('the top bar pages (#173, owner decisions 2026-12-16)', () => {
     expect(isYearly('despesas', 'analise')).toBe(true)
     expect(isYearly('planear', 'objetivos')).toBe(false)
   })
-  it('explicit add buttons (none in IRS nor on the statement page); the statement link in Despesas and Receitas', () => {
+  it('explicit add buttons (none in IRS nor on the statement page); every label, for the action\'s fixed width', () => {
     expect(addActionFor('despesas', 'tabela')).toEqual({ label: 'Adicionar despesa', kinds: ['despesa'] })
     expect(addActionFor('receitas', 'resumo')).toEqual({ label: 'Adicionar receita', kinds: ['salario', 'outra'] })
     expect(addActionFor('dashboard', 'geral')).toEqual({ label: 'Adicionar', kinds: ['despesa', 'salario', 'outra', 'evento'] })
     expect(addActionFor('extrato', '')).toBeUndefined()
-    expect(PAGES.filter((p) => showsStatementLink(p, 'resumo'))).toEqual(['despesas', 'receitas'])
-    // IRS has no add action, nor the statement link (review P3-1)
-    expect(showsStatementLink('receitas', 'irs')).toBe(false)
-    expect(showsStatementLink('despesas', 'analise')).toBe(true)
+    expect(ADD_LABELS).toEqual(['Adicionar', 'Adicionar despesa', 'Adicionar receita'])
+    // IRS has no add action (review P3-1); «Importar extrato» is in the top bar on every page now (#193)
     expect(addActionFor('receitas', 'irs')).toBeUndefined()
     expect(addActionFor('planear', 'objetivos')).toBeUndefined()
     expect(addActionFor('contas', '')).toBeUndefined()

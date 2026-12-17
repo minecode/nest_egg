@@ -44,7 +44,12 @@ export class ErrorBoundary extends Component<Props, State> {
     return (
       <div className={root ? 'error-fallback root' : 'error-fallback card span-12'} role="alert">
         <h2>{root ? 'A aplicação encontrou um erro.' : this.props.title ?? 'Não foi possível mostrar esta página.'}</h2>
-        <p className="hint">Ocorreu um erro inesperado ao desenhar o ecrã. Tenta recarregar; se voltar a acontecer, usa “Atualizar” para voltar a ler o ficheiro.</p>
+        <p className="hint">
+          Ocorreu um erro inesperado ao desenhar o ecrã.{' '}
+          {root
+            ? 'Carrega em «Recarregar». Se voltar a acontecer, fecha o separador e abre a app outra vez.'
+            : 'Carrega em «Recarregar». Se voltar a acontecer, carrega em «Ler o ficheiro outra vez», à direita do título da página.'}
+        </p>
         <button className="primary" onClick={this.reload}>Recarregar</button>
       </div>
     )

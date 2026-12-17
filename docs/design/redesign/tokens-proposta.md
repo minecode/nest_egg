@@ -232,9 +232,18 @@ Pesos: 500 (texto), 600 (rótulos de linha), 700 (botões, números), 800 (títu
 | `--pad-page-x` | 32px | margem lateral da página |
 | `--breakpoint-min` | 768px | abaixo: mensagem + demonstração (decisão de produto) |
 | `--breakpoint-compact` | 1100px | destaque em 2 colunas; navegação só com ícones (nome em texto visualmente escondido + dica visível; ver [barra-topo.md](barra-topo.md) §2); Definições numa coluna |
-| `--breakpoint-wide` | 1280px | barra de topo: nome do produto junto do logótipo e «Descarregar ficheiro» com texto ([barra-topo.md](barra-topo.md) §2). Decisão do dono, 2026-12-16 |
-| `--breakpoint-xwide` | 1440px | barra de topo: ícones ao lado dos rótulos das páginas ([barra-topo.md](barra-topo.md) §2). Decisão do dono, 2026-12-16 |
+| `--breakpoint-wide` | 1280px | barra de topo: nome do produto junto do logótipo (o texto de «Descarregar ficheiro» passou para 2400 px, #193) ([barra-topo.md](barra-topo.md) §2). Decisão do dono, 2026-12-16 |
+| `--breakpoint-xwide` | 1440px | barra de topo: o indicador da pasta mostra o texto do estado (decisão 29; antes, ícones ao lado dos rótulos das páginas, que passaram para `--breakpoint-pagebar-full`). Decisão do dono, 2026-12-16 |
+| `--breakpoint-pagebar-full` | 1700px | frescura longa no cabeçalho, ícones ao lado dos rótulos das páginas ([painel/painel.md](painel/painel.md) §3.7, #193) |
+| `--breakpoint-topbar-count` | 1920px | barra de topo: «Por completar» escrito ao lado do número (#193) |
+| `--breakpoint-topbar-full` | 2400px | barra de topo: «Importar extrato» escrito ao lado do ícone e «Descarregar ficheiro» (modo limitado) com texto (#193) |
 | `--size-topbar` | 68px | altura da barra de topo fixa; `scroll-padding-top` (com `--space-4`) e `top` das listas coladas |
+| `--size-pagebar` | 52px | cabeçalho da página numa só linha ([painel/painel.md](painel/painel.md) §3.7, #193) |
+| `--size-year` / `--size-year-step` | 40px / 34px | pílula do Ano no centro do cabeçalho e os seus botões redondos ‹ › |
+| `--size-side-panel` | 440px | largura do painel lateral não modal: `min(440px, 38vw)` (§5.1 do painel) |
+| `--size-dialog-add` | 640px | altura única (decisão do dono, 2026-12-17: Despesa, Outra receita e Acontecimento cabem sem scroll; Vencimento faz scroll dentro do corpo) da janela «Adicionar» com tipos (limitada pela janela do browser), com o botão preso ao fundo |
+| `--text-pagebar-title` | clamp(20px, 2.6vh, 28px) | `h1` do cabeçalho de uma linha |
+| `--text-year-size` | 20px | o ano na pílula do cabeçalho, peso 800 |
 
 ## 4. Raios
 
@@ -272,6 +281,7 @@ Uso: `1` cartões, navegação, indicador; `2` tooltip, chips; `3` diálogo, pop
 | `--focus-width` | 3px |
 | `--focus-offset` | 2px |
 | `--z-sticky` | 20 (barra de topo) |
+| `--z-panel` | 30 (painel lateral não modal, #193) |
 | `--z-toast` | 40 |
 | `--z-popover` / `--z-dialog` | camada superior nativa (`popover`, `<dialog>`): sem z-index |
 

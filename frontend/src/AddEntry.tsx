@@ -53,7 +53,11 @@ export function AddEntryDialog({ ws, meta, initialYear, kinds, initialKind, init
   }
 
   return (
-    <Modal title={initialPerson != null ? 'Editar vencimento' : 'Adicionar'} onClose={onClose} size={kind === 'extrato' ? 'xl' : 'md'}>
+    // with a kind selector (Visão geral), the dialog is anchored at the top with one height for every kind
+    // and the form's button pinned to its bottom, so the selector and the button never move (#193); the
+    // Vencimento form, taller, scrolls inside the body (owner, 2026-12-17)
+    <Modal title={initialPerson != null ? 'Editar vencimento' : 'Adicionar'} onClose={onClose} size={kind === 'extrato' ? 'xl' : 'md'}
+      className={kinds.length > 1 ? 'add-entry-dialog add-entry-dialog--kinds' : 'add-entry-dialog'}>
       {kinds.length > 1 && <Segmented<Kind> value={kind} onChange={setKind} options={kinds.map((k) => [k, KIND_LABEL[k]])} />}
       {onImportStatement && (
         <p className="add-entry-statement">
@@ -95,8 +99,8 @@ export function AddEntryDialog({ ws, meta, initialYear, kinds, initialKind, init
 function MissingYear({ year, lastYear }: { year: number; lastYear?: number }) {
   return (
     <div className="notice" role="alert" style={{ marginTop: 14 }}>
-      <b>O ano {year} ainda não existe no ficheiro.</b> Para registar movimentos de {year}, acrescenta ao ficheiro os
-      separadores de {year}{lastYear ? ` (por exemplo, a partir dos de ${lastYear})` : ''} e carrega em Atualizar.
+      <b>O ano {year} ainda não existe no ficheiro.</b> Para registar despesas e receitas de {year}, acrescenta ao ficheiro os
+      separadores de {year}{lastYear ? ` (por exemplo, a partir dos de ${lastYear})` : ''} e carrega em «Ler o ficheiro outra vez».
       Para registar noutro ano, escolhe-o acima.
     </div>
   )
