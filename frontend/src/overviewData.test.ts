@@ -220,9 +220,10 @@ describe('{Mês} até agora: the month against the forecast (the whole month, ow
     // compared: the total (regular + extraordinary) against the forecast
     expect(p.compared).toBe(2500)
     expect(p.state).toBe('acima')
-    // #200: listed by category (a new one the list does not know yet keeps its name); in the movers like the others
+    // #200: listed by category (a new one the list does not know yet keeps its name); never among the movers:
+    // regular categories only (owner, 2026-12-18, #211)
     expect(p.extraordinary).toEqual([{ key: 'temporaria|Obras', category: 'Obras', group: null, extraordinary: true, spent: 2000, forecast: 0, diff: 2000 }])
-    expect(p.rise).toMatchObject({ key: 'temporaria|Obras' })
+    expect([...p.rises, ...p.falls].some((c) => c.extraordinary)).toBe(false)
     const fresh2 = pace(analytics('2026-06-15', { 'regular|Renda': 500, 'temporaria|Pneus novos': 80, 'temporaria|Obras': 2000 }), '2026-06-15')!
     expect(fresh2.extraordinary.map((c) => c.category)).toEqual(['Obras', 'Pneus novos'])
     expect(monthTotal(fresh2)).toBeCloseTo(2580)

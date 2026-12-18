@@ -175,9 +175,11 @@ describe('the month card and the Disponível at the end of the month on the fore
     const p = monthPace(a('2026-06-15', { regular: 400, temporary: 510 }), '2026-06-15', B)!
     expect(p).toMatchObject({ compared: 910, state: 'acima', spent: 400, forecast: 600, months: 12 })
     expect(p.diff).toBeCloseTo(129.45)
-    // each category against its own forecast, the extraordinary ones too: Casa 400 against 600, Obras 510 against 0
+    // each category against its own forecast: Casa 400 against 600; Obras (extraordinary, 510 against 0) is in the
+    // forecast and the panel, never among the rows (owner, 2026-12-18, #211)
     expect(p.falls.map((c) => c.category)).toEqual(['Casa'])
-    expect(p.rises.map((c) => c.category)).toEqual(['Obras'])
+    expect(p.rises.map((c) => c.category)).toEqual([])
+    expect(p.categories.find((c) => c.category === 'Obras')).toMatchObject({ extraordinary: true, diff: 510 })
     expect(explanation(p).kind).toBe('movers')
     const f = monthEndForecast(disp, 500, p)!
     // nothing missing: the total is already past the forecast

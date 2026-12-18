@@ -120,7 +120,7 @@ export const PACE_TOLERANCE = 0.05
 /** One category of the month against its own forecast (categoryForecast: the Sumário's rule). */
 export type CategoryPace = {
   key: string; category: string; group: string | null
-  /** an extraordinary category («Extraordinária»): in the forecast and the movers, listed apart in the month panel */
+  /** an extraordinary category («Extraordinária»): in the forecast, listed apart in the month panel, never among the movers */
   extraordinary: boolean
   spent: number
   /** the category's forecast; 0 without a forecast (then nothing compares it: MonthPace.basis is null) */
@@ -199,12 +199,14 @@ export function monthPace(a: Analytics, todayIso: string, basis: ExpenseBasis | 
   const diff = ok ? compared - basis.value : null
   const state: PaceState | null = !ok ? null
     : Math.abs(diff!) <= basis.value * PACE_TOLERANCE ? 'dentro' : diff! > 0 ? 'acima' : 'abaixo'
-  // the furthest above and the furthest below, MOVERS of each, only past the threshold (owner, 2026-12-18)
+  // the furthest above and the furthest below, MOVERS of each, only past the threshold (owner, 2026-12-18);
+  // regular categories only (owner, 2026-12-18, #211): the extraordinary ones stay in the month panel
+  const regular = categories.filter((c) => !c.extraordinary)
   const rises = ok && forecast != null
-    ? categories.filter((c) => c.diff >= riseThreshold(basis.value)).sort((x, y) => y.diff - x.diff).slice(0, MOVERS)
+    ? regular.filter((c) => c.diff >= riseThreshold(basis.value)).sort((x, y) => y.diff - x.diff).slice(0, MOVERS)
     : []
   const falls = ok && forecast != null
-    ? categories.filter((c) => c.diff <= -riseThreshold(basis.value)).sort((x, y) => x.diff - y.diff).slice(0, MOVERS)
+    ? regular.filter((c) => c.diff <= -riseThreshold(basis.value)).sort((x, y) => x.diff - y.diff).slice(0, MOVERS)
     : []
   return {
     year, month, day, spent, temporary: cur.expenses_temporary,
