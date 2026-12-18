@@ -9,6 +9,8 @@
 > Base: o pedido do dono na #201, `painel.md` (§3.4, §4.1, §6.2), `cartao-mes.md` e o código lido: `api.ts` (`Timeline`, `Accounts`, `Analytics`), `autonomy.ts`, `chartKit.ts`, `ChartFrame.tsx`, `primitives/icons.ts`, `primitives/Feedback.tsx` (`EmptyState`) e `Overview.tsx`.
 > **Só valores sintéticos.** As células, as contagens (continuam 5 de 6) e o resto da grelha não mudam.
 
+> **Só a despesa prevista (2026-12-18, #211; [ADR-0006](../../../adr/0006-datas-nos-itens-e-fundo-de-emergencia.md), decisão 13), prevalece sobre o que está abaixo:** o mês habitual deixa de existir. A previsão do Disponível no fim do mês usa só a despesa prevista (o total do mês face a ela); a Autonomia conta os meses só com a despesa prevista, e o intervalo continua a vir da variação do histórico, centrado nela. Sem previsão: «Sem previsão para o final de {mês}» com «Ainda não há despesa prevista.», e na Autonomia «Sem previsão» com «Ainda não há despesa prevista para contar os meses.», sem meses nem intervalo. Prevalece sobre a decisão 5 e sobre o «mês habitual» das decisões 00 e da §2.
+>
 > **Decisões do dono (2026-12-18)**: prevalecem sobre o que está abaixo delas.
 > 00. **Ajustes do dono (2026-12-18, mais recentes, prevalecem):**
 >    - todos os cartões têm um título curto em maiúsculas, como «DISPONÍVEL AGORA» e «PATRIMÓNIO»: «DESPESAS MENSAIS», «RECEITAS MENSAIS», «OBJETIVOS», «AUTONOMIA» (o painel do mês continua «{Mês} até agora»);

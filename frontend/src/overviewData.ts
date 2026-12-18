@@ -3,8 +3,8 @@
  * from the engine's answers (timeline, analytics, summary, goals). Pure, so unit tests can fix «today»
  * (31 Dec / 1 Jan included).
  */
-import { fmt, MONTH_SHORT, type Analytics, type AnalyticsMonth, type Goal, type Summary, type Timeline, type TimelineRow } from './api'
-import { expenseBasis, type BasisSource, type ExpenseBasis } from './autonomy'
+import { fmt, MONTH_SHORT, type Analytics, type Goal, type Summary, type Timeline, type TimelineRow } from './api'
+import { categoryForecast, type ExpenseBasis } from './autonomy'
 import { goalPlan } from './goalPlan'
 import { GOAL_STATE_ORDER, goalState, type GoalState } from './goalText'
 
@@ -108,135 +108,127 @@ export const in12Months = (delta: number) => `${fmt.eurSigned(delta)} em 12 mese
 // ── {Mês} até agora ──
 
 export type PaceState = 'dentro' | 'acima' | 'abaixo'
-/** The word of the reference (ADR-0006, owner decision 5): «previsto» for the Sumário's forecast, «habitual» for the
- *  usual month (never call a mean «previsto»). */
-const REF_WORD: Record<BasisSource, string> = { previsto: 'previsto', habitual: 'habitual' }
-/** «Dentro do previsto» / «Acima do habitual»… */
-export const paceWord = (state: PaceState, source: BasisSource = 'previsto') =>
-  `${{ dentro: 'Dentro', acima: 'Acima', abaixo: 'Abaixo' }[state]} do ${REF_WORD[source]}`
+/** «Dentro do previsto» / «Acima do previsto»… (the reference is always the forecast: ADR-0006, owner decision 13) */
+export const paceWord = (state: PaceState) => `${{ dentro: 'Dentro', acima: 'Acima', abaixo: 'Abaixo' }[state]} do previsto`
 /** The state with the gap in euros (owner, 2026-12-18): «108,28 € abaixo do previsto» / «38,20 € acima do
- *  habitual»; «Dentro do …» stays without a figure (the gap is inside the tolerance). */
-export const paceText = (state: PaceState, diff: number | null, source: BasisSource = 'previsto') =>
-  state === 'dentro' || diff == null ? paceWord(state, source) : `${fmt.eur(Math.abs(diff))} ${state} do ${REF_WORD[source]}`
+ *  previsto»; «Dentro do previsto» stays without a figure (the gap is inside the tolerance). */
+export const paceText = (state: PaceState, diff: number | null) =>
+  state === 'dentro' || diff == null ? paceWord(state) : `${fmt.eur(Math.abs(diff))} ${state} do previsto`
 /** ±5 % of the reference (owner decision 14). */
 export const PACE_TOLERANCE = 0.05
 
-export type CategoryPace = { key: string; category: string; group: string | null; spent: number; habitual: number; diff: number }
+/** One category of the month against its own forecast (categoryForecast: the Sumário's rule). */
+export type CategoryPace = {
+  key: string; category: string; group: string | null
+  /** an extraordinary category («Extraordinária»): in the forecast and the movers, listed apart in the month panel */
+  extraordinary: boolean
+  spent: number
+  /** the category's forecast; 0 without a forecast (then nothing compares it: MonthPace.basis is null) */
+  forecast: number
+  diff: number
+}
 export type MonthPace = {
   year: number; month: number; day: number
   /** regular expenses registered this month (the extraordinary ones apart) */
   spent: number
-  /** extraordinary expenses this month (painel.md §4.1; #200): shown apart, never in the habitual */
+  /** extraordinary expenses this month (painel.md §4.1; #200) */
   temporary: number
-  /** the month's extraordinary categories with an amount, largest first */
-  extraordinary: { key: string; category: string; spent: number }[]
-  /** the habitual month: mean of the regular expenses of the last 12 months with expenses; null without history.
-   *  It is the reference of each category (above/below, the panels), never of the month as a whole. */
-  habitual: number | null
-  /** the month's reference (expenseBasis): the Sumário's forecast, or the habitual month when it is missing */
+  /** the month's extraordinary categories with an amount or a forecast, largest spending first */
+  extraordinary: CategoryPace[]
+  /** the sum of the categories' forecasts (the basis, up to the cents of rounding); null without a forecast or
+   *  without any month in its window */
+  forecast: number | null
+  /** the month's reference (expenseBasis): the Sumário's forecast; null without one («Sem previsão») */
   basis: ExpenseBasis | null
-  /** what is compared with the basis: the month's TOTAL with the forecast (it includes the extraordinary spending),
-   *  the regular spending with the habitual month (regular only) */
+  /** the month's TOTAL (regular + extraordinary), compared with the basis, which includes the extraordinary spending */
   compared: number
-  comparesTotal: boolean
-  /** how many months the habitual comes from */
+  /** how many months the categories' forecasts come from (the window of the basis's month) */
   months: number
-  /** compared against the basis, ±5 % */
+  /** compared against the basis, ±5 %; null without a forecast */
   state: PaceState | null
   /** compared − basis */
   diff: number | null
+  /** every category with spending or a forecast, regular and extraordinary, the furthest above first */
   categories: CategoryPace[]
-  /** the regular category furthest above its habitual, past the threshold (riseThreshold) */
+  /** the category furthest above its forecast, past the threshold (riseThreshold) */
   rise: CategoryPace | null
-  /** the regular category furthest below its habitual, past the same threshold (owner, 2026-12-18) */
+  /** the category furthest below its forecast, past the same threshold (owner, 2026-12-18) */
   fall: CategoryPace | null
   /** up to MOVERS categories furthest above / below, past the threshold, the furthest first (owner, 2026-12-18) */
   rises: CategoryPace[]
   falls: CategoryPace[]
 }
 
-/** The category sentence shows from max(10 €, 5 % of the habitual month) (cartao-mes.md R4, owner decision
- *  2026-12-18): the 5 % repeat the ±5 % of «Dentro do habitual» (decision 14). */
-export const riseThreshold = (habitual: number) => Math.max(10, PACE_TOLERANCE * habitual)
+/** The category rows show from max(10 €, 5 % of the forecast) (cartao-mes.md R4, owner decisions of 2026-12-18 and
+ *  ADR-0006 decision 13): the 5 % repeat the ±5 % of «Dentro do previsto» (decision 14). */
+export const riseThreshold = (forecast: number) => Math.max(10, PACE_TOLERANCE * forecast)
 /** How many categories each side of the month card lists (owner, 2026-12-18: the 3 furthest above and below). */
 export const MOVERS = 3
 
 /**
- * The month so far against its reference (painel.md §4.1, §7.3, decisions 11, 14 and 20; ADR-0006 decision 5).
- * - The month as a whole: against `basis` (expenseBasis; by default the habitual month, for a caller without the
- *   timeline). With the Sumário's forecast, the month's TOTAL is compared (the forecast includes the extraordinary
- *   spending); with the habitual month, the regular spending (it is a mean of the regulars).
- * - The habitual of a category is its mean over the last 12 months before this one that have regular
- *   expenses (fewer when the file is younger; none → no comparison).
- * - Owner decision 2026-12-18 (painel.md §7.3): the habitual up to today is the **whole** habitual month;
- *   no category is counted in proportion to the days gone. A month still running therefore tends to sit
- *   below it; the month panel says the month may not be fully recorded (MONTH_INCOMPLETE).
- * - The state is «Dentro do …» within ±5 % of the basis, else above or below.
+ * The month so far against the forecast (painel.md §4.1, §7.3, decisions 11, 14 and 20; ADR-0006 decisions 5, 9 and
+ * 13).
+ * - The month as a whole: its TOTAL against `basis` (expenseBasis, the Sumário's forecast, extraordinary included).
+ *   Without a forecast there is no state, no comparison and no movers («Sem previsão»).
+ * - Each category against its own forecast, by the Sumário's rule (categoryForecast: the mean of the 12 months before
+ *   the basis's month, zeros and extraordinary categories included), so the categories add up to the basis.
+ * - Owner decision 2026-12-18 (painel.md §7.3): the reference is the **whole** month; no category is counted in
+ *   proportion to the days gone. A month still running therefore tends to sit below it; the month panel says the
+ *   month may not be fully recorded (MONTH_INCOMPLETE).
+ * - The state is «Dentro do previsto» within ±5 % of the basis, else above or below.
  */
-export function monthPace(a: Analytics, todayIso: string, basis: ExpenseBasis | null = expenseBasis(null, a.months, todayIso)): MonthPace | null {
+export function monthPace(a: Analytics, todayIso: string, basis: ExpenseBasis | null): MonthPace | null {
   const { year, month, day } = dayOf(todayIso)
   const cur = a.months.find((m) => m.year === year && m.month === month)
   if (!cur) return null
-  const now = ix(year, month)
-  const window: AnalyticsMonth[] = a.months.filter((m) => {
-    const i = ix(m.year, m.month)
-    return i < now && i >= now - 12 && !m.is_future && m.expenses_regular > 0
-  })
-  const n = window.length
-  const categories: CategoryPace[] = a.categories.filter((c) => c.section === 'regular').map((c) => {
-    const habitual = n ? window.reduce((s, m) => s + (m.by_category[c.key] ?? 0), 0) / n : 0
-    const spent = cur.by_category[c.key] ?? 0
-    return { key: c.key, category: c.category, group: c.group, spent, habitual, diff: spent - habitual }
-  }).filter((c) => c.spent > 0.004 || c.habitual > 0.004)
+  const ok = basis != null && basis.value > 0
+  const cf = ok ? categoryForecast(a.months, basis) : { months: 0, byCategory: {} as Record<string, number> }
+  // the file's categories, then any key the list does not know yet (it keeps its key's name)
+  const known = new Map(a.categories.map((c) => [c.key, c]))
+  const keys = new Set([...known.keys(), ...Object.keys(cf.byCategory), ...Object.keys(cur.by_category)])
+  const categories: CategoryPace[] = [...keys].map((key) => {
+    const c = known.get(key)
+    const extraordinary = (c?.section ?? key.split('|')[0]) === 'temporaria'
+    const forecast = cf.byCategory[key] ?? 0
+    const spent = cur.by_category[key] ?? 0
+    return { key, category: c?.category ?? key.slice(key.indexOf('|') + 1), group: c?.group ?? null, extraordinary, spent, forecast, diff: spent - forecast }
+  }).filter((c) => c.spent > 0.004 || c.forecast > 0.004)
   const spent = cur.expenses_regular
-  const habitual = n ? categories.reduce((s, c) => s + c.habitual, 0) : null
-  const comparesTotal = basis?.source === 'previsto'
-  const compared = comparesTotal ? spent + cur.expenses_temporary : spent
-  const diff = basis ? compared - basis.value : null
-  const state: PaceState | null = !basis || basis.value <= 0 ? null
+  const forecast = ok && cf.months ? categories.reduce((s, c) => s + c.forecast, 0) : null
+  const compared = spent + cur.expenses_temporary
+  const diff = ok ? compared - basis.value : null
+  const state: PaceState | null = !ok ? null
     : Math.abs(diff!) <= basis.value * PACE_TOLERANCE ? 'dentro' : diff! > 0 ? 'acima' : 'abaixo'
   // the furthest above and the furthest below, MOVERS of each, only past the threshold (owner, 2026-12-18)
-  const rises = habitual != null
-    ? categories.filter((c) => c.diff >= riseThreshold(habitual)).sort((x, y) => y.diff - x.diff).slice(0, MOVERS)
+  const rises = ok && forecast != null
+    ? categories.filter((c) => c.diff >= riseThreshold(basis.value)).sort((x, y) => y.diff - x.diff).slice(0, MOVERS)
     : []
-  const falls = habitual != null
-    ? categories.filter((c) => c.diff <= -riseThreshold(habitual)).sort((x, y) => x.diff - y.diff).slice(0, MOVERS)
+  const falls = ok && forecast != null
+    ? categories.filter((c) => c.diff <= -riseThreshold(basis.value)).sort((x, y) => x.diff - y.diff).slice(0, MOVERS)
     : []
-  const rise = rises[0] ?? null
-  const fall = falls[0] ?? null
   return {
-    year, month, day, spent, temporary: cur.expenses_temporary, extraordinary: extraordinaryOf(a, cur), habitual, months: n,
-    basis, compared, comparesTotal, state, diff,
-    categories: categories.sort((x, y) => y.diff - x.diff), rise, fall, rises, falls,
+    year, month, day, spent, temporary: cur.expenses_temporary,
+    extraordinary: categories.filter((c) => c.extraordinary).sort((x, y) => y.spent - x.spent),
+    forecast, months: cf.months, basis: ok ? basis : null, compared, state, diff,
+    categories: categories.sort((x, y) => y.diff - x.diff), rise: rises[0] ?? null, fall: falls[0] ?? null, rises, falls,
   }
-}
-
-/** The month's extraordinary categories («Extraordinária», glossário): every `temporaria|…` amount of the
- *  month, named from the file's categories (or from the key, for one the list does not have yet). */
-function extraordinaryOf(a: Analytics, cur: AnalyticsMonth): MonthPace['extraordinary'] {
-  const names = new Map(a.categories.map((c) => [c.key, c.category]))
-  return Object.entries(cur.by_category)
-    .filter(([k, v]) => k.startsWith('temporaria|') && Math.abs(v) > 0.004)
-    .map(([key, spent]) => ({ key, category: names.get(key) ?? key.slice('temporaria|'.length), spent }))
-    .sort((x, y) => y.spent - x.spent)
 }
 
 /** The month's total expense, regular + extraordinary (owner, #200). */
 export const monthTotal = (p: Pick<MonthPace, 'spent' | 'temporary'>) => p.spent + p.temporary
 /**
- * The Disponível at the end of the month (cartoes-geral.md §2, owner decision 5; ADR-0006 decision 5): today's
- * Disponível, plus the incomes still pending this month, minus what is still missing of the month's spending to reach
- * its reference: max(0, basis − compared), with the month card's choice (the TOTAL against the Sumário's forecast,
- * the regulars against the habitual month).
+ * The Disponível at the end of the month (cartoes-geral.md §2, owner decision 5; ADR-0006 decisions 9 and 13): today's
+ * Disponível, plus the incomes still pending this month, minus what is still missing of the month's total spending to
+ * reach the forecast: max(0, basis − compared), the month card's pair.
  * Checked in the engine (synthetic workbook): the Sumário's Disponível of the month already takes the registered
  * expenses and the month's automatic transfer to savings, and counts an income only once it is marked received
- * (so the pending ones are added here). Null without the Disponível of the current month or without a basis.
+ * (so the pending ones are added here). Null without the Disponível of the current month or without a forecast.
  */
-export type MonthEnd = { value: number; delta: number; source: BasisSource }
+export type MonthEnd = { value: number; delta: number }
 export function monthEndForecast(disp: AvailableNow | null, pending: number, pace: Pick<MonthPace, 'basis' | 'compared'> | null): MonthEnd | null {
   if (!disp?.current || !pace?.basis) return null
   const value = disp.value + Math.max(0, pending) - Math.max(0, pace.basis.value - pace.compared)
-  return { value, delta: value - disp.value, source: pace.basis.source }
+  return { value, delta: value - disp.value }
 }
 const endMoney = (v: number) => (v < 0 ? fmt.eurSigned(v) : fmt.eur(v))
 /** «Previsão de 2 482,22 € no final de dezembro» (owner, 2026-12-18), or «Sem previsão para o final de
@@ -246,58 +238,46 @@ export const monthEndLine = (month: number, f: MonthEnd | null, short = false) =
   return f ? `Previsão de ${endMoney(f.value)} no final ${when}` : `Sem previsão para o final ${when}`
 }
 /** The forecast is below 0: the pending incomes do not cover the month's spending still to come. */
-export const monthEndNegative = (source: BasisSource) =>
-  source === 'previsto'
-    ? 'As receitas que faltam não chegam para as despesas previstas do mês.'
-    : 'As receitas que faltam não chegam para as despesas habituais do mês.'
-export const MONTH_END_NO_HISTORY = 'Ainda não há meses anteriores para prever as despesas.'
+export const MONTH_END_NEGATIVE = 'As receitas que faltam não chegam para as despesas previstas do mês.'
+/** Why there is no forecast at the end of the month (owner decision 13: no other estimate). */
+export const MONTH_END_NO_FORECAST = 'Ainda não há despesa prevista.'
 /** «mais 341,72 € do que hoje» / «menos 108,28 € do que hoje». */
 export const monthEndChange = (f: MonthEnd) => `${f.delta >= 0 ? 'mais' : 'menos'} ${fmt.eur(Math.abs(f.delta))} do que hoje`
 /** The block's accessible name, always with the month. */
 export function monthEndReading(month: number, f: MonthEnd | null): string {
   const head = `Disponível previsto no final de ${MONTHS_LONG[month - 1]}`
   if (!f) return `${head}: sem previsão`
-  const neg = monthEndNegative(f.source)
+  const neg = MONTH_END_NEGATIVE
   return `${head}: cerca de ${endMoney(f.value)}, ${f.value < 0 ? neg.charAt(0).toLowerCase() + neg.slice(1, -1) : monthEndChange(f)}`
 }
-/** How the forecast is made (the Disponível panel), by the basis it uses. */
-export const monthEndHow = (source: BasisSource) =>
-  source === 'previsto'
-    ? 'Previsão no final do mês: o Disponível de hoje, mais as receitas por receber, menos o que falta do total das despesas do mês para chegar à despesa prevista. A despesa prevista inclui as despesas extraordinárias.'
-    : 'Previsão no final do mês: o Disponível de hoje, mais as receitas por receber, menos o que falta das despesas regulares para chegar ao mês habitual. Ainda não há despesa prevista, por isso as despesas extraordinárias não entram na previsão.'
+/** How the forecast is made (the Disponível panel); without a forecast, that there is none. */
+export const MONTH_END_HOW = 'Previsão no final do mês: o Disponível de hoje, mais as receitas por receber, menos o que falta do total das despesas do mês para chegar à despesa prevista. A despesa prevista inclui as despesas extraordinárias.'
+export const MONTH_END_HOW_NONE = 'Sem previsão para o final do mês: ainda não há despesa prevista.'
 
 /** «Dezembro até agora». */
 export const monthTitle = (month: number) => `${cap(MONTHS_LONG[month - 1])} até agora`
 /** «até 17 dez» (the current month in a list of months). */
 export const untilDay = (day: number, month: number) => `até ${day} ${MONTH_SHORT[month - 1]}`
-/** The state and the explanation without any earlier month to compare with. */
-export const NO_COMPARISON = 'Sem comparação'
-export const NO_HISTORY = 'Ainda não há meses anteriores para comparar.'
+/** The explanation without a forecast to compare with (the state says NO_FORECAST, «Sem previsão»). */
+export const NO_FORECAST_COMPARE = 'Ainda não há despesa prevista para comparar.'
 /** The line under the regular spending (cartao-mes.md option B, R6). */
 export const extraLine = (temporary: number) =>
   `+ ${fmt.eur(temporary > 0.004 ? temporary : 0)} de despesas extraordinárias`
-/** The name of the comparison box (option B; ADR-0006 decision 5): «Total face ao previsto de 780,55 €» with the
- *  Sumário's forecast, «Despesas regulares face ao mês habitual de 683,38 €» without it. */
-export const compareTitle = (basis: ExpenseBasis | null) =>
-  !basis ? 'Total face ao previsto'
-    : basis.source === 'previsto' ? `Total face ao previsto de ${fmt.eur(basis.value)}`
-      : `Despesas regulares face ao mês habitual de ${fmt.eur(basis.value)}`
+/** The name of the comparison box (option B; ADR-0006 decisions 9 and 13): «Total face ao previsto de 780,55 €». */
+export const compareTitle = (basis: ExpenseBasis | null) => (basis ? `Total face ao previsto de ${fmt.eur(basis.value)}` : 'Total face ao previsto')
 /** The bar's accessible name (cartao-mes.md §7). */
-export const paceReading = (compared: number, basis: ExpenseBasis) =>
-  basis.source === 'previsto'
-    ? `Total: ${fmt.eur(compared)}, face ao previsto de ${fmt.eur(basis.value)}`
-    : `Despesas regulares: ${fmt.eur(compared)}, face ao mês habitual de ${fmt.eur(basis.value)}`
-/** The list of the categories furthest from their own habitual (the reference of each category). */
-export const MOVERS_LABEL = 'Categorias mais afastadas do habitual'
+export const paceReading = (compared: number, basis: ExpenseBasis) => `Total: ${fmt.eur(compared)}, face ao previsto de ${fmt.eur(basis.value)}`
+/** The list of the categories furthest from their own forecast. */
+export const MOVERS_LABEL = 'Categorias mais afastadas do previsto'
 
-/** What the explanation place under the bar says (owner, 2026-12-18, replaces cartao-mes.md R3): the category
- *  furthest above and the one furthest below the habitual, each when it passes the threshold («Mais acima:» /
- *  «Mais abaixo:»); the lack of history without a habitual. Its two lines are reserved, so nothing moves. */
-export type Explanation = { kind: 'movers'; rises: CategoryPace[]; falls: CategoryPace[] } | { kind: 'no-history' } | { kind: 'empty' }
-export function explanation(p: Pick<MonthPace, 'habitual' | 'state' | 'rises' | 'falls'>): Explanation {
-  if (p.state == null) return { kind: 'no-history' }
-  // a forecast but no earlier month: no category has a habitual to be above or below
-  if (p.habitual == null) return { kind: 'empty' }
+/** What the explanation place under the bar says (owner, 2026-12-18, replaces cartao-mes.md R3): the categories
+ *  furthest above and below their forecast, each when it passes the threshold; why there is no comparison without a
+ *  forecast. Its two lines are reserved, so nothing moves. */
+export type Explanation = { kind: 'movers'; rises: CategoryPace[]; falls: CategoryPace[] } | { kind: 'no-forecast' } | { kind: 'empty' }
+export function explanation(p: Pick<MonthPace, 'forecast' | 'state' | 'rises' | 'falls'>): Explanation {
+  if (p.state == null) return { kind: 'no-forecast' }
+  // a forecast without any month in its window: no category has a forecast to be above or below
+  if (p.forecast == null) return { kind: 'empty' }
   return p.rises.length || p.falls.length ? { kind: 'movers', rises: p.rises, falls: p.falls } : { kind: 'empty' }
 }
 /** Always in the month panel: the same, and that the month may not be fully recorded yet (#189). */

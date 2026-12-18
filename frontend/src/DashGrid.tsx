@@ -1,5 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { NO_FORECAST } from './autonomy'
 import { IconButton } from './primitives/Button'
+import { Icon } from './primitives/Icon'
 
 /**
  * The no-scroll dashboard (painel.md §3, D5; #197): a fixed grid of 12 columns × 6 rows that takes the
@@ -120,8 +122,7 @@ export function PagedList<T>({ items, keyOf, render, label, className }: {
   )
 }
 
-/** A horizontal bar drawn in SVG (no inline style): `value` of `max`, and an optional mark (the habitual
- *  so far). Decorative: the caller gives the reading in text or in the parent's accessible name. */
+/** A horizontal bar drawn in SVG (no inline style): `value` of `max`, and an optional mark (the forecast). Decorative: the caller gives the reading in text or in the parent's accessible name. */
 export function Meter({ value, max, mark, className }: { value: number; max: number; mark?: number | null; className?: string }) {
   const pct = (v: number) => `${Math.max(0, Math.min(100, max > 0 ? (v / max) * 100 : 0))}%`
   return (
@@ -149,5 +150,16 @@ export function Donut({ parts, className }: { parts: { key: string; value: numbe
           strokeDasharray={`${lens[i]} ${100 - lens[i]}`} strokeDashoffset={-starts[i]} />
       ))}
     </svg>
+  )
+}
+
+/** No forecast monthly expense (ADR-0006, owner decision 13): «Sem previsão» with its icon, and why, in place of a count
+ *  of months; no other estimate is shown. */
+export function NoForecast({ why }: { why: string }) {
+  return (
+    <div className="dash-noforecast">
+      <p className="dash-state dash-state--none"><Icon name="info" size={18} />{NO_FORECAST}</p>
+      <p className="dash-empty">{why}</p>
+    </div>
   )
 }

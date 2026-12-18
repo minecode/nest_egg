@@ -112,23 +112,48 @@ describe('Planear › Autonomia (#181)', () => {
     expect(screen.queryByText(new RegExp(NO_ACCOUNTS_NOTE))).toBeNull()
   })
 
-  it('no forecast: the habitual month, said so', async () => {
+  it('no forecast, with a year of history (ADR-0006, owner decision 13): «Sem previsão» in the total, the sources and the history', async () => {
     vi.spyOn(api, 'timeline').mockResolvedValue(tl(null))
     renderPage()
     const total = await screen.findByRole('region', { name: 'Se as receitas parassem hoje' })
-    expect(await within(total).findByText(/^Ao ritmo de 520,00.€ por mês \(mês habitual\)/)).toBeTruthy()
-    expect(within(total).getByText('15,4 meses')).toBeTruthy()
+    expect(await within(total).findByText('Sem previsão')).toBeTruthy()
+    expect(within(total).getByText('Ainda não há despesa prevista para contar os meses.')).toBeTruthy()
+    // no other estimate: no months, no date, no interval, no «Ao ritmo de»
+    expect(within(total).queryByText(/\d meses?$|^até|^entre|Ao ritmo de|habitual/)).toBeNull()
+    // the sources: the values still listed, no months
+    await screen.findByRole('list', { name: 'Quanto dura cada origem' })
+    expect(rowsOf()[0]).toBe(sp(`Disponível2${NB}000,00${NB}€——`))
+    expect(rowsOf().at(-1)).toBe(sp(`Total8${NB}000,00${NB}€——`))
+    const sources = screen.getByRole('region', { name: 'Quanto dura cada origem' })
+    expect(within(sources).getByText(new RegExp('^Ainda não há despesa prevista para contar os meses\\. ' + ALONE_NOTE))).toBeTruthy()
+    // the history: «Sem previsão», no chart, no table toggle
+    const history = screen.getByRole('region', { name: 'Nos últimos 12 meses' })
+    expect(within(history).getByText('Sem previsão')).toBeTruthy()
+    expect(within(history).queryByRole('figure')).toBeNull()
+    expect(within(history).queryByRole('button', { name: 'Ver como tabela' })).toBeNull()
   })
 
-  it('no forecast and no history: no months, the reason; the values still listed', async () => {
+  it('no forecast and no history: the same «Sem previsão»', async () => {
     vi.spyOn(api, 'timeline').mockResolvedValue(tl(null))
     vi.spyOn(api, 'analytics').mockResolvedValue(an(0))
     renderPage()
     const total = await screen.findByRole('region', { name: 'Se as receitas parassem hoje' })
-    expect(await within(total).findByText('Ainda não há meses anteriores para calcular a autonomia.')).toBeTruthy()
+    expect(await within(total).findByText('Ainda não há despesa prevista para contar os meses.')).toBeTruthy()
     await screen.findByRole('list', { name: 'Quanto dura cada origem' })
     expect(rowsOf()[0]).toBe(sp(`Disponível2${NB}000,00${NB}€——`))
-    expect(screen.getByText('Ainda não há meses suficientes para mostrar a evolução.')).toBeTruthy()
+  })
+
+  it('31 December and 1 January: January\'s forecast on both days; without January in the file, «Sem previsão»', async () => {
+    for (const [today, forecast, expected] of [['2026-12-31', 800, '10,0 meses'], ['2027-01-01', 800, '10,0 meses'], ['2027-01-01', null, 'Sem previsão']] as const) {
+      const t = { ...tl(forecast), today }
+      vi.spyOn(api, 'timeline').mockResolvedValue(t)
+      vi.spyOn(api, 'analytics').mockResolvedValue({ ...an(), today })
+      const { unmount } = renderPage(<AutonomyPage ws="w1" meta={{ ...meta, today }} go={vi.fn()} />)
+      const total = await screen.findByRole('region', { name: 'Se as receitas parassem hoje' })
+      expect(await within(total).findByText(expected)).toBeTruthy()
+      if (forecast) expect(within(total).getByText(sp(`Ao ritmo de 800,00${NB}€ por mês (despesa prevista).`))).toBeTruthy()
+      unmount()
+    }
   })
 
   it('the last 12 months: a chart with its table (the toggle in the card\'s header)', async () => {
@@ -210,12 +235,14 @@ describe('Planear › Autonomia › Fundo de emergência (#182)', () => {
     expect(rowsOf()[2]).toMatch(/^Total das poupançasfundo/)
   })
 
-  it('a months target without a forecast: no target, the reason; the usual month is not used (owner, 2026-12-18)', async () => {
-    vi.spyOn(api, 'timeline').mockResolvedValue(tl(null)) // expenseBasis falls back to the usual month
+  it('a months target without a forecast: «Sem previsão», the target «por calcular» (ADR-0006, owner decision 13)', async () => {
+    vi.spyOn(api, 'timeline').mockResolvedValue(tl(null)) // a year of history, but no forecast
     vi.spyOn(api, 'emergencyFund').mockResolvedValue({ fund: { target: { kind: 'months', value: 6 }, source: { kind: 'available' } }, missing: false })
     renderPage()
     const card = await fundCard()
-    expect(await within(card).findByText(FUND.noBasis)).toBeTruthy()
+    expect(await within(card).findByText(FUND.noBasis, { exact: false })).toBeTruthy()
+    expect(text(card)).toContain(`Sem previsão. ${FUND.noBasis}`)
+    expect(FUND.noBasis).toBe('A meta em meses fica por calcular.')
     expect(text(card)).toContain(sp(`2${NB}000,00${NB}€no Disponível · meta de 6 meses de despesa`))
     expect(within(card).queryByRole('img')).toBeNull()
   })

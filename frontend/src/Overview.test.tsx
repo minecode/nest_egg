@@ -14,11 +14,14 @@ const TODAY = '2026-12-17'
 const ws = { id: 'w1', name: 'Casa', created_at: '', updated_at: '', original_filename: null, settings: {} }
 const meta = { workspace: ws, years: [2025, 2026], tabs: [], people: ['Ana', 'Bruno'], today: TODAY, salary_mode: 'bruto' } as Meta
 
-function tl(): Timeline {
+/** 24 months of 2025–2026. December has a forecast of its own (`forecast`, not the registered 2 000 €): 561,67 €, the
+ *  Sumário's rule over Dec 2025..Nov 2026 of an() (Renda 500 + Cafés 740 / 12), so its categories add up to it; null:
+ *  no forecast in the file. */
+function tl(forecast: number | null = 561.67): Timeline {
   const rows: TimelineRow[] = []
   for (let i = 0; i < 24; i++) {
     const y = 2025 + Math.floor(i / 12), m = (i % 12) + 1
-    rows.push({ year: y, month: m, is_future: false, event: null, income: 3000, expenses: 2000, expenses_forecast: null, balance: null,
+    rows.push({ year: y, month: m, is_future: false, event: null, income: 3000, expenses: 2000, expenses_forecast: i === 23 ? forecast : null, balance: null,
       savings: 5000, investments: 1000, available: 2000 + 100 * i, other_accounts: null, total: 40000 + 1000 * i, total_forecast: null })
   }
   return { today: TODAY, rows, sheet_end: { year: 2026, month: 12 }, projection: { until: null, income_growth: 0, expense_growth: 0, return_savings: 0, return_investments: 0 } }
@@ -92,22 +95,23 @@ describe('Visão geral › Geral (#197)', () => {
     ])
     expect(within(nw).getByRole('link', { name: 'Ver evolução' }).getAttribute('href')).toBe('#dashboard/patrimonio')
     const month = await screen.findByRole('region', { name: 'Despesas mensais' })
-    await within(month).findByText(/^\d[\d\s,]*.€ acima do habitual$/)
-    expect(within(month).getByRole('img', { name: /^Despesas regulares: 650,00.€, face ao mês habitual de 5\d\d,\d\d.€$/ })).toBeTruthy()
-    expect(within(month).getByText(/^Despesas regulares face ao mês habitual de 5\d\d,\d\d.€$/)).toBeTruthy()
+    expect(await within(month).findByText(sp(`88,33${NB}€ acima do previsto`))).toBeTruthy()
+    expect(within(month).getByRole('img', { name: `Total: 650,00${NB}€, face ao previsto de 561,67${NB}€` })).toBeTruthy()
+    expect(within(month).getByText(sp(`Total face ao previsto de 561,67${NB}€`))).toBeTruthy()
     expect(within(month).getByText(/^\+ 0,00.€ de despesas extraordinárias$/)).toBeTruthy()
     expect(within(month).getByRole('button', { name: 'Cafés' })).toBeTruthy()
     // no extraordinary spending: the same two figures (nothing moves), the total equal to the regulars
     expect(figure(month, 'Despesas regulares')).toBe(sp(`650,00${NB}€`))
     expect(figure(month, 'Total')).toBe(sp(`650,00${NB}€`))
-    // the names chosen by the owner: never «Total do mês», «Despesa habitual» nor «Despesa total»
+    // the names chosen by the owner: never «Total do mês», «Despesa habitual» nor «Despesa total»; no «habitual» left
+    // (ADR-0006 decision 13)
     expect(within(month).queryByText(/Total do mês|Despesa habitual|Despesa total/)).toBeNull()
-    // no forecast in the Sumário (ADR-0006): the regulars against the habitual month, so named
-    // above the habitual, a category past the threshold: a row with «acima», its name a button to its panel
-    const movers = within(month).getByRole('list', { name: 'Categorias mais afastadas do habitual' })
+    expect(month.textContent).not.toMatch(/habitual/)
+    // above the forecast, a category past the threshold: a row with «acima», its name a button to its panel
+    const movers = within(month).getByRole('list', { name: 'Categorias mais afastadas do previsto' })
     expect(within(movers).getAllByText('acima').length).toBeGreaterThan(0)
     expect(within(month).getAllByRole('listitem').length).toBeGreaterThan(0)
-    // above the habitual: no «o mês ainda não acabou» on the card (always in the panel)
+    // above the forecast: no «o mês ainda não acabou» on the card (always in the panel)
     expect(within(month).queryByText(/O mês ainda não acabou/)).toBeNull()
   })
 
@@ -126,9 +130,9 @@ describe('Visão geral › Geral (#197)', () => {
     const items = await within(goals).findAllByRole('button')
     expect(items.map((b) => b.querySelector('.dash-goal__name')?.textContent)).toEqual(['Viagem', 'Carro'])
     const auto = screen.getByRole('region', { name: 'Autonomia' })
-    // (4 300 + 5 000 + 1 000 of investments, owner 2026-12-18) / habitual of about 560 €
+    // (4 300 + 5 000 + 1 000 of investments, owner 2026-12-18) / the forecast of 561,67 €
     expect(within(auto).getByText('18 meses')).toBeTruthy()
-    // the interval as the spending varies (#201): 10 300 € / (561,67 + 19,92) and / (561,67 − 19,92)
+    // the interval as the spending varies (#201), centred on the forecast: 10 300 € / (561,67 + 19,92) and / (561,67 − 19,92)
     expect(within(auto).getByText('entre 17 e 19 meses')).toBeTruthy()
     expect(within(auto).getByText(', conforme as despesas variam')).toBeTruthy()
     // where the months come from, by account type (owner, 2026-12-18): the Disponível and the savings
@@ -136,7 +140,7 @@ describe('Visão geral › Geral (#197)', () => {
     expect(parts).toEqual(['Disponível7 meses', 'Poupanças9 meses', 'Investimentos2 meses'])
   })
 
-  it('with the Sumário\'s forecast (ADR-0006, owner decision 5): the month\'s total against it, the Disponível and Autonomia on it', async () => {
+  it('another forecast (ADR-0006, owner decisions 5 and 9): the month\'s total against it, the Disponível and Autonomia on it', async () => {
     const user = userEvent.setup()
     const t = tl()
     // December forecasts 900 € (a value of its own, not the registered 2 000 €)
@@ -148,8 +152,8 @@ describe('Visão geral › Geral (#197)', () => {
     expect(await within(month).findByText(sp(`250,00${NB}€ abaixo do previsto`))).toBeTruthy()
     expect(within(month).getByText(sp(`Total face ao previsto de 900,00${NB}€`))).toBeTruthy()
     expect(within(month).getByRole('img', { name: /^Total: 650,00.€, face ao previsto de 900,00.€$/ })).toBeTruthy()
-    // the categories keep their own habitual
-    expect(within(month).getByRole('list', { name: 'Categorias mais afastadas do habitual' })).toBeTruthy()
+    // each category against its own forecast
+    expect(within(month).getByRole('list', { name: 'Categorias mais afastadas do previsto' })).toBeTruthy()
     // 4 300 € today + 1 400 € to receive − (900 − 650) € still to spend
     const disp = screen.getByRole('region', { name: 'Disponível agora' })
     expect(within(disp).getByRole('group', { name: /^Disponível previsto no final de dezembro: cerca de 5.450,00.€, mais 1.150,00.€ do que hoje$/ })).toBeTruthy()
@@ -162,11 +166,11 @@ describe('Visão geral › Geral (#197)', () => {
     expect(within(auto).getByText('Não muda com a variação das despesas.')).toBeTruthy()
   })
 
-  it('Disponível: the end of the month, with the pending incomes and the regulars still missing (#201, decision 5)', async () => {
+  it('Disponível: the end of the month, with the pending incomes and the spending still missing (#201, decision 5)', async () => {
     const user = userEvent.setup()
     renderPage()
     const disp = await screen.findByRole('region', { name: 'Disponível agora' })
-    // 4 300 € today + 1 400 € still to receive − 0 € (650 € spent, past the habitual of 561,67 €)
+    // 4 300 € today + 1 400 € still to receive − 0 € (650 € spent, past the forecast of 561,67 €)
     const end = await within(disp).findByRole('group', { name: /^Disponível previsto no final de dezembro: cerca de 5.700,00.€, mais 1.400,00.€ do que hoje$/ })
     expect(within(end).getByText(sp(`Previsão de 5${NB}700,00${NB}€ no final de dezembro`))).toBeTruthy()
     expect(within(end).getByText(sp(`mais 1${NB}400,00${NB}€ do que hoje`))).toBeTruthy()
@@ -175,18 +179,45 @@ describe('Visão geral › Geral (#197)', () => {
     expect(within(disp).queryByText(/Saldo previsto/)).toBeNull()
     await user.click(within(disp).getByRole('button', { name: 'Ver últimos meses' }))
     const panel = screen.getByRole('dialog', { name: 'Disponível agora' })
-    expect(within(panel).getByText(/^Previsão no final do mês: o Disponível de hoje, mais as receitas por receber, menos o que falta das despesas regulares para chegar ao mês habitual\. Ainda não há despesa prevista, por isso as despesas extraordinárias não entram na previsão\.$/)).toBeTruthy()
+    expect(within(panel).getByText(/^Previsão no final do mês: o Disponível de hoje, mais as receitas por receber, menos o que falta do total das despesas do mês para chegar à despesa prevista\. A despesa prevista inclui as despesas extraordinárias\.$/)).toBeTruthy()
   })
 
-  it('Disponível without earlier months: no forecast, said so', async () => {
-    const a = an()
-    a.months = a.months.slice(-1) // only the current month
-    vi.spyOn(api, 'analytics').mockResolvedValue(a)
+  it('no forecast in the file (ADR-0006, owner decision 13): «Sem previsão» on the Disponível, the month and Autonomia, no other estimate', async () => {
+    const user = userEvent.setup()
+    // twelve months of history, but no month the Sumário still forecasts
+    vi.spyOn(api, 'timeline').mockResolvedValue(tl(null))
     renderPage()
     const disp = await screen.findByRole('region', { name: 'Disponível agora' })
     const end = await within(disp).findByRole('group', { name: 'Disponível previsto no final de dezembro: sem previsão' })
     expect(within(end).getByText('Sem previsão para o final de dezembro')).toBeTruthy()
-    expect(within(end).getByText('Ainda não há meses anteriores para prever as despesas.')).toBeTruthy()
+    expect(within(end).getByText('Ainda não há despesa prevista.')).toBeTruthy()
+    // Despesas mensais: the figures, «Sem previsão» and why; no bar, no rows, no other reference
+    const month = screen.getByRole('region', { name: 'Despesas mensais' })
+    expect(within(month).getByText('Sem previsão')).toBeTruthy()
+    expect(within(month).getByText('Ainda não há despesa prevista para comparar.')).toBeTruthy()
+    expect(within(month).getByText('Total face ao previsto')).toBeTruthy()
+    expect(within(month).queryByRole('img')).toBeNull()
+    expect(within(month).queryByRole('list')).toBeNull()
+    expect(figure(month, 'Total')).toBe(sp(`650,00${NB}€`))
+    expect(month.textContent).not.toMatch(/habitual|acima|abaixo|Dentro/)
+    // Autonomia: «Sem previsão» and why; no months, no interval, no ring
+    const auto = screen.getByRole('region', { name: 'Autonomia' })
+    expect(within(auto).getByText('Sem previsão')).toBeTruthy()
+    expect(within(auto).getByText('Ainda não há despesa prevista para contar os meses.')).toBeTruthy()
+    expect(within(auto).queryByText(/meses?$/)).toBeNull()
+    expect(within(auto).queryByText(/^entre/)).toBeNull()
+    expect(within(auto).queryByRole('list')).toBeNull()
+    // the Disponível panel says there is none
+    await user.click(within(disp).getByRole('button', { name: 'Ver últimos meses' }))
+    expect(within(screen.getByRole('dialog', { name: 'Disponível agora' })).getByText('Sem previsão para o final do mês: ainda não há despesa prevista.')).toBeTruthy()
+    await user.keyboard('{Escape}')
+    // the month panel: what was spent, without the «Previsto» column; the category panel: «sem previsão»
+    await user.click(within(month).getByRole('button', { name: 'Ver categorias e últimas despesas' }))
+    const panel = screen.getByRole('dialog', { name: 'Dezembro até agora' })
+    expect(within(panel).getByText(/^Ainda não há despesa prevista para comparar\. O mês ainda não acabou/)).toBeTruthy()
+    const cats = within(panel).getByRole('table', { name: 'Categorias do mês' })
+    expect(within(cats).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Categoria', 'Gasto'])
+    expect(panel.textContent).not.toMatch(/habitual|Previsto/)
   })
 
   it('Objetivos without goals: an icon, the sentence and «Adicionar objetivo» to Planear › Objetivos with the form open (#201)', async () => {
@@ -211,14 +242,14 @@ describe('Visão geral › Geral (#197)', () => {
     expect(within(auto).queryByText(/^entre/)).toBeNull()
   })
 
-  it('below the habitual (owner, 2026-12-18): the gap in euros, the category furthest below, no month-not-over note on the card', async () => {
+  it('below the forecast (owner, 2026-12-18): the gap in euros, the category furthest below, no month-not-over note on the card', async () => {
     const low = an()
     low.months[low.months.length - 1] = am(2026, 12, { 'regular|Renda': 200 })
     vi.spyOn(api, 'analytics').mockResolvedValue(low)
     renderPage()
     const month = await screen.findByRole('region', { name: 'Despesas mensais' })
-    expect(await within(month).findByText(/^\d[\d\s,]*.€ abaixo do habitual$/)).toBeTruthy()
-    expect(within(within(month).getByRole('list', { name: 'Categorias mais afastadas do habitual' })).getAllByText('abaixo').length).toBeGreaterThan(0)
+    expect(await within(month).findByText(sp(`361,67${NB}€ abaixo do previsto`))).toBeTruthy()
+    expect(within(within(month).getByRole('list', { name: 'Categorias mais afastadas do previsto' })).getAllByText('abaixo').length).toBeGreaterThan(0)
     expect(within(month).queryByText(/O mês ainda não acabou/)).toBeNull()
   })
 
@@ -235,12 +266,15 @@ describe('Visão geral › Geral (#197)', () => {
     ] } as unknown as ExpensesDetail)
     renderPage()
     const month = await screen.findByRole('region', { name: 'Despesas mensais' })
-    // the total = regular + extraordinary, same size as the regulars; the bar and the state stay regular-only
-    expect(await within(month).findByText(/^\d[\d\s,]*.€ acima do habitual$/)).toBeTruthy()
+    // the total = regular + extraordinary, same size as the regulars; the state and the bar are of the total
+    expect(await within(month).findByText(sp(`1${NB}322,89${NB}€ acima do previsto`))).toBeTruthy()
     expect(figure(month, 'Total')).toBe(sp(`1${NB}884,56${NB}€`))
     expect(figure(month, 'Despesas regulares')).toBe(sp(`650,00${NB}€`))
     expect(within(month).getByText(sp(`+ 1${NB}234,56${NB}€ de despesas extraordinárias`))).toBeTruthy()
-    expect(within(month).getByRole('img', { name: /^Despesas regulares: 650,00.€, face ao mês habitual de/ })).toBeTruthy()
+    expect(within(month).getByRole('img', { name: `Total: 1${NB}884,56${NB}€, face ao previsto de 561,67${NB}€` })).toBeTruthy()
+    // the extraordinary category is a row like the others (it has a forecast of 0: never before)
+    const movers = within(month).getByRole('list', { name: 'Categorias mais afastadas do previsto' })
+    expect(within(movers).getByRole('button', { name: 'Obras' })).toBeTruthy()
     // the two figures share one style (MoneyDisplay, the same classes)
     const nums = month.querySelectorAll('.dash-month .dash-num')
     expect(nums).toHaveLength(2)
@@ -248,15 +282,18 @@ describe('Visão geral › Geral (#197)', () => {
     await user.click(within(month).getByRole('button', { name: 'Ver categorias e últimas despesas' }))
     const panel = screen.getByRole('dialog', { name: 'Dezembro até agora' })
     expect(within(panel).getByRole('heading', { name: 'Extraordinárias' })).toBeTruthy()
-    expect(within(panel).getByText('Ficam fora das médias.')).toBeTruthy()
+    expect(within(panel).queryByText('Ficam fora das médias.')).toBeNull()
     const total = within(panel).getByRole('table', { name: 'Resumo do mês' })
     expect(within(total).getAllByRole('row').map((r) => sp(r.textContent ?? ''))).toEqual([
       sp(`Despesas regulares650,00${NB}€`), sp(`Extraordinárias1${NB}234,56${NB}€`), sp(`Total1${NB}884,56${NB}€`),
     ])
+    // in the forecast like the others (ADR-0006 decision 13), in their own table
     const extra = within(panel).getByRole('table', { name: 'Categorias extraordinárias do mês' })
-    expect(within(extra).getByRole('rowheader', { name: 'Obras' })).toBeTruthy()
-    // not in the habitual comparison
-    expect(within(within(panel).getByRole('table', { name: 'Categorias do mês face ao mês habitual' })).queryByText('Obras')).toBeNull()
+    expect(within(extra).getAllByRole('row').map((r) => sp(r.textContent ?? ''))).toEqual([
+      'CategoriaGastoPrevistoDiferença', sp(`Obras1${NB}234,56${NB}€0,00${NB}€+1${NB}234,56${NB}€`),
+      sp(`Total das extraordinárias1${NB}234,56${NB}€0,00${NB}€+1${NB}234,56${NB}€`),
+    ])
+    expect(within(within(panel).getByRole('table', { name: 'Categorias do mês face ao previsto' })).queryByText('Obras')).toBeNull()
     expect(await within(panel).findByText('Cozinha')).toBeTruthy()
     expect(within(panel).getByText(/· extraordinária/)).toBeTruthy()
   })
@@ -276,6 +313,13 @@ describe('Visão geral › Geral (#197)', () => {
     const panel = screen.getByRole('dialog', { name: 'Dezembro até agora' })
     expect(open.getAttribute('aria-expanded')).toBe('true')
     expect(within(panel).getByRole('rowheader', { name: 'Cafés' })).toBeTruthy()
+    // each category against its own forecast: the «Previsto» column (ADR-0006 decision 13); the regular ones add up to it
+    const cats = within(panel).getByRole('table', { name: 'Categorias do mês face ao previsto' })
+    expect(within(cats).getAllByRole('row').map((r) => sp(r.textContent ?? ''))).toEqual([
+      'CategoriaGastoPrevistoDiferença', sp(`Cafés150,00${NB}€61,67${NB}€+88,33${NB}€`), sp(`Renda500,00${NB}€500,00${NB}€0,00${NB}€`),
+    ])
+    expect(within(panel).getByText(/^Categorias face ao previsto\. O mês ainda não acabou/)).toBeTruthy()
+    expect(panel.textContent).not.toMatch(/habitual/)
     // no extraordinary spending this month: no «Extraordinárias» group; the total is the regular one
     expect(within(panel).queryByRole('heading', { name: 'Extraordinárias' })).toBeNull()
     expect(within(within(panel).getByRole('table', { name: 'Resumo do mês' })).getAllByRole('row')).toHaveLength(2)
@@ -318,10 +362,11 @@ describe('Visão geral › Geral (#197)', () => {
     await user.click(screen.getByRole('button', { name: 'Cafés' }))
     // one panel at a time: the category replaces the goal
     expect(screen.queryByRole('dialog', { name: 'Viagem' })).toBeNull()
-    expect(screen.getByRole('dialog', { name: 'Cafés' })).toBeTruthy()
+    const cat = screen.getByRole('dialog', { name: 'Cafés' })
+    expect(within(cat).getByText(sp(`Últimos 12 meses · previsto 61,67${NB}€ por mês`))).toBeTruthy()
   })
 
-  it('1 January before the year is prepared, with the app\'s projection in January: real months only; Autonomia still there', async () => {
+  it('1 January before the year is prepared, with the app\'s projection in January: real months only; Autonomia without a forecast', async () => {
     const t = tl()
     t.today = '2027-01-01'
     // the projection after the end of the file (projection.extend): never a figure of the overview
@@ -335,11 +380,13 @@ describe('Visão geral › Geral (#197)', () => {
     expect((await within(disp).findAllByText(sp(`4${NB}300,00${NB}€`))).length).toBeGreaterThan(0)
     expect(within(disp).getByText('Valor de dezembro de 2026.')).toBeTruthy()
     expect(screen.queryByText(/999/)).toBeNull()
-    // no January in the file: the month card says so, Autonomia comes from the 12 months of 2026
+    // no January in the file: the month card says so; no forecast of January, so Autonomia has none (never the mean of
+    // 2026 instead: ADR-0006 decision 13)
     const month = screen.getByRole('region', { name: 'Despesas mensais' })
     expect(within(month).getByText('Ainda não há despesas registadas em janeiro.')).toBeTruthy()
     const auto = screen.getByRole('region', { name: 'Autonomia' })
-    expect(within(auto).getByText('18 meses')).toBeTruthy()
+    expect(within(auto).getByText('Sem previsão')).toBeTruthy()
+    expect(within(auto).queryByText('18 meses')).toBeNull()
     expect(within(auto).queryByText(/^Sem receitas/)).toBeNull()
   })
 
