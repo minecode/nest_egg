@@ -24,7 +24,7 @@ SHEET = "_app"
 HEADER = ["Chave", "Valor (JSON)"]
 CHUNK = 30000  # Excel allows 32,767 characters per cell
 KEYS = ("colors", "projection", "irs_profiles", "irs_periods", "income_rules", "import_rules", "income_categories",
-        "salary_mode")
+        "salary_mode", "emergency_fund")
 SALARY_MODES = ("bruto", "liquido")
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -57,6 +57,9 @@ def _clean(key: str, value):
                 for kind, bucket in value.items() if isinstance(bucket, dict)}
     if key == "salary_mode":
         return value if value in SALARY_MODES else None
+    if key == "emergency_fund":
+        from . import emergency_fund
+        return emergency_fund.clean(value)
     return value
 
 
@@ -71,7 +74,7 @@ def read(values) -> dict:
             value = _clean(key, json.loads(text))
             if value is not None:
                 out[key] = value
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, ArithmeticError):  # a hand-edited value never breaks the settings
             log.warning("Definição '%s' ilegível na folha %s; ignorada", key, SHEET)
     return out
 

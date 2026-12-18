@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { Accounts, AnalyticsMonth, Timeline, TimelineRow } from './api'
+import type { Accounts, AnalyticsMonth, EmergencyFund, Timeline, TimelineRow } from './api'
 import {
-  basisLine, expenseBasis, forecastExpense, monthsDecimal, reserveParts, runsOutAt, runwayBySource, runwayHistory, runwayParts, runwayRange, untilShort, untilText, usualMonth,
+  basisLine, expenseBasis, forecastExpense, fundBasis, fundProgress, fundSourceKey, fundWhere, monthsDecimal, reserveParts, runsOutAt, runwayBySource, runwayHistory, runwayParts, runwayRange, untilShort, untilText, usualMonth,
 } from './autonomy'
 import { explanation, monthEndForecast, monthPace, paceText, paceWord } from './overviewData'
 
@@ -260,5 +260,89 @@ describe('runwayHistory: the total runway over the last 12 months, at today\'s m
     const h = runwayHistory(t('2027-01-01', 24, [2025, 1]), null, 500)
     expect(h).toHaveLength(12)
     expect(h.at(-1)).toMatchObject({ year: 2026, month: 12 })
+  })
+})
+
+describe('fundProgress: the emergency fund over the crisis view\'s rows and the forecast (#182)', () => {
+  const T = '2026-12-17'
+  const F = { value: 780.55, source: 'previsto' as const }
+  const disp = { value: 2140.5, savings: 18300, investments: 24900 }
+  const pt = (saldo: number) => [{ year: 2026, month: 12, reforco: 0, rendimento: 0, liquidacao: 0, saldo }]
+  const acc = {
+    enabled: true, types: [], movements: [], buckets: [], main: [], today: T,
+    accounts: [
+      { row: 1, name: 'Conta Poupança', type: 'Conta poupança', bucket: 'Poupança', initial: 0, active: true, note: null },
+      { row: 2, name: 'Depósito a prazo', type: 'Depósito a prazo', bucket: 'Poupança', initial: 0, active: true, note: null },
+      { row: 3, name: 'Corretora', type: 'Ações', bucket: 'Investimento', initial: 0, active: true, note: null },
+      { row: 4, name: 'Cripto', type: 'Cripto', bucket: 'Investimento', initial: 0, active: true, note: null },
+    ],
+    balances: { 'Conta Poupança': pt(4200), 'Depósito a prazo': pt(14100), Corretora: pt(24900), Cripto: pt(-300) },
+  } as unknown as Accounts
+  const rows = runwayBySource(disp, acc, F.value, T)
+  const st = (fund: EmergencyFund, missing = false) => ({ fund, missing })
+  const amount = (value: number, source: EmergencyFund['source']): EmergencyFund => ({ target: { kind: 'amount', value }, source })
+  const months = (value: number, source: EmergencyFund['source']): EmergencyFund => ({ target: { kind: 'months', value }, source })
+
+  it('no fund: nothing', () => {
+    expect(fundProgress(null, rows, F)).toBeNull()
+    expect(fundProgress({ fund: null, missing: false }, rows, F)).toBeNull()
+  })
+
+  it('an amount target below it: the share rounded down, what is missing, the months it pays', () => {
+    const p = fundProgress(st(amount(9000, { kind: 'account', name: 'Conta Poupança' })), rows, F)
+    expect(p).toMatchObject({ state: 'tracking', have: 4200, target: 9000, pct: 46, shortfall: 4800, reached: false })
+    if (p?.state !== 'tracking') throw new Error()
+    expect(p.progress).toBeCloseTo(4200 / 9000)
+    expect(monthsDecimal(p.covers!)).toBe('5,4 meses')
+  })
+
+  it('a months target: months × the forecast, and it follows the forecast', () => {
+    const p = fundProgress(st(months(6, { kind: 'savings' })), rows, F)
+    expect(p).toMatchObject({ state: 'tracking', have: 18300, reached: true, pct: 100, shortfall: 0, progress: 1 })
+    if (p?.state !== 'tracking') throw new Error()
+    expect(p.target).toBeCloseTo(4683.3)
+    expect(monthsDecimal(p.covers!)).toBe('23,4 meses')
+    const dearer = fundProgress(st(months(6, { kind: 'savings' })), rows, { value: 4000, source: 'previsto' })
+    expect(dearer).toMatchObject({ target: 24000, pct: 76, reached: false })
+  })
+
+  it('never «100 %» before the target; reached within half a cent', () => {
+    expect(fundProgress(st(amount(4200.01, { kind: 'account', name: 'Conta Poupança' })), rows, F)).toMatchObject({ pct: 99, reached: false })
+    expect(fundProgress(st(amount(4200.005, { kind: 'account', name: 'Conta Poupança' })), rows, F)).toMatchObject({ pct: 100, reached: true, shortfall: 0 })
+  })
+
+  it('each source: the Disponível, the bucket totals (positive types only), an account; below 0 it counts as 0', () => {
+    const have = (s: EmergencyFund['source']) => (fundProgress(st(amount(1000, s)), rows, F) as { have: number }).have
+    expect(have({ kind: 'available' })).toBe(2140.5)
+    expect(have({ kind: 'savings' })).toBe(18300)
+    expect(have({ kind: 'investments' })).toBe(24900)
+    expect(have({ kind: 'account', name: 'Cripto' })).toBe(0)
+    const poor = runwayBySource({ value: -50, savings: 0, investments: 0 }, null, F.value, T)
+    expect(fundProgress(st(amount(1000, { kind: 'available' })), poor, F)).toMatchObject({ have: 0, pct: 0, shortfall: 1000, covers: 0 })
+  })
+
+  it('a months target without a forecast: no target, no months («sem base»)', () => {
+    expect(fundProgress(st(months(6, { kind: 'savings' })), rows, null)).toEqual({ state: 'no-basis', have: 18300, months: 6 })
+    // an amount target still tracks; only the months it pays are unknown
+    expect(fundProgress(st(amount(9000, { kind: 'savings' })), rows, null)).toMatchObject({ state: 'tracking', reached: true, covers: null })
+  })
+
+  it('the usual month is not a basis for the fund (owner, 2026-12-18): it reads as no forecast', () => {
+    const usual = { value: 600, source: 'habitual' as const }
+    expect(fundBasis(usual)).toBeNull()
+    expect(fundBasis(F)).toBe(780.55)
+    expect(fundProgress(st(months(6, { kind: 'savings' })), rows, usual)).toEqual({ state: 'no-basis', have: 18300, months: 6 })
+    expect(fundProgress(st(amount(9000, { kind: 'savings' })), rows, usual)).toMatchObject({ covers: null })
+  })
+
+  it('the account is gone: «missing», no numbers', () => {
+    expect(fundProgress(st(amount(9000, { kind: 'account', name: 'Depósito antigo' }), true), rows, F)).toEqual({ state: 'missing', name: 'Depósito antigo' })
+  })
+
+  it('the row where it lives and the words for it', () => {
+    expect(fundSourceKey({ kind: 'account', name: 'Corretora' })).toBe('account|Corretora')
+    expect(rows.some((r) => r.key === fundSourceKey({ kind: 'investments' }))).toBe(true)
+    expect([fundWhere({ kind: 'available' }), fundWhere({ kind: 'savings' }), fundWhere({ kind: 'investments' }), fundWhere({ kind: 'account', name: 'Conta Poupança' })])
+      .toEqual(['no Disponível', 'em todas as poupanças', 'em todos os investimentos', 'na Conta Poupança'])
   })
 })

@@ -74,7 +74,7 @@ export function PageBody({ ws, meta, year, route, focus, go, notify, onEditSalar
           </div>
         )
         : sub === 'autonomia'
-          ? <AutonomyPage ws={ws} meta={meta} go={go} />
+          ? <AutonomyPage ws={ws} meta={meta} go={go} notify={notify} />
           : <NotYet section={sub} go={go} />
       break
     case 'receitas':

@@ -3,6 +3,7 @@
  * the auto guards (allow-list, CSP in the prod project, page errors) stay clean while navigating.
  * Pages run in both themes (forced through the per-device preference); axe contrast differs per theme.
  */
+import { API_URL } from '../fixtures/paths'
 import { expect, test } from '../fixtures/test'
 
 const PAGES: [hash: string, heading: RegExp][] = [
@@ -39,3 +40,23 @@ test('add-expense dialog passes the axe smoke check', async ({ page, workspace, 
   await page.waitForLoadState('networkidle')
   await axeCheck(page, 'dialog-adicionar')
 })
+
+/** Planear › Autonomia with an emergency fund (#182): the card with its bar and the «fundo» tag on a source, and its
+ *  dialog, in both themes. */
+for (const theme of ['light', 'dark'] as const) {
+  test(`#planear/autonomia with an emergency fund (${theme}), and its dialog, pass the axe smoke check`, async ({ page, request, workspace, axeCheck }) => {
+    const res = await request.put(`${API_URL}/api/w/${workspace.id}/emergency-fund`, { data: { target: { kind: 'months', value: 6 }, source: { kind: 'savings' } } })
+    expect(res.ok(), `set the emergency fund: HTTP ${res.status()}`).toBeTruthy()
+    await page.addInitScript((t) => localStorage.setItem('financial-tool:theme', t), theme)
+    await page.goto(`/?ws=${workspace.id}#planear/autonomia`)
+    const card = page.getByRole('region', { name: 'Fundo de emergência' })
+    await expect(card.getByRole('button', { name: 'Editar fundo' })).toBeVisible()
+    await expect(page.locator('.dash-autonomia__tag')).toHaveText('fundo')
+    await page.waitForLoadState('networkidle')
+    await expect(page.locator('[role=alert]')).toHaveCount(0)
+    await axeCheck(page, `planear-autonomia-fundo${theme === 'dark' ? '-dark' : ''}`)
+    await card.getByRole('button', { name: 'Editar fundo' }).click()
+    await expect(page.getByRole('dialog', { name: 'Editar fundo de emergência' })).toBeVisible()
+    await axeCheck(page, `dialog-fundo-emergencia${theme === 'dark' ? '-dark' : ''}`)
+  })
+}

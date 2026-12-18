@@ -6,7 +6,7 @@
  * The monthly expense every count of months uses is `expenseBasis` (ADR-0006, owner decision 5): the Sumário's
  * forecast monthly expense, and the usual month only when the forecast is missing.
  */
-import { fmt, MONTH_SHORT, type Accounts, type AnalyticsMonth, type Timeline, type TimelineRow } from './api'
+import { fmt, MONTH_SHORT, type Accounts, type AnalyticsMonth, type EmergencyFundState, type FundSource, type Timeline, type TimelineRow } from './api'
 import type { AvailableNow } from './overviewData'
 
 const ix = (y: number, m: number) => y * 12 + m - 1
@@ -258,6 +258,71 @@ export function runwayHistory(t: Timeline, acc: Accounts | null | undefined, bas
       const reserve = parts.reduce((s, p) => s + p.value, 0)
       return { year: r.year, month: r.month, reserve, months: reserve / basis }
     })
+}
+
+// ── the emergency fund (#182, fundo-emergencia.md §2) ──
+
+/**
+ * The monthly expense of the fund: the Sumário's forecast only (owner, 2026-12-18: the app drops the usual month; the
+ * other cards follow in a later issue). A basis from the usual month counts as none: a target in months is then «sem
+ * base» and no months are counted.
+ */
+export const fundBasis = (b: ExpenseBasis | null | undefined): number | null => (b && b.source === 'previsto' && b.value > 0 ? b.value : null)
+
+/** The key of the row of runwayBySource where the fund's money lives (the «fundo» tag on that row). */
+export const fundSourceKey = (s: FundSource) => (s.kind === 'account' ? `account|${s.name}` : s.kind)
+
+/** «no Disponível», «em todas as poupanças», «em todos os investimentos», «na Conta Poupança». */
+export function fundWhere(s: FundSource): string {
+  if (s.kind === 'available') return 'no Disponível'
+  if (s.kind === 'savings') return 'em todas as poupanças'
+  if (s.kind === 'account') return `na ${s.name}`
+  return 'em todos os investimentos'
+}
+
+export type FundProgress =
+  /** the fund's account is gone (deleted): no number, ask for another source */
+  | { state: 'missing'; name: string }
+  /** a target in months and no monthly expense to turn it into money */
+  | { state: 'no-basis'; have: number; months: number }
+  | {
+    state: 'tracking'; have: number; target: number
+    /** 0..1, the share of the target the source holds */
+    progress: number
+    /** whole percent, rounded down: never «100 %» before the target is reached */
+    pct: number
+    /** what is missing, ≥ 0 */
+    shortfall: number
+    /** the shortfall is at most half a cent */
+    reached: boolean
+    /** the months the source pays at the monthly expense (exact, shown with monthsDecimal); null without one */
+    covers: number | null
+  }
+
+/**
+ * The fund's progress (fundo-emergencia.md §2; ADR-0006 decision 2 and owner decisions 5, 8 and 10). Over the same rows
+ * as the crisis view (`runwayBySource`) and the forecast monthly expense (`expenseBasis` through `fundBasis`: never the
+ * usual month), so the two cards read together:
+ * - have: today's value of the source's row (the Disponível, an account, or a bucket's total); below 0 it counts as 0,
+ *   as in the crisis view; a source without a row (no money in that bucket) has 0;
+ * - target: the amount, or months × the monthly expense (it follows the forecast as it changes);
+ * - progress = min(1, have / target), shortfall = max(0, target − have), covers = have / monthly expense.
+ * Null without a fund. The fund is a lens: nothing is taken off the total, the sources or the net worth.
+ */
+export function fundProgress(state: EmergencyFundState | null | undefined, sources: SourceRunway[], expense: ExpenseBasis | null): FundProgress | null {
+  const basis = fundBasis(expense)
+  const fund = state?.fund
+  if (!fund) return null
+  if (state.missing && fund.source.kind === 'account') return { state: 'missing', name: fund.source.name }
+  const row = sources.find((r) => r.key === fundSourceKey(fund.source))
+  const have = Math.max(0, row?.value ?? 0)
+  const ok = basis != null && basis > 0
+  const target = fund.target.kind === 'amount' ? fund.target.value : ok ? fund.target.value * basis : null
+  if (target == null) return { state: 'no-basis', have, months: fund.target.value }
+  const shortfall = Math.max(0, target - have)
+  const reached = shortfall <= 0.005 + 1e-9 // half a cent, past the float noise of the subtraction
+  const progress = reached ? 1 : Math.min(1, have / target)
+  return { state: 'tracking', have, target, progress, pct: Math.floor(progress * 100), shortfall: reached ? 0 : shortfall, reached, covers: ok ? have / basis : null }
 }
 
 // ── the interval ──

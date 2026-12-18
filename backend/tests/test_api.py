@@ -738,3 +738,44 @@ def test_item_dates_through_the_api(client):
     assert client.post(f"/api/w/{wid}/income/other/item", json=oi | {"note": "MB WAY Ana"}).status_code == 200
     month = next(h for h in client.get(f"/api/w/{wid}/income/2026").json()["household"] if h["month"] == 11)
     assert month["items"][-1]["date"] == "2026-11-02"
+
+
+def test_emergency_fund_flow(client):
+    """#182: get, set, edit, remove and Desfazer through the same route in FastAPI and the router; the
+    account source follows a rename and is «missing» after a delete; errors never echo values."""
+    wid = _ws(client)
+    url = f"/api/w/{wid}/emergency-fund"
+    assert client.get(url).json() == {"fund": None, "missing": False}
+    r = client.put(url, json={"target": {"kind": "months", "value": 6}, "source": {"kind": "savings"}})
+    assert r.status_code == 200, r.text
+    assert r.json()["fund"] == {"target": {"kind": "months", "value": 6}, "source": {"kind": "savings"}} and r.json()["backup"]
+    assert client.get(f"/api/w/{wid}/meta").json()["workspace"]["settings"]["emergency_fund"]["source"] == {"kind": "savings"}
+    # validation: the code from the catalogue, never the value in the detail
+    for body in ({"target": {"kind": "months", "value": 61}, "source": {"kind": "savings"}},
+                 {"target": {"kind": "months", "value": 2.5}, "source": {"kind": "savings"}}):
+        r = client.put(url, json=body)
+        assert r.status_code == 400 and r.json()["code"] == "validation"
+        assert str(body["target"]["value"]) not in r.json()["detail"]
+    for body in ({"target": {"kind": "amount", "value": -1}, "source": {"kind": "savings"}},
+                 {"target": {"kind": "amount", "value": 9876.5}, "source": {"kind": "bank"}},
+                 {"target": {"kind": "weeks", "value": 3}, "source": {"kind": "savings"}}):
+        r = client.put(url, json=body)
+        assert r.status_code == 422 and r.json()["code"] == "validation" and "9876" not in r.text
+    r = client.put(url, json={"target": {"kind": "amount", "value": 100}, "source": {"kind": "account", "name": "Poupança"}})
+    assert r.status_code == 400 and r.json()["code"] == "not_found"  # accounts sheet not active
+    # an account source, renamed and then deleted
+    client.post(f"/api/w/{wid}/accounts/enable")
+    r = client.put(url, json={"target": {"kind": "amount", "value": 9000}, "source": {"kind": "account", "name": "XTB"}})
+    assert r.status_code == 200, r.text
+    assert client.put(f"/api/w/{wid}/accounts", json={"old": "XTB", "name": "Corretora"}).status_code == 200
+    assert client.get(url).json() == {"fund": {"target": {"kind": "amount", "value": 9000.0}, "source": {"kind": "account", "name": "Corretora"}}, "missing": False}
+    assert client.post(f"/api/w/{wid}/accounts/delete", json={"name": "Corretora"}).status_code == 200
+    assert client.get(url).json()["missing"] is True
+    client.post(f"/api/w/{wid}/undo")
+    assert client.get(url).json()["missing"] is False
+    # remove, then Desfazer brings it back
+    r = client.delete(url)
+    assert r.status_code == 200 and r.json()["fund"] is None
+    assert client.delete(url).json()["code"] == "not_found"
+    client.post(f"/api/w/{wid}/undo")
+    assert client.get(url).json()["fund"]["source"] == {"kind": "account", "name": "Corretora"}

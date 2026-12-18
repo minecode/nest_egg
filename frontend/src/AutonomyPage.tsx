@@ -1,13 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
-import { useId, useState } from 'react'
+import { useId, useState, useSyncExternalStore } from 'react'
 import { api, fmt, MONTH_SHORT, type Meta } from './api'
 import {
-  basisLine, expenseBasis, monthsDecimal, NO_BASIS, RANGE_FEW, RANGE_FLAT, RANGE_WHY, rangeText, reserveParts, runwayBySource, runwayHistory,
+  basisLine, expenseBasis, fundSourceKey, monthsDecimal, NO_BASIS, RANGE_FEW, RANGE_FLAT, RANGE_WHY, rangeText, reserveParts, runwayBySource, runwayHistory,
   runwayRange, untilShort, untilText, type SourceRunway,
 } from './autonomy'
 import { AXIS, CHART, type ChartTable } from './chartKit'
 import { ChartFrame, TableToggle } from './ChartFrame'
 import { DashCard, DashGrid, PagedList } from './DashGrid'
+import { FundCard } from './EmergencyFund'
 import { availableNow } from './overviewData'
 import { Button } from './primitives/Button'
 import { Skeleton } from './primitives/Feedback'
@@ -32,23 +33,43 @@ function Wait({ error, retry }: { error: unknown; retry: () => void }) {
   )
 }
 
+/** The compact density of the dashboard (dashboard.css: --breakpoint-h-compact, 760 px): media queries cannot read
+ *  tokens, so the value is repeated, as in the CSS. */
+const COMPACT = '(max-height: 759px)'
+function useCompact(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      const m = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(COMPACT) : null
+      m?.addEventListener('change', cb)
+      return () => m?.removeEventListener('change', cb)
+    },
+    () => typeof window !== 'undefined' && !!window.matchMedia?.(COMPACT).matches,
+    () => false,
+  )
+}
+
 /**
  * Planear › Autonomia (#181, painel.md §4.7; ADR-0006 decision 3): if all income stopped today, how long would each
  * source last? Read-only and on the no-scroll grid: the total (the same number as the overview's Autonomia card, with
  * its interval and the monthly expense it uses), its evolution over the last 12 months (a chart with its table), and
  * each source on its own (owner decision 7). Every number comes from autonomy.ts.
+ * The emergency fund (#182, fundo-emergencia.md, owner decisions of 2026-12-18) takes the chart's place under the total;
+ * the chart moves down the same column: three cards of 2 rows on the left.
  */
-export function AutonomyPage({ ws, meta, go }: { ws: string; meta: Meta; go: Go }) {
+export function AutonomyPage({ ws, meta, go, notify }: { ws: string; meta: Meta; go: Go; notify?: (message: string) => void }) {
   const timeline = useQuery({ queryKey: qk.timeline(ws), queryFn: () => api.timeline(ws) })
   const analytics = useQuery({ queryKey: qk.analytics(ws), queryFn: () => api.analytics(ws) })
   const accounts = useQuery({ queryKey: qk.accounts(ws), queryFn: () => api.accounts(ws) })
+  const fund = useQuery({ queryKey: qk.emergencyFund(ws), queryFn: () => api.emergencyFund(ws) })
   const t = timeline.data
   const a = analytics.data
   // without /accounts (an error), the Sumário's totals: the same fallback as the overview card
   const accReady = !!accounts.data || accounts.isError
   const ready = !!t && !!a && accReady
+  // a fund in one account needs /accounts: without it (an error) its balance is unknown, not 0 (#182 review)
+  const fundWantsAccounts = fund.data?.fund?.source.kind === 'account' && !accounts.data
   const error = timeline.error ?? analytics.error
-  const retry = () => { timeline.refetch(); analytics.refetch(); accounts.refetch() }
+  const retry = () => { timeline.refetch(); analytics.refetch(); accounts.refetch(); fund.refetch() }
 
   const today = meta.today
   const basis = ready ? expenseBasis(t.rows, a.months, today) : null
@@ -60,6 +81,7 @@ export function AutonomyPage({ ws, meta, go }: { ws: string; meta: Meta; go: Go 
   const range = ready && basis && reserve != null ? runwayRange(a.months, today, reserve, basis.value) : null
   const history = ready ? runwayHistory(t, acc, basis?.value ?? null) : []
   const byAccounts = !!acc?.enabled && acc.accounts.length > 0
+  const fundKey = fund.data?.fund && !fund.data.missing ? fundSourceKey(fund.data.fund.source) : null
 
   return (
     <DashGrid className="dash--autonomia">
@@ -75,14 +97,16 @@ export function AutonomyPage({ ws, meta, go }: { ws: string; meta: Meta; go: Go 
                 <p className="dash-range__text">
                   {!range ? <span className="dash-muted">{RANGE_FEW}</span>
                     : range.lo === range.hi ? <span className="dash-muted">{RANGE_FLAT}</span>
-                      : <>{rangeText(range.lo, range.hi)}<span className="dash-muted">{RANGE_WHY}</span></>}
+                      : <><b>{rangeText(range.lo, range.hi)}</b><span className="dash-muted dash-y1">{RANGE_WHY}</span></>}
                 </p>
-                <div className="dash-autonomia__notes">
-                  <p className="dash-autonomia__basis">{basisLine(basis)}, com o Disponível, as poupanças e os investimentos.</p>
-                  <p className="dash-muted">{SELL_NOTE}</p>
-                </div>
+                {/* the investments note moved to the sources' footer (owner decision 2, #182): it holds for both */}
+                <p className="dash-autonomia__basis">{basisLine(basis)}<span className="dash-y1">, com o Disponível, as poupanças e os investimentos</span>.</p>
               </>}
       </DashCard>
+
+      <FundCard ws={ws} state={fund.data} sources={sources ?? []} basis={basis} acc={acc} notify={notify}
+        wait={!ready || !fund.data || fundWantsAccounts
+          ? <Wait error={error ?? fund.error ?? (fundWantsAccounts ? accounts.error : null)} retry={retry} /> : null} />
 
       <HistoryCard ready={ready} error={error} retry={retry} history={history} />
 
@@ -94,8 +118,8 @@ export function AutonomyPage({ ws, meta, go }: { ws: string; meta: Meta; go: Go 
               <p className="dash-autonomia__head" aria-hidden>
                 <span>Origem</span><span>Valor</span><span>Dura</span><span>Acaba</span>
               </p>
-              <PagedList items={sources} keyOf={(s) => s.key} label="Quanto dura cada origem" render={(s) => <SourceRow s={s} />} />
-              <p className="dash-foot">{ALONE_NOTE}{!byAccounts && <> {NO_ACCOUNTS_NOTE}</>}</p>
+              <PagedList items={sources} keyOf={(s) => s.key} label="Quanto dura cada origem" render={(s) => <SourceRow s={s} fund={s.key === fundKey} />} />
+              <p className="dash-foot">{ALONE_NOTE} {SELL_NOTE}{!byAccounts && <> {NO_ACCOUNTS_NOTE}</>}</p>
             </>}
       </DashCard>
     </DashGrid>
@@ -103,11 +127,15 @@ export function AutonomyPage({ ws, meta, go }: { ws: string; meta: Meta; go: Go 
 }
 
 /** One source: its name, its value, its months and the month it runs out, in words (no colour alone). */
-function SourceRow({ s }: { s: SourceRunway }) {
+function SourceRow({ s, fund }: { s: SourceRunway; fund: boolean }) {
   const money = s.value < 0 ? fmt.eurSigned(s.value) : fmt.eur(s.value)
   return (
     <div className={`dash-row dash-autonomia__row dash-autonomia__row--${s.kind}`}>
-      <span className="dash-row__name">{s.label}</span>
+      <span className="dash-row__name">
+        <span className="dash-autonomia__label">{s.label}</span>
+        {/* where the emergency fund lives (#182): icon + word, so the two cards read together */}
+        {fund && <span className="dash-autonomia__tag"><Icon name="umbrella" size={16} />fundo</span>}
+      </span>
       <span className="dash-row__value">{money}</span>
       <span className="dash-autonomia__months">{s.months == null ? '—' : monthsDecimal(s.months)}</span>
       <span className="dash-autonomia__end">{s.until ? `até ${untilShort(s.until)}` : s.months == null ? '—' : 'sem reserva'}</span>
@@ -127,11 +155,21 @@ function HistoryCard({ ready, error, retry, history }: { ready: boolean; error: 
     rows: history.map((p) => ({ label: `${MONTH_SHORT[p.month - 1]} ${p.year}`, values: [monthsDecimal(p.months), p.reserve] })),
   }
   const has = history.length > 1
+  const compact = useCompact()
+  const first = history[0], last = history.at(-1)
   return (
     <DashCard className="dash-autonomia__history" title="Nos últimos 12 meses"
       actions={ready && has && <TableToggle shown={shown} onToggle={() => setShown((v) => !v)} controls={tableId} iconOnly />}>
       {!ready ? <Wait error={error} retry={retry} />
         : !has ? <p className="dash-empty">Ainda não há meses suficientes para mostrar a evolução.</p>
+          : compact && !shown && first && last ? <>
+            {/* compact (fundo-emergencia.md §1, owner decision 1): under 120 px of plot, a plain line without axes and its
+                two ends in words; the table stays behind the header's button */}
+            <div className="dash-autonomia__spark">
+              <Spark points={history.map((p) => p.months)} />
+              <p>De <b>{monthsDecimal(first.months)}</b> em {MONTH_SHORT[first.month - 1]} {first.year} para <b>{monthsDecimal(last.months)}</b> hoje.</p>
+            </div>
+          </>
           : <>
             <ChartFrame title={title} table={table} height="100%" tableShown={shown} tableId={tableId} className="dash-autonomia__chart">
               {/* while the table shows, the hidden plot is not drawn (a 0 × 0 container) */}
@@ -154,8 +192,20 @@ function HistoryCard({ ready, error, retry, history }: { ready: boolean; error: 
                 </R.ResponsiveContainer>
               )}
             </ChartFrame>
-            <p className="dash-foot">{HISTORY_NOTE}</p>
+            <p className="dash-foot dash-y1">{HISTORY_NOTE}</p>
           </>}
     </DashCard>
+  )
+}
+
+/** A plain line of the points (no axes, no Recharts): decorative, the words next to it and the table say the values. */
+function Spark({ points }: { points: number[] }) {
+  const max = Math.max(...points, 0) || 1
+  const step = points.length > 1 ? 100 / (points.length - 1) : 0
+  const d = points.map((v, i) => `${(i * step).toFixed(2)},${(40 - (v / max) * 36 - 2).toFixed(2)}`).join(' ')
+  return (
+    <svg className="dash-autonomia__sparkline" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden focusable="false">
+      <polyline points={d} vectorEffect="non-scaling-stroke" />
+    </svg>
   )
 }

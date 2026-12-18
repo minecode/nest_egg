@@ -30,6 +30,8 @@ export const ICON_PATHS = {
   arrowDown: 'M12 5v14m0 0 6-6m-6 6-6-6',
   equal: 'M5 9h14M5 15h14',
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13v4l3 2',
+  // Planear › Autonomia, the emergency fund (#182): an umbrella, «for the unexpected»
+  umbrella: 'M3 12a9 9 0 0 1 18 0zm9 0v6a2 2 0 0 0 4 0M12 3V2',
   table: 'M5.5 5h13a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3.5 10h17M3.5 14.5h17M10 5v14',
   // states (Notice, Badge, Toast, Field error): never colour alone
   check: 'm5 12 5 5L20 7',

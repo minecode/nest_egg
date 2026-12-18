@@ -17,6 +17,7 @@
 > 10. **Na vista de crise os meses têm uma casa decimal** (abaixo de 1: «menos de 1 mês»; a data sai dos meses exatos), para as linhas somarem ao total; o cartão da Visão geral fica em meses inteiros. Substitui os `⌊…⌋` da decisão 3.
 > 11. **A evolução dos 12 meses** divide o dinheiro de cada mês pela base de hoje (o Sumário já não guarda a previsão dos meses passados).
 > 12. **Na página Autonomia, o fundo de emergência (#182) fica no lugar do gráfico**; o designer mostra a disposição antes de implementar.
+> 13. **Só a despesa prevista; o mês habitual deixa de existir** (2026-12-18, #211). Sem previsão, a Autonomia, a vista de crise, o cartão Despesas mensais, a previsão do Disponível e o fundo de emergência mostram «Sem previsão» (sem outra estimativa). As categorias têm a sua previsão com a regra do Sumário (média dos 12 meses anteriores, zeros e extraordinárias incluídos). O intervalo da Autonomia continua a vir da variação do histórico. Substitui o «mês habitual como plano B» das decisões 5 e 8. Na #182, a meta em meses sem previsão fica «por calcular»; a forma guardada é a do bloco acima (`value` nos dois tipos; origens `available` / `savings` / `investments` / `account`), meses de 1 a 60.
 
 ## Contexto
 - Uma despesa é um termo da fórmula da célula do mês: `=SUM(12,30+N("nota"))` (`workbook_ops._item`, `_write_items`, `parsing.formula_items`). Não tem identificador estável: é identificada por (folha, categoria, mês, índice) e protegida pelo `expected` (valor atual).
@@ -67,8 +68,8 @@ Regras:
 ### Decisão
 **`_app`**, um só fundo:
 ```json
-{"target": {"kind": "amount", "value": 9000} | {"kind": "months", "months": 6},
- "source": {"kind": "available"} | {"kind": "bucket", "bucket": "Poupança" | "Investimento"} | {"kind": "account", "name": "…"}}
+{"target": {"kind": "amount", "value": 9000} | {"kind": "months", "value": 6},
+ "source": {"kind": "available"} | {"kind": "savings"} | {"kind": "investments"} | {"kind": "account", "name": "…"}}
 ```
 - `app_settings.KEYS` ganha `emergency_fund`, com `_clean` a validar a forma (valores finitos e positivos, meses inteiros entre 1 e 60, `kind` conhecidos); inválido → `null`, sem erro.
 - Rotas `GET`/`PUT`/`DELETE /api/w/{ws_id}/emergency-fund`, cada uma um commit. Mudar o nome a uma conta (`engine.update_account`) atualiza `source.name` na mesma transação, como já faz com as cores; apagar a conta deixa o fundo com a origem em falta («escolhe outra origem»).

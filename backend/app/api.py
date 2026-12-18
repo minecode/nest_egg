@@ -602,6 +602,38 @@ def remove_person(ws_id: str, body: PersonIn):
     return _done(ws_id, wb(ws_id).remove_person(body.name))
 
 
+# ------------------------------------------------------------------ emergency fund (#182)
+
+class FundTarget(BaseModel):
+    kind: Literal["amount", "months"]
+    value: float = Field(gt=0, le=1e12)  # months: a whole number from 1 to 60 (checked by the engine)
+
+
+class FundSource(BaseModel):
+    kind: Literal["available", "savings", "investments", "account"]
+    name: str | None = Field(default=None, max_length=200)  # the account, when kind is 'account'
+
+
+class EmergencyFundIn(BaseModel):
+    target: FundTarget
+    source: FundSource
+
+
+@router.get("/api/w/{ws_id}/emergency-fund")
+def get_emergency_fund(ws_id: str):
+    return wb(ws_id).emergency_fund()
+
+
+@router.put("/api/w/{ws_id}/emergency-fund")
+def put_emergency_fund(ws_id: str, body: EmergencyFundIn):
+    return _done(ws_id, wb(ws_id).set_emergency_fund(body.model_dump(exclude_none=True)))
+
+
+@router.delete("/api/w/{ws_id}/emergency-fund")
+def delete_emergency_fund(ws_id: str):
+    return _done(ws_id, wb(ws_id).remove_emergency_fund())
+
+
 # ------------------------------------------------------------------ accounts
 
 @router.get("/api/w/{ws_id}/accounts")
