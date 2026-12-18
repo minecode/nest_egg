@@ -262,7 +262,7 @@
 
   /* the side panel is open: the page under the header reserves its width (plus the gap), so nothing
      focusable hides under it (WCAG 2.4.11); the header itself does not move */
-  .shell[data-panel-open] :is(.page-sections, .storage-notice) {
+  .shell:is([data-panel-open], :has(.ui-side-panel)) :is(.page-sections, .storage-notice) {
     margin-inline-end: calc(min(var(--size-side-panel), 38vw) + var(--space-4));
   }
 

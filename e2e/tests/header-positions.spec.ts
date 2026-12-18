@@ -86,6 +86,9 @@ function routes(page: Page) {
   const add = (label: string, click: () => Promise<void>) => list.push([label, click])
   add('Visão geral', () => nav('Visão geral').click())
   for (const s of ['Ano', 'Análise', 'Geral']) add(`Visão geral › ${s}`, () => sections('Visão geral', s).click())
+  // the detail page of the net worth (#197): «‹ Voltar» starts the left zone at the same x
+  add('Evolução do património', () => page.getByRole('main').getByRole('link', { name: 'Ver evolução' }).click())
+  add('‹ Visão geral', () => page.locator('.page-back').click())
   add('Despesas', () => nav('Despesas').click())
   for (const s of ['Por categoria', 'Mês a mês']) add(`Despesas › ${s}`, () => sections('Despesas', s).click())
   add('Receitas', () => nav('Receitas').click())

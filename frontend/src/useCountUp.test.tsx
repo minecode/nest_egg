@@ -8,8 +8,8 @@ import { useCountUp } from './useCountUp'
 const fmt = (n: number) => `${Math.round(n)} €`
 const DURATION = 400
 
-function Amount({ value, resetKey }: { value: number; resetKey?: unknown }) {
-  const ref = useCountUp<HTMLSpanElement>(value, { format: fmt, resetKey, duration: DURATION })
+function Amount({ value, resetKey, countChanges }: { value: number; resetKey?: unknown; countChanges?: boolean }) {
+  const ref = useCountUp<HTMLSpanElement>(value, { format: fmt, resetKey, duration: DURATION, countChanges })
   return <span data-testid="amount" ref={ref} tabIndex={-1} />
 }
 
@@ -61,6 +61,19 @@ describe('useCountUp', () => {
     expect(Number.parseInt(shown()!)).toBeGreaterThan(1000)
     advance(DURATION)
     expect(shown()).toBe('1200 €')
+  })
+
+  it('countChanges off (dashboard, painel.md §6.2): counts on load, but a re-read swaps the value at once', () => {
+    const { rerender } = render(<Amount value={1000} resetKey="p" countChanges={false} />)
+    expect(shown()).toBe('0 €')
+    advance(DURATION * 2)
+    expect(shown()).toBe('1000 €')
+    rerender(<Amount value={1200} resetKey="p" countChanges={false} />)
+    expect(shown()).toBe('1200 €')
+    expect(busy()).toBeNull()
+    // a new period still counts from 0
+    rerender(<Amount value={900} resetKey="q" countChanges={false} />)
+    expect(shown()).toBe('0 €')
   })
 
   it('a change mid-count continues from the intermediate number, without jumping back to 0', () => {

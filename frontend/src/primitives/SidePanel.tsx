@@ -2,6 +2,13 @@ import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react
 import { IconButton } from './Button'
 
 /** A modal dialog or an open popover handles its own Esc. */
+/** Fired when a side panel opens: there is one at a time, so any other closes (painel.md §5.1: «abrir
+ *  outro bloco» swaps the panel). */
+export const OPEN_EVENT = 'ui-side-panel-open'
+/** Fired when a side panel has closed (after it left the DOM): pages that react to a panel (DashGrid) listen
+ *  to both, so they do nothing while no panel is open. */
+export const CLOSE_EVENT = 'ui-side-panel-close'
+
 const otherLayerOpen = () =>
   !!document.querySelector('dialog[open]') || !!document.activeElement?.closest('[popover]')
 
@@ -17,6 +24,8 @@ const otherLayerOpen = () =>
  *   before <main>), so Tab goes opener → … → the panel → the page; Shift+Tab goes back the same way.
  * - It scrolls inside; it slides in from the right with full motion, and only appears when reduced
  *   (components.css).
+ * - One at a time: opening a panel closes any other one (its `onClose`), wherever it lives (the app's
+ *   «Por completar», a page's own panel).
  * Mounted while open (`{open && <SidePanel …/>}`), like `Modal`.
  */
 export function SidePanel({ id: givenId, title, description, onClose, returnFocus, children, className }: {
@@ -54,9 +63,22 @@ export function SidePanel({ id: givenId, title, description, onClose, returnFocu
       const lost = !active || active === document.body || (panel?.contains(active) ?? false)
       if (!lost) return
       const back = returnRef.current?.() ?? (before?.isConnected ? before : null)
+      // a dashboard makes the controls under the panel inert while it is open (DashGrid, per element): the
+      // opener may be one of them, so lift it first, or it could not take the focus back
+      if (back?.hasAttribute('inert')) back.removeAttribute('inert')
       back?.focus({ preventScroll: true })
     }
   }, [])
+
+  useEffect(() => {
+    const onOpen = (e: Event) => { if ((e as CustomEvent<string>).detail !== id) onCloseRef.current() }
+    window.addEventListener(OPEN_EVENT, onOpen)
+    window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: id }))
+    return () => {
+      window.removeEventListener(OPEN_EVENT, onOpen)
+      window.dispatchEvent(new CustomEvent(CLOSE_EVENT, { detail: id }))
+    }
+  }, [id])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

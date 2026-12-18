@@ -25,7 +25,8 @@ export function ProjectionPicker({ ws, t, onSettings }: { ws: string; t: Timelin
       <label className="check-inline">Projetar até
         <select value={until ?? ''} disabled={save.isPending} aria-label="Projetar até"
           onChange={(e) => save.mutate({ ...t.projection, until: e.target.value ? Number(e.target.value) : null })}>
-          <option value="">fim da folha{end ? ` (${end})` : ''}</option>
+          {/* no sheet jargon: the end of the file's own projection, as a month («dez 2027», after «Projetar até») */}
+          <option value="">{t.sheet_end ? `${MONTH_SHORT[t.sheet_end.month - 1]} ${t.sheet_end.year}` : 'sem projeção da app'}</option>
           {options.map((y) => <option key={y} value={y}>{y}</option>)}
         </select>
       </label>

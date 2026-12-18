@@ -39,7 +39,8 @@ test('page and section links: <nav>, aria-current, the hash follows', async ({ p
 })
 
 test("a chart's values as a table, from the keyboard", async ({ page, workspace }) => {
-  await page.goto(`/?ws=${workspace.id}#dashboard`)
+  // the net worth chart lives on its detail page since #197 (Visão geral › Geral has no chart frame)
+  await page.goto(`/?ws=${workspace.id}#dashboard/patrimonio`)
   const chart = page.getByRole('figure', { name: 'Evolução do património' })
   await expect(chart.locator('.recharts-surface')).toBeVisible()
   const toggle = chart.getByRole('button', { name: 'Ver como tabela' })
@@ -161,7 +162,12 @@ test('built app: boot JS under budget, Recharts only with a chart', async ({ pag
   expect(total).toBeLessThan(BUDGET)
   expect([...served.keys()].filter((p) => /\/recharts-/.test(p))).toEqual([])
 
+  // Visão geral › Geral draws its small line in SVG (#197): still no Recharts; the detail page brings it
   await page.getByRole('navigation', { name: 'Páginas' }).getByRole('link', { name: 'Visão geral' }).click()
+  await expect(page.getByRole('region', { name: 'Património' }).getByRole('img')).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  expect([...served.keys()].filter((p) => /\/recharts-/.test(p))).toEqual([])
+  await page.getByRole('region', { name: 'Património' }).getByRole('link', { name: 'Ver evolução' }).click()
   await expect(page.getByRole('main').locator('.recharts-surface').first()).toBeVisible()
   expect([...served.keys()].some((p) => /recharts-/.test(p))).toBe(true)
 })

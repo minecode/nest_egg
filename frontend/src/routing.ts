@@ -39,6 +39,14 @@ export const TITLES: Record<Page, [string, string]> = {
   definicoes: ['Definições', 'Categorias, contas, pessoas, IRS, projeção e aparência.'],
   extrato: ['Importar extrato', 'Lê o PDF do banco, compara-o com a folha e lança o que falta.'],
 }
+/** Detail pages that belong to a page (painel.md §5.1): their own address under the page, «‹ Visão geral»
+ *  before the h1, no sections, no main action; they scroll (the main pages do not). */
+export const DETAILS: Partial<Record<Page, Record<string, string>>> = {
+  dashboard: { patrimonio: 'Evolução do património' },
+}
+/** The title of a detail page, or undefined for a main page or section. */
+export const detailTitle = (page: Page, sub: string): string | undefined => DETAILS[page]?.[sub]
+
 /** The add button in the page header: an explicit label, and the kinds its dialog offers (the first is
  *  chosen). Nothing on the other pages (barra-topo.md §1). */
 const ADD_ACTION: Partial<Record<Page, { label: string; kinds: Kind[] }>> = {
@@ -51,10 +59,17 @@ const ADD_ACTION: Partial<Record<Page, { label: string; kinds: Kind[] }>> = {
 export const ADD_LABELS = [...new Set(Object.values(ADD_ACTION).map((a) => a.label))]
 /** The add action of a page and section: none in IRS. */
 export const addActionFor = (page: Page, sub: string) =>
-  page === 'receitas' && sub === 'irs' ? undefined : ADD_ACTION[page]
+  (page === 'receitas' && sub === 'irs') || detailTitle(page, sub) ? undefined : ADD_ACTION[page]
 
-/** The «Voltar a …» link of the statement page, by the page it was opened from. */
+/** The back link of a detail page (the statement import, «Evolução do património»), by the page it goes
+ *  back to. Visible: «‹ Visão geral» (owner decision 2026-12-18, painel.md copy table); its accessible name
+ *  says what it does and contains the visible text (WCAG 2.5.3): «Voltar à Visão geral». */
 export const BACK_LABEL: Record<Page, string> = {
+  dashboard: 'Visão geral', despesas: 'Despesas', receitas: 'Receitas',
+  contas: 'Contas', planear: 'Planear', definicoes: 'Definições',
+  extrato: 'Visão geral',
+}
+export const BACK_NAME: Record<Page, string> = {
   dashboard: 'Voltar à Visão geral', despesas: 'Voltar a Despesas', receitas: 'Voltar a Receitas',
   contas: 'Voltar a Contas', planear: 'Voltar a Planear', definicoes: 'Voltar a Definições',
   extrato: 'Voltar à Visão geral',
@@ -78,7 +93,8 @@ export const subsFor = (page: Page, salaryMode: 'bruto' | 'liquido' | undefined)
 /** Route of a location hash ('#receitas/irs'), including the redirects of old links. */
 export function parseHash(hash: string): Route {
   const [p, s] = hash.replace(/^#/, '').split('/')
-  if (p === 'patrimonio') return { page: 'dashboard', sub: 'geral' }
+  // the MVP's net worth page: its chart now lives in the detail page «Evolução do património» (#197)
+  if (p === 'patrimonio') return { page: 'dashboard', sub: 'patrimonio' }
   if (p === 'dashboard' && s === 'resumo') return { page: 'dashboard', sub: 'geral' }
   if (p === 'vencimentos') return { page: 'receitas', sub: 'vencimentos' }
   // #173: the goals live in Planear; the statement import was briefly a Despesas section
@@ -86,6 +102,7 @@ export function parseHash(hash: string): Route {
   if (p === 'objetivos') return { page: 'planear', sub: 'objetivos' }
   const page = PAGES.includes(p as Page) ? p as Page : 'dashboard'
   const subs = SUBS[page]
+  if (s && detailTitle(page, s)) return { page, sub: s }
   return { page, sub: subs ? (subs.some(([k]) => k === s) ? s : subs[0][0]) : '' }
 }
 

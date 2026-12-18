@@ -4,7 +4,8 @@ import { api, fmt, MONTH_SHORT, type Goal, type GoalMetric, type TimelineRow } f
 import { qk } from './queryKeys'
 import { GoalPlanChart } from './charts'
 import { goalField, goalPlan, type GoalPlan } from './goalPlan'
-import { goalBadge, goalDateLabel, months, verdict, ymLabel } from './goalText'
+import { GOAL_STATE_BADGE, goalDateLabel, goalState, months, verdict, ymLabel } from './goalText'
+import { Badge } from './primitives/Feedback'
 import { useConfirm } from './primitives/confirmContext'
 import { ErrorText, Field, Segmented } from './ui'
 
@@ -35,7 +36,7 @@ export function GoalsPanel({ ws, goals, rows, today }: { ws: string; goals: Goal
         <div className="goals">
           {goals.map((g) => {
             const p = plans.get(g.row)!
-            const st = goalBadge(g, p)
+            const st = goalState(g, p)
             const v = verdict(g, p)
             if (editing === g.row) return (
               <div className="goal editing" key={g.row}>
@@ -47,7 +48,7 @@ export function GoalsPanel({ ws, goals, rows, today }: { ws: string; goals: Goal
                 onClick={() => setOpen(g.row)} onKeyDown={(e) => e.key === 'Enter' && setOpen(g.row)}>
                 <div className="goal-top">
                   <b>{g.name}</b>
-                  <span className={`badge ${st.cls}`}>{st.icon} {st.label}</span>
+                  <Badge {...GOAL_STATE_BADGE[st]}>{st}</Badge>
                 </div>
                 <div className="goal-amount">
                   <span className="now">{fmt.eur(p.current)}</span>
@@ -86,7 +87,7 @@ function GoalDetail({ g, p, rows, today }: { g: Goal; p: GoalPlan; rows: Timelin
           <h2>{g.name}</h2>
           <p className="hint">{fmt.eur(g.value)} de {g.metric_label.toLowerCase()} até {goalDateLabel(g)}.</p>
         </div>
-        {(() => { const b = goalBadge(g, p); return <span className={`badge ${b.cls}`}>{b.icon} {b.label}</span> })()}
+        {(() => { const st = goalState(g, p); return <Badge {...GOAL_STATE_BADGE[st]}>{st}</Badge> })()}
       </div>
       <div className="goal-figures">
         <div><span className="k">Hoje</span><b>{fmt.eur(p.current)}</b><small>{fmt.pct(g.progress)} do objetivo</small></div>
