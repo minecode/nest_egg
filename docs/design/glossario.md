@@ -12,6 +12,10 @@
 ---
 
 
+> **Decisões do dono do produto (2026-12-18)**: prevalecem sobre as propostas abaixo:
+> - **«fundo de emergência»** passa a ter entrada própria (#182, `redesign/painel/fundo-emergencia.md` §7): a reserva para imprevistos que escolhes acompanhar, com uma meta em valor ou em meses de despesa. Continua a não ser o nome da secção Autonomia.
+> - **«meta»** fica para a meta do fundo de emergência, para não se confundir com os Objetivos.
+
 > **Decisões do dono do produto (2026-12-16)** — prevalecem sobre as propostas abaixo:
 > - **Saldo do mês/ano = receitas − despesas.** Em todo o lado (gráficos, tabelas, dicas) chama-se **«Saldo»**, nunca «Balanço». O «saldo» de uma conta continua a ser o dinheiro que lá está; o contexto distingue os dois.
 > - O KPI **«Poupado em {ano}»** pode ficar como título de destaque.
@@ -80,6 +84,7 @@ Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o
 | Outras receitas | **outras receitas** | linha "Outras receitas" da folha | Tudo o que entra além dos vencimentos (vendas, reembolsos, juros…). | — |
 | Evento no gráfico | **acontecimento** | evento, coluna Eventos do Sumário | Um marco que queres ver nos gráficos (ex.: "Carro novo"). | — |
 | Objetivo | **objetivo** | meta (aceitável), métrica | — | — |
+| Reserva para imprevistos que a app acompanha | **fundo de emergência** | reserva, almofada, colchão | A reserva para imprevistos que escolhes acompanhar, com uma meta em valor ou em meses de despesa. O dinheiro fica onde está. | Dica |
 | Métrica do objetivo | **o que queres acompanhar** (património, poupança…) | métrica | — | — |
 | Previsão / projeção | **previsão** (meses futuros); **projeção** só no gráfico de longo prazo | projeção da folha, extrapolação, fim da folha | Uma estimativa feita a partir dos últimos 12 meses. | Dica |
 | Fim dos dados registados (`sheet_end`) | **até onde vão os teus dados** | fim da folha, última linha do Sumário | — | — |

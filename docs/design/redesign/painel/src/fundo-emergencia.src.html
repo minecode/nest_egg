@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="pt-PT" data-theme="light" data-size="1280">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planear › Autonomia: fundo de emergência (#182)</title>
+<!-- Source of fundo-emergencia.html. Build: python3 src/build_cartao.py (inlines tokens.css and the font). Synthetic values only. -->
+<style>
+@font-face { font-family: "Plus Jakarta Sans"; font-weight: 400 800; font-display: block; src: url(data:font/woff2;base64,/*FONT*/) format("woff2"); }
+/*TOKENS*/
+
+/* ── mockup page (not product) ── */
+* { box-sizing: border-box; }
+body { margin: 0; padding: var(--space-6) var(--space-7) var(--space-9); background: var(--color-bg); color: var(--color-text); font: 400 var(--text-body-size)/1.45 var(--font-body); }
+.doc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-block-end: var(--space-6); }
+.doc-bar h1 { margin: 0 var(--space-4) 0 0; font-size: var(--text-h2-size); font-weight: 800; }
+.doc-bar button { min-block-size: var(--size-control-sm); padding: 0 var(--space-4); border: 1px solid var(--color-border-strong); border-radius: var(--radius-pill); background: var(--color-surface); color: var(--color-text); font: 700 var(--text-sm-size) var(--font-body); cursor: pointer; }
+.doc-bar button[aria-pressed=true] { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); }
+:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
+.doc-note { color: var(--color-text-muted); font-size: var(--text-sm-size); margin: 0; }
+.group { margin-block-end: var(--space-8); }
+.group > h2 { margin: 0 0 var(--space-1); font-size: var(--text-h2-size); font-weight: 800; }
+.group > p { margin: 0 0 var(--space-4); max-inline-size: 110ch; color: var(--color-text-muted); font-size: var(--text-sm-size); }
+.states { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-6); }
+.state > h3 { margin: 0 0 var(--space-2); font-size: var(--text-sm-size); font-weight: 700; color: var(--color-text-muted); }
+
+/* ── the 12 × 6 grid, cell sizes measured on the app ── */
+:root { --col: 90.33px; --gap: 12px; --row: 68px; --dash-pad: 16px; --vh: 6.5px; }
+[data-size="1920"] { --col: 140px; --gap: 16px; --row: 121.33px; --dash-pad: 20px; --vh: 9.6px; }
+.page { display: grid; grid-template-columns: repeat(12, var(--col)); grid-template-rows: repeat(6, var(--row)); gap: var(--gap); padding: var(--gap); border-radius: var(--radius-card); outline: 1px dashed var(--color-border-strong); inline-size: max-content; }
+.card {
+  --cs: 6; --rs: 2; inline-size: calc(var(--cs) * var(--col) + (var(--cs) - 1) * var(--gap)); block-size: calc(var(--rs) * var(--row) + (var(--rs) - 1) * var(--gap));
+  container-type: size; overflow: hidden; display: flex; flex-direction: column; padding: var(--dash-pad);
+  border-radius: var(--radius-card); background: var(--color-surface); box-shadow: var(--shadow-1); color: var(--color-text);
+  font-size: clamp(14px, calc(var(--vh) * 1.55), 17px);
+}
+.page .card { inline-size: auto; block-size: auto; grid-column: var(--c); grid-row: var(--r); }
+.card__head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-block-size: var(--space-7); margin-block-end: var(--space-2); }
+.card__title { margin: 0; font-weight: 800; font-size: clamp(15px, calc(var(--vh) * 1.9), 20px); letter-spacing: -.01em; white-space: nowrap; }
+.label-up { margin: 0; color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.card__body { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.card__body > p { margin: 0; }
+.ico { flex: none; inline-size: 18px; block-size: 18px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: var(--icon-cap); stroke-linejoin: var(--icon-join); }
+.ico--16 { inline-size: 16px; block-size: 16px; }
+.num { margin: 0; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.num--hero-sm { font-size: clamp(30px, min(calc(var(--vh) * 7.4), 22cqh, 13cqw), 88px); }
+.num--kpi { font-size: clamp(22px, min(calc(var(--vh) * 4.4), 19cqh, 12cqw), 56px); }
+.muted { color: var(--color-text-muted); }
+.sm { font-size: var(--text-sm-size); line-height: 1.3; }
+.xs { font-size: var(--text-xs-size); line-height: 1.3; }
+.b { font-weight: 700; }
+.nowrap { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-size="1280"] .y1 { display: none; } [data-size="1920"] .y0 { display: none; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-block-size: var(--size-control-sm); padding: 0 var(--space-4); border: 1px solid transparent; border-radius: var(--radius-pill); font: 700 var(--text-sm-size) var(--font-body); white-space: nowrap; cursor: pointer; text-decoration: none; }
+.btn--primary { background: var(--color-primary); color: var(--color-on-primary); }
+.btn--secondary { background: var(--color-surface); color: var(--color-text); border-color: var(--color-border-strong); }
+.btn--ghost { background: none; color: var(--color-link); padding: 0 var(--space-2); }
+.btn--danger { background: none; color: var(--color-negative); border-color: var(--color-negative); }
+.more { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-link); font-weight: 700; font-size: var(--text-sm-size); text-decoration: none; }
+.icon-btn { display: grid; place-items: center; inline-size: 28px; block-size: 28px; padding: 0; border: 1px solid var(--color-border); border-radius: var(--radius-cell); background: var(--color-surface); color: var(--color-text-muted); }
+
+/* total */
+.kpi-row { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; }
+.tot .card__body { gap: 2px; }
+/* sources */
+.src-head, .src-row { display: grid; grid-template-columns: minmax(0, 1fr) 7.5em 6.5em 6.5em; gap: var(--space-3); align-items: center; font-variant-numeric: tabular-nums; }
+.src-head { color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 700; border-block-end: 1px solid var(--color-border-strong); padding-block-end: 2px; }
+.src-row { min-block-size: 32px; border-block-end: 1px solid var(--color-border); font-size: var(--text-sm-size); }
+[data-size="1920"] .src-row { min-block-size: 40px; }
+.src-row > :nth-child(n+2), .src-head > :nth-child(n+2) { text-align: end; white-space: nowrap; }
+.src-row--sub > :first-child { padding-inline-start: var(--space-4); }
+.src-row--total { font-weight: 700; }
+.src-row .end { color: var(--color-text-muted); }
+.foot { margin-block-start: auto !important; color: var(--color-text-muted); font-size: var(--text-sm-size); line-height: 1.3; }
+.tag { display: inline-flex; align-items: center; gap: 2px; margin-inline-start: var(--space-2); padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--color-primary-soft); color: var(--color-text); font-size: var(--text-xs-size); font-weight: 700; }
+/* history */
+.spark { flex: 1; min-block-size: 0; display: flex; align-items: center; gap: var(--space-4); }
+.spark svg { flex: 1 1 0; min-inline-size: 0; block-size: 100%; min-block-size: 0; overflow: visible; }
+.spark polyline, .chart polyline { fill: none; stroke: var(--color-chart-line); stroke-width: 2; stroke-linejoin: round; }
+.spark circle, .chart circle { fill: var(--color-chart-line); stroke: var(--color-surface); stroke-width: 2; }
+.chart { flex: 1; min-block-size: 0; }
+.chart svg { inline-size: 100%; block-size: 100%; overflow: visible; }
+.chart line { stroke: var(--color-chart-grid); }
+.chart text { fill: var(--color-text-muted); font-size: 12px; font-family: var(--font-body); }
+
+/* ── the fund card ── */
+.fund .card__body { gap: var(--space-1); }
+.fund__top { display: flex; align-items: baseline; gap: var(--space-2); min-inline-size: 0; }
+.fund__top .of { color: var(--color-text-muted); font-size: var(--text-sm-size); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fund__pct { margin-inline-start: auto; font-size: var(--text-sm-size); font-weight: 800; white-space: nowrap; display: inline-flex; align-items: center; gap: var(--space-1); }
+.fund__pct .ico { color: var(--color-positive); }
+.meter { position: relative; flex: none; block-size: 10px; border-radius: var(--radius-pill); background: var(--color-surface-sunken); overflow: hidden; }
+.meter > span { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: var(--radius-pill); background: var(--color-primary); }
+.meter--empty { background: none; border: 1px dashed var(--color-border-strong); }
+.fund__line { margin: 0; display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm-size); line-height: 1.3; min-block-size: 1.3em; white-space: nowrap; overflow: hidden; }
+.fund__line .ico { color: var(--color-text-muted); }
+.fund__line--warn .ico { color: var(--color-warning); }
+.fund__line .sep { color: var(--color-text-muted); }
+.fund__empty { flex: 1; display: flex; align-items: center; gap: var(--space-4); }
+.fund__empty-ico { flex: none; display: grid; place-items: center; inline-size: 48px; block-size: 48px; border-radius: 50%; background: var(--color-primary-soft); color: var(--color-primary); }
+.fund__empty-ico .ico { inline-size: 24px; block-size: 24px; }
+.fund__empty-text { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); min-inline-size: 0; }
+.fund__empty-text p { margin: 0; }
+
+/* ── dialog (static mock of the primitives' Dialog) ── */
+.dlg-wrap { position: relative; inline-size: 600px; block-size: 590px; display: grid; place-items: center; border-radius: var(--radius-card); background: var(--color-scrim); }
+.dlg { inline-size: 35em; max-inline-size: calc(100% - 32px); block-size: 528px; display: flex; flex-direction: column; border-radius: var(--radius-dialog); background: var(--color-surface-raised); box-shadow: var(--shadow-3); color: var(--color-text); }
+.dlg--sm { block-size: auto; inline-size: 28em; }
+.dlg__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-6) var(--space-6) var(--space-2); }
+.dlg__head h4 { margin: 0; font-size: var(--text-h2-size); font-weight: 800; }
+.dlg__head p { margin: var(--space-1) 0 0; color: var(--color-text-muted); font-size: var(--text-sm-size); }
+.dlg__body { flex: 1; display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-3) var(--space-6); overflow: auto; }
+.dlg__foot { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-6) var(--space-6); }
+.dlg__foot .spacer { flex: 1; }
+.field { display: flex; flex-direction: column; gap: var(--space-2); }
+.field > label, .field > .lbl { font-size: var(--text-sm-size); font-weight: 700; }
+.hint { margin: 0; min-block-size: 2.6em; color: var(--color-text-muted); font-size: var(--text-sm-size); line-height: 1.3; font-variant-numeric: tabular-nums; }
+.err { margin: 0; display: flex; gap: var(--space-2); color: var(--color-negative); font-size: var(--text-sm-size); font-weight: 700; min-block-size: 1.3em; }
+.seg { display: inline-flex; padding: 3px; border-radius: var(--radius-pill); background: var(--color-surface-sunken); gap: 2px; align-self: flex-start; }
+.seg span { padding: var(--space-1) var(--space-4); border-radius: var(--radius-pill); font-size: var(--text-sm-size); font-weight: 700; color: var(--color-text-muted); }
+.seg span[aria-checked=true] { background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-1); }
+.input { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--size-control); padding: 0 var(--space-4); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); background: var(--color-surface); font-variant-numeric: tabular-nums; }
+.input--num { inline-size: 12em; justify-content: space-between; }
+.input--err { border-color: var(--color-negative); border-width: 2px; }
+.input .sfx { color: var(--color-text-muted); }
+.input .chev { margin-inline-start: auto; color: var(--color-text-muted); }
+.list { margin: 0; padding: var(--space-2) 0; border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); background: var(--color-surface-raised); box-shadow: var(--shadow-2); font-size: var(--text-sm-size); list-style: none; inline-size: 26em; }
+.list .grp { padding: var(--space-2) var(--space-4) 2px; color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.list .opt { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-1) var(--space-4) var(--space-1) var(--space-6); font-variant-numeric: tabular-nums; }
+.list .opt .v { color: var(--color-text-muted); }
+.list .opt[aria-selected=true] { background: var(--color-primary-soft); font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="doc-bar" role="toolbar" aria-label="Opções da maqueta">
+  <h1>Planear › Autonomia: fundo de emergência (#182)</h1>
+  <button type="button" data-set="theme" data-val="light">Claro</button>
+  <button type="button" data-set="theme" data-val="dark">Escuro</button>
+  <button type="button" data-set="size" data-val="1280">Janela 1280 × 650</button>
+  <button type="button" data-set="size" data-val="1920">Janela 1920 × 960</button>
+  <p class="doc-note">Valores sintéticos. A grelha é a área de conteúdo da página (12 × 6), sem a barra de topo e o cabeçalho. Especificação: fundo-emergencia.md.</p>
+</div>
+<main id="out"></main>
+<script>
+const ICON = { umbrella: 'M3 12a9 9 0 0 1 18 0zm9 0v6a2 2 0 0 0 4 0M12 3V2', edit: 'M4 20h4L19 9l-4-4L4 16zm9-13 4 4', check: 'm5 12 5 5L20 7',
+  warning: 'M12 4 2.5 20h19zm0 6v4m0 3h.01', info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-5v-5m0-3h.01', chevronRight: 'm9 6 6 6-6 6',
+  chevronDown: 'm6 9 6 6 6-6', close: 'M18 6 6 18M6 6l12 12', plus: 'M12 5v14M5 12h14',
+  table: 'M5.5 5h13a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3.5 10h17M3.5 14.5h17M9 10v9' };
+const icon = (n, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${ICON[n]}"/></svg>`;
+const eur = (v) => { const s = Math.abs(v).toFixed(2).split('.'); return (v < 0 ? '−' : '') + s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ',' + s[1] + ' €'; };
+const m1 = (n) => n <= 0 ? '0 meses' : n < 1 ? 'menos de 1 mês' : `${n.toFixed(1).replace('.', ',')} meses`;
+const MS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const ML = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const until = (m) => { const t = 2026 * 12 + 11 + Math.floor(m); return { y: Math.floor(t / 12), m: t % 12 }; };
+
+// ── synthetic household (never real data) ──
+const BASIS = 780.55; // despesa prevista (decision 8)
+const ACC = { disp: 2140.50, sav: [['Conta Poupança', 4200.00], ['Depósito a prazo', 14100.00]], inv: [['Corretora', 24900.00]] };
+const sum = (xs) => xs.reduce((s, [, v]) => s + v, 0);
+
+function card(title, body, { c, r, cs = 6, rs = 2, label = false, action = '', cls = '' } = {}) {
+  return `<section class="card ${cls}" style="--c:${c};--r:${r};--cs:${cs};--rs:${rs}" aria-label="${title}">
+    <div class="card__head">${label ? `<h4 class="label-up">${title}</h4>` : `<h4 class="card__title">${title}</h4>`}${action}</div>
+    <div class="card__body">${body}</div></section>`;
+}
+
+// total (the #181 card, compacted to 2 rows: the «com o Disponível…» half of the basis line yields in compact)
+function totalBody() {
+  const R = ACC.disp + sum(ACC.sav) + sum(ACC.inv); const m = R / BASIS; const u = until(m);
+  return `<p class="kpi-row"><span class="num num--hero-sm">${m1(m)}</span><span class="sm b">até ${ML[u.m]} de ${u.y}</span></p>
+    <p class="sm"><b>entre 49 e 63 meses</b><span class="muted y1">, conforme as despesas variam</span></p>
+    <p class="sm muted nowrap">Ao ritmo de ${eur(BASIS)} por mês (despesa prevista)<span class="y1">, com o Disponível, as poupanças e os investimentos</span>.</p>`;
+}
+// sources: the fund is tagged on its row (where it lives), so the two cards read together
+function sourcesBody(fundAt) {
+  const R = ACC.disp + sum(ACC.sav) + sum(ACC.inv);
+  const row = (n, v, k = '', tag = false) => { const m = v / BASIS; const u = until(m); return `<div class="src-row ${k}"><span class="nowrap">${n}${tag ? `<span class="tag">${icon('umbrella', 'ico--16')}fundo</span>` : ''}</span><span>${eur(v)}</span><span class="b">${m1(m)}</span><span class="end">até ${MS[u.m]} ${u.y}</span></div>`; };
+  return `<div class="src-head" aria-hidden="true"><span>Origem</span><span>Valor</span><span>Dura</span><span>Acaba</span></div>
+    ${row('Disponível', ACC.disp, 'src-row--total', fundAt === 'Disponível')}
+    ${ACC.sav.map(([n, v]) => row(n, v, 'src-row--sub', fundAt === n)).join('')}
+    ${row('Total das poupanças', sum(ACC.sav), 'src-row--total', fundAt === 'poupancas')}
+    ${ACC.inv.map(([n, v]) => row(n, v, 'src-row--sub', fundAt === n)).join('')}
+    ${row('Total dos investimentos', sum(ACC.inv), 'src-row--total', fundAt === 'investimentos')}
+    ${row('Total', R, 'src-row--total')}
+    <p class="foot">Cada origem conta sozinha, como se fosse o único dinheiro. Conta com a venda dos investimentos pelo valor de hoje.</p>`;
+}
+// history: below ~120 px of plot (compact) the card shows a sparkline and the two ends in words (painel.md §3.3, 3)
+const HIST = [41.2, 42.8, 44.1, 45.0, 46.9, 48.3, 49.0, 50.7, 52.4, 54.0, 56.2, 58.1];
+function historyBody() {
+  const W = 300, H = 60, max = 70;
+  const pts = HIST.map((v, i) => [i * W / 11, H - v / max * H]);
+  const spark = `<div class="spark y0"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts.map((p) => p.join(',')).join(' ')}"/></svg>
+    <p class="sm" style="margin:0;flex:none;max-inline-size:14em">De <b>${m1(HIST[0])}</b> em dez 2025 para <b>${m1(HIST[11])}</b> hoje.</p></div>`;
+  const W2 = 760, H2 = 200, x0 = 36;
+  const P = HIST.map((v, i) => [x0 + 12 + i * (W2 - x0 - 36) / 11, 8 + (H2 - 28) * (1 - v / 75)]);
+  const chart = `<div class="chart y1"><svg viewBox="0 0 ${W2} ${H2}" preserveAspectRatio="none" aria-hidden="true">
+    ${[0, 25, 50, 75].map((g) => { const y = 8 + (H2 - 28) * (1 - g / 75); return `<line x1="${x0}" x2="${W2}" y1="${y}" y2="${y}"/><text x="0" y="${y + 4}">${g}</text>`; }).join('')}
+    <polyline points="${P.map((p) => p.join(',')).join(' ')}"/>${P.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3"/>`).join('')}
+    ${P.map(([x], i) => `<text x="${x}" text-anchor="middle" y="${H2 - 2}">${MS[(i + 11) % 12]}</text>`).join('')}</svg></div>`;
+  return spark + chart + '<p class="foot y1">Com o dinheiro de cada mês, ao ritmo de hoje.</p>';
+}
+
+// ── the fund card: states ──
+const EDIT = `<button type="button" class="btn btn--ghost">${icon('edit', 'ico--16')}Editar fundo</button>`;
+function fundBody(f) {
+  if (!f) return `<div class="fund__empty"><span class="fund__empty-ico" aria-hidden="true">${icon('umbrella')}</span>
+    <div class="fund__empty-text"><p class="sm"><b>Ainda não tens um fundo de emergência.</b> <span class="muted y1">Escolhe quanto queres ter de parte e onde está.</span></p>
+    <button type="button" class="btn btn--primary">${icon('plus', 'ico--16')}Definir fundo de emergência</button></div></div>`;
+  if (f.missing) return `<p class="fund__line fund__line--warn">${icon('warning', 'ico--16')}<span><b>A conta «${f.missing}» já não existe.</b></span></p>
+    <div class="meter meter--empty" aria-hidden="true"></div>
+    <div class="fund__line" style="justify-content:space-between;overflow:visible"><span class="nowrap">Escolhe outra para voltar a acompanhar a meta.</span>
+    <button type="button" class="btn btn--secondary">Escolher onde está</button></div>`;
+  const where = f.where; const have = f.have;
+  const target = f.target.kind === 'amount' ? f.target.value : (f.basis ? f.target.months * f.basis : null);
+  const ofText = f.target.kind === 'amount' ? `de ${eur(target)}` : target != null ? `de ${eur(target)} · ${f.target.months} meses de despesa` : `${where} · meta de ${f.target.months} meses de despesa`;
+  const top = `<p class="fund__top"><span class="num num--kpi">${eur(have)}</span><span class="of">${ofText}</span>`;
+  if (target == null) return top + `</p><div class="meter meter--empty" aria-hidden="true"></div>
+    <p class="fund__line">${icon('info', 'ico--16')}<span>Ainda não há despesa prevista nem meses anteriores para calcular a meta.</span></p>`;
+  const p = Math.min(1, have / target); const short = Math.max(0, target - have); const covers = f.basis ? have / f.basis : null;
+  const done = short <= 0.004;
+  const pct = done ? `<span class="fund__pct">${icon('check', 'ico--16')}Meta atingida</span>` : `<span class="fund__pct">${Math.floor(p * 100)}&nbsp;% da meta</span>`;
+  return top + pct + `</p>
+    <div class="meter" role="img" aria-label="${eur(have)} de uma meta de ${eur(target)}, ${Math.floor(p * 100)} %"><span style="inline-size:${(p * 100).toFixed(1)}%"></span></div>
+    <p class="fund__line">${done ? '' : `<span>Faltam <b>${eur(short)}</b></span><span class="sep">·</span>`}${covers != null ? `<span>dá para <b>${m1(covers)}</b></span><span class="sep">·</span>` : ''}<span class="muted">${where}</span></p>`;
+}
+const FUND = {
+  abaixo: { target: { kind: 'amount', value: 9000 }, where: 'na Conta Poupança', at: 'Conta Poupança', have: 4200, basis: BASIS },
+  atingida: { target: { kind: 'months', months: 6 }, where: 'em todas as poupanças', at: 'poupancas', have: sum(ACC.sav), basis: BASIS },
+  semBase: { target: { kind: 'months', months: 6 }, where: 'na Conta Poupança', at: 'Conta Poupança', have: 4200, basis: null },
+  semConta: { missing: 'Depósito antigo', target: { kind: 'amount', value: 9000 } },
+  longo: { target: { kind: 'amount', value: 123456.78 }, where: 'em todos os investimentos', at: 'investimentos', have: 98765.43, basis: 11020.90 },
+};
+const fundCard = (f, pos = { c: '1 / span 6', r: '3 / span 2' }) => card('Fundo de emergência', fundBody(f), { ...pos, cls: 'fund', action: f ? EDIT : '' });
+
+function page(f) {
+  return `<div class="page">
+    ${card('Se as receitas parassem hoje', totalBody(), { c: '1 / span 6', r: '1 / span 2', label: true, cls: 'tot' })}
+    ${fundCard(f)}
+    ${card('Nos últimos 12 meses', historyBody(), { c: '1 / span 6', r: '5 / span 2', action: `<span class="icon-btn" role="img" aria-label="Ver como tabela">${icon('table', 'ico--16')}</span>` })}
+    ${card('Quanto dura cada origem', sourcesBody(f && f.at), { c: '7 / span 6', r: '1 / span 6', action: `<a class="more" href="#">Ver contas ${icon('chevronRight', 'ico--16')}</a>` })}
+  </div>`;
+}
+
+// ── dialog ──
+const OPTS = [['Conta principal', [['Disponível', ACC.disp]]], ['Todas as contas de um tipo', [['Todas as poupanças', sum(ACC.sav)], ['Todos os investimentos', sum(ACC.inv)]]],
+  ['Poupanças', ACC.sav], ['Investimentos', ACC.inv]];
+function dialog({ mode, kind, value, where, err }) {
+  const title = mode === 'new' ? 'Definir fundo de emergência' : 'Editar fundo de emergência';
+  const have = where === 'Conta Poupança' ? 4200 : where === 'Todas as poupanças' ? sum(ACC.sav) : 0;
+  const valueField = kind === 'amount'
+    ? `<div class="field"><label>Valor da meta</label><span class="input input--num"><span>${value}</span><span class="sfx">€</span></span>
+       <p class="hint">Dá para ${m1(9000 / BASIS)} ao ritmo de ${eur(BASIS)} por mês (despesa prevista).</p></div>`
+    : `<div class="field"><label>Meses de despesa</label><span class="input input--num"><span>${value}</span><span class="sfx">meses</span></span>
+       <p class="hint">${value} × ${eur(BASIS)} (despesa prevista) = <b>${eur(value * BASIS)}</b>. A meta acompanha a despesa prevista.</p></div>`;
+  return `<div class="dlg" role="dialog" aria-label="${title}"><div class="dlg__head"><div><h4>${title}</h4><p>Uma reserva para imprevistos. O dinheiro fica onde está: a app só acompanha a meta.</p></div>
+    <span class="icon-btn" role="img" aria-label="Fechar">${icon('close', 'ico--16')}</span></div>
+    <div class="dlg__body">
+      <div class="field"><span class="lbl" id="k">Meta</span><span class="seg" role="radiogroup" aria-labelledby="k"><span role="radio" aria-checked="${kind === 'months'}">Meses de despesa</span><span role="radio" aria-checked="${kind === 'amount'}">Valor</span></span></div>
+      ${valueField}
+      <div class="field"><label>Onde está o fundo</label><span class="input ${err ? 'input--err' : ''}"><span>${where || 'Escolhe uma conta'}</span><span class="chev">${icon('chevronDown', 'ico--16')}</span></span>
+        ${err ? `<p class="err">${icon('warning', 'ico--16')}${err}</p>` : `<p class="hint" style="min-block-size:1.3em">${where ? `Hoje: ${eur(have)}` : ''}</p>`}</div>
+    </div>
+    <div class="dlg__foot">${mode === 'edit' ? '<button type="button" class="btn btn--danger">Remover fundo</button>' : ''}<span class="spacer"></span>
+      <button type="button" class="btn btn--secondary">Cancelar</button><button type="button" class="btn btn--primary">Guardar fundo</button></div></div>`;
+}
+const confirmDlg = () => `<div class="dlg dlg--sm" role="alertdialog" aria-label="Remover o fundo de emergência?"><div class="dlg__head"><div><h4>Remover o fundo de emergência?</h4>
+  <p>O dinheiro fica onde está. Só deixas de acompanhar a meta. Podes desfazer logo a seguir.</p></div></div>
+  <div class="dlg__foot"><span class="spacer"></span><button type="button" class="btn btn--secondary">Cancelar</button><button type="button" class="btn btn--danger" style="background:var(--color-negative);color:var(--color-on-primary);border-color:var(--color-negative)">Remover fundo</button></div></div>`;
+const selectList = () => `<ul class="list" role="listbox" aria-label="Onde está o fundo">${OPTS.map(([g, xs]) => `<li class="grp" role="presentation">${g}</li>${xs.map(([n, v]) => `<li class="opt" role="option" aria-selected="${n === 'Conta Poupança'}"><span>${n}</span><span class="v">${eur(v)}</span></li>`).join('')}`).join('')}</ul>`;
+
+// ── overview Autonomia card (optional, one line) ──
+function overviewAuto(withFund) {
+  return card('Autonomia', `<p class="sm muted b">Sem receitas, dava para</p><p class="num num--kpi">58 meses</p><p class="sm b">entre 49 e 63 meses</p>
+    ${withFund ? `<p class="sm fund__line"><span class="muted">Fundo de emergência:</span><b>47&nbsp;% da meta</b></p>` : ''}
+    <p class="foot">com o Disponível e as poupanças, ao ritmo de ${eur(BASIS)} por mês</p>`, { c: '', r: '', cs: 3, rs: 3, action: `<a class="more" href="#">Ver autonomia ${icon('chevronRight', 'ico--16')}</a>` });
+}
+
+const GROUPS = [
+  { id: 'pagina', name: '1 · A página, com o fundo abaixo da meta', note: 'Decisão 12: o fundo fica no lugar do gráfico, debaixo do total; o gráfico desce na mesma coluna. A coluna da esquerda passa a 3 cartões de 2 linhas. Em compacto, o gráfico fica com menos de 120 px e passa a uma linha simples com os dois extremos em palavras (painel.md §3.3, 3); a tabela continua no botão. Na lista das origens, a linha onde está o fundo leva a etiqueta «fundo».',
+    html: () => page(FUND.abaixo) },
+  { id: 'estados', name: '2 · O cartão do fundo nos vários estados', note: 'Mesmo lugar, mesma altura. O progresso é barra + percentagem em palavras; por baixo, o que falta, os meses que dá e onde está. «Editar fundo» fica sempre no cabeçalho, exceto quando ainda não há fundo.',
+    states: [['Sem fundo', fundCard(null)], ['Abaixo da meta', fundCard(FUND.abaixo)], ['Meta atingida (em meses)', fundCard(FUND.atingida)],
+      ['Meta em meses, sem despesa de referência', fundCard(FUND.semBase)], ['A conta já não existe', fundCard(FUND.semConta)], ['Valores longos', fundCard(FUND.longo)]] },
+  { id: 'sem-fundo', name: '3 · A página sem fundo', note: 'O estado vazio cabe nas 2 linhas: ícone, uma frase e o botão.', html: () => page(null) },
+  { id: 'dialogo', name: '4 · Definir e editar o fundo (diálogo de altura fixa)', note: 'Os três campos não mudam de lugar ao trocar entre «Meses de despesa» e «Valor»: a dica por baixo do valor tem sempre duas linhas reservadas. «Remover fundo» só ao editar, à esquerda, e pede confirmação com useConfirm.',
+    states: [['Definir · em meses', `<div class="dlg-wrap">${dialog({ mode: 'new', kind: 'months', value: 6, where: 'Todas as poupanças' })}</div>`],
+      ['Editar · em valor', `<div class="dlg-wrap">${dialog({ mode: 'edit', kind: 'amount', value: '9 000,00', where: 'Conta Poupança' })}</div>`],
+      ['A conta já não existe', `<div class="dlg-wrap">${dialog({ mode: 'edit', kind: 'amount', value: '9 000,00', where: '', err: 'A conta «Depósito antigo» já não existe. Escolhe outra.' })}</div>`],
+      ['Opções de «Onde está o fundo» (grupos)', selectList()],
+      ['Remover (useConfirm)', `<div class="dlg-wrap" style="block-size:300px">${confirmDlg()}</div>`]] },
+  { id: 'visao-geral', name: '5 · Opcional: o cartão Autonomia da Visão geral', note: 'Uma linha, só quando há fundo e ainda não chegou à meta. Recomendação: não acrescentar por agora (ver a especificação).',
+    states: [['Hoje', overviewAuto(false)], ['Com a linha do fundo', overviewAuto(true)]] },
+];
+
+function render() {
+  const only = new URLSearchParams(location.search).get('g');
+  document.getElementById('out').innerHTML = GROUPS.filter((g) => !only || g.id === only).map((g) => `<section class="group" id="g-${g.id}"><h2>${g.name}</h2><p>${g.note}</p>
+    ${g.html ? g.html() : `<div class="states">${g.states.map(([t, c]) => `<div class="state"><h3>${t}</h3>${c}</div>`).join('')}</div>`}</section>`).join('');
+}
+function setFrom(q) {
+  const root = document.documentElement;
+  root.dataset.theme = q.get('theme') || root.dataset.theme;
+  root.dataset.size = q.get('size') || root.dataset.size;
+  document.querySelectorAll('[data-set]').forEach((b) => b.setAttribute('aria-pressed', String(root.dataset[b.dataset.set] === b.dataset.val)));
+}
+document.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => {
+  const q = new URLSearchParams(location.search); q.set(b.dataset.set, b.dataset.val); history.replaceState(null, '', '?' + q); setFrom(q);
+}));
+setFrom(new URLSearchParams(location.search));
+render();
+</script>
+</body>
+</html>

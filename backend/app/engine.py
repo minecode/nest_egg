@@ -18,6 +18,7 @@ from pathlib import Path
 
 from . import accounts as acc
 from . import app_settings, irs
+from . import emergency_fund as fund_mod
 from . import irs_situation as sit_mod
 from . import people as ppl
 from . import savings_rule as srule
@@ -145,6 +146,41 @@ class Workbook:
                 bucket.pop(name, None)
             self.save_settings(colors=colors)
         return {"colors": colors, **tx.result}
+
+    # ------------------------------------------------------------ the emergency fund (#182)
+
+    def emergency_fund(self) -> dict:
+        """The fund (or None) and whether its account is gone (the UI asks for another source)."""
+        fund = self.settings().get(fund_mod.KEY)
+        return {"fund": fund, "missing": fund_mod.missing(fund, self.values())}
+
+    def set_emergency_fund(self, fund: dict) -> dict:
+        """Create or replace the one fund: one commit, one backup, one Desfazer."""
+        clean = fund_mod.clean(fund)
+        if clean is None:
+            raise OpError(f"A meta em meses é um número inteiro de 1 a {fund_mod.MAX_MONTHS}."
+                          if (fund.get("target") or {}).get("kind") == "months" else "Escolhe uma meta e onde está o fundo.")
+        with self.transaction() as tx:  # the account is checked under the workbook lock
+            if clean["source"]["kind"] == "account":
+                name = fund_mod.account_named(self.values(), clean["source"]["name"])
+                if name is None:
+                    raise OpError(f"A conta «{clean['source']['name']}» já não está disponível para o fundo. Escolhe outra.", "not_found")
+                clean["source"]["name"] = name  # as the sheet spells it
+            self.save_settings(**{fund_mod.KEY: clean})
+        return {"fund": clean, "missing": False, **tx.result}
+
+    def remove_emergency_fund(self) -> dict:
+        with self.transaction() as tx:
+            if self.settings().get(fund_mod.KEY) is None:
+                raise OpError("Não há nenhum fundo de emergência para remover.", "not_found")
+            self.save_settings(**{fund_mod.KEY: None})
+        return {"fund": None, "missing": False, **tx.result}
+
+    def _rename_fund_source(self, old: str, new: str) -> None:
+        """Follow an account rename in the fund's source (inside the caller's transaction)."""
+        fund = fund_mod.renamed(self.settings().get(fund_mod.KEY), old, new)
+        if fund is not None:
+            self.save_settings(**{fund_mod.KEY: fund})
 
     def _rename_color(self, kinds: tuple[str, ...], old: str, new: str | None) -> None:
         """Follow a rename (or removal, new=None) in the colour settings."""
@@ -316,6 +352,7 @@ class Workbook:
             result = acc.update_account(self.path, **fields)
             if fields.get("name"):
                 self._rename_color(("accounts",), fields["old"], fields["name"].strip())
+                self._rename_fund_source(fields["old"], fields["name"].strip())
         return result | tx.result
 
     # ------------------------------------------------------------ custom IRS tables

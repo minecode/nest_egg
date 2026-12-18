@@ -368,6 +368,14 @@ async function download(path: string, opts?: RequestOptions): Promise<EngineFile
   return file
 }
 
+/** The emergency fund (#182, ADR-0006 decision 2): one, in the workbook's '_app'. A target in money or in months of
+ *  the monthly expense (autonomy.ts expenseBasis), and where the money lives. */
+export type FundTarget = { kind: 'amount' | 'months'; value: number }
+export type FundSource = { kind: 'available' | 'savings' | 'investments' } | { kind: 'account'; name: string }
+export type EmergencyFund = { target: FundTarget; source: FundSource }
+/** `missing`: the fund's account is no longer a savings or investment account (deleted): ask for another source. */
+export type EmergencyFundState = { fund: EmergencyFund | null; missing: boolean }
+
 export type WriteResult = { recalculated: number; backup: string; date_cleared?: boolean; warnings?: string[]; [k: string]: unknown }
 
 export const api = {
@@ -437,6 +445,9 @@ export const api = {
     send<WriteResult>('PUT', `/api/w/${ws}/goals/${row}`, body),
   deleteGoal: (ws: string, row: number) => send<WriteResult>('DELETE', `/api/w/${ws}/goals/${row}`),
   setColor: (ws: string, body: { kind: ColorKind; name: string; color: string | null }) => send<{ colors: ColorMap }>('PUT', `/api/w/${ws}/colors`, body),
+  emergencyFund: (ws: string, opts?: RequestOptions) => get<EmergencyFundState>(`/api/w/${ws}/emergency-fund`, opts),
+  setEmergencyFund: (ws: string, fund: EmergencyFund) => send<WriteResult & EmergencyFundState>('PUT', `/api/w/${ws}/emergency-fund`, fund),
+  removeEmergencyFund: (ws: string) => send<WriteResult & EmergencyFundState>('DELETE', `/api/w/${ws}/emergency-fund`),
   projection: (ws: string, opts?: RequestOptions) => get<Projection>(`/api/w/${ws}/projection`, opts),
   setProjection: (ws: string, p: Projection) => send<Projection>('PUT', `/api/w/${ws}/projection`, p),
   savingsRule: (ws: string, opts?: RequestOptions) => get<SavingsRule>(`/api/w/${ws}/savings-rule`, opts),

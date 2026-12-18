@@ -13,6 +13,7 @@ export const qk = {
   timeline: (ws: Ws) => [ws, 'timeline'] as const,
   goals: (ws: Ws) => [ws, 'goals'] as const,
   accounts: (ws: Ws) => [ws, 'accounts'] as const,
+  emergencyFund: (ws: Ws) => [ws, 'emergency-fund'] as const,
   incomeHistory: (ws: Ws) => [ws, 'income-history'] as const,
   irsSituation: (ws: Ws) => [ws, 'irs-situation'] as const,
   irsTables: (ws: Ws) => [ws, 'irs-tables'] as const,

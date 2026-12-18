@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, type Accounts, type Analytics, type AnalyticsMonth, type Meta, type Timeline, type TimelineRow } from './api'
+import { api, type Accounts, type EmergencyFundState, type Analytics, type AnalyticsMonth, type Meta, type Timeline, type TimelineRow } from './api'
 import { ALONE_NOTE, AutonomyPage, NO_ACCOUNTS_NOTE, SELL_NOTE } from './AutonomyPage'
 import { OverviewGeneral } from './Overview'
 import { setMotionPref } from './motion'
+import { ConfirmProvider } from './primitives/Confirm'
+import { FUND } from './fundText'
 
 // invented data only
 const NB = ' '
@@ -49,8 +51,9 @@ const on = {
 
 function renderPage(node = <AutonomyPage ws="w1" meta={meta} go={vi.fn()} />) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(<QueryClientProvider client={qc}>{node}</QueryClientProvider>)
+  return render(<QueryClientProvider client={qc}><ConfirmProvider>{node}</ConfirmProvider></QueryClientProvider>)
 }
+const NO_FUND: EmergencyFundState = { fund: null, missing: false }
 const rowsOf = () => within(screen.getByRole('list', { name: 'Quanto dura cada origem' })).getAllByRole('listitem').map((li) => sp(li.textContent ?? ''))
 
 describe('Planear › Autonomia (#181)', () => {
@@ -59,6 +62,7 @@ describe('Planear › Autonomia (#181)', () => {
     vi.spyOn(api, 'timeline').mockResolvedValue(tl())
     vi.spyOn(api, 'analytics').mockResolvedValue(an())
     vi.spyOn(api, 'accounts').mockResolvedValue(off)
+    vi.spyOn(api, 'emergencyFund').mockResolvedValue(NO_FUND)
   })
   afterEach(() => { vi.restoreAllMocks() })
 
@@ -68,8 +72,12 @@ describe('Planear › Autonomia (#181)', () => {
     // 8 000 € at the forecast of 800 € a month (January's: December already shows its registered expenses)
     expect(await within(total).findByText('10,0 meses')).toBeTruthy()
     expect(within(total).getByText('até outubro de 2027')).toBeTruthy()
-    expect(within(total).getByText(sp(`Ao ritmo de 800,00${NB}€ por mês (despesa prevista), com o Disponível, as poupanças e os investimentos.`))).toBeTruthy()
-    expect(within(total).getByText(SELL_NOTE)).toBeTruthy()
+    // «, com o Disponível…» yields in the compact density (dash-y1); the investments note is in the sources' footer
+    // now (owner decision 2, #182): it holds for both cards
+    const basis = within(total).getByText(sp(`Ao ritmo de 800,00${NB}€ por mês (despesa prevista).`))
+    expect(within(basis).getByText(', com o Disponível, as poupanças e os investimentos').classList.contains('dash-y1')).toBe(true)
+    expect(within(total).queryByText(SELL_NOTE)).toBeNull()
+    expect(within(screen.getByRole('region', { name: 'Quanto dura cada origem' })).getByText(new RegExp(SELL_NOTE))).toBeTruthy()
     expect(within(total).getByText(/^entre \d+ e \d+ meses|^Não muda com a variação das despesas\.$/)).toBeTruthy()
   })
 
@@ -84,7 +92,7 @@ describe('Planear › Autonomia (#181)', () => {
       sp(`Total8${NB}000,00${NB}€10,0 mesesaté out 2027`),
     ])
     const card = screen.getByRole('region', { name: 'Quanto dura cada origem' })
-    expect(within(card).getByText(`${ALONE_NOTE} ${NO_ACCOUNTS_NOTE}`)).toBeTruthy()
+    expect(within(card).getByText(`${ALONE_NOTE} ${SELL_NOTE} ${NO_ACCOUNTS_NOTE}`)).toBeTruthy()
     expect(within(card).getByRole('link', { name: 'Ver contas' }).getAttribute('href')).toBe('#contas')
   })
 
@@ -152,5 +160,161 @@ describe('Planear › Autonomia (#181)', () => {
     expect((await screen.findAllByText('Não foi possível carregar estes dados.')).length).toBeGreaterThan(0)
     expect(screen.getAllByRole('button', { name: 'Tentar novamente' }).length).toBeGreaterThan(0)
     expect(screen.queryByText(/secret/)).toBeNull()
+  })
+})
+
+describe('Planear › Autonomia › Fundo de emergência (#182)', () => {
+  const fundCard = () => screen.findByRole('region', { name: FUND.title })
+  const text = (el: HTMLElement) => sp(el.textContent ?? '')
+  beforeEach(() => {
+    setMotionPref('reduced')
+    vi.spyOn(api, 'timeline').mockResolvedValue(tl())
+    vi.spyOn(api, 'analytics').mockResolvedValue(an())
+    vi.spyOn(api, 'accounts').mockResolvedValue(on)
+  })
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('no fund: the sentence, «Definir fundo de emergência» in the body, nothing in the header, no tag', async () => {
+    vi.spyOn(api, 'emergencyFund').mockResolvedValue(NO_FUND)
+    renderPage()
+    const card = await fundCard()
+    expect(await within(card).findByText(FUND.empty)).toBeTruthy()
+    expect(within(card).getByRole('button', { name: FUND.define })).toBeTruthy()
+    expect(within(card).queryByRole('button', { name: FUND.edit })).toBeNull()
+    await screen.findByRole('list', { name: 'Quanto dura cada origem' })
+    expect(screen.queryByText('fundo')).toBeNull()
+  })
+
+  it('below the target: value, target, percent in words, the bar\'s name, what is missing, the months, where; the tag on its row', async () => {
+    vi.spyOn(api, 'emergencyFund').mockResolvedValue({ fund: { target: { kind: 'amount', value: 9000 }, source: { kind: 'account', name: 'Conta poupança' } }, missing: false })
+    renderPage()
+    const card = await fundCard()
+    const bar = await within(card).findByRole('img')
+    expect(sp(bar.getAttribute('aria-label') ?? '')).toBe(sp(`4${NB}000,00${NB}€ de uma meta de 9${NB}000,00${NB}€, 44${NB}%`))
+    expect(text(card)).toContain(sp(`4${NB}000,00${NB}€de 9${NB}000,00${NB}€44${NB}% da meta`))
+    expect(text(card)).toContain(sp(`Faltam 5${NB}000,00${NB}€·dá para 5,0 meses·na Conta poupança`))
+    expect(within(card).getByRole('button', { name: FUND.edit })).toBeTruthy()
+    await screen.findByRole('list', { name: 'Quanto dura cada origem' })
+    expect(rowsOf()[1]).toBe(sp(`Conta poupançafundo4${NB}000,00${NB}€5,0 mesesaté mai 2027`))
+  })
+
+  it('a months target reached: «Meta atingida» with its icon, no «Faltam»', async () => {
+    vi.spyOn(api, 'emergencyFund').mockResolvedValue({ fund: { target: { kind: 'months', value: 2 }, source: { kind: 'savings' } }, missing: false })
+    renderPage()
+    const card = await fundCard()
+    expect(await within(card).findByText(FUND.reached)).toBeTruthy()
+    expect(text(card)).toContain(sp(`de 1${NB}600,00${NB}€ · 2 meses de despesa`))
+    expect(text(card)).not.toContain('Faltam')
+    expect(text(card)).toContain('dá para 5,0 meses·em todas as poupanças')
+    await screen.findByRole('list', { name: 'Quanto dura cada origem' })
+    expect(rowsOf()[2]).toMatch(/^Total das poupançasfundo/)
+  })
+
+  it('a months target without a forecast: no target, the reason; the usual month is not used (owner, 2026-12-18)', async () => {
+    vi.spyOn(api, 'timeline').mockResolvedValue(tl(null)) // expenseBasis falls back to the usual month
+    vi.spyOn(api, 'emergencyFund').mockResolvedValue({ fund: { target: { kind: 'months', value: 6 }, source: { kind: 'available' } }, missing: false })
+    renderPage()
+    const card = await fundCard()
+    expect(await within(card).findByText(FUND.noBasis)).toBeTruthy()
+    expect(text(card)).toContain(sp(`2${NB}000,00${NB}€no Disponível · meta de 6 meses de despesa`))
+    expect(within(card).queryByRole('img')).toBeNull()
+  })
+
+  it('a fund in one account while /accounts failed: «Tentar novamente», never a balance of 0 (#182 review)', async () => {
+    vi.spyOn(api, 'accounts').mockRejectedValue(new Error('valor secreto'))
+    vi.spyOn(api, 'emergencyFund').mockResolvedValue({ fund: { target: { kind: 'amount', value: 9000 }, source: { kind: 'account', name: 'Conta poupança' } }, missing: false })
+    renderPage()
+    const card = await fundCard()
+    expect(await within(card).findByRole('button', { name: 'Tentar novamente' })).toBeTruthy()
+    expect(within(card).queryByText(/Faltam/)).toBeNull()
+    expect(within(card).queryByText(/valor secreto/)).toBeNull()
+  })
+
+  it('the account is gone: the warning, and «Escolher onde está» opens the dialog on the source with the error', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'emergencyFund').mockResolvedValue({ fund: { target: { kind: 'amount', value: 9000 }, source: { kind: 'account', name: 'Depósito antigo' } }, missing: true })
+    renderPage()
+    const card = await fundCard()
+    expect(await within(card).findByText('A conta «Depósito antigo» já não está disponível para o fundo.')).toBeTruthy()
+    expect(within(card).getByText(FUND.pickAnother)).toBeTruthy()
+    await user.click(within(card).getByRole('button', { name: FUND.pickSource }))
+    const dialog = await screen.findByRole('dialog', { name: FUND.dialogEdit })
+    const select = within(dialog).getByRole('combobox', { name: 'Onde está o fundo' }) as HTMLSelectElement
+    expect(select.value).toBe('')
+    expect(within(dialog).getByText('A conta «Depósito antigo» já não está disponível para o fundo. Escolhe outra.')).toBeTruthy()
+    expect(select.getAttribute('aria-invalid')).toBe('true')
+    expect(within(dialog).getByRole('button', { name: 'Guardar fundo' }).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('define: months by default, the hint with the forecast, the sources in groups with today\'s values; one write and its toast', async () => {
+    const user = userEvent.setup()
+    const notify = vi.fn()
+    const fund = vi.spyOn(api, 'emergencyFund').mockResolvedValue(NO_FUND)
+    const set = vi.spyOn(api, 'setEmergencyFund').mockImplementation(async (_ws, body) => {
+      fund.mockResolvedValue({ fund: body, missing: false })
+      return { recalculated: 0, backup: 'b', fund: body, missing: false }
+    })
+    renderPage(<AutonomyPage ws="w1" meta={meta} go={vi.fn()} notify={notify} />)
+    await user.click(await within(await fundCard()).findByRole('button', { name: FUND.define }))
+    const dialog = await screen.findByRole('dialog', { name: FUND.define })
+    expect(within(dialog).getByRole('radio', { name: 'Meses de despesa' }).getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(within(dialog).getByRole('radio', { name: 'Meses de despesa' }))
+    expect(text(dialog)).toContain(sp(`6 × 800,00${NB}€ (despesa prevista) = 4${NB}800,00${NB}€. A meta acompanha a despesa prevista.`))
+    const select = within(dialog).getByRole('combobox', { name: 'Onde está o fundo' }) as HTMLSelectElement
+    expect([...select.querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['Conta principal', 'Todas as contas de um tipo', 'Poupanças', 'Investimentos'])
+    expect(select.value).toBe('savings')
+    expect(text(dialog)).toContain(sp(`Hoje: 4${NB}000,00${NB}€`))
+    await user.selectOptions(select, 'account|Fundo global')
+    await user.clear(within(dialog).getByRole('textbox', { name: 'Meses de despesa' }))
+    await user.type(within(dialog).getByRole('textbox', { name: 'Meses de despesa' }), '3')
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar fundo' }))
+    expect(set).toHaveBeenCalledTimes(1)
+    expect(set).toHaveBeenCalledWith('w1', { target: { kind: 'months', value: 3 }, source: { kind: 'account', name: 'Fundo global' } })
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(FUND.saved))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    const edit = await within(await fundCard()).findByRole('button', { name: FUND.edit })
+    await waitFor(() => expect(document.activeElement).toBe(edit))
+  })
+
+  it('edit: the amount, its hint in months; out-of-range months refused before writing', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'emergencyFund').mockResolvedValue({ fund: { target: { kind: 'amount', value: 9000 }, source: { kind: 'available' } }, missing: false })
+    const set = vi.spyOn(api, 'setEmergencyFund')
+    renderPage()
+    await user.click(await within(await fundCard()).findByRole('button', { name: FUND.edit }))
+    const dialog = await screen.findByRole('dialog', { name: FUND.dialogEdit })
+    expect(within(dialog).getByRole('radio', { name: 'Valor' }).getAttribute('aria-checked')).toBe('true')
+    expect(sp((within(dialog).getByRole('textbox', { name: 'Valor da meta' }) as HTMLInputElement).value)).toBe(sp(`9${NB}000,00`))
+    expect(text(dialog)).toContain(sp(`Dá para 11,3 meses ao ritmo de 800,00${NB}€ por mês (despesa prevista).`))
+    await user.click(within(dialog).getByRole('radio', { name: 'Meses de despesa' }))
+    const months = within(dialog).getByRole('textbox', { name: 'Meses de despesa' })
+    await user.clear(months)
+    await user.type(months, '61')
+    expect(within(dialog).getByText('Escolhe um número de 1 a 60.')).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Guardar fundo' }).hasAttribute('disabled')).toBe(true)
+    await user.keyboard('{Enter}')
+    expect(set).not.toHaveBeenCalled()
+  })
+
+  it('remove: asks first (never a native dialog), then one write, its toast, and the focus on «Definir…»', async () => {
+    const user = userEvent.setup()
+    const notify = vi.fn()
+    const fund = vi.spyOn(api, 'emergencyFund').mockResolvedValue({ fund: { target: { kind: 'months', value: 6 }, source: { kind: 'savings' } }, missing: false })
+    const remove = vi.spyOn(api, 'removeEmergencyFund').mockImplementation(async () => {
+      fund.mockResolvedValue(NO_FUND)
+      return { recalculated: 0, backup: 'b', fund: null, missing: false }
+    })
+    renderPage(<AutonomyPage ws="w1" meta={meta} go={vi.fn()} notify={notify} />)
+    await user.click(await within(await fundCard()).findByRole('button', { name: FUND.edit }))
+    const dialog = await screen.findByRole('dialog', { name: FUND.dialogEdit })
+    await user.click(within(dialog).getByRole('button', { name: 'Remover fundo' }))
+    const confirm = await screen.findByRole('alertdialog', { name: 'Remover o fundo de emergência?' })
+    expect(confirm.textContent).toContain('O dinheiro fica onde está. Só deixas de acompanhar a meta. Podes desfazer logo a seguir.')
+    expect(remove).not.toHaveBeenCalled()
+    await user.click(within(confirm).getByRole('button', { name: 'Remover fundo' }))
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(FUND.removed))
+    const define = await within(await fundCard()).findByRole('button', { name: FUND.define })
+    await waitFor(() => expect(document.activeElement).toBe(define))
   })
 })

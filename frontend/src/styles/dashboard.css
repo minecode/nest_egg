@@ -297,26 +297,34 @@
     .dash-geral__auto { grid-column: 10 / span 3; grid-row: 4 / span 3; }
   }
 
-  /* ── Planear › Autonomia (#181; painel.md §4.7): the total 6×3 and its 12 months 6×3 / each source 6×6. The emergency
-     fund (#182) still needs a place: see the report of #181 ── */
+  /* ── Planear › Autonomia (#181; painel.md §4.7; #182, fundo-emergencia.md §1): on the left the total, the emergency
+     fund and the 12 months, 6×2 each; on the right each source, 6×6 ── */
   @media (min-width: 1024px) and (min-height: 600px) {
-    .dash-autonomia__total { grid-column: 1 / span 6; grid-row: 1 / span 3; }
-    .dash-autonomia__history { grid-column: 1 / span 6; grid-row: 4 / span 3; }
+    .dash-autonomia__total { grid-column: 1 / span 6; grid-row: 1 / span 2; }
+    .dash-autonomia__fund { grid-column: 1 / span 6; grid-row: 3 / span 2; }
+    .dash-autonomia__history { grid-column: 1 / span 6; grid-row: 5 / span 2; }
     .dash-autonomia__sources { grid-column: 7 / span 6; grid-row: 1 / span 6; }
   }
   .dash-autonomia__kpi { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
   .dash-autonomia__until { font-size: var(--text-card-title); font-weight: 700; font-variant-numeric: tabular-nums; }
-  .dash-autonomia__notes { margin-block-start: auto; display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm-size); line-height: 1.35; }
-  .dash-autonomia__notes p { margin: 0; }
-  .dash-autonomia__basis { font-variant-numeric: tabular-nums; }
+  /* 2 rows (#182): the lines never shrink (a clipped line would hide from the no-scroll check), the gaps do */
+  .dash-autonomia__total .dash-card__body { gap: var(--space-1); }
+  .dash-autonomia__total .dash-card__body > * { flex: none; }
+  @media (max-height: 759px) { .dash-autonomia__total .dash-card__body { gap: 0; } }
+  .dash-autonomia__basis { margin-block-start: auto; color: var(--color-text-muted); font-size: var(--text-sm-size); line-height: 1.35; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* the chart fills the card; its table takes the plot's place and scrolls inside it */
   .dash-autonomia__chart { flex: 1; min-block-size: 0; display: flex; flex-direction: column; }
   .dash-autonomia__chart .chart-frame__table { flex: 1; min-block-size: 0; margin: 0; display: flex; flex-direction: column; }
   .dash-autonomia__chart .chart-frame__table[hidden] { display: none; }
   .dash-autonomia__chart .chart-frame__scroll { flex: 1; min-block-size: 0; max-block-size: none; }
   .dash-autonomia__history .dash-foot { flex: none; }
+  /* compact: a plain line and its two ends in words (the chart would have under 120 px) */
+  .dash-autonomia__spark { flex: 1; min-block-size: 0; display: flex; align-items: center; gap: var(--space-4); }
+  .dash-autonomia__spark p { flex: none; max-inline-size: 14em; margin: 0; font-size: var(--text-sm-size); line-height: 1.35; font-variant-numeric: tabular-nums; }
+  .dash-autonomia__sparkline { flex: 1; min-inline-size: 0; block-size: 100%; max-block-size: var(--space-9); overflow: visible; }
+  .dash-autonomia__sparkline polyline { fill: none; stroke: var(--color-primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
   /* each source: name · value · months · end, in columns; the totals in bold, the accounts indented */
-  .dash-autonomia__head, .dash-autonomia__row { display: grid; grid-template-columns: minmax(0, 1fr) 11ch 14ch 11ch; align-items: center; gap: var(--space-3); }
+  .dash-autonomia__head, .dash-autonomia__row { display: grid; grid-template-columns: minmax(0, 1fr) 11ch 11ch 11ch; align-items: center; gap: var(--space-3); }
   .dash-autonomia__head {
     flex: none; padding-block-end: var(--space-1); border-block-end: 1px solid var(--color-border-strong);
     color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 800;
@@ -329,6 +337,44 @@
   .dash-autonomia__row--account .dash-row__value { font-weight: 400; }
   .dash-autonomia__row--total .dash-row__name, .dash-autonomia__row--total .dash-autonomia__months { font-weight: 800; }
   .dash-autonomia__sources .dash-foot { flex: none; }
+  /* the row where the emergency fund lives: icon + «fundo» (never colour alone) */
+  .dash-autonomia__row .dash-row__name { display: flex; align-items: center; gap: var(--space-2); }
+  .dash-autonomia__label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+  .dash-autonomia__tag {
+    flex: none; display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-2); border-radius: var(--radius-pill);
+    background: var(--color-primary-soft); color: var(--color-text); font-size: var(--text-xs-size); font-weight: 700; line-height: 1.6;
+  }
+
+  /* ── the emergency fund (#182, fundo-emergencia.md §2): three fixed lines, the same in every state ── */
+  .dash-autonomia__fund .dash-card__body { justify-content: space-between; gap: var(--space-1); }
+  .fund__top { display: flex; align-items: baseline; gap: var(--space-1) var(--space-3); min-inline-size: 0; white-space: nowrap; }
+  .fund__of { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; color: var(--color-text-muted); font-size: var(--text-sm-size); font-variant-numeric: tabular-nums; }
+  .fund__pct { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm-size); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .fund__pct .ui-icon { color: var(--color-positive); }
+  .fund__meter { flex: none; block-size: var(--space-2); }
+  .fund__meter--empty { border: 1px dashed var(--color-border-strong); border-radius: var(--radius-pill); }
+  .fund__line { display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; font-size: var(--text-sm-size); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .fund__line .ui-icon { flex: none; }
+  .fund__line--warn .ui-icon { color: var(--color-warning); }
+  .fund__line--action { justify-content: space-between; }
+  .fund__clip { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+  .fund__sep { color: var(--color-text-muted); }
+  .fund__empty { flex: 1; display: flex; align-items: center; gap: var(--space-4); min-inline-size: 0; }
+  .fund__empty-icon {
+    flex: none; display: grid; place-items: center; inline-size: var(--space-9); block-size: var(--space-9); border-radius: 50%;
+    background: var(--color-primary-soft); color: var(--color-primary);
+  }
+  .fund__empty-text { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); min-inline-size: 0; font-size: var(--text-sm-size); }
+  .fund__empty-text p { margin: 0; }
+
+  /* the dialog: one fixed height (nothing moves between months and amount); the value's hint keeps two lines */
+  .fund-dialog .ui-dialog__card { block-size: min(calc(100dvh - var(--space-8)), var(--size-dialog-fund)); }
+  .fund-dialog .ui-dialog__body { flex: 1; min-block-size: 0; }
+  .fund-dialog__form { display: flex; flex-direction: column; gap: var(--space-4); }
+  .fund-dialog__value .field-hint { display: block; min-block-size: 2.8em; }
+  .fund-dialog__spacer { flex: 1; }
+  .fund-dialog__remove { border-color: var(--color-negative); color: var(--color-negative); }
+  .fund-dialog__missing { border-width: 2px; border-color: var(--color-negative); }
 
   /* ── side panels' content ── */
   .dash-panel-h { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-sm-size); font-weight: 800; }

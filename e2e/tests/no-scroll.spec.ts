@@ -334,7 +334,9 @@ test.describe('Visão geral › Geral: no scroll on the viewport matrix (painel.
 })
 
 /** Planear › Autonomia (#181): the crisis view on the same grid. Both themes, the whole matrix, with and without the
- *  accounts sheet (with it, each account is a row: the list paginates if it must, never cut). */
+ *  accounts sheet (with it, each account is a row: the list paginates if it must, never cut). With the emergency fund
+ *  (#182): without the accounts sheet no fund (the empty card), with it a fund in one account (the card and the tag);
+ *  in the compact density (under 760 px of height) the 12 months are a plain line with its two ends in words. */
 test.describe('Planear › Autonomia (#181): no scroll on the viewport matrix', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('financial-tool:motion', 'reduced'))
@@ -347,6 +349,10 @@ test.describe('Planear › Autonomia (#181): no scroll on the viewport matrix', 
         if (accounts) {
           const res = await request.post(`${API_URL}/api/w/${workspace.id}/accounts/enable`)
           expect(res.ok(), `enable accounts: HTTP ${res.status()}`).toBeTruthy()
+          const fund = await request.put(`${API_URL}/api/w/${workspace.id}/emergency-fund`, {
+            data: { target: { kind: 'amount', value: 987654.32 }, source: { kind: 'account', name: 'XTB' } },
+          })
+          expect(fund.ok(), `set the emergency fund: HTTP ${fund.status()}`).toBeTruthy()
         }
         await page.addInitScript((t) => localStorage.setItem('financial-tool:theme', t), theme)
         for (const [w, h] of SIZES) {
@@ -364,7 +370,17 @@ test.describe('Planear › Autonomia (#181): no scroll on the viewport matrix', 
           const list = page.getByRole('list', { name: 'Quanto dura cada origem' })
           await expect(list.getByRole('listitem').first()).toContainText('Disponível')
           if (accounts) await expect(page.getByText(/Para ver cada conta à parte/)).toHaveCount(0)
-          await expect(page.getByRole('figure', { name: 'Autonomia nos últimos 12 meses' }).locator('.recharts-surface')).toBeVisible()
+          const fund = page.getByRole('region', { name: 'Fundo de emergência' })
+          if (accounts) {
+            await expect(fund.getByText(/\d\s%\sda meta|Meta atingida/)).toBeVisible()
+            await expect(fund.getByRole('img', { name: /de uma meta de/ })).toBeVisible()
+            await expect(fund.getByRole('button', { name: 'Editar fundo' })).toBeInViewport({ ratio: 1 })
+            await expect(list.locator('.dash-autonomia__tag')).toHaveText('fundo')
+          } else {
+            await expect(fund.getByRole('button', { name: 'Definir fundo de emergência' })).toBeInViewport({ ratio: 1 })
+          }
+          if (h < 760) await expect(page.getByRole('region', { name: 'Nos últimos 12 meses' }).getByText(/^De .+ em [a-z]{3} \d{4} para .+ hoje\.$/)).toBeVisible()
+          else await expect(page.getByRole('figure', { name: 'Autonomia nos últimos 12 meses' }).locator('.recharts-surface')).toBeVisible()
           const o = await overflow(page)
           expect(o.height, `${label}: the page scrolls vertically`).toBeLessThanOrEqual(o.inner)
           expect(o.width, `${label}: the page scrolls sideways`).toBeLessThanOrEqual(o.innerW)
@@ -381,6 +397,44 @@ test.describe('Planear › Autonomia (#181): no scroll on the viewport matrix', 
       })
     }
   }
+
+  test('the emergency fund whose account is gone, and its dialog: fit, nothing cut, the dialog of a fixed height, axe', async ({ page, request, workspace, axeCheck }) => {
+    test.setTimeout(120_000)
+    const api = `${API_URL}/api/w/${workspace.id}`
+    expect((await request.post(`${api}/accounts/enable`)).ok()).toBeTruthy()
+    expect((await request.post(`${api}/accounts`, { data: { name: 'Depósito de teste', type: 'Conta poupança', initial: 1500 } })).ok()).toBeTruthy()
+    expect((await request.put(`${api}/emergency-fund`, { data: { target: { kind: 'months', value: 6 }, source: { kind: 'account', name: 'Depósito de teste' } } })).ok()).toBeTruthy()
+    expect((await request.post(`${api}/accounts/delete`, { data: { name: 'Depósito de teste' } })).ok()).toBeTruthy()
+    for (const [w, h] of [[1280, 650], [1920, 960]] as const) {
+      const label = `${w}×${h}`
+      await page.setViewportSize({ width: w, height: h })
+      await page.goto(`/?ws=${workspace.id}#planear/autonomia`)
+      await page.reload()
+      await settle(page)
+      const fund = page.getByRole('region', { name: 'Fundo de emergência' })
+      await expect(fund.getByText('A conta «Depósito de teste» já não está disponível para o fundo.')).toBeVisible()
+      const o = await overflow(page)
+      expect(o.height, `${label}: the page scrolls vertically`).toBeLessThanOrEqual(o.inner)
+      expect(o.cut, `${label}: content cut inside the grid`).toEqual([])
+      await fund.getByRole('button', { name: 'Escolher onde está' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Editar fundo de emergência' })
+      await expect(dialog).toBeVisible()
+      await expect(dialog.getByRole('combobox', { name: 'Onde está o fundo' })).toBeFocused()
+      await expect(dialog.getByText('A conta «Depósito de teste» já não está disponível para o fundo. Escolhe outra.')).toBeVisible()
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))
+      const box = async () => dialog.locator('.ui-dialog__card').evaluate((el) => ({ h: el.getBoundingClientRect().height, scroll: el.scrollHeight - el.clientHeight, top: el.getBoundingClientRect().top, bottom: el.getBoundingClientRect().bottom }))
+      const before = await box()
+      expect(before.scroll, `${label}: the dialog scrolls`).toBeLessThanOrEqual(1)
+      expect(before.top).toBeGreaterThanOrEqual(0)
+      expect(before.bottom).toBeLessThanOrEqual(h)
+      // switching the kind of target moves nothing (a fixed height)
+      await dialog.getByRole('radio', { name: 'Valor' }).click()
+      expect((await box()).h).toBeCloseTo(before.h, 0)
+      await axeCheck(page, `planear-autonomia-fundo-dialogo-${label}`)
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+    }
+  })
 
   test('«Ver autonomia» on the overview opens it, with the same total (whole months there, one decimal here)', async ({ page, workspace }) => {
     await page.setViewportSize({ width: 1280, height: 650 })

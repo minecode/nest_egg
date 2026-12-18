@@ -245,6 +245,7 @@ Pesos: 500 (texto), 600 (rótulos de linha), 700 (botões, números), 800 (títu
 | `--size-side-panel` | 440px | largura mínima do painel lateral; cresce com o conteúdo até 60vw, sem scroll lateral (#206, §5.1 do painel) |
 | `--blur-panel` | 8px | desfoque da página por trás do painel lateral (#206) |
 | `--size-dialog-add` | 640px | altura única (decisão do dono, 2026-12-17: Despesa, Outra receita e Acontecimento cabem sem scroll; Vencimento faz scroll dentro do corpo) da janela «Adicionar» com tipos (limitada pela janela do browser), com o botão preso ao fundo |
+| `--size-dialog-fund` | 528px | altura única do diálogo «Definir / Editar fundo de emergência» (#182, `fundo-emergencia.md` §3): nada salta ao trocar entre meses e valor, e cabe a 650 px de altura (limitada pela janela do browser) |
 | `--text-pagebar-title` | clamp(20px, 2.6vh, 28px) | `h1` do cabeçalho de uma linha |
 | `--text-year-size` | 20px | o ano na pílula do cabeçalho, peso 800 |
 | `--size-row` | 40px | linha de lista e de tabela do painel sem scroll; base da paginação pela altura medida (36 na densidade compacta, 48 na grande; [painel/painel.md](painel/painel.md) §3.2 e §5.2, #197) |
