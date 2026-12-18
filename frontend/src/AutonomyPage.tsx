@@ -21,6 +21,8 @@ import { NavLink } from './TopBar'
 export const ALONE_NOTE = 'Cada origem conta sozinha, como se fosse o único dinheiro.'
 export const SELL_NOTE = 'Conta com a venda dos investimentos pelo valor de hoje.'
 export const NO_ACCOUNTS_NOTE = 'Para ver cada conta à parte, ativa as contas em Contas.'
+/** Under the sources when a bucket has money in no account («Outras poupanças», #209). */
+export const OTHER_NOTE = '«Outras poupanças» e «Outros investimentos» são dinheiro que não está em nenhuma conta, como a poupança automática.'
 export const HISTORY_NOTE = 'Com o dinheiro de cada mês, ao ritmo de hoje.'
 
 function Wait({ error, retry }: { error: unknown; retry: () => void }) {
@@ -120,7 +122,7 @@ export function AutonomyPage({ ws, meta, go, notify }: { ws: string; meta: Meta;
                 <span>Origem</span><span>Valor</span><span>Dura</span><span>Acaba</span>
               </p>
               <PagedList items={sources} keyOf={(s) => s.key} label="Quanto dura cada origem" render={(s) => <SourceRow s={s} fund={s.key === fundKey} />} />
-              <p className="dash-foot">{!basis && <>{NO_FORECAST_MONTHS} </>}{ALONE_NOTE} {SELL_NOTE}{!byAccounts && <> {NO_ACCOUNTS_NOTE}</>}</p>
+              <p className="dash-foot">{!basis && <>{NO_FORECAST_MONTHS} </>}{ALONE_NOTE} {SELL_NOTE}{!byAccounts && <> {NO_ACCOUNTS_NOTE}</>}{sources.some((s) => s.kind === 'other') && <> {OTHER_NOTE}</>}</p>
             </>}
       </DashCard>
     </DashGrid>

@@ -336,8 +336,8 @@
   .dash-autonomia__months, .dash-autonomia__end { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: end; }
   .dash-autonomia__months { font-weight: 700; }
   .dash-autonomia__end { color: var(--color-text-muted); }
-  .dash-autonomia__row--account .dash-row__name { padding-inline-start: var(--space-4); font-weight: 400; }
-  .dash-autonomia__row--account .dash-row__value { font-weight: 400; }
+  .dash-autonomia__row--account .dash-row__name, .dash-autonomia__row--other .dash-row__name { padding-inline-start: var(--space-4); font-weight: 400; }
+  .dash-autonomia__row--account .dash-row__value, .dash-autonomia__row--other .dash-row__value { font-weight: 400; }
   .dash-autonomia__row--total .dash-row__name, .dash-autonomia__row--total .dash-autonomia__months { font-weight: 800; }
   .dash-autonomia__sources .dash-foot { flex: none; }
   /* the row where the emergency fund lives: icon + «fundo» (never colour alone) */

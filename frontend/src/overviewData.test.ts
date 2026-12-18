@@ -505,7 +505,8 @@ describe('Autonomia: where the months come from, by account type (owner, 2026-12
       // DP 2's January 2027 balance is in the future: December counts
       balances: { 'DP 1': [pt(2026, 11, 900), pt(2026, 12, 1000)], 'DP 2': [pt(2026, 12, 500), pt(2027, 1, 9999)], Reforma: [pt(2026, 12, 2000)], Cartão: [pt(2026, 12, 300)] },
     } as unknown as Accounts
-    expect(reserveParts(now, acc, '2026-12-18')).toEqual([
+    // the Sumário's totals are what the accounts add up to (#209: otherwise a part «Outras poupanças» makes up the difference)
+    expect(reserveParts({ ...now, savings: 1500, investments: 2000 }, acc, '2026-12-18')).toEqual([
       { key: 'available', label: 'Disponível', value: 1200 },
       { key: 'type|Depósito a prazo', label: 'Depósito a prazo', value: 1500, bucket: 'Poupança' },
       { key: 'type|PPR', label: 'PPR', value: 2000, bucket: 'Investimento' },
