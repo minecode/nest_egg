@@ -163,8 +163,9 @@
   --gap-dash: 16px;
   --pad-card-dash: 20px;
   --breakpoint-h-compact: 760px;
-  --text-hero-num: clamp(34px, min(9vh, 27cqh, 17cqw), 104px);
+  --text-hero-num: clamp(34px, min(9vh, 27cqh, 16cqw), 104px);
   --text-hero-sm-num: clamp(30px, min(7.4vh, 22cqh, 13cqw), 88px);
+  --text-month-num: clamp(28px, min(7.4vh, 13.5cqh, 6.2cqw), 88px);
   --text-kpi-dash: clamp(22px, min(4.4vh, 17cqh, 12cqw), 56px);
   --text-card-title: clamp(15px, 1.9vh, 20px);
   --text-dash-body: clamp(14px, 1.55vh, 17px);

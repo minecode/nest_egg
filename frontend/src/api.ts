@@ -472,8 +472,6 @@ export const api = {
 // Money is always grouped, also with 4 digits (`1 234,50 €`, voz.md V2): Intl pt-PT leaves 1234,50 alone,
 // and amounts in a column would not line up. The group separator is Intl's no-break space (U+00A0).
 const eur = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', useGrouping: 'always' })
-// whole euros, for the headline numbers of the dashboard (read at a glance, painel.md §6)
-const eur0 = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', useGrouping: 'always', maximumFractionDigits: 0, minimumFractionDigits: 0 })
 const eurShort = new Intl.NumberFormat('pt-PT', {
   style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1,
 })
@@ -482,19 +480,17 @@ const num = new Intl.NumberFormat('pt-PT', { minimumFractionDigits: 2, maximumFr
 const pct = new Intl.NumberFormat('pt-PT', { style: 'percent', maximumFractionDigits: 1 })
 const pct2 = new Intl.NumberFormat('pt-PT', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-/** Whole euros, half away from zero on both sides (Math.round sends −0,5 to −0), and −0 as 0. */
-const roundEuro = (n: number) => Math.sign(n) * Math.round(Math.abs(n)) || 0
+/** Cents, half away from zero on both sides (Math.round sends −0,005 to −0), and −0 as 0. */
+const roundCents = (n: number) => (Math.sign(n) * Math.round(Math.abs(n) * 100)) / 100 || 0
 
 export const fmt = {
   eur: (n: number | null | undefined) => (n == null ? '—' : eur.format(n)),
   eurShort: (n: number) => eurShort.format(n),
-  /** Whole euros: «6 421 €» (half away from zero, never «-0 €»). */
-  eur0: (n: number | null | undefined) => (n == null ? '—' : eur0.format(roundEuro(n))),
-  /** A difference with its sign always written, the sign of the rounded value (voz.md: minus is U+2212):
-   *  «+285 €», «−20 €», «0 €» (−0,4 € is «0 €», not «−0 €»). */
-  eur0Signed: (n: number) => {
-    const r = roundEuro(n)
-    return `${r > 0 ? '+' : r < 0 ? '\u2212' : ''}${eur0.format(Math.abs(r))}`
+  /** A difference with its sign always written, the sign of the value rounded to cents (voz.md: minus is
+   *  U+2212): «+285,40 €», «−20,00 €», «0,00 €» (−0,004 € is «0,00 €», never «−0,00 €»). */
+  eurSigned: (n: number) => {
+    const r = roundCents(n)
+    return `${r > 0 ? '+' : r < 0 ? '\u2212' : ''}${eur.format(Math.abs(r))}`
   },
   num: (n: number | null | undefined) => (n == null ? '—' : num.format(n)),
   pct: (n: number | null | undefined) => (n == null ? '—' : pct.format(n)),

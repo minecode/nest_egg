@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="pt-PT" data-theme="light" data-size="1280">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cartão do mês: três opções (#200)</title>
+<!-- Source of cartao-mes.html. Build: python3 src/build_cartao.py (inlines tokens.css and the font). Synthetic values only. -->
+<style>
+@font-face { font-family: "Plus Jakarta Sans"; font-weight: 400 800; font-display: block; src: url(data:font/woff2;base64,/*FONT*/) format("woff2"); }
+/*TOKENS*/
+
+/* ── mockup page (not product) ── */
+* { box-sizing: border-box; }
+body { margin: 0; padding: var(--space-6) var(--space-7) var(--space-9); background: var(--color-bg); color: var(--color-text); font: 400 var(--text-body-size)/1.45 var(--font-body); }
+.doc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-block-end: var(--space-6); }
+.doc-bar h1 { margin: 0 var(--space-4) 0 0; font-size: var(--text-h2-size); font-weight: 800; }
+.doc-bar button { min-block-size: var(--size-control-sm); padding: 0 var(--space-4); border: 1px solid var(--color-border-strong); border-radius: var(--radius-pill); background: var(--color-surface); color: var(--color-text); font: 700 var(--text-sm-size) var(--font-body); cursor: pointer; }
+.doc-bar button[aria-pressed=true] { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); }
+.doc-bar button:focus-visible, .card :focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
+.doc-note { color: var(--color-text-muted); font-size: var(--text-sm-size); margin: 0; }
+.option { margin-block-end: var(--space-8); }
+.option > h2 { margin: 0 0 var(--space-1); font-size: var(--text-h2-size); font-weight: 800; }
+.option > p { margin: 0 0 var(--space-4); max-inline-size: 90ch; color: var(--color-text-muted); font-size: var(--text-sm-size); }
+.states { display: flex; flex-wrap: wrap; gap: var(--space-6); }
+.state > h3 { margin: 0 0 var(--space-2); font-size: var(--text-sm-size); font-weight: 700; color: var(--color-text-muted); }
+
+/* ── the card, at the real cell size: 6 × 3 of the 12 × 6 grid ── */
+:root { --card-w: 600px; --card-h: 228px; --dash-pad: 16px; --vh: 6.5px; }
+[data-size="1920"] { --card-w: 920px; --card-h: 396px; --dash-pad: 20px; --vh: 9.6px; }
+.card {
+  inline-size: var(--card-w); block-size: var(--card-h); container-type: size; overflow: hidden;
+  display: flex; flex-direction: column; padding: var(--dash-pad); border-radius: var(--radius-card);
+  background: var(--color-surface); box-shadow: var(--shadow-1); font-size: clamp(14px, calc(var(--vh) * 1.55), 17px);
+}
+.card__head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-block-size: var(--space-7); margin-block-end: var(--space-2); }
+.card__title { margin: 0; font-weight: 800; font-size: clamp(15px, calc(var(--vh) * 1.9), 20px); letter-spacing: -.01em; }
+.more { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-link); font-weight: 700; font-size: var(--text-sm-size); text-decoration: none; }
+.card__body { flex: 1; min-block-size: 0; display: flex; flex-direction: column; }
+.ico { flex: none; inline-size: 18px; block-size: 18px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: var(--icon-cap); stroke-linejoin: var(--icon-join); }
+
+.num { margin: 0; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.label { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm-size); font-weight: 700; line-height: 1.25; white-space: nowrap; }
+.small { min-block-size: 1.3em; margin: 0; color: var(--color-text-muted); font-size: var(--text-xs-size); line-height: 1.3; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.state-word { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 800; white-space: nowrap; }
+.state-word--dentro .ico { color: var(--color-positive); }
+.state-word--acima .ico { color: var(--color-warning); }
+.state-word--abaixo .ico, .state-word--none .ico { color: var(--color-text-muted); }
+.state-word--none { font-weight: 700; color: var(--color-text-muted); }
+.why { margin: 0; font-size: var(--text-sm-size); line-height: 1.3; min-block-size: 1.3em; }
+.why--muted { color: var(--color-text-muted); }
+.link { padding: 0; border: 0; background: none; color: var(--color-link); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+
+/* the bar: regular spending (fill) against the habitual month (mark). Only the regulars have a bar. */
+.bar { position: relative; flex: none; block-size: 10px; margin-block: 5px; }
+.bar__track { position: absolute; inset: 0; border-radius: var(--radius-pill); background: var(--color-surface-sunken); overflow: hidden; }
+.bar__fill { position: absolute; inset-block: 0; inset-inline-start: 0; background: var(--color-primary); border-radius: var(--radius-pill); }
+.bar__mark { position: absolute; inset-block: -5px; inline-size: 3px; margin-inline-start: -1.5px; border-radius: 2px; background: var(--color-text); }
+.bar--empty .bar__track { background: none; border: 1px dashed var(--color-border-strong); }
+
+/* A · twin columns */
+.a { display: flex; flex-direction: column; block-size: 100%; }
+.a__cols { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--space-6); }
+.a .num { font-size: clamp(30px, min(calc(var(--vh) * 7.4), 19cqh, 6.5cqw), 88px); }
+.a__col { display: flex; flex-direction: column; gap: var(--space-1); min-inline-size: 0; }
+.a__col + .a__col { border-inline-start: 1px solid var(--color-border); padding-inline-start: var(--space-6); margin-inline-start: calc(var(--space-6) * -1); }
+.a__verdict { margin-block-start: auto; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-cell); background: var(--color-surface-sunken); font-size: var(--text-sm-size); min-inline-size: 0; }
+.a__verdict .why { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* B · the sum and the comparison */
+.b { display: grid; grid-template-columns: 46fr 54fr; column-gap: var(--space-4); block-size: 100%; }
+.b .num { font-size: clamp(28px, min(calc(var(--vh) * 7.4), 13.5cqh, 6.2cqw), 88px); }
+.b__sum { display: flex; flex-direction: column; justify-content: space-between; min-inline-size: 0; padding-block-end: var(--space-1); }
+.b__extra { margin: var(--space-1) 0 0; padding-block-end: var(--space-1); border-block-end: 1px solid var(--color-border-strong); }
+.b__cmp { display: flex; flex-direction: column; justify-content: flex-start; gap: 2px; padding: var(--space-2) var(--space-4); border-radius: var(--radius-control); background: var(--color-surface-sunken); min-inline-size: 0; }
+.b__cmp .bar__track { background: var(--color-surface); }
+.b__cmp .state-word { font-size: clamp(16px, calc(var(--vh) * 2.6), 24px); }
+.b__cmp .why { white-space: normal; min-block-size: 2.6em; }
+
+/* C · total on top, the regulars with their bar below */
+.c { display: flex; flex-direction: column; block-size: 100%; }
+.c .num { font-size: clamp(30px, min(calc(var(--vh) * 7.4), 17cqh, 9cqw), 88px); text-align: end; }
+.c__row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-inline-size: 0; }
+.c__row + .c__row { margin-block-start: var(--space-2); padding-block-start: var(--space-2); border-block-start: 1px solid var(--color-border); }
+.c__names { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+.c__verdict { margin-block-start: var(--space-1); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-4); }
+.c__verdict .why { flex: 1 1 100%; }
+</style>
+</head>
+<body>
+<div class="doc-bar" role="toolbar" aria-label="Opções da maqueta">
+  <h1>Visão geral › Geral: cartão do mês (#200)</h1>
+  <button type="button" data-set="theme" data-val="light">Claro</button>
+  <button type="button" data-set="theme" data-val="dark">Escuro</button>
+  <button type="button" data-set="size" data-val="1280">Janela 1280 × 650</button>
+  <button type="button" data-set="size" data-val="1920">Janela 1920 × 960</button>
+  <p class="doc-note">Valores sintéticos. Cada cartão tem o tamanho real da célula 6 × 3 nessa janela (densidade compacta a 1280 × 650). Especificação: cartao-mes.md.</p>
+</div>
+<main id="out"></main>
+<script>
+const ICON = { arrowUp: 'M12 19V5m0 0-6 6m6-6 6 6', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13v4l3 2', check: 'm5 12 5 5L20 7',
+  warning: 'M12 4 2.5 20h19zm0 6v4m0 3h.01', info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-5v-5m0-3h.01', panel: 'M4 5h16v14H4zM15 5v14' };
+const icon = (n) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${ICON[n]}"/></svg>`;
+// pt-PT money, always grouped with U+00A0 (voz.md, 2026-12-16)
+const eur = (v) => { const s = Math.abs(v).toFixed(2).split('.'); return (v < 0 ? '−' : '') + s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ',' + s[1] + ' €'; };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const TEXT = { dentro: 'Dentro do habitual', acima: 'Acima do habitual', abaixo: 'Abaixo do habitual' };
+const STATE_ICON = { dentro: 'check', acima: 'arrowUp', abaixo: 'clock', none: 'info' };
+const NOT_OVER = 'O mês ainda não acabou e o habitual conta o mês todo.';
+const NO_HISTORY = 'Ainda não há meses anteriores para comparar.';
+
+// synthetic states (never real data)
+const STATES = [
+  { id: 'abaixo', title: '«Abaixo», a meio do mês, sem extraordinárias', regular: 575.10, extra: 0, habitual: 683.38 },
+  { id: 'acima', title: '«Acima», com extraordinárias', regular: 742.80, extra: 410.00, habitual: 683.38, rise: { cat: 'Restauração', diff: 38.20 } },
+  { id: 'primeiro', title: 'Primeiro mês, sem histórico', regular: 512.40, extra: 120.00, habitual: null },
+  { id: 'dentro', title: '«Dentro», sem categoria acima do limiar', regular: 690.00, extra: 0, habitual: 683.38 },
+  { id: 'longo', title: 'Valores longos («Acima», com extraordinárias)', regular: 12345.67, extra: 1234.56, habitual: 11020.90, rise: { cat: 'Educação e formação', diff: 1102.35 } },
+];
+// the state rule (decision 14, ±5 % of the full habitual month) and the proposed threshold for the category sentence
+function derive(s) {
+  const total = s.regular + s.extra;
+  if (s.habitual == null) return { ...s, total, state: null };
+  const r = s.regular / s.habitual - 1;
+  const state = r > 0.05 ? 'acima' : r < -0.05 ? 'abaixo' : 'dentro';
+  const limit = Math.max(10, 0.05 * s.habitual);
+  const rise = state !== 'abaixo' && s.rise && s.rise.diff >= limit ? s.rise : null;
+  return { ...s, total, state, rise };
+}
+
+const bar = (d) => {
+  if (d.habitual == null) return '<div class="bar bar--empty" aria-hidden="true"><div class="bar__track"></div></div>';
+  const top = Math.max(d.habitual, d.regular) * 1.1;
+  const pct = (v) => (v / top * 100).toFixed(2) + '%';
+  return `<div class="bar" role="img" aria-label="Despesas regulares de ${eur(d.regular)}, face a um mês habitual de ${eur(d.habitual)}">`
+    + `<div class="bar__track"><div class="bar__fill" style="inline-size:${pct(d.regular)}"></div></div><div class="bar__mark" style="inset-inline-start:${pct(d.habitual)}"></div></div>`;
+};
+const stateWord = (d) => d.state
+  ? `<span class="state-word state-word--${d.state}">${icon(STATE_ICON[d.state])}${TEXT[d.state]}</span>`
+  : `<span class="state-word state-word--none">${icon('info')}Sem comparação</span>`;
+// one slot, always there; its content follows the state (C3, C4, C5)
+const why = (d) => !d.state ? `<p class="why why--muted">${NO_HISTORY}</p>`
+  : d.state === 'abaixo' ? `<p class="why">${NOT_OVER}</p>`
+  : d.rise ? `<p class="why">Mais do que o habitual: <button type="button" class="link">${esc(d.rise.cat)}</button>, +${eur(d.rise.diff)}</p>`
+  : '<p class="why" aria-hidden="true"></p>';
+const extraText = (d) => d.extra > 0 ? `inclui ${eur(d.extra)} de extraordinárias` : 'sem extraordinárias este mês';
+const habitualText = (d) => d.habitual != null ? `mês habitual: ${eur(d.habitual)}` : '';
+
+const OPTIONS = [
+  { id: 'A', name: 'A · Colunas gémeas',
+    note: 'Evolução do cartão atual. Duas colunas iguais: à esquerda as regulares com a barra e o mês habitual, à direita o total com a parte extraordinária em texto. O estado e a explicação ficam numa faixa por baixo, a toda a largura.',
+    body: (d) => `<div class="a"><div class="a__cols">
+      <div class="a__col"><p class="label">Despesas regulares</p><p class="num">${eur(d.regular)}</p>${bar(d)}<p class="small">${habitualText(d)}</p></div>
+      <div class="a__col"><p class="label">Total do mês</p><p class="num">${eur(d.total)}</p><p class="small">${extraText(d)}</p></div></div>
+      <div class="a__verdict">${stateWord(d)}${why(d)}</div></div>` },
+  { id: 'B', name: 'B · Conta e comparação',
+    note: 'À esquerda, a conta: regulares + extraordinárias = total do mês. À direita, numa caixa com nome próprio, a comparação das regulares com o mês habitual: estado em grande, barra e explicação.',
+    body: (d) => `<div class="b">
+      <div class="b__sum"><div><p class="label">Despesas regulares</p><p class="num">${eur(d.regular)}</p>
+        <p class="small b__extra">+ ${d.extra > 0 ? eur(d.extra) + ' de extraordinárias' : 'sem extraordinárias este mês'}</p></div>
+        <div><p class="label">Total do mês</p><p class="num">${eur(d.total)}</p></div></div>
+      <div class="b__cmp"><p class="small">${d.habitual != null ? 'Regulares face ao mês habitual de ' + eur(d.habitual) : 'Regulares face ao mês habitual'}</p>${stateWord(d)}${bar(d)}${why(d)}</div></div>` },
+  { id: 'C', name: 'C · Total em cima, regulares com a régua',
+    note: 'Segue a ordem das perguntas: primeiro o total do mês, depois as regulares, e logo por baixo delas a barra, o estado e a explicação. Os dois números alinham à direita, à mesma escala, para se lerem como uma soma.',
+    body: (d) => `<div class="c">
+      <div class="c__row"><div class="c__names"><p class="label">Total do mês</p><p class="small">${extraText(d)}</p></div><p class="num">${eur(d.total)}</p></div>
+      <div class="c__row"><div class="c__names"><p class="label">Despesas regulares</p><p class="small">${habitualText(d) || 'sem mês habitual'}</p></div><p class="num">${eur(d.regular)}</p></div>
+      ${bar(d)}
+      <div class="c__verdict">${stateWord(d)}${why(d)}</div></div>` },
+];
+
+function render() {
+  const q = new URLSearchParams(location.search);
+  const only = q.get('opt');
+  document.getElementById('out').innerHTML = OPTIONS.filter((o) => !only || o.id === only).map((o) => `
+    <section class="option" id="opt-${o.id}"><h2>${o.name}</h2><p>${o.note}</p><div class="states">
+      ${STATES.map(derive).map((d) => `<div class="state" data-state="${d.id}"><h3>${d.title}</h3>
+        <section class="card" aria-label="Dezembro até agora, opção ${o.id}"><div class="card__head"><h4 class="card__title">Dezembro até agora</h4>
+          <a class="more" href="#painel">Ver categorias e últimas despesas ${icon('panel')}</a></div>
+          <div class="card__body">${o.body(d)}</div></section></div>`).join('')}
+    </div></section>`).join('');
+}
+function setFrom(q) {
+  const root = document.documentElement;
+  root.dataset.theme = q.get('theme') || root.dataset.theme;
+  root.dataset.size = q.get('size') || root.dataset.size;
+  document.querySelectorAll('[data-set]').forEach((b) => b.setAttribute('aria-pressed', String(root.dataset[b.dataset.set] === b.dataset.val)));
+}
+document.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => {
+  const q = new URLSearchParams(location.search); q.set(b.dataset.set, b.dataset.val); history.replaceState(null, '', '?' + q); setFrom(q);
+}));
+setFrom(new URLSearchParams(location.search));
+render();
+</script>
+</body>
+</html>

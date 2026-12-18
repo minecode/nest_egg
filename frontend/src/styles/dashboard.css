@@ -98,15 +98,36 @@
   }
 
   /* ── the month so far ── */
-  .dash-month-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
-  .dash-month-head .ui-badge { margin-inline-start: auto; align-self: center; }
+  /* the month card, option B «Conta e comparação» (cartao-mes.md, #200): the sum on the left (regulars,
+     «+ … de extraordinárias», a rule, Total; one number size), the comparison of the regulars on the right in a
+     sunken box (its name, the state, the bar, one explanation place of a reserved height) */
+  .dash-month { flex: 1; min-block-size: 0; display: grid; grid-template-columns: 46fr 54fr; column-gap: var(--space-4); }
+  .dash-month__sum { display: flex; flex-direction: column; justify-content: space-between; min-inline-size: 0; }
+  .dash-month__sum p { margin: 0; }
+  .dash-month__label { color: var(--color-text-muted); font-size: var(--text-sm-size); font-weight: 700; line-height: 1.25; white-space: nowrap; }
+  .dash-month__extra {
+    margin-block-start: var(--space-1); padding-block-end: var(--space-1); border-block-end: 1px solid var(--color-border-strong);
+    color: var(--color-text-muted); font-size: var(--text-xs-size); line-height: 1.3; white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  /* line-height as tall as the font's ascent + descent: the total sits on the card body's bottom edge, and a
+     tighter line would let the glyphs' box overflow it by a few pixels */
+  .dash-num--month { font-size: var(--text-month-num); line-height: 1.25; }
+  .dash-month__cmp {
+    display: flex; flex-direction: column; gap: var(--space-1); min-inline-size: 0;
+    padding: var(--space-2) var(--space-4); border-radius: var(--radius-control); background: var(--color-surface-sunken);
+  }
+  .dash-month__cmp p { margin: 0; }
+  .dash-month__cmp-title { color: var(--color-text-muted); font-size: var(--text-xs-size); line-height: 1.3; font-variant-numeric: tabular-nums; }
+  .dash-month__cmp .dash-state { font-size: var(--text-card-title); }
+  .dash-month__cmp .dash-meter__track { fill: var(--color-surface); }
+  .dash-month__why { font-size: var(--text-sm-size); line-height: 1.3; min-block-size: 2.6em; }
+  .dash-pace--empty { border: 1px dashed var(--color-border-strong); border-radius: var(--radius-pill); }
   .dash-state { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 800; white-space: nowrap; }
   .dash-state--dentro .ui-icon { color: var(--color-positive); }
   .dash-state--acima .ui-icon { color: var(--color-warning); }
-  .dash-state--abaixo .ui-icon { color: var(--color-primary); }
-  .dash-pace { flex: none; block-size: var(--space-3); margin-block-start: var(--space-1); }
-  .dash-legend { display: flex; justify-content: flex-end; gap: var(--space-3); color: var(--color-text-muted); font-size: var(--text-xs-size); }
-  .dash-sentence { font-size: var(--text-dash-body); }
+  .dash-state--abaixo .ui-icon, .dash-state--none .ui-icon { color: var(--color-text-muted); }
+  .dash-state--none { color: var(--color-text-muted); font-weight: 700; }
+  .dash-pace { flex: none; block-size: var(--space-3); margin-block: var(--space-1); }
 
   /* bars in SVG (DashGrid Meter): the fill on its track ≥ 3:1, the mark (the habitual so far) in text colour */
   .dash-meter { display: block; inline-size: 100%; block-size: 100%; overflow: hidden; border-radius: var(--radius-pill); }
@@ -179,6 +200,8 @@
   .dash-table th { text-transform: none; letter-spacing: normal; }
   .dash-table thead th { color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 800; }
   .dash-table tbody th { color: var(--color-text); font-size: var(--text-sm-size); font-weight: 600; }
+  .dash-table tfoot th, .dash-table__total th, .dash-table__total td, .dash-table tfoot td { font-weight: 800; }
+  .dash-table--total { margin-block-start: var(--space-4); }
   .dash-table .num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .dash-panel-list { margin: 0; padding: 0; list-style: none; font-size: var(--text-sm-size); }
   .dash-panel-list li {

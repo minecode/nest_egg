@@ -7,8 +7,9 @@ import { goalPlan } from './goalPlan'
 import { GOAL_STATE_BADGE, goalDateLabel, verdict } from './goalText'
 import { monthsText, runwayMonths, usualMonth } from './autonomy'
 import {
-  availableNow, availableOf, dayOf, goalRows, in12Months, incomeTitle, MONTH_INCOMPLETE, MONTH_NOT_OVER, MONTHS_LONG, monthIncome,
-  monthPace, monthTag, monthTitle, netWorth, untilDay, PACE_TEXT, realRows, receivedOf, runwayBasis, sinceMonthStart, sparkLabel,
+  availableNow, availableOf, compareTitle, dayOf, explanation, extraLine, goalRows, in12Months, incomeTitle, MONTH_INCOMPLETE,
+  MONTH_NOT_OVER, MONTHS_LONG, monthIncome, NO_COMPARISON, NO_HISTORY, paceReading,
+  monthPace, monthTitle, netWorth, untilDay, monthTotal, PACE_TEXT, realRows, receivedOf, runwayBasis, sinceMonthStart, sparkLabel,
   type GoalRow, type MonthPace, type PaceState,
 } from './overviewData'
 import { ProjectionPicker } from './Projection'
@@ -64,7 +65,8 @@ function CardWait({ error, retry }: { error: unknown; retry: () => void }) {
   )
 }
 
-const PACE_ICON: Record<PaceState, IconName> = { dentro: 'check', acima: 'warning', abaixo: 'arrowDown' }
+// «Abaixo» is a clock in a neutral colour: still running, not good news (cartao-mes.md R5)
+const PACE_ICON: Record<PaceState, IconName> = { dentro: 'check', acima: 'arrowUp', abaixo: 'clock' }
 
 /**
  * Visão geral › Geral (#197; painel.md §4.1): the home screen, on the no-scroll 12 × 6 grid. Read from
@@ -94,7 +96,7 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
   // Autonomia does not need the current month in the file (autonomy.ts)
   const usual = analytics.data ? usualMonth(analytics.data.months, meta.today) : null
   const runway = runwayMonths(disp?.value ?? null, disp?.savings ?? null, usual?.value ?? null)
-  const money = { animate: true, countChanges: false, resetKey: ws, format: fmt.eur0 } as const
+  const money = { animate: true, countChanges: false, resetKey: ws } as const
 
   return (
     <>
@@ -138,7 +140,7 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
                 : <>
                   <p className="dash-kpi-line">
                     <MoneyDisplay value={income.received} {...money} className="dash-num dash-num--kpi" />
-                    <span className="dash-muted" aria-hidden>de {fmt.eur0(income.expected)} recebidos</span>
+                    <span className="dash-muted" aria-hidden>de {fmt.eur(income.expected)} recebidos</span>
                     <span className="sr-only">{receivedOf(income.received, income.expected)}</span>
                     {income.pending > 0.004
                       ? <Badge tone="warning" icon="clock">Por receber</Badge>
@@ -150,7 +152,7 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
                       <span className={`dash-row__state${s.done ? '' : ' dash-row__state--pending'}`}>
                         <Icon name={s.done ? 'check' : 'clock'} size={16} />{s.done ? 'recebido' : 'por receber'}
                       </span>
-                      <span className="dash-row__value">{fmt.eur0(s.expected)}</span>
+                      <span className="dash-row__value">{fmt.eur(s.expected)}</span>
                     </div>
                   )} />
                 </>}
@@ -190,42 +192,57 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
   )
 }
 
-function MonthBody({ pace, money, onCategory }: { pace: MonthPace; money: { animate: true; countChanges: false; resetKey: string; format: (n: number) => string }; onCategory: (key: string) => void }) {
+/**
+ * The month card's body, option B «Conta e comparação» (cartao-mes.md, owner decisions 2026-12-18):
+ * - left, the sum: «Despesas regulares» and its number, «+ X € de extraordinárias» (with 0,00 € when there are
+ *   none), a rule, then «Total» and its number, the same size (the two count-ups of the card);
+ * - right, a sunken box named «Regulares face ao mês habitual de X»: the state (word + icon), the bar of the
+ *   regulars against the habitual month, and one explanation place, always the same height.
+ * Nothing moves across states: the places are the same with and without extraordinary spending or history.
+ */
+function MonthBody({ pace, money, onCategory }: { pace: MonthPace; money: { animate: true; countChanges: false; resetKey: string }; onCategory: (key: string) => void }) {
   // a tenth of room past the larger of the two, so the mark of the habitual month is always seen
   const top = Math.max(pace.habitual ?? 0, pace.spent) * 1.1
-  const reading = pace.habitual != null
-    ? `Gasto ${fmt.eur0(pace.spent)}; o mês habitual é ${fmt.eur0(pace.habitual)}`
-    : `Gasto ${fmt.eur0(pace.spent)}`
+  const why = explanation(pace)
+  const state = pace.state
   return (
-    <>
-      {/* the tag on the number's row (right), so the warning of a month still running has room at 1280 × 650 */}
-      <div className="dash-month-head">
-        <MoneyDisplay value={pace.spent} {...money} className="dash-num dash-num--hero-sm" />
-        {pace.state && (
-          <span className={`dash-state dash-state--${pace.state}`}>
-            <Icon name={PACE_ICON[pace.state]} size={18} />{PACE_TEXT[pace.state]}
-          </span>
-        )}
-        <Badge tone="neutral">{monthTag(pace.month)}</Badge>
+    <div className="dash-month">
+      <div className="dash-month__sum">
+        <div>
+          <p className="dash-month__label">Despesas regulares</p>
+          <MoneyDisplay value={pace.spent} {...money} className="dash-num dash-num--month" />
+          <p className="dash-month__extra">{extraLine(pace.temporary)}</p>
+        </div>
+        <div>
+          <p className="dash-month__label">Total</p>
+          <MoneyDisplay value={monthTotal(pace)} {...money} className="dash-num dash-num--month" />
+        </div>
       </div>
-      {pace.habitual != null ? (
-        <>
-          <div className="dash-pace" role="img" aria-label={reading}>
-            <Meter value={pace.spent} max={top} mark={pace.habitual} className="dash-meter--pace" />
-          </div>
-          <p className="dash-legend" aria-hidden>
-            <span>mês habitual: {fmt.eur0(pace.habitual)}</span>
-          </p>
-        </>
-      ) : <p className="dash-foot">Ainda não há meses anteriores para comparar.</p>}
-      {pace.rise && (
-        <p className="dash-sentence">
-          Mais do que o habitual: <button type="button" className="dash-link" onClick={() => onCategory(pace.rise!.key)}>{pace.rise.category}</button>,{' '}
-          {fmt.eur0Signed(pace.rise.diff)}
+      <div className="dash-month__cmp">
+        <p className="dash-month__cmp-title">{compareTitle(pace.habitual)}</p>
+        <p className={`dash-state dash-state--${state ?? 'none'}`}>
+          <Icon name={state ? PACE_ICON[state] : 'info'} size={18} />{state ? PACE_TEXT[state] : NO_COMPARISON}
         </p>
-      )}
-      {pace.state === 'abaixo' && <p className="dash-foot">{MONTH_NOT_OVER}</p>}
-    </>
+        {pace.habitual != null
+          ? (
+            <div className="dash-pace" role="img" aria-label={paceReading(pace.spent, pace.habitual)}>
+              <Meter value={pace.spent} max={top} mark={pace.habitual} className="dash-meter--pace" />
+            </div>
+          )
+          : <div className="dash-pace dash-pace--empty" aria-hidden />}
+        <p className="dash-month__why" aria-hidden={why.kind === 'empty' || undefined}>
+          {why.kind === 'not-over' && MONTH_NOT_OVER}
+          {why.kind === 'no-history' && NO_HISTORY}
+          {why.kind === 'rise' && (
+            <>
+              Mais do que o habitual:{' '}
+              <button type="button" className="dash-link" onClick={() => onCategory(why.rise.key)}>{why.rise.category}</button>,{' '}
+              {fmt.eurSigned(why.rise.diff)}
+            </>
+          )}
+        </p>
+      </div>
+    </div>
   )
 }
 
@@ -239,7 +256,7 @@ function GoalItem({ g, open, onOpen }: { g: GoalRow; open: boolean; onOpen: () =
       </span>
       <span className="dash-goal__line">
         <Meter value={g.progress} max={1} className="dash-meter--goal" />
-        <span className="dash-goal__foot">{fmt.eur0(g.current)} de {fmt.eur0(g.goal.value)}{g.goal.target_date ? ` · ${goalDateLabel(g.goal)}` : ''}</span>
+        <span className="dash-goal__foot">{fmt.eur(g.current)} de {fmt.eur(g.goal.value)}{g.goal.target_date ? ` · ${goalDateLabel(g.goal)}` : ''}</span>
       </span>
     </button>
   )
@@ -268,8 +285,8 @@ function AvailablePanel({ t, onClose }: { t: Timeline; onClose: () => void }) {
             return (
               <tr key={`${r.year}-${r.month}`}>
                 <th scope="row">{MONTH_SHORT[r.month - 1]} {r.year}</th>
-                <td className="num">{fmt.eur0(r.available)}</td>
-                <td className="num">{d == null ? '—' : fmt.eur0Signed(d)}</td>
+                <td className="num">{fmt.eur(r.available)}</td>
+                <td className="num">{d == null ? '—' : fmt.eurSigned(d)}</td>
               </tr>
             )
           })}
@@ -297,14 +314,41 @@ function MonthPanel({ ws, pace, hasYear, onClose }: { ws: string; pace: MonthPac
           {pace.categories.map((c) => (
             <tr key={c.key}>
               <th scope="row">{c.category}</th>
-              <td className="num">{fmt.eur0(c.spent)}</td>
-              <td className="num">{fmt.eur0(c.habitual)}</td>
-              <td className="num">{fmt.eur0Signed(c.diff)}</td>
+              <td className="num">{fmt.eur(c.spent)}</td>
+              <td className="num">{fmt.eur(c.habitual)}</td>
+              <td className="num">{fmt.eurSigned(c.diff)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      {pace.temporary > 0.004 && <p className="dash-foot">Extraordinárias à parte: {fmt.eur0(pace.temporary)}.</p>}
+      {pace.extraordinary.length > 0 && (
+        <>
+          {/* #200: the extraordinary categories, their own group after the regular ones, out of the habitual */}
+          <h3 className="dash-panel-h">Extraordinárias</h3>
+          <p className="dash-foot">Ficam fora das médias.</p>
+          <table className="dash-table">
+            <caption className="sr-only">Categorias extraordinárias do mês</caption>
+            <thead><tr><th scope="col">Categoria</th><th scope="col" className="num">Gasto</th></tr></thead>
+            <tbody>
+              {pace.extraordinary.map((c) => (
+                <tr key={c.key}><th scope="row">{c.category}</th><td className="num">{fmt.eur(c.spent)}</td></tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr><th scope="row">Total das extraordinárias</th><td className="num">{fmt.eur(pace.temporary)}</td></tr>
+            </tfoot>
+          </table>
+        </>
+      )}
+      {/* the whole month, regular + extraordinary (#200) */}
+      <table className="dash-table dash-table--total">
+        <caption className="sr-only">Resumo do mês</caption>
+        <tbody>
+          <tr><th scope="row">Despesas regulares</th><td className="num">{fmt.eur(pace.spent)}</td></tr>
+          {pace.temporary > 0.004 && <tr><th scope="row">Extraordinárias</th><td className="num">{fmt.eur(pace.temporary)}</td></tr>}
+          <tr className="dash-table__total"><th scope="row">Total</th><td className="num">{fmt.eur(monthTotal(pace))}</td></tr>
+        </tbody>
+      </table>
       {/* until entries have dates (#189) there is no «latest»: the month's expenses, without a date column */}
       <h3 className="dash-panel-h">Despesas de {MONTHS_LONG[pace.month - 1]}</h3>
       {!expenses.data ? <CardWait error={expenses.error} retry={() => expenses.refetch()} />
@@ -313,7 +357,10 @@ function MonthPanel({ ws, pace, hasYear, onClose }: { ws: string; pace: MonthPac
             <ul className="dash-panel-list dash-panel-list--two">
               {items.map((i) => (
                 <li key={i.key}>
-                  <span className="dash-panel-list__what">{i.note || i.category}{i.note && <span className="dash-muted"> · {i.category}</span>}</span>
+                  <span className="dash-panel-list__what">
+                    {i.note || i.category}{i.note && <span className="dash-muted"> · {i.category}</span>}
+                    {i.temporary && <span className="dash-muted"> · extraordinária</span>}
+                  </span>
                   <span className="dash-row__value">{fmt.eur(i.amount)}</span>
                 </li>
               ))}
@@ -331,7 +378,7 @@ function CategoryPanel({ pace, catKey, months, onClose }: { pace: MonthPace; cat
   const rows = months.filter((m) => { const i = m.year * 12 + m.month - 1; return i <= now && i >= now - 12 }).reverse()
   const top = Math.max(c.habitual * 2, ...rows.map((m) => m.by_category[catKey] ?? 0))
   return (
-    <SidePanel title={c.category} description={`Últimos 12 meses · habitual ${fmt.eur0(c.habitual)} por mês`} onClose={onClose}>
+    <SidePanel title={c.category} description={`Últimos 12 meses · habitual ${fmt.eur(c.habitual)} por mês`} onClose={onClose}>
       <ul className="dash-panel-list">
         {rows.map((m) => {
           const v = m.by_category[catKey] ?? 0
@@ -340,7 +387,7 @@ function CategoryPanel({ pace, catKey, months, onClose }: { pace: MonthPace; cat
             <li key={`${m.year}-${m.month}`}>
               <span>{MONTH_SHORT[m.month - 1]} {m.year}{cur ? ` (${untilDay(pace.day, pace.month)})` : ''}</span>
               <Meter value={v} max={top} className="dash-meter--row" />
-              <span className="dash-row__value">{fmt.eur0(v)}</span>
+              <span className="dash-row__value">{fmt.eur(v)}</span>
             </li>
           )
         })}
@@ -355,12 +402,12 @@ function GoalPanel({ g, t, todayIso, go, onClose }: { g: GoalRow; t: Timeline; t
   const reached = g.state === 'atingido'
   const lines: [string, string][] = [
     ['Estado', g.state],
-    ['Tens', fmt.eur0(g.current)],
-    ['Objetivo', fmt.eur0(goal.value)],
-    ...(reached ? [] : [['Falta', fmt.eur0(p.missing)] as [string, string]]),
+    ['Tens', fmt.eur(g.current)],
+    ['Objetivo', fmt.eur(goal.value)],
+    ...(reached ? [] : [['Falta', fmt.eur(p.missing)] as [string, string]]),
     ...(goal.target_date ? [['Prazo', goalDateLabel(goal)] as [string, string]] : []),
-    ...(!reached && p.needed != null ? [['Precisas de pôr', `${fmt.eur0(p.needed)} por mês`] as [string, string]] : []),
-    ...(p.pace != null ? [['Estás a pôr', p.pace > 0 ? `${fmt.eur0(p.pace)} por mês, média de 12 meses` : 'Não subiu nos últimos 12 meses'] as [string, string]] : []),
+    ...(!reached && p.needed != null ? [['Precisas de pôr', `${fmt.eur(p.needed)} por mês`] as [string, string]] : []),
+    ...(p.pace != null ? [['Estás a pôr', p.pace > 0 ? `${fmt.eur(p.pace)} por mês, média de 12 meses` : 'Não subiu nos últimos 12 meses'] as [string, string]] : []),
     ['Com base em', goal.metric_label],
   ]
   return (
