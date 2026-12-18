@@ -34,7 +34,7 @@ async function checkCards201(page: Page, label: string) {
   await expect(end).toHaveAttribute('aria-label', /^Disponível previsto no final de \S+: (cerca de .+|sem previsão)$/)
   // one of the two forms shows: the month's name, or «do mês» in the compact density
   await expect(end.locator('.dash-end__line > span:visible')).toHaveText(/^(Previsão de −?[\d\s]+,\d\d\s€ no final (de \S+|do mês)|Sem previsão para o final (de \S+|do mês))$/)
-  await expect(end.locator('.dash-end__change')).toHaveText(/^((mais|menos) [\d\s]+,\d\d\s€ do que hoje|As receitas que faltam não chegam para as despesas (habituais|previstas) do mês\.|Ainda não há meses anteriores para prever as despesas\.)$/)
+  await expect(end.locator('.dash-end__change')).toHaveText(/^((mais|menos) [\d\s]+,\d\d\s€ do que hoje|As receitas que faltam não chegam para as despesas previstas do mês\.|Ainda não há despesa prevista\.)$/)
   const nw = page.getByRole('region', { name: 'Património' })
   // the ring drawn in plain SVG (shows with the card) and its legend; no table toggle (owner, 2026-12-18)
   await expect(nw.locator('.dash-donut')).toBeVisible()
@@ -118,10 +118,13 @@ test.describe('Visão geral › Geral: no scroll on the viewport matrix (painel.
         const res = await route.fetch()
         const body = await res.json()
         for (const r of body.rows ?? []) if (!r.is_future) { r.available = 123456.78; r.total = 1234567.89; r.savings = 98765.43 }
-        // the month's total is compared with the Sumário's forecast (ADR-0006): «abaixo» needs a forecast above it
+        // the month's total is compared with the Sumário's forecast (ADR-0006): «abaixo» needs a forecast above it, and
+        // a category whose own forecast (the mean of the 12 months before: decision 13) is far above this month's
+        // spending, past max(10 €, 5 % of the forecast), for a row «abaixo»
         if (variant === 'abaixo') for (const r of body.rows ?? []) r.expenses_forecast = 99999.99
         for (const m of body.months ?? []) {
           if (m.is_current) { m.expenses_regular = regular; m.expenses_temporary = 23456.78; m.by_category['temporaria|Obras grandes'] = 23456.78 }
+          else if (variant === 'abaixo' && m.by_category && !m.is_future) m.by_category['regular|Renda da casa grande'] = 99000
           if ('income_by_person' in m) { m.income = 12345.67; m.income_expected = 23456.78 }
         }
         await route.fulfill({ response: res, json: body })
@@ -144,7 +147,7 @@ test.describe('Visão geral › Geral: no scroll on the viewport matrix (painel.
         expect(await reg.locator('.dash-num').evaluate((e) => getComputedStyle(e).fontSize), `${label}: the two numbers at one size`)
           .toBe(await tot.locator('.dash-num').evaluate((e) => getComputedStyle(e).fontSize))
         await expect(month.locator('.dash-month__cmp .dash-state')).toHaveText(variant === 'acima' ? /^[\d\s,]+\s€ acima do previsto$/ : /^[\d\s,]+\s€ abaixo do previsto$/)
-        if (variant === 'abaixo') await expect(month.getByRole('list', { name: 'Categorias mais afastadas do habitual' }).getByText('abaixo').first()).toBeVisible()
+        if (variant === 'abaixo') await expect(month.getByRole('list', { name: 'Categorias mais afastadas do previsto' }).getByText('abaixo').first()).toBeVisible()
         const o = await overflow(page)
         expect(o.height, `${label}: the page scrolls vertically`).toBeLessThanOrEqual(o.inner)
         expect(o.width, `${label}: the page scrolls sideways`).toBeLessThanOrEqual(o.innerW)
@@ -155,7 +158,7 @@ test.describe('Visão geral › Geral: no scroll on the viewport matrix (painel.
 
   test('the month card (option B): nothing moves across its states, at 1280×650 and 1920×960', async ({ page, workspace }) => {
     test.setTimeout(120_000)
-    // «acima» with extraordinary spending, «abaixo» without, and neither a forecast nor an earlier month: synthetic answers
+    // «acima» with extraordinary spending, «abaixo» without, and no forecast («Sem previsão», ADR-0006 decision 13): synthetic answers
     let state: 'acima' | 'abaixo' | 'none' = 'acima'
     await page.route(/\/api\/w\/[^/]+\/timeline$/, async (route) => {
       const res = await route.fetch()
@@ -184,8 +187,14 @@ test.describe('Visão geral › Geral: no scroll on the viewport matrix (painel.
         await page.reload()
         await settle(page)
         const month = page.getByRole('region', { name: 'Despesas mensais' })
-        await expect(month.locator('.dash-month__cmp .dash-state')).toHaveText({ acima: /^[\d\s,]+\s€ acima do previsto$/, abaixo: /^[\d\s,]+\s€ abaixo do previsto$/, none: 'Sem comparação' }[s])
+        await expect(month.locator('.dash-month__cmp .dash-state')).toHaveText({ acima: /^[\d\s,]+\s€ acima do previsto$/, abaixo: /^[\d\s,]+\s€ abaixo do previsto$/, none: 'Sem previsão' }[s])
         await expect(month.locator('.dash-month__extra')).toHaveText(s === 'acima' ? /^\+ 410,00\s€ de despesas extraordinárias$/ : /^\+ 0,00\s€ de despesas extraordinárias$/)
+        if (s === 'none') {
+          // no other estimate anywhere it would count: the Autonomia card and the Disponível say «Sem previsão» too
+          await expect(month.locator('.dash-month__why')).toHaveText('Ainda não há despesa prevista para comparar.')
+          await expect(page.getByRole('region', { name: 'Autonomia' }).locator('.dash-state')).toHaveText('Sem previsão')
+          await expect(page.getByRole('region', { name: 'Disponível agora' }).locator('.dash-end__change')).toHaveText('Ainda não há despesa prevista.')
+        }
         for (const sel of parts) {
           const tops = await month.locator(sel).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top * 2) / 2))
           if (!seen[sel]) seen[sel] = tops
@@ -366,7 +375,7 @@ test.describe('Planear › Autonomia (#181): no scroll on the viewport matrix', 
           // one decimal in this view (owner, 2026-12-18)
           await expect(total.locator('.dash-num')).toHaveText(/^(\d[\d\s]*,\d meses|menos de 1 mês|0 meses)$/)
           await expect(total.locator('.dash-num')).toBeInViewport({ ratio: 1 })
-          await expect(total.getByText(/^Ao ritmo de [\d\s]+,\d\d\s€ por mês \((despesa prevista|mês habitual)\)/)).toBeVisible()
+          await expect(total.getByText(/^Ao ritmo de [\d\s]+,\d\d\s€ por mês \(despesa prevista\)/)).toBeVisible()
           const list = page.getByRole('list', { name: 'Quanto dura cada origem' })
           await expect(list.getByRole('listitem').first()).toContainText('Disponível')
           if (accounts) await expect(page.getByText(/Para ver cada conta à parte/)).toHaveCount(0)
@@ -397,6 +406,36 @@ test.describe('Planear › Autonomia (#181): no scroll on the viewport matrix', 
       })
     }
   }
+
+  test('no forecast (ADR-0006, owner decision 13): «Sem previsão» in the total, the history and a months target; fits, nothing cut, axe', async ({ page, request, workspace, axeCheck }) => {
+    test.setTimeout(120_000)
+    expect((await request.put(`${API_URL}/api/w/${workspace.id}/emergency-fund`, { data: { target: { kind: 'months', value: 6 }, source: { kind: 'available' } } })).ok()).toBeTruthy()
+    await page.route(/\/api\/w\/[^/]+\/timeline$/, async (route) => {
+      const res = await route.fetch()
+      const body = await res.json()
+      for (const r of body.rows) r.expenses_forecast = null
+      await route.fulfill({ response: res, json: body })
+    })
+    for (const [w, h] of [[1280, 650], [1920, 960]] as const) {
+      const label = `${w}×${h}`
+      await page.setViewportSize({ width: w, height: h })
+      await page.goto(`/?ws=${workspace.id}#planear/autonomia`)
+      await page.reload()
+      await settle(page)
+      const total = page.getByRole('region', { name: 'Se as receitas parassem hoje' })
+      await expect(total.locator('.dash-state')).toHaveText('Sem previsão')
+      await expect(total.getByText('Ainda não há despesa prevista para contar os meses.')).toBeVisible()
+      await expect(total.getByText(/Ao ritmo de/)).toHaveCount(0)
+      await expect(page.getByRole('region', { name: 'Nos últimos 12 meses' }).locator('.dash-state')).toHaveText('Sem previsão')
+      await expect(page.getByRole('region', { name: 'Fundo de emergência' }).getByText('A meta em meses fica por calcular.')).toBeVisible()
+      await expect(page.getByRole('list', { name: 'Quanto dura cada origem' }).getByRole('listitem').first()).toContainText('—')
+      const o = await overflow(page)
+      expect(o.height, `${label}: the page scrolls vertically`).toBeLessThanOrEqual(o.inner)
+      expect(o.width, `${label}: the page scrolls sideways`).toBeLessThanOrEqual(o.innerW)
+      expect(o.cut, `${label}: content cut inside the grid`).toEqual([])
+      await axeCheck(page, `planear-autonomia-sem-previsao-${label}`)
+    }
+  })
 
   test('the emergency fund whose account is gone, and its dialog: fit, nothing cut, the dialog of a fixed height, axe', async ({ page, request, workspace, axeCheck }) => {
     test.setTimeout(120_000)

@@ -8,7 +8,8 @@ export const FUND = {
   define: 'Definir fundo de emergência',
   edit: 'Editar fundo',
   reached: 'Meta atingida',
-  noBasis: 'Ainda não há despesa prevista para calcular a meta.',
+  /** after «Sem previsão» (NO_FORECAST, ADR-0006 decision 13) */
+  noBasis: 'A meta em meses fica por calcular.',
   pickAnother: 'Escolhe outra para voltar a acompanhar a meta.',
   pickSource: 'Escolher onde está',
   dialogEdit: 'Editar fundo de emergência',

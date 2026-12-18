@@ -3,8 +3,8 @@
  * for every place that shows it: Visão geral › Geral, Planear › Autonomia (#181) and, later, the emergency fund
  * (#182) and Visão geral › Ano. It replaces the Análise's «Margem de segurança», which goes in #198.
  *
- * The monthly expense every count of months uses is `expenseBasis` (ADR-0006, owner decision 5): the Sumário's
- * forecast monthly expense, and the usual month only when the forecast is missing.
+ * The monthly expense every count of months uses is `expenseBasis` (ADR-0006, owner decisions 5 and 13): the Sumário's
+ * forecast monthly expense, and nothing else. Without it, every count of months says «Sem previsão».
  */
 import { fmt, MONTH_SHORT, type Accounts, type AnalyticsMonth, type EmergencyFundState, type FundSource, type Timeline, type TimelineRow } from './api'
 import type { AvailableNow } from './overviewData'
@@ -13,8 +13,9 @@ const ix = (y: number, m: number) => y * 12 + m - 1
 const ymOf = (iso: string) => ({ year: Number(iso.slice(0, 4)), month: Number(iso.slice(5, 7)) })
 const MONTHS_LONG = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 
-/** The months the usual month comes from: [today − 12, today − 1], with regular expenses. */
-function usualWindow(months: AnalyticsMonth[], todayIso: string): AnalyticsMonth[] {
+/** The months the interval's spread comes from: [today − 12, today − 1], with regular expenses (the history of the
+ *  spending, not the forecast's window: a month still to come would read as a month without spending). */
+function historyWindow(months: AnalyticsMonth[], todayIso: string): AnalyticsMonth[] {
   const { year, month } = ymOf(todayIso)
   const now = ix(year, month)
   return months.filter((m) => {
@@ -23,18 +24,7 @@ function usualWindow(months: AnalyticsMonth[], todayIso: string): AnalyticsMonth
   })
 }
 
-/**
- * The usual month of spending: the mean of the regular expenses of the months in [today − 12, today − 1]
- * that have any (fewer than 12 in a younger file). It does not need the current month in the file (on
- * 1 January the new year's sheets may not exist yet). Null without any such month.
- */
-export function usualMonth(months: AnalyticsMonth[], todayIso: string): { value: number; months: number } | null {
-  const window = usualWindow(months, todayIso)
-  if (!window.length) return null
-  return { value: window.reduce((s, m) => s + m.expenses_regular, 0) / window.length, months: window.length }
-}
-
-// ── the basis: the forecast monthly expense (ADR-0006, owner decision 5) ──
+// ── the basis: the forecast monthly expense (ADR-0006, owner decisions 5, 8 and 13) ──
 
 /** How far ahead the forecast is looked for when the Sumário already shows this month's registered expenses. */
 const FORECAST_AHEAD = 12
@@ -51,6 +41,10 @@ const FORECAST_AHEAD = 12
  *   months the file really has: never the app's projection after the end of the Sumário (`extrapolated`).
  */
 export function forecastExpense(rows: TimelineRow[], todayIso: string): number | null {
+  return forecastRow(rows, todayIso)?.expenses_forecast ?? null
+}
+
+function forecastRow(rows: TimelineRow[], todayIso: string): TimelineRow | null {
   const { year, month } = ymOf(todayIso)
   const now = ix(year, month)
   const ahead = rows
@@ -61,32 +55,46 @@ export function forecastExpense(rows: TimelineRow[], todayIso: string): number |
     if (f == null || !(f > 0.004)) continue
     const registered = r.expenses ?? 0
     if (registered > 0.004 && Math.abs(f - registered) < 0.01) continue // the registered expenses, not a forecast
-    return f
+    return r
   }
   return null
 }
 
-export type BasisSource = 'previsto' | 'habitual'
-/** The monthly expense the months are counted with, and where it comes from (say which on screen). */
-export type ExpenseBasis = { value: number; source: BasisSource }
+/** The monthly expense the months are counted with: the Sumário's forecast, and the month it is the forecast of (the
+ *  categories' forecasts use that month's window, so they add up to it: categoryForecast). */
+export type ExpenseBasis = { value: number; year: number; month: number }
 
 /**
- * The one monthly expense of every count of months (owner decision 5, ADR-0006): the Sumário's forecast
- * (`forecastExpense`, regular + extraordinary), or the usual month (`usualMonth`, regular only) when the forecast is
- * missing. Used by Autonomia (card and page), the month card's comparison and the Disponível at the end of the
- * month. Null with neither (a new file) or with no spending at all.
+ * The one monthly expense of every count of months (ADR-0006, owner decision 13, 2026-12-18): the Sumário's forecast
+ * (`forecastExpense`, regular + extraordinary), never another estimate. Used by Autonomia (card and page), the month
+ * card's comparison, the Disponível at the end of the month and the emergency fund. Null without a forecast: those
+ * places say «Sem previsão» (NO_FORECAST) and count no months.
  */
-export function expenseBasis(rows: TimelineRow[] | null | undefined, months: AnalyticsMonth[] | null | undefined, todayIso: string): ExpenseBasis | null {
-  const f = rows ? forecastExpense(rows, todayIso) : null
-  if (f != null) return { value: f, source: 'previsto' }
-  const u = months ? usualMonth(months, todayIso) : null
-  return u && u.value > 0 ? { value: u.value, source: 'habitual' } : null
+export function expenseBasis(rows: TimelineRow[] | null | undefined, todayIso: string): ExpenseBasis | null {
+  const r = rows ? forecastRow(rows, todayIso) : null
+  return r ? { value: r.expenses_forecast!, year: r.year, month: r.month } : null
 }
 
-/** «despesa prevista» / «mês habitual»: never call a mean «previsto». */
-export const BASIS_NAME: Record<BasisSource, string> = { previsto: 'despesa prevista', habitual: 'mês habitual' }
+/**
+ * Each category's forecast, by the Sumário's rule (owner decision 13): the mean of the 12 months before the basis's
+ * month (its window: [basis − 12, basis − 1], fewer when the file starts later), months without spending counted as 0,
+ * the extraordinary categories included. The Sumário's forecast of that month is the mean of the same months' total
+ * spending, so the categories add up to it (up to the cents of rounding). `months` is how many months the window has.
+ */
+export function categoryForecast(months: AnalyticsMonth[], basis: Pick<ExpenseBasis, 'year' | 'month'>): { months: number; byCategory: Record<string, number> } {
+  const at = ix(basis.year, basis.month)
+  const window = months.filter((m) => { const i = ix(m.year, m.month); return i < at && i >= at - 12 })
+  const byCategory: Record<string, number> = {}
+  for (const m of window) for (const [k, v] of Object.entries(m.by_category)) byCategory[k] = (byCategory[k] ?? 0) + v
+  for (const k of Object.keys(byCategory)) byCategory[k] /= window.length
+  return { months: window.length, byCategory }
+}
+
 /** «Ao ritmo de 780,55 € por mês (despesa prevista)». */
-export const basisLine = (b: ExpenseBasis) => `Ao ritmo de ${fmt.eur(b.value)} por mês (${BASIS_NAME[b.source]})`
+export const basisLine = (b: ExpenseBasis) => `Ao ritmo de ${fmt.eur(b.value)} por mês (despesa prevista)`
+/** Where there is no forecast (owner decision 13): the state, and why, in the places that count months. */
+export const NO_FORECAST = 'Sem previsão'
+export const NO_FORECAST_MONTHS = 'Ainda não há despesa prevista para contar os meses.'
 
 // ── the reserve ──
 
@@ -132,9 +140,9 @@ export function reserveParts(disp: ReserveOf, acc: Accounts | null | undefined, 
 
 /** «Sem receitas, dava para N meses»: the Disponível and the savings over the monthly expense, in whole months
  *  (rounded down). Null without a Disponível or a monthly expense. */
-export function runwayMonths(available: number | null, savings: number | null, usual: number | null): number | null {
-  if (available == null || !usual || usual <= 0) return null
-  return Math.max(0, Math.floor((available + (savings ?? 0)) / usual))
+export function runwayMonths(available: number | null, savings: number | null, expense: number | null): number | null {
+  if (available == null || !expense || expense <= 0) return null
+  return Math.max(0, Math.floor((available + (savings ?? 0)) / expense))
 }
 
 export const monthsText = (n: number) => `${n} ${n === 1 ? 'mês' : 'meses'}`
@@ -189,8 +197,8 @@ const BUCKET_TOTAL: Record<ReserveBucket, [key: string, accounts: string, alone:
  * - A bucket's total and the total are the reserve of the Autonomia card (`reserveParts`: by account type, only the
  *   positive types), so the card's whole months are ⌊the total's months⌋ (`runwayParts`): the two places agree.
  * - months = value / basis, exact (owner, 2026-12-18: whole months per row lost the fractions, so the accounts did not
- *   add up to their totals and a source under a month read «0 meses»); 0 at or below 0; with no basis (no forecast
- *   and no history, or no spending), null. The date the money runs out comes from the exact months (runsOutAt).
+ *   add up to their totals and a source under a month read «0 meses»); 0 at or below 0; with no basis (no forecast),
+ *   null. The date the money runs out comes from the exact months (runsOutAt).
  */
 export function runwayBySource(disp: ReserveOf, acc: Accounts | null | undefined, basis: number | null, todayIso: string): SourceRunway[] {
   const ok = basis != null && basis > 0
@@ -262,12 +270,8 @@ export function runwayHistory(t: Timeline, acc: Accounts | null | undefined, bas
 
 // ── the emergency fund (#182, fundo-emergencia.md §2) ──
 
-/**
- * The monthly expense of the fund: the Sumário's forecast only (owner, 2026-12-18: the app drops the usual month; the
- * other cards follow in a later issue). A basis from the usual month counts as none: a target in months is then «sem
- * base» and no months are counted.
- */
-export const fundBasis = (b: ExpenseBasis | null | undefined): number | null => (b && b.source === 'previsto' && b.value > 0 ? b.value : null)
+/** The monthly expense of the fund: the forecast (expenseBasis); without it a target in months is «por calcular». */
+export const fundBasis = (b: ExpenseBasis | null | undefined): number | null => (b && b.value > 0 ? b.value : null)
 
 /** The key of the row of runwayBySource where the fund's money lives (the «fundo» tag on that row). */
 export const fundSourceKey = (s: FundSource) => (s.kind === 'account' ? `account|${s.name}` : s.kind)
@@ -300,9 +304,9 @@ export type FundProgress =
   }
 
 /**
- * The fund's progress (fundo-emergencia.md §2; ADR-0006 decision 2 and owner decisions 5, 8 and 10). Over the same rows
- * as the crisis view (`runwayBySource`) and the forecast monthly expense (`expenseBasis` through `fundBasis`: never the
- * usual month), so the two cards read together:
+ * The fund's progress (fundo-emergencia.md §2; ADR-0006 decision 2 and owner decisions 5, 8, 10 and 13). Over the same rows
+ * as the crisis view (`runwayBySource`) and the forecast monthly expense (`expenseBasis` through `fundBasis`), so the
+ * two cards read together:
  * - have: today's value of the source's row (the Disponível, an account, or a bucket's total); below 0 it counts as 0,
  *   as in the crisis view; a source without a row (no money in that bucket) has 0;
  * - target: the amount, or months × the monthly expense (it follows the forecast as it changes);
@@ -336,8 +340,9 @@ const sd = (xs: number[]) => { const m = mean(xs); return Math.sqrt(xs.reduce((s
 
 /**
  * How much the autonomy varies with the spending, as an interval «entre X e Y meses» (cartoes-geral.md §4, owner
- * decision 3, 2026-12-18). R = the reserve; c = the centre, the monthly expense of the number (expenseBasis; the
- * usual month when not given). The spread comes from the history, over the same months as usualMonth:
+ * decision 3, 2026-12-18). R = the reserve; c = the centre, the forecast monthly expense of the number (expenseBasis;
+ * owner decision 13: no interval without it). The spread comes from the history of the spending, the months in
+ * [today − 12, today − 1] with regular expenses (historyWindow):
  * - Worst case: ⌊R / (c + σ_total)⌋, σ_total the sample standard deviation of the TOTAL spending of those months
  *   (regular + extraordinary): extraordinary spending only makes things worse.
  * - Best case: ⌊R / max(c − σ_regular, c/2)⌋: extraordinary spending cannot make a month cheaper, and c/2 keeps
@@ -345,13 +350,12 @@ const sd = (xs: number[]) => { const m = mean(xs); return Math.sqrt(xs.reduce((s
  * lo ≤ ⌊R / c⌋ ≤ hi always. Null with fewer than RANGE_MIN_MONTHS months, or without R or c. Not «± X»: R / spending
  * is not linear, so the true interval is asymmetric.
  */
-export function runwayRange(months: AnalyticsMonth[], todayIso: string, reserve: number | null, centre?: number | null): { lo: number; hi: number; months: number } | null {
-  const window = usualWindow(months, todayIso)
-  if (reserve == null || window.length < RANGE_MIN_MONTHS) return null
+export function runwayRange(months: AnalyticsMonth[], todayIso: string, reserve: number | null, centre: number | null): { lo: number; hi: number; months: number } | null {
+  const window = historyWindow(months, todayIso)
+  const c = centre
+  if (reserve == null || c == null || !(c > 0) || window.length < RANGE_MIN_MONTHS) return null
   const regular = window.map((m) => m.expenses_regular)
   const total = window.map((m) => m.expenses_regular + m.expenses_temporary)
-  const c = centre ?? mean(regular)
-  if (!(c > 0)) return null
   const lo = Math.max(0, Math.floor(reserve / (c + sd(total))))
   const hi = Math.max(0, Math.floor(reserve / Math.max(c - sd(regular), c / 2)))
   return { lo, hi, months: window.length }
@@ -363,5 +367,3 @@ export const RANGE_WHY = ', conforme as despesas variam'
 /** The two ends are the same: the spending did not vary. */
 export const RANGE_FLAT = 'Não muda com a variação das despesas.'
 export const RANGE_FEW = `Ainda não há ${RANGE_MIN_MONTHS} meses de despesas para mostrar a variação.`
-/** Neither a forecast nor an earlier month with spending: no count of months. */
-export const NO_BASIS = 'Ainda não há meses anteriores para calcular a autonomia.'

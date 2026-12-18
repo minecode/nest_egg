@@ -83,6 +83,9 @@
   .dash-foot { margin-block-start: auto; color: var(--color-text-muted); font-size: var(--text-sm-size); }
   .dash-muted { color: var(--color-text-muted); }
   .dash-empty { color: var(--color-text-muted); font-size: var(--text-sm-size); }
+  /* no forecast (ADR-0006 decision 13, DashGrid NoForecast): «Sem previsão» with its icon, then why */
+  .dash-noforecast { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+  .dash-noforecast p { margin: 0; }
   .dash-fill { flex: 1; min-block-size: 0; }
   .dash-wait { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); font-size: var(--text-sm-size); }
 
@@ -140,7 +143,7 @@
   @container (max-height: 219px) { .dash-movers__row[data-rank="2"] { display: none; } }
   .dash-pace--empty { border: 1px dashed var(--color-border-strong); border-radius: var(--radius-pill); }
   .dash-state { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 800; white-space: nowrap; }
-  /* owner, 2026-12-18: below the habitual reads positive (green), above negative (red); the word and the
+  /* owner, 2026-12-18: below the forecast reads positive (green), above negative (red); the word and the
      icon carry the state too, never the colour alone */
   .dash-state--dentro .ui-icon { color: var(--color-positive); }
   .dash-state--abaixo { color: var(--color-positive-on-sunken); }
@@ -149,7 +152,7 @@
   .dash-state--none { color: var(--color-text-muted); font-weight: 700; }
   .dash-pace { flex: none; block-size: var(--space-3); margin-block: var(--space-1); }
 
-  /* bars in SVG (DashGrid Meter): the fill on its track ≥ 3:1, the mark (the habitual so far) in text colour */
+  /* bars in SVG (DashGrid Meter): the fill on its track ≥ 3:1, the mark (the forecast) in text colour */
   .dash-meter { display: block; inline-size: 100%; block-size: 100%; overflow: hidden; border-radius: var(--radius-pill); }
   .dash-meter__track { fill: var(--color-surface-sunken); }
   .dash-meter__fill { fill: var(--color-primary); }

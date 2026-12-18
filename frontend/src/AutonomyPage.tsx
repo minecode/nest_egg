@@ -2,12 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 import { useId, useState, useSyncExternalStore } from 'react'
 import { api, fmt, MONTH_SHORT, type Meta } from './api'
 import {
-  basisLine, expenseBasis, fundSourceKey, monthsDecimal, NO_BASIS, RANGE_FEW, RANGE_FLAT, RANGE_WHY, rangeText, reserveParts, runwayBySource, runwayHistory,
+  basisLine, expenseBasis, fundSourceKey, monthsDecimal, NO_FORECAST_MONTHS, RANGE_FEW, RANGE_FLAT, RANGE_WHY, rangeText, reserveParts, runwayBySource, runwayHistory,
   runwayRange, untilShort, untilText, type SourceRunway,
 } from './autonomy'
 import { AXIS, CHART, type ChartTable } from './chartKit'
 import { ChartFrame, TableToggle } from './ChartFrame'
-import { DashCard, DashGrid, PagedList } from './DashGrid'
+import { DashCard, DashGrid, NoForecast, PagedList } from './DashGrid'
 import { FundCard } from './EmergencyFund'
 import { availableNow } from './overviewData'
 import { Button } from './primitives/Button'
@@ -72,7 +72,8 @@ export function AutonomyPage({ ws, meta, go, notify }: { ws: string; meta: Meta;
   const retry = () => { timeline.refetch(); analytics.refetch(); accounts.refetch(); fund.refetch() }
 
   const today = meta.today
-  const basis = ready ? expenseBasis(t.rows, a.months, today) : null
+  // the forecast monthly expense only (ADR-0006, owner decision 13): without it, «Sem previsão» and no months
+  const basis = ready ? expenseBasis(t.rows, today) : null
   const disp = t ? availableNow(t) : null
   const acc = accounts.data
   const sources = ready && disp ? runwayBySource(disp, acc, basis?.value ?? null, today) : null
@@ -88,7 +89,7 @@ export function AutonomyPage({ ws, meta, go, notify }: { ws: string; meta: Meta;
       <DashCard className="dash-autonomia__total" label title="Se as receitas parassem hoje">
         {!ready ? <Wait error={error} retry={retry} />
           : !disp ? <p className="dash-empty">O ficheiro não tem o Disponível deste mês.</p>
-            : !basis || total?.months == null ? <p className="dash-empty">{NO_BASIS}</p>
+            : !basis || total?.months == null ? <NoForecast why={NO_FORECAST_MONTHS} />
               : <>
                 <p className="dash-autonomia__kpi">
                   <span className="dash-num dash-num--hero-sm">{monthsDecimal(total.months)}</span>
@@ -108,7 +109,7 @@ export function AutonomyPage({ ws, meta, go, notify }: { ws: string; meta: Meta;
         wait={!ready || !fund.data || fundWantsAccounts
           ? <Wait error={error ?? fund.error ?? (fundWantsAccounts ? accounts.error : null)} retry={retry} /> : null} />
 
-      <HistoryCard ready={ready} error={error} retry={retry} history={history} />
+      <HistoryCard ready={ready} error={error} retry={retry} history={history} forecast={basis != null} />
 
       <DashCard className="dash-autonomia__sources" title="Quanto dura cada origem"
         actions={<NavLink page="contas" current={false} go={go} className="dash-more" focusHeading>Ver contas<Icon name="chevronRight" size={16} /></NavLink>}>
@@ -119,7 +120,7 @@ export function AutonomyPage({ ws, meta, go, notify }: { ws: string; meta: Meta;
                 <span>Origem</span><span>Valor</span><span>Dura</span><span>Acaba</span>
               </p>
               <PagedList items={sources} keyOf={(s) => s.key} label="Quanto dura cada origem" render={(s) => <SourceRow s={s} fund={s.key === fundKey} />} />
-              <p className="dash-foot">{ALONE_NOTE} {SELL_NOTE}{!byAccounts && <> {NO_ACCOUNTS_NOTE}</>}</p>
+              <p className="dash-foot">{!basis && <>{NO_FORECAST_MONTHS} </>}{ALONE_NOTE} {SELL_NOTE}{!byAccounts && <> {NO_ACCOUNTS_NOTE}</>}</p>
             </>}
       </DashCard>
     </DashGrid>
@@ -145,7 +146,7 @@ function SourceRow({ s, fund }: { s: SourceRunway; fund: boolean }) {
 
 /** The total runway over the last 12 months (owner's option 1), a line with its table; the table toggle is in the
  *  card's header and the table takes the plot's place, so nothing around moves. */
-function HistoryCard({ ready, error, retry, history }: { ready: boolean; error: unknown; retry: () => void; history: ReturnType<typeof runwayHistory> }) {
+function HistoryCard({ ready, error, retry, history, forecast }: { ready: boolean; error: unknown; retry: () => void; history: ReturnType<typeof runwayHistory>; forecast: boolean }) {
   const [shown, setShown] = useState(false)
   const tableId = useId()
   const title = 'Autonomia nos últimos 12 meses'
@@ -161,7 +162,8 @@ function HistoryCard({ ready, error, retry, history }: { ready: boolean; error: 
     <DashCard className="dash-autonomia__history" title="Nos últimos 12 meses"
       actions={ready && has && <TableToggle shown={shown} onToggle={() => setShown((v) => !v)} controls={tableId} iconOnly />}>
       {!ready ? <Wait error={error} retry={retry} />
-        : !has ? <p className="dash-empty">Ainda não há meses suficientes para mostrar a evolução.</p>
+        : !forecast ? <NoForecast why={NO_FORECAST_MONTHS} />
+          : !has ? <p className="dash-empty">Ainda não há meses suficientes para mostrar a evolução.</p>
           : compact && !shown && first && last ? <>
             {/* compact (fundo-emergencia.md §1, owner decision 1): under 120 px of plot, a plain line without axes and its
                 two ends in words; the table stays behind the header's button */}

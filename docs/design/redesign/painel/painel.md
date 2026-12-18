@@ -618,6 +618,8 @@ O ecrã adormece segundo as opções de energia do sistema (decisão 10). A app 
 
 > **O cartão do mês da Visão geral › Geral (#200):** a disposição, os nomes («Despesas regulares», «Total»), o limiar da frase da categoria e o texto junto ao estado seguem [cartao-mes.md](cartao-mes.md) (opção B, decisões do dono de 2026-12-18), que prevalece sobre o que esta secção e a §4.1 dizem do cartão.
 
+> **Só a despesa prevista (2026-12-18, #211; [ADR-0006](../../../adr/0006-datas-nos-itens-e-fundo-de-emergencia.md), decisão 13), prevalece sobre o que está abaixo:** o mês habitual deixa de existir. A referência do cartão do mês e das categorias é a despesa prevista (o mês inteiro, como na nota seguinte), e não a média das despesas regulares; «habitual» passa a «previsto» nos textos («Dentro do previsto», coluna «Previsto»). Os pormenores estão em [cartao-mes.md](cartao-mes.md).
+>
 > **Decisão do dono (2026-12-18): o habitual até hoje é o mês habitual inteiro; nenhuma categoria é proporcional aos dias.** Prevalece sobre o que esta secção e a §4.1 dizem do «habitual até a data» e da «marca do habitual até essa data». Consequências na implementação (#197):
 > - O cartão do mês compara o gasto com o mês habitual inteiro (±5 %, decisão 14). A barra tem a marca do mês habitual e a legenda «mês habitual: 683 €»; deixa de haver «habitual até 12 dez».
 > - Um mês a decorrer fica muitas vezes «Abaixo do habitual». Por isso, quando o estado é «Abaixo», o cartão diz «O mês ainda não acabou e o mês habitual é um mês completo.» O painel do mês diz sempre «Categorias face ao mês habitual. O mês ainda não acabou e pode haver despesas por registar.»

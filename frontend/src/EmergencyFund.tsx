@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { api, fmt, type Accounts, type EmergencyFund, type EmergencyFundState, type FundSource } from './api'
-import { fundBasis, fundProgress, fundSourceKey, fundWhere, monthsDecimal, type ExpenseBasis, type SourceRunway } from './autonomy'
+import { fundBasis, fundProgress, fundSourceKey, fundWhere, monthsDecimal, NO_FORECAST, type ExpenseBasis, type SourceRunway } from './autonomy'
 import { DashCard, Meter } from './DashGrid'
 import { Button } from './primitives/Button'
 import { useConfirm } from './primitives/confirmContext'
@@ -73,7 +73,7 @@ export function FundCard({ ws, state, sources, basis, acc, notify, wait }: Props
                 <span className="fund__of">{fundWhere(fund.source)} · meta de {monthsTarget(p.months)}</span>
               </p>
               <div className="fund__meter fund__meter--empty" aria-hidden />
-              <p className="fund__line"><Icon name="info" size={16} /><span className="fund__clip">{FUND.noBasis}</span></p>
+              <p className="fund__line"><Icon name="info" size={16} /><span className="fund__clip"><b>{NO_FORECAST}.</b> {FUND.noBasis}</span></p>
             </>
               : <>
                 <p className="fund__top">
@@ -134,7 +134,7 @@ export function FundDialog({ ws, state, sources, basis, acc, focusSource = false
   const accountsOf = (bucket: 'Poupança' | 'Investimento') => (acc?.enabled ? acc.accounts : [])
     .filter((a) => a.bucket === bucket && (a.active || sources.some((r) => r.key === `account|${a.name}`) || source === `account|${a.name}`))
 
-  const b = fundBasis(basis) // the forecast only (owner, 2026-12-18)
+  const b = fundBasis(basis) // the forecast only (ADR-0006, owner decision 13)
   const monthsOk = months != null && Number.isInteger(months) && months >= 1 && months <= MAX_MONTHS
   const amountOk = amount != null && amount > 0
   const valueOk = kind === 'months' ? monthsOk : amountOk
