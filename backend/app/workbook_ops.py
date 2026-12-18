@@ -25,8 +25,8 @@ from pathlib import Path
 
 from .irs import IrsResult, withholding
 from .legacy_reader import PAYSLIP_LABELS, find_month_header
-from .parsing import (formula_items, irs_adjust_formula, join_income_note, month_number, normalize, parse_number,
-                      split_income_note, split_irs_adjust, split_net_extras)
+from .parsing import (date_in_window, formula_items, irs_adjust_formula, join_item_note, month_number, normalize,
+                      parse_number, split_irs_adjust, split_item_note, split_net_extras)
 from . import storage
 from .workbook_cache import Overlay, forget, store_grids, workbook_grids
 from .xlsx_writer import XlsxDoc, cell_ref
@@ -327,6 +327,31 @@ def _append_to_sum(doc: XlsxDoc, ctx: Context, sheet: str, row: int, col: int, a
     return cell_ref(row, col), _write_items(doc, sheet, row, col, items)
 
 
+KEEP = object()  # an edit that leaves the item's date as it is (the request did not send one)
+
+
+def _parse_date(value) -> date | None:
+    """An item's date from the API: "YYYY-MM-DD", a date, or None/"" (no date)."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value))
+    except ValueError:
+        raise OpError("A data não é válida") from None
+
+
+def _dated_note(category: str | None, when: date | None, description: str | None, year: int, month: int,
+                strict: bool = True) -> str | None:
+    """The item's note text, «[Categoria] dd/mm descrição» (ADR-0006). `strict`: the date must
+    belong to the month column (± 1 month, the turn of the year included). Imports skip the check:
+    a date outside the window is then written as it always was and read back as description."""
+    if when is not None and strict and not date_in_window(when, year, month):
+        raise OpError("A data tem de ser deste mês ou de um mês ao lado")
+    return join_item_note(category, when, description)
+
+
 def _label_rows(ctx: Context, sheet: str) -> dict[str, int]:
     rows = {}
     for r, row in enumerate(ctx.values[sheet], start=1):
@@ -363,13 +388,15 @@ def _expense_row(doc: XlsxDoc, ctx: Context, sheet: str, category: str, section:
     return row
 
 
-def _add_expense(doc, ctx, *, year, month, category, amount, section="regular", note=None, new_category=False):
+def _add_expense(doc, ctx, *, year, month, category, amount, section="regular", note=None, new_category=False,
+                 date=None, strict_date=True):
     if not amount:
         raise OpError("O valor não pode ser 0")
+    text = _dated_note(None, _parse_date(date), note, year, month, strict_date)
     sheet = _tab(ctx, "Despesas", year)
     col = _month_col(ctx, sheet, month)
     row = _expense_row(doc, ctx, sheet, category, section, new_category)
-    ref, formula = _append_to_sum(doc, ctx, sheet, row, col, amount, note)
+    ref, formula = _append_to_sum(doc, ctx, sheet, row, col, amount, text)
     return {"sheet": sheet, "cell": ref, "formula": formula}
 
 
@@ -390,11 +417,13 @@ def add_expenses(path: Path, items: list[dict]) -> dict:
 def edit_expense_item(path: Path, *, year: int, month: int, section: str, category: str, index: int,
                       expected: float, delete: bool = False, amount: float | None = None,
                       note: str | None = None, to_year: int | None = None, to_month: int | None = None,
-                      to_category: str | None = None, to_section: str | None = None) -> dict:
+                      to_category: str | None = None, to_section: str | None = None, date=KEEP) -> dict:
     """Edit, move or delete one item (argument) of an expense cell.
 
     `expected` is the item's current amount, checked so a stale screen cannot change the
-    wrong item after the sheet was edited elsewhere.
+    wrong item after the sheet was edited elsewhere. `note` None keeps the description ("" clears
+    it); `date` KEEP keeps the item's date, None or "" clears it. Moving to a month whose window
+    does not hold the kept date clears it, and the answer says so (`date_cleared`).
     """
     def edit(doc, ctx):
         sheet = _tab(ctx, "Despesas", year)
@@ -409,26 +438,45 @@ def edit_expense_item(path: Path, *, year: int, month: int, section: str, catego
         if delete:
             formula = _write_items(doc, sheet, row, col, items)
             return {"deleted": item, "cell": cell_ref(row, col), "formula": formula}
+        _, cur_when, cur_desc = split_item_note(item["note"], year, month)
+        description = cur_desc if note is None else (note or None)
+        when = cur_when if date is KEEP else _parse_date(date)
+        new_amount = amount if amount is not None else item["amount"]
+        if not new_amount:
+            raise OpError("O valor não pode ser 0 (usa Remover)")
+        cleared = _clear_moved_date(when, date is KEEP, dest[0], dest[1])
+        if cleared:
+            when = None
         new_item = {
             "expr": _format_amount(amount) if amount is not None else item["expr"],
-            "amount": amount if amount is not None else item["amount"],
-            "note": item["note"] if note is None else (note or None),
+            "amount": new_amount,
+            "note": _dated_note(None, when, description, dest[0], dest[1]),
         }
-        if not new_item["amount"]:
-            raise OpError("O valor não pode ser 0 (usa Remover)")
         if moving and dest != (year, month, category, section):
             _write_items(doc, sheet, row, col, items)
             return _add_expense(doc, ctx, year=dest[0], month=dest[1], category=dest[2], section=dest[3],
-                                amount=new_item["amount"], note=new_item["note"]) | {"moved_from": cell_ref(row, col)}
+                                amount=new_amount, note=description, date=when) \
+                | {"moved_from": cell_ref(row, col)} | _cleared(cleared)
         items.insert(index, new_item)
         return {"cell": cell_ref(row, col), "formula": _write_items(doc, sheet, row, col, items)}
     return _commit(path, edit)
 
 
+def _clear_moved_date(when: date | None, kept: bool, year: int, month: int) -> bool:
+    """Owner decision 3 (ADR-0006): an item moved to a month whose window does not hold the date
+    it kept loses it (True). A date sent with the edit is checked instead (an error)."""
+    return when is not None and kept and not date_in_window(when, year, month)
+
+
+def _cleared(cleared: bool) -> dict:
+    return {"date_cleared": True, "warnings": ["date_cleared"]} if cleared else {}
+
+
 def set_expense_notes(path: Path, items: list[dict]) -> dict:
     """Write the note of several existing expense items (e.g. the bank description of the
-    movements a statement matched). items: {year, month, section, category, index, expected, note}.
-    An item whose amount changed in the meantime is skipped, not guessed."""
+    movements a statement matched). items: {year, month, section, category, index, expected, note,
+    date?}; without "date" the item keeps its own. An item whose amount changed in the meantime is
+    skipped, not guessed."""
     if not items:
         raise OpError("Nada para gravar")
 
@@ -448,7 +496,9 @@ def set_expense_notes(path: Path, items: list[dict]) -> dict:
                 if not 0 <= i < len(cur) or abs(cur[i]["amount"] - it["expected"]) > 0.005:
                     skipped.append(f"{category} {month:02d}/{year}")
                     continue
-                cur[i]["note"] = (it.get("note") or "").strip() or None
+                _, cur_when, _ = split_item_note(cur[i]["note"], year, month)
+                when = _parse_date(it["date"]) if it.get("date") is not None else cur_when
+                cur[i]["note"] = _dated_note(None, when, (it.get("note") or "").strip() or None, year, month, strict=False)
                 changed = True
                 updated += 1
             if changed:
@@ -467,28 +517,31 @@ def _other_cell(ctx: Context, year: int, month: int) -> tuple[str, int, int]:
     return sheet, rows["outras_receitas"], _month_col(ctx, sheet, month)
 
 
-def _add_other(doc, ctx, *, year, month, amount, note=None, category=None):
+def _add_other(doc, ctx, *, year, month, amount, note=None, category=None, date=None, strict_date=True):
     if not amount:
         raise OpError("O valor não pode ser 0")
+    text = _dated_note(category, _parse_date(date), note, year, month, strict_date)
     sheet, row, col = _other_cell(ctx, year, month)
     items = [i for i in _cell_items(ctx, sheet, row, col) if i["amount"] or i.get("note")]  # drop =SUM(0)
-    items.append({"expr": _format_amount(amount), "amount": amount, "note": join_income_note(category, note)})
+    items.append({"expr": _format_amount(amount), "amount": amount, "note": text})
     formula = _write_items(doc, sheet, row, col, items)
     return {"sheet": sheet, "cell": cell_ref(row, col), "formula": formula}
 
 
 def add_other_income(path: Path, *, year: int, month: int, amount: float, note: str | None = None,
-                     category: str | None = None) -> dict:
-    """Append one amount to the month's "Outras receitas" =SUM(...); the category goes in the
-    note as N("[Categoria] descrição")."""
-    return _commit(path, lambda doc, ctx: _add_other(doc, ctx, year=year, month=month, amount=amount, note=note, category=category))
+                     category: str | None = None, date=None) -> dict:
+    """Append one amount to the month's "Outras receitas" =SUM(...); the category and the date go
+    in the note as N("[Categoria] dd/mm descrição")."""
+    return _commit(path, lambda doc, ctx: _add_other(doc, ctx, year=year, month=month, amount=amount, note=note,
+                                                     category=category, date=date))
 
 
 def move_expenses_to_income(path: Path, items: list[dict]) -> dict:
     """Negative expense items (money that came in, written as −X in an expense category) moved
     to the month's "Outras receitas" as +X. items: {year, month, section, category, index,
-    expected (the negative amount), note, income_category}. One write; an item that changed in
-    the meantime stops everything (nothing is written)."""
+    expected (the negative amount), note, income_category, date?}; the item keeps its date when the
+    request sends none. One write; an item that changed in the meantime stops everything (nothing
+    is written)."""
     if not items:
         raise OpError("Nada para mover")
 
@@ -509,8 +562,10 @@ def move_expenses_to_income(path: Path, items: list[dict]) -> dict:
                 if not 0 <= i < len(cur) or abs(cur[i]["amount"] - it["expected"]) > 0.005:
                     raise OpError(f"{category} {month:02d}/{year} mudou entretanto na folha — atualiza e tenta de novo", "conflict")
                 item = cur.pop(i)
+                _, cur_when, cur_desc = split_item_note(item.get("note"), year, month)
                 moved.append(_add_other(doc, ctx, year=year, month=month, amount=round(-item["amount"], 2),
-                                        note=(it.get("note") or item.get("note")), category=it.get("income_category"))
+                                        note=(it.get("note") or cur_desc), category=it.get("income_category"),
+                                        date=it.get("date") or cur_when, strict_date=False)
                              | {"from": f"{category} {month:02d}/{year}"})
             _write_items(doc, sheet, row, col, cur)
         return {"moved": moved}
@@ -529,9 +584,11 @@ def add_other_incomes(path: Path, items: list[dict]) -> dict:
 
 def edit_other_income_item(path: Path, *, year: int, month: int, index: int, expected: float,
                            delete: bool = False, amount: float | None = None, note: str | None = None,
-                           category: str | None = None, to_year: int | None = None, to_month: int | None = None) -> dict:
+                           category: str | None = None, to_year: int | None = None, to_month: int | None = None,
+                           date=KEEP) -> dict:
     """Edit, move or delete one argument of a month's "Outras receitas". `note`/`category` None keep
-    the current ones ("" clears). `expected` guards against a sheet edited elsewhere."""
+    the current ones ("" clears); `date` as in edit_expense_item. `expected` guards against a sheet
+    edited elsewhere."""
     def edit(doc, ctx):
         sheet, row, col = _other_cell(ctx, year, month)
         items = _cell_items(ctx, sheet, row, col)
@@ -540,18 +597,23 @@ def edit_other_income_item(path: Path, *, year: int, month: int, index: int, exp
         item = items.pop(index)
         if delete:
             return {"deleted": item, "cell": cell_ref(row, col), "formula": _write_items(doc, sheet, row, col, items)}
-        cur_cat, cur_desc = split_income_note(item.get("note"))
-        new_note = join_income_note(cur_cat if category is None else category, cur_desc if note is None else note)
+        cur_cat, cur_when, cur_desc = split_item_note(item.get("note"), year, month, with_category=True)
+        dest = (to_year or year, to_month or month)
+        when = cur_when if date is KEEP else _parse_date(date)
+        cleared = _clear_moved_date(when, date is KEEP, *dest)
+        if cleared:
+            when = None
+        new_note = _dated_note(cur_cat if category is None else category, when, cur_desc if note is None else note, *dest)
         new_amount = amount if amount is not None else item["amount"]
         if not new_amount:
             raise OpError("O valor não pode ser 0 (usa Remover)")
         new_item = {"expr": _format_amount(amount) if amount is not None else item["expr"], "amount": new_amount, "note": new_note}
-        dest = (to_year or year, to_month or month)
         if dest != (year, month):
             _write_items(doc, sheet, row, col, items)
             sheet2, row2, col2 = _other_cell(ctx, *dest)
             moved = [i for i in _cell_items(ctx, sheet2, row2, col2) if i["amount"] or i.get("note")] + [new_item]
-            return {"cell": cell_ref(row2, col2), "formula": _write_items(doc, sheet2, row2, col2, moved), "moved_from": cell_ref(row, col)}
+            return {"cell": cell_ref(row2, col2), "formula": _write_items(doc, sheet2, row2, col2, moved),
+                    "moved_from": cell_ref(row, col)} | _cleared(cleared)
         items.insert(index, new_item)
         return {"cell": cell_ref(row, col), "formula": _write_items(doc, sheet, row, col, items)}
     return _commit(path, edit)
@@ -559,7 +621,8 @@ def edit_other_income_item(path: Path, *, year: int, month: int, index: int, exp
 
 def set_other_income_notes(path: Path, items: list[dict]) -> dict:
     """Category/description of existing other-income items (e.g. from a bank statement).
-    items: {year, month, index, expected, note, category}. Items whose amount changed are skipped."""
+    items: {year, month, index, expected, note, category, date?}; without "date" the item keeps its
+    own. Items whose amount changed are skipped."""
     if not items:
         raise OpError("Nada para gravar")
 
@@ -576,9 +639,11 @@ def set_other_income_notes(path: Path, items: list[dict]) -> dict:
                 if not 0 <= i < len(cur) or abs(cur[i]["amount"] - it["expected"]) > 0.005:
                     skipped.append(it)
                     continue
-                cat, desc = split_income_note(cur[i].get("note"))
-                cur[i] = cur[i] | {"note": join_income_note(it.get("category") if it.get("category") is not None else cat,
-                                                            it.get("note") if it.get("note") is not None else desc)}
+                cat, cur_when, desc = split_item_note(cur[i].get("note"), year, month, with_category=True)
+                when = _parse_date(it["date"]) if it.get("date") is not None else cur_when
+                cur[i] = cur[i] | {"note": _dated_note(it.get("category") if it.get("category") is not None else cat, when,
+                                                       it.get("note") if it.get("note") is not None else desc,
+                                                       year, month, strict=False)}
                 updated += 1
             _write_items(doc, sheet, row, col, cur)
         return {"updated": updated, "skipped": skipped}

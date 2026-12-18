@@ -14,9 +14,9 @@ function useMinute(): Date {
   return now
 }
 
-function Freshness({ today, readAt, openedAt, limited, demo }: { today: string; readAt: number; openedAt: number; limited: boolean; demo: boolean }) {
+function Freshness({ today, readAt, openedAt, limited, demo, lastExpense }: NonNullable<PageHeadProps['fresh']>) {
   const now = useMinute()
-  const t = freshnessText({ today, readAt: new Date(readAt), openedAt: new Date(openedAt), now, limited, demo })
+  const t = freshnessText({ today, readAt: new Date(readAt), openedAt: new Date(openedAt), now, limited, demo, lastExpense })
   // not focusable (no tab stop of its own); the mouse gets the long text as a title below 1700 px
   return (
     <p className="page-fresh" data-slot="fresh" data-tone={demo ? 'neutral' : limited ? 'warning' : undefined} title={t.long}>
@@ -81,7 +81,8 @@ export type PageHeadProps = {
   year?: { value: number; years: number[]; set: (y: number) => void }
   /** the main action (Visão geral, Despesas, Receitas but IRS) */
   action?: { label: string; onClick: () => void; disabled: boolean }
-  fresh: { today: string; readAt: number; openedAt: number; limited: boolean; demo: boolean } | null
+  /** `lastExpense`: the most recent date of the current month's expenses (#189), «Despesas até …» */
+  fresh: { today: string; readAt: number; openedAt: number; limited: boolean; demo: boolean; lastExpense?: string | null } | null
   undo: { onClick: () => void; busy: boolean; blocked: string | null }
   refresh: { onClick: () => void; busy: boolean; disabled: boolean }
 }

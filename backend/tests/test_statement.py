@@ -516,3 +516,22 @@ def test_a_day_no_calendar_has_is_excluded_in_every_date_format(no_clock):
         assert [(t["date"], t["description"]) for t in p["transactions"]] == [("2026-03-01", "PADARIA")], tok
         assert p["excluded"] == [{"date": None, "date_text": tok, "description": "LIVRARIA CENTRAL",
                                   "amount": -12.0, "reason": "invalid_date"}], tok
+
+
+def test_reconcile_a_day_left_in_the_text_never_pairs_with_another_day():
+    """#189 review: a «dd/mm» outside the item's window stays in its text (not read as a date). It still names a
+    day, so the item does not pair with a movement of another day of the same amount (as before #189)."""
+    class Repo(FakeRepo):
+        def __init__(self, note):
+            super().__init__()
+            self.exp.lines.append(ExpenseLine(2026, 11, "regular", "Casa", "Supermercados", 1.2,
+                                              [{"expr": "1.2", "amount": 1.2, "note": note}]))
+    tx = {"date": "2026-11-10", "description": "COMPRA 2222 PADARIA", "amount": -1.2, "year": 2026, "month": 11}
+    parsed = {"transactions": [tx], "period": None, "assigned_period": None, "excluded": []}
+    # «06/03» in a November column is outside the window: text, and another day than the movement's, so the
+    # movement is not «registada» against it
+    assert stmt.reconcile(parsed, Repo("06/03 PADARIA"))["transactions"][0]["status"] != "registada"
+    # without a day in the text, the same amount pairs as before
+    assert stmt.reconcile(parsed, Repo("PADARIA"))["transactions"][0]["status"] == "registada"
+    # the movement's own day, even read as a date (10/11 is inside the window), pairs
+    assert stmt.reconcile(parsed, Repo("10/11 PADARIA"))["transactions"][0]["status"] == "registada"

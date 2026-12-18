@@ -230,8 +230,8 @@ class Workbook:
         out: dict = {}
         with self.transaction() as tx:
             if add:
-                out |= ops.add_other_incomes(self.path, [{k: x.get(k) for k in ("year", "month", "amount", "note", "category")}
-                                                         for x in add])
+                out |= ops.add_other_incomes(self.path, [{k: x.get(k) for k in ("year", "month", "amount", "note", "category", "date")}
+                                                         | {"strict_date": False} for x in add])
             if notes:
                 out |= ops.set_other_income_notes(self.path, [{k: v for k, v in x.items() if k != "merchant"} for x in notes])
             if learn:
@@ -244,7 +244,8 @@ class Workbook:
         """Debits of a statement as expenses, and the merchant → category rules they teach."""
         items = [{
             "year": i["year"], "month": i["month"], "category": i["category"], "section": i.get("section", "regular"),
-            "amount": round(abs(i["amount"]), 2), "note": stmt.note_for(i["date"], i["description"], i.get("note")),
+            "amount": round(abs(i["amount"]), 2), "note": stmt.note_text(i["description"], i.get("note")),
+            "date": i["date"], "strict_date": False,  # the bank's day, even if the user picked another month
             "new_category": i.get("new_category", False),
         } for i in lines]
         with self.transaction() as tx:

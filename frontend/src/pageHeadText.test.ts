@@ -15,6 +15,13 @@ describe('freshness (painel.md §7.3, decisions 11 and 19)', () => {
     const t = freshnessText({ today: '2026-12-12', readAt: new Date(2026, 11, 12, 14, 5), openedAt: now, now, limited: false })
     expect(t).toEqual({ long: 'Despesas de dezembro · ficheiro lido às 14:05', short: 'Dezembro · 14:05' })
   })
+  it('with dated expenses this month (#189): «Despesas até 12 dez», short «Até 12 dez»', () => {
+    const t = freshnessText({ today: '2026-12-14', readAt: new Date(2026, 11, 12, 14, 5), openedAt: now, now, limited: false, lastExpense: '2026-12-12' })
+    expect(t).toEqual({ long: 'Despesas até 12 dez · ficheiro lido às 14:05', short: 'Até 12 dez · 14:05' })
+    // no dated expense: the fallback; limited mode and the demo keep theirs
+    expect(freshnessText({ today: '2026-12-14', readAt: now, openedAt: now, now, limited: false, lastExpense: null }).long).toMatch(/^Despesas de dezembro/)
+    expect(freshnessText({ today: '2026-12-14', readAt: now, openedAt: now, now, limited: true, lastExpense: '2026-12-12' }).long).toMatch(/^Ficheiro aberto/)
+  })
   it('the month is the engine\'s today, read as a calendar date (1 January is January)', () => {
     expect(freshnessText({ today: '2027-01-01', readAt: now, openedAt: now, now, limited: false }).long).toMatch(/^Despesas de janeiro/)
   })

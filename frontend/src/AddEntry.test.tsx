@@ -48,3 +48,61 @@ describe('AddEntryDialog default period (P0-12)', () => {
     expect(screen.getByRole('button', { name: /Adicionar despesa/ })).toBeTruthy()
   })
 })
+
+describe('AddEntryDialog: the optional date (#189)', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  const detail = { year: 2026, tab: 'Despesas 26', rows: [
+    { section: 'regular', group: 'Casa', category: 'Super', total: 0, months: {} },
+  ] }
+
+  it('expense: empty by default, limited to the chosen month, cleared when the month changes, sent when set', async () => {
+    vi.spyOn(api, 'expenses').mockResolvedValue(detail as never)
+    const add = vi.spyOn(api, 'addExpense').mockResolvedValue({ recalculated: 1, backup: 'b', cell: 'B3' })
+    renderDialog(meta('2026-12-10', [2026]))
+    const date = screen.getByLabelText('Data (opcional)') as HTMLInputElement
+    expect(date.type).toBe('date')
+    expect(date.value).toBe('')  // owner decision 4: always empty, also in the current month
+    expect([date.min, date.max]).toEqual(['2026-12-01', '2026-12-31'])
+    fireEvent.change(date, { target: { value: '2026-12-05' } })
+    fireEvent.change(monthSelect(), { target: { value: '11' } })
+    expect((screen.getByLabelText('Data (opcional)') as HTMLInputElement).value).toBe('')
+    expect((screen.getByLabelText('Data (opcional)') as HTMLInputElement).max).toBe('2026-11-30')
+    await screen.findByRole('option', { name: 'Super' })
+    fireEvent.change(screen.getByLabelText('Data (opcional)'), { target: { value: '2026-11-07' } })
+    fireEvent.change(screen.getByLabelText(/Valor/), { target: { value: '12,5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar despesa' }))
+    await vi.waitFor(() => expect(add).toHaveBeenCalled())
+    expect(add.mock.calls[0][1]).toMatchObject({ year: 2026, month: 11, amount: 12.5, date: '2026-11-07', category: 'Super' })
+  })
+
+  it('expense without a date: no date sent', async () => {
+    vi.spyOn(api, 'expenses').mockResolvedValue(detail as never)
+    const add = vi.spyOn(api, 'addExpense').mockResolvedValue({ recalculated: 1, backup: 'b', cell: 'B3' })
+    renderDialog(meta('2026-12-10', [2026]))
+    await screen.findByRole('option', { name: 'Super' })
+    fireEvent.change(screen.getByLabelText(/Valor/), { target: { value: '3' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar despesa' }))
+    await vi.waitFor(() => expect(add).toHaveBeenCalled())
+    expect(add.mock.calls[0][1].date).toBeUndefined()
+  })
+
+  it('«Outra receita»: the same date field, sent with the income', async () => {
+    vi.spyOn(api, 'incomeHistory').mockResolvedValue({ today: '2026-12-10', people: [], categories: [], years: [], items: [] })
+    const add = vi.spyOn(api, 'addOtherIncome').mockResolvedValue({ recalculated: 1, backup: 'b' })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <AddEntryDialog ws="w1" meta={meta('2026-12-10', [2026])} kinds={['outra']} onClose={() => {}} onDone={() => {}} />
+      </QueryClientProvider>,
+    )
+    const date = screen.getByLabelText('Data (opcional)') as HTMLInputElement
+    expect(date.value).toBe('')
+    expect([date.min, date.max]).toEqual(['2026-12-01', '2026-12-31'])
+    fireEvent.change(date, { target: { value: '2026-12-03' } })
+    fireEvent.change(screen.getByLabelText(/Valor/), { target: { value: '40' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar receita' }))
+    await vi.waitFor(() => expect(add).toHaveBeenCalled())
+    expect(add.mock.calls[0][1]).toMatchObject({ year: 2026, month: 12, amount: 40, date: '2026-12-03' })
+  })
+})

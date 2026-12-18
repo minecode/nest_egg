@@ -4,6 +4,7 @@ import { api, fmt, MONTH_SHORT, type Goal, type Meta, type Timeline } from './ap
 import { NetWorthChart, YearsChart, type YearPoint } from './charts'
 import { DashCard, DashGrid, Donut, Meter, PagedList } from './DashGrid'
 import { goalPlan } from './goalPlan'
+import { dayMonth, splitByDate } from './itemDates'
 import { GOAL_STATE_BADGE, goalDateLabel, verdict } from './goalText'
 import { monthsText, RANGE_FEW, RANGE_FLAT, RANGE_WHY, rangeText, runwayParts, runwayRange, type RunwayPart, usualMonth } from './autonomy'
 import { CHART } from './chartKit'
@@ -439,9 +440,17 @@ function MonthPanel({ ws, pace, hasYear, onClose }: { ws: string; pace: MonthPac
   const items = (expenses.data?.rows ?? []).flatMap((r) => {
     const cell = r.months[String(pace.month)]
     if (!cell) return []
-    const list = cell.items ?? [{ expr: '', amount: cell.amount, note: null }]
-    return list.filter((i) => Math.abs(i.amount) > 0.004).map((i, k) => ({ key: `${r.section}|${r.category}|${k}`, category: r.category, note: i.note, amount: i.amount, temporary: r.section === 'temporaria' }))
+    const list = cell.items ?? [{ expr: '', amount: cell.amount, note: null, date: null }]
+    return list.filter((i) => Math.abs(i.amount) > 0.004).map((i, k) => ({ key: `${r.section}|${r.category}|${k}`, category: r.category, note: i.note, date: i.date ?? null, amount: i.amount, temporary: r.section === 'temporaria' }))
   }).reverse()
+  // #189: the dated ones are the latest, newest first; the undated ones apart, never as day 1
+  const { dated, undated } = splitByDate(items, 'desc')
+  const what = (i: (typeof items)[number]) => (
+    <span className="dash-panel-list__what">
+      {i.note || i.category}{i.note && <span className="dash-muted"> · {i.category}</span>}
+      {i.temporary && <span className="dash-muted"> · extraordinária</span>}
+    </span>
+  )
   return (
     <SidePanel title={monthTitle(pace.month)} description={<>Categorias face ao mês habitual. {MONTH_INCOMPLETE}</>} onClose={onClose}>
       <h3 className="dash-panel-h">Categorias</h3>
@@ -487,23 +496,35 @@ function MonthPanel({ ws, pace, hasYear, onClose }: { ws: string; pace: MonthPac
           <tr className="dash-table__total"><th scope="row">Total</th><td className="num">{fmt.eur(monthTotal(pace))}</td></tr>
         </tbody>
       </table>
-      {/* until entries have dates (#189) there is no «latest»: the month's expenses, without a date column */}
-      <h3 className="dash-panel-h">Despesas de {MONTHS_LONG[pace.month - 1]}</h3>
+      {/* #189: with dates, «Últimas despesas» newest first and the undated ones apart; with none, the month's
+          expenses without a date column, as before */}
+      <h3 className="dash-panel-h">{dated.length ? 'Últimas despesas' : `Despesas de ${MONTHS_LONG[pace.month - 1]}`}</h3>
       {!expenses.data ? <CardWait error={expenses.error} retry={() => expenses.refetch()} />
         : !items.length ? <p className="dash-foot">Ainda não há despesas este mês.</p>
-          : (
-            <ul className="dash-panel-list dash-panel-list--two">
-              {items.map((i) => (
-                <li key={i.key}>
-                  <span className="dash-panel-list__what">
-                    {i.note || i.category}{i.note && <span className="dash-muted"> · {i.category}</span>}
-                    {i.temporary && <span className="dash-muted"> · extraordinária</span>}
-                  </span>
-                  <span className="dash-row__value">{fmt.eur(i.amount)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+          : <>
+            {dated.length > 0 && (
+              <ul className="dash-panel-list">
+                {dated.map((i) => (
+                  <li key={i.key}>
+                    <span className="dash-muted num">{dayMonth(i.date!)}</span>
+                    {what(i)}
+                    <span className="dash-row__value">{fmt.eur(i.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {dated.length > 0 && undated.length > 0 && <h3 className="dash-panel-h">Sem data</h3>}
+            {undated.length > 0 && (
+              <ul className="dash-panel-list dash-panel-list--two">
+                {undated.map((i) => (
+                  <li key={i.key}>
+                    {what(i)}
+                    <span className="dash-row__value">{fmt.eur(i.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>}
     </SidePanel>
   )
 }

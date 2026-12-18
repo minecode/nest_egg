@@ -6,6 +6,8 @@ import { situationAt } from './irsSituationText'
 import { defaultEntryPeriod, entryYearOptions } from './period'
 import { fromRows, toRows, type ExtraRow } from './salaryExtraRows'
 import { ExtrasList } from './SalaryExtras'
+import { ItemDateInput } from './ItemDateInput'
+import { inMonth } from './itemDates'
 import { StatementImport } from './Statement'
 import { ErrorText, Field, Modal, Segmented } from './ui'
 
@@ -115,6 +117,9 @@ function ExpenseForm({ ws, year, month, onDone }: { ws: string; year: number; mo
   const [newCat, setNewCat] = useState('')
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
+  // optional, always empty to start with (owner decision 4, ADR-0006); a date of another month goes away
+  const [date, setDate] = useState('')
+  if (date && !inMonth(date, year, month)) setDate('')
   const rows = useMemo(() => detail.data?.rows.filter((r) => r.section === section) ?? [], [detail.data, section])
   const groups = useMemo(() => [...new Set(rows.map((r) => r.group ?? ''))], [rows])
   const [rowsSeen, setRowsSeen] = useState<typeof rows | null>(null)
@@ -126,7 +131,7 @@ function ExpenseForm({ ws, year, month, onDone }: { ws: string; year: number; mo
 
   const m = useMutation({
     mutationFn: () => api.addExpense(ws, {
-      year, month, section, amount: num(amount)!, note: note || undefined,
+      year, month, section, amount: num(amount)!, note: note || undefined, date: date || undefined,
       category: category === '__new__' ? newCat : category, new_category: category === '__new__',
     }),
     onSuccess: (r) => onDone(`Despesa de ${fmt.eur(num(amount))} adicionada a ${category === '__new__' ? newCat : category} (${MONTH_SHORT[month - 1]} ${year}) → ${r.cell}`, r),
@@ -154,6 +159,9 @@ function ExpenseForm({ ws, year, month, onDone }: { ws: string; year: number; mo
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="ex.: Pingo Doce" />
         </Field>
       </div>
+      <Field label="Data (opcional)" hint={`O dia da despesa, em ${MONTHS[month - 1]}.`}>
+        <ItemDateInput year={year} month={month} value={date} onChange={setDate} />
+      </Field>
       <ErrorText error={m.error || detail.error} />
       <div className="form-actions">
         <button type="submit" className="primary" disabled={!num(amount) || m.isPending || (category === '__new__' && !newCat)}>{m.isPending ? 'A gravar…' : 'Adicionar despesa'}</button>
@@ -395,9 +403,11 @@ function OtherIncomeForm({ ws, year, month, onDone }: { ws: string; year: number
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
   const [category, setCategory] = useState('')
+  const [date, setDate] = useState('')  // always empty to start with (owner decision 4)
+  if (date && !inMonth(date, year, month)) setDate('')
   const history = useQuery({ queryKey: qk.incomeHistory(ws), queryFn: () => api.incomeHistory(ws) })
   const m = useMutation({
-    mutationFn: () => api.addOtherIncome(ws, { year, month, amount: num(amount)!, note: note || undefined, category: category || undefined }),
+    mutationFn: () => api.addOtherIncome(ws, { year, month, amount: num(amount)!, note: note || undefined, category: category || undefined, date: date || undefined }),
     onSuccess: (r) => onDone(`Receita de ${fmt.eur(num(amount))} adicionada (${MONTH_SHORT[month - 1]} ${year})`, r),
   })
   return (
@@ -410,6 +420,9 @@ function OtherIncomeForm({ ws, year, month, onDone }: { ws: string; year: number
         </Field>
         <Field label="Descrição (opcional)"><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="ex.: venda OLX, MB WAY do João" /></Field>
       </div>
+      <Field label="Data (opcional)" hint={`O dia em que a receita entrou, em ${MONTHS[month - 1]}.`}>
+        <ItemDateInput year={year} month={month} value={date} onChange={setDate} />
+      </Field>
       <p className="hint">Junta-se à linha “Outras receitas” do mês como <code>valor+N("[Categoria] descrição")</code>.</p>
       <ErrorText error={m.error} />
       <div className="form-actions"><button type="submit" className="primary" disabled={!num(amount) || m.isPending}>Adicionar receita</button></div>

@@ -26,7 +26,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field
 from datetime import date
 
-from .parsing import normalize
+from .parsing import join_item_note, normalize, split_item_note
 
 MONTHS = {
     "jan": 1, "fev": 2, "feb": 2, "mar": 3, "abr": 4, "apr": 4, "mai": 5, "may": 5, "jun": 6,
@@ -40,6 +40,7 @@ FULL_MONTHS = {"janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho
 _DATE_FULL = re.compile(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$")
 _DATE_ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _DATE_SHORT = re.compile(r"^(\d{1,2})[-/.](\d{1,2})$")
+_DAY_PREFIX = re.compile(r"^(\d{1,2})/(\d{1,2})(?:\s|$)")  # a «dd/mm» left in an item's text (outside its window)
 _AMOUNT = re.compile(r"^[-+]?(?:\d{1,3}(?:[ .,]\d{3})+|\d+)[.,]\d{2}[-+]?$|^[-+]?\d+[.,]\d{2}(?:€|EUR)?$")
 _SKIP_LINE = re.compile(r"saldo (inicial|anterior|final|disponivel|contabilistico)|total (dos )?movimentos|^a transportar|^transporte")
 
@@ -585,6 +586,16 @@ def _month_distance(a: tuple[int, int], b: tuple[int, int]) -> int:
     return abs((a[0] * 12 + a[1]) - (b[0] * 12 + b[1]))
 
 
+def _dated(it: dict, year: int, month: int, income: bool = False) -> tuple[str | None, str | None]:
+    """(ISO date, text without it) of a sheet item. The reader already splits them (ADR-0006);
+    an item that still carries the raw «dd/mm» note is split here."""
+    key = "description" if income else "note"
+    if "date" in it:
+        return it.get("date"), it.get(key)
+    _, when, desc = split_item_note(it.get("note"), year, month, with_category=income)
+    return (when.isoformat() if when else None), desc
+
+
 def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict | None = None) -> dict:
     rules = rules or {}
     income_rules = income_rules or {}
@@ -602,11 +613,11 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
         categories_by_year[y] = exp.categories
         for line in exp.lines:
             for i, it in enumerate(line.items or []):
+                when, note = _dated(it, y, line.month)  # the note without its «dd/mm» date
                 items.append({"year": y, "month": line.month, "section": line.section, "category": line.category,
-                              "index": i, "amount": it["amount"], "note": it.get("note")})
-                note = it.get("note")
+                              "index": i, "amount": it["amount"], "note": note, "date": when})
                 if note:
-                    k = merchant_key(re.sub(r"^\d{1,2}/\d{1,2}\s*", "", note))
+                    k = merchant_key(note)
                     if k:
                         notes_index.setdefault(k.split()[0] if len(k.split()[0]) > 3 else k,
                                                {"category": line.category, "section": line.section})
@@ -621,9 +632,10 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
         for h in inc.household:  # each argument of the "Outras receitas" =SUM(...)
             for it in h.items:
                 if it["amount"] > 0:
+                    when, desc = _dated(it, y, h.month, income=True)
                     incomes.append({"year": y, "month": h.month, "kind": "outras receitas", "who": None, "amount": it["amount"],
                                     "index": it["index"], "note": it.get("note"), "category": it.get("category"),
-                                    "description": it.get("description")})
+                                    "description": desc, "date": when})
 
     moves = _account_moves(repo)
 
@@ -633,7 +645,7 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
     for ti, t in enumerate(txs):
         d = date.fromisoformat(t["date"])
         ym = (t["year"], t["month"])
-        ddmm = (f"{d.day:02d}/{d.month:02d}", f"{d.day}/{d.month}")
+        ddmm = (f"{d.day:02d}/{d.month:02d}", f"{d.day}/{d.month}")  # account notes ("23/06 …")
         pool = items if t["amount"] < 0 else incomes
         fits = _category_fit(t["description"], categories_by_year.get(ym[0]) or [], rules, notes_index) if t["amount"] < 0 else set()
         for ci, c in enumerate(pool):
@@ -642,11 +654,17 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
             dist = _month_distance(ym, (c["year"], c["month"]))
             if dist > 1 or (dist == 1 and not _near_turn(d, (c["year"], c["month"]))):
                 continue
-            # an income note starts with "[Categoria] "; the "dd/mm" date comes after it
-            note = re.sub(r"^\[[^\]]*\]\s*", "", c.get("note") or "")
-            if note and re.match(r"^\d{1,2}/\d{1,2}\b", note) and not any(note.startswith(x) for x in ddmm):
+            # the item's date (its «dd/mm», read by the reader) is the day and month of the movement
+            same_day = bool(c.get("date")) and c["date"][5:] == t["date"][5:]
+            if c.get("date") and not same_day:
                 continue  # the item already belongs to a movement of another day
-            base = (0 if any(x in note for x in ddmm) else 1) + dist * 2
+            if not c.get("date"):
+                # a «dd/mm» outside the item's window stays in its text (not read as a date): it still names a
+                # day, so it never pairs with a movement of another day (as before #189)
+                m = _DAY_PREFIX.match(str(c.get("description") if "description" in c else c.get("note") or "").strip())
+                if m and (int(m[1]), int(m[2])) != (d.day, d.month):
+                    continue
+            base = (0 if same_day else 1) + dist * 2
             fit = 0 if not fits or (c.get("section"), c.get("category")) in fits else 0.5
             pairs.append((base + fit, base, ti, ci))
         if t["amount"] < 0:  # an account reforço noted with this day ("23/06 …") is this movement
@@ -679,12 +697,12 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
                 row["status"] = "registada"
                 row["match"] = items[ci]
                 if not items[ci].get("note"):
-                    row["note_suggestion"] = note_for(t["date"], clean_description(t["description"]))
+                    row["note_suggestion"] = clean_description(t["description"])
             else:
                 row["status"] = "receita_registada"
                 row["match"] = incomes[ci]
                 if incomes[ci]["kind"] == "outras receitas" and not (incomes[ci].get("description") and incomes[ci].get("category")):
-                    row["note_suggestion"] = incomes[ci].get("description") or note_for(t["date"], clean_description(t["description"]))
+                    row["note_suggestion"] = incomes[ci].get("description") or clean_description(t["description"])
                     row["income_suggestion"] = incomes[ci].get("category") or suggest_income_category(t["description"], income_rules)
             row["confidence"] = "alta" if score == 0 else "media" if score == 1 else "baixa"
         elif t["amount"] > 0:
@@ -706,7 +724,7 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
     for r in out:  # credits not in the sheet: suggest an other-income category and description
         if r["status"] == "receita":
             r["income_suggestion"] = suggest_income_category(r["description"], income_rules)
-            r["note_suggestion"] = note_for(r["date"], clean_description(r["description"]))
+            r["note_suggestion"] = clean_description(r["description"])
             r["learned"] = r["merchant"] in income_rules
             if re.search(r"poupanca|liq\w*\s+parcial|resgate|levantamento\s+deposito", normalize(r["description"])):
                 r["hint"] = "Resgate de uma poupança — normalmente é um reforço negativo dessa conta, não uma receita"
@@ -749,7 +767,7 @@ def _suggest_income_moves(rows: list[dict], income_rules: dict) -> None:
         if cat == "Reembolsos" and not re.search(r"seguro|medis|multicare|advancecare|allianz|fidelidade|ageas|tranquilidade|ocidental",
                                                 normalize(r["description"])):
             continue  # a shop's refund ("DEVOL …") is a negative expense
-        r["income_move"] = {"income_category": cat, "note": note_for(r["date"], clean_description(r["description"]))}
+        r["income_move"] = {"income_category": cat, "note": clean_description(r["description"])}
 
 
 def _merchant(description: str) -> str:
@@ -857,7 +875,12 @@ def suggest_income_category(description: str, income_rules: dict | None = None) 
     return None
 
 
+def note_text(description: str, note: str | None = None) -> str:
+    """The description written in the item's note: the user's, or the bank's (60 characters).
+    The movement's date goes apart (`date`), and the write joins them as «dd/mm descrição»."""
+    return (note if note is not None else re.sub(r"\s+", " ", description).strip()[:60]).strip()
+
+
 def note_for(tx_date: str, description: str, note: str | None = None) -> str:
-    d = date.fromisoformat(tx_date)
-    text = note if note is not None else re.sub(r"\s+", " ", description).strip()[:60]
-    return f"{d.day:02d}/{d.month:02d} {text}".strip()
+    """The full note text of an imported movement: «dd/mm descrição» (ADR-0006)."""
+    return join_item_note(None, date.fromisoformat(tx_date), note_text(description, note)) or ""

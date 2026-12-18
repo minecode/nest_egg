@@ -206,6 +206,8 @@ input[type=file] { font-size: 13px; color: var(--text-secondary); }
 .item-list li.refund .amt { color: var(--good); }
 .item-list .expr { font-size: 11px; color: var(--text-secondary); }
 .item-list .note { flex: 1; color: var(--text-secondary); }
+.item-list .item-date { font-variant-numeric: tabular-nums; min-inline-size: var(--space-9); color: var(--color-text-muted); }
+.item-list-head { margin: var(--space-3) 0 0; font-size: var(--text-sm-size); color: var(--color-text-muted); }
 .item-list .actions { display: flex; gap: 10px; opacity: .55; }
 .item-list li:hover .actions, .item-list li:focus-within .actions { opacity: 1; }
 .item-edit { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; width: 100%; }

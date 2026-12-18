@@ -259,6 +259,26 @@ describe('Visão geral › Geral (#197)', () => {
     expect(document.activeElement).toBe(open)
   })
 
+  it('«Últimas despesas» (#189): the dated ones newest first with the day, the undated ones apart', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'expenses').mockResolvedValue({ ...expenses, rows: [
+      { section: 'regular', group: 'Lazer', category: 'Cafés', total: 0, months: { 12: { amount: 150, items: [
+        { expr: '', amount: 50, note: 'Pastelaria', date: null },
+        { expr: '', amount: 40, note: 'Esplanada', date: '2026-12-03' },
+        { expr: '', amount: 60, note: 'Bolos', date: '2026-12-11' },
+      ] } } },
+    ] } as unknown as ExpensesDetail)
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Ver categorias e últimas despesas' }))
+    const panel = screen.getByRole('dialog', { name: 'Dezembro até agora' })
+    expect(await within(panel).findByRole('heading', { name: 'Últimas despesas' })).toBeTruthy()
+    const lists = panel.querySelectorAll('.dash-panel-list')
+    expect([...lists[0].querySelectorAll('li')].map((li) => sp(li.textContent ?? ''))).toEqual([
+      sp(`11 dezBolos · Cafés60,00${NB}€`), sp(`3 dezEsplanada · Cafés40,00${NB}€`)])
+    expect(within(panel).getByRole('heading', { name: 'Sem data' })).toBeTruthy()
+    expect(within(lists[1] as HTMLElement).getByText('Pastelaria')).toBeTruthy()
+  })
+
   it('a goal opens its detail in the panel; the category of the sentence opens its 12 months', async () => {
     const user = userEvent.setup()
     renderPage()
