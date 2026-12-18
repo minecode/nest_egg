@@ -239,6 +239,174 @@ test('statements bring expenses and incomes: «Importar extrato» in the top bar
   }
 })
 
+/** Anything that would draw a divider in «Despesas e receitas» (#202, owner: no divider in any state): a ::before
+ *  or ::after with content on the group, the two sides or their tooltip anchors, or an inner border, outline or
+ *  inset shadow on a side's edge next to the other. Empty when there is none. */
+async function dividers(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = []
+    const group = document.querySelector<HTMLElement>('.topbar-rec')!
+    for (const el of [group, ...group.querySelectorAll<HTMLElement>('*')]) {
+      for (const pseudo of ['::before', '::after']) {
+        const p = getComputedStyle(el, pseudo)
+        if (p.content !== 'none' && p.content !== 'normal' && parseFloat(p.width || '0') > 0 && parseFloat(p.opacity) > 0 && p.display !== 'none' && p.visibility !== 'hidden') {
+          out.push(`${el.className}${pseudo}`)
+        }
+      }
+    }
+    for (const el of group.querySelectorAll<HTMLElement>('.topbar-rec-side')) {
+      const cs = getComputedStyle(el)
+      if (parseFloat(cs.borderLeftWidth) > 0 || parseFloat(cs.borderRightWidth) > 0) out.push(`${el.className} border`)
+      if (/inset/.test(cs.boxShadow)) out.push(`${el.className} inset shadow`)
+    }
+    return out
+  })
+}
+
+/** How a side of «Despesas e receitas» is drawn: its box inside the group's, its radius and colours; the
+ *  selected colours read from the tokens through a probe. */
+async function sideLook(page: Page, sel: string) {
+  return page.evaluate((s) => {
+    const el = document.querySelector<HTMLElement>(s)!
+    const group = document.querySelector<HTMLElement>('.topbar-rec')!
+    const [r, g] = [el.getBoundingClientRect(), group.getBoundingClientRect()]
+    const cs = getComputedStyle(el)
+    const probe = document.createElement('span')
+    probe.style.cssText = 'background: var(--color-primary); color: var(--color-on-primary)'
+    document.body.append(probe)
+    const want = { bg: getComputedStyle(probe).backgroundColor, fg: getComputedStyle(probe).color }
+    probe.remove()
+    return {
+      inside: r.left >= g.left - 0.5 && r.right <= g.right + 0.5 && r.top >= g.top - 0.5 && r.bottom <= g.bottom + 0.5,
+      // a pill: the radius is at least half its height (no square corner)
+      pill: parseFloat(cs.borderTopLeftRadius) >= r.height / 2 - 0.5 && parseFloat(cs.borderTopRightRadius) >= r.height / 2 - 0.5,
+      selectedColours: cs.backgroundColor === want.bg && cs.color === want.fg,
+      groupClips: getComputedStyle(group).overflow !== 'visible',
+    }
+  }, sel)
+}
+
+/** The rest state of «Despesas e receitas» (#202, owner): what each side draws when it is neither selected nor
+ *  hovered nor focused, and where its content sits. */
+async function restLook(page: Page) {
+  return page.evaluate(() => {
+    const group = document.querySelector<HTMLElement>('.topbar-rec')!
+    const count = document.querySelector<HTMLElement>('.topbar-rec-count')!
+    const imp = document.querySelector<HTMLElement>('.topbar-rec-import')!
+    const g = group.getBoundingClientRect(), c = count.getBoundingClientRect(), i = imp.getBoundingClientRect()
+    const side = (el: HTMLElement) => { const cs = getComputedStyle(el); return { bg: cs.backgroundColor, shadow: cs.boxShadow, border: cs.borderTopWidth, outline: cs.outlineStyle } }
+    return {
+      // the two sides apart by the track's gap only, both inside the group
+      gap: i.left - c.right, inside: c.left >= g.left && i.right <= g.right,
+      count: side(count), imp: side(imp),
+      // each half's content centred in it (the count half has a reserved width): the room on its two sides, and
+      // the room between the label and the number
+      centring: (() => {
+        const kids = (el: HTMLElement) => [...el.children].filter((k) => getComputedStyle(k).position !== 'absolute').map((k) => k.getBoundingClientRect())
+        const [ck, ik] = [kids(count), kids(imp)]
+        return {
+          count: { left: ck[0].left - c.left, right: c.right - ck.at(-1)!.right },
+          imp: { left: ik[0].left - i.left, right: i.right - ik.at(-1)!.right },
+          gaps: ck.slice(1).map((k, n) => k.left - ck[n].right),
+        }
+      })(),
+    }
+  })
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`«Despesas e receitas» at rest, on hover and after the mouse leaves (#202, ${theme}): no divider, no shape left over, content centred`, async ({ page, workspace }) => {
+    await page.addInitScript((t) => { localStorage.setItem('financial-tool:theme', t); localStorage.setItem('financial-tool:motion', 'reduced') }, theme)
+    for (const w of [1280, 1440, 1920]) {
+      await page.setViewportSize({ width: w, height: 800 })
+      await page.goto(`/?ws=${workspace.id}#dashboard`)
+      await page.reload()
+      await expect(bar(page).locator('.topbar-rec-count')).toBeVisible()
+      await page.mouse.move(5, 700)
+      const r = await restLook(page)
+      expect(await dividers(page), `${w}: a divider at rest`).toEqual([])
+      expect(r.inside, `${w}`).toBe(true)
+      expect(r.gap, `${w}: the sides apart by the track's gap`).toBeGreaterThan(0)
+      // nothing of hover, focus or selected leaks into rest: no background, shadow, border or outline (the
+      // sides' pill radius draws nothing without a background)
+      for (const s of [r.count, r.imp]) expect(s, `${w}`).toEqual({ bg: 'rgba(0, 0, 0, 0)', shadow: 'none', border: '0px', outline: 'none' })
+      const ce = r.centring
+      expect(Math.abs(ce.count.left - ce.count.right), `${w}: the count half's content centred ${JSON.stringify(ce)}`).toBeLessThanOrEqual(1.5)
+      expect(Math.abs(ce.imp.left - ce.imp.right), `${w}: the import icon centred ${JSON.stringify(ce)}`).toBeLessThanOrEqual(1.5)
+      // the icon, «Por completar» and the number together: the flex gap (--space-2), never pushed apart
+      for (const gap of ce.gaps) expect(gap, `${w}: gap inside the count half ${JSON.stringify(ce)}`).toBeLessThanOrEqual(12)
+      // hover in and out of each side, with full motion (the fade): no divider on hover, nor in the frames after
+      // the mouse leaves, and back to the rest look once the fade ends
+      await page.evaluate(() => localStorage.setItem('financial-tool:motion', 'full'))
+      await page.reload()
+      await expect(bar(page).locator('.topbar-rec-count')).toBeVisible()
+      for (const sel of ['.topbar-rec-count', '.topbar-rec-import']) {
+        await page.hover(sel)
+        expect(await dividers(page), `${w}: a divider while hovering ${sel}`).toEqual([])
+        await page.mouse.move(5, 700)
+        for (let f = 0; f < 6; f++) {
+          expect(await dividers(page), `${w}: a divider ${f} frames after leaving ${sel}`).toEqual([])
+          await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => ok(null))))
+        }
+        await page.waitForTimeout(400)
+        const after = await restLook(page)
+        for (const s of [after.count, after.imp]) expect(s, `${w}: after leaving ${sel}`).toEqual({ bg: 'rgba(0, 0, 0, 0)', shadow: 'none', border: '0px', outline: 'none' })
+      }
+      await page.evaluate(() => localStorage.setItem('financial-tool:motion', 'reduced'))
+    }
+  })
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`«Despesas e receitas» selected (#202, ${theme}): each side its own filled pill inside the group, no divider, the focus ring not clipped`, async ({ page, workspace }) => {
+    await page.addInitScript((t) => { localStorage.setItem('financial-tool:theme', t); localStorage.setItem('financial-tool:motion', 'reduced') }, theme)
+    for (const w of [1280, 1920]) {
+      await page.setViewportSize({ width: w, height: 800 })
+      await page.goto(`/?ws=${workspace.id}#dashboard`)
+      await page.reload()
+      const count = bar(page).locator('.topbar-rec-count')
+      const imp = bar(page).locator('.topbar-rec-import')
+      await expect(count).toBeVisible()
+      await page.mouse.move(5, 700)
+      // at rest: pills inside the group, nothing selected, nothing clipped
+      const rest = await sideLook(page, '.topbar-rec-count')
+      expect(rest).toMatchObject({ inside: true, pill: true, selectedColours: false, groupClips: false })
+      // «Por completar» selected: its panel is open (aria-expanded)
+      await count.click()
+      await page.mouse.move(5, 700)
+      await expect(count).toHaveAttribute('aria-expanded', 'true')
+      expect(await sideLook(page, '.topbar-rec-count'), `${w} count selected`).toMatchObject({ inside: true, pill: true, selectedColours: true })
+      expect(await dividers(page), `${w}: count selected`).toEqual([])
+      expect((await sideLook(page, '.topbar-rec-import')).selectedColours).toBe(false)
+      await page.keyboard.press('Escape')
+      // «Importar extrato» selected: its page (aria-current)
+      await imp.click()
+      await expect(page.getByRole('heading', { level: 1, name: /Importar extrato/ })).toBeVisible()
+      await page.mouse.move(5, 700)
+      await expect(imp).toHaveAttribute('aria-current', 'page')
+      expect(await sideLook(page, '.topbar-rec-import'), `${w} import selected`).toMatchObject({ inside: true, pill: true, selectedColours: true })
+      expect(await dividers(page), `${w}: import selected`).toEqual([])
+      expect((await sideLook(page, '.topbar-rec-count')).selectedColours).toBe(false)
+      // both at once: two pills
+      await count.click()
+      await page.mouse.move(5, 700)
+      expect((await sideLook(page, '.topbar-rec-count')).selectedColours).toBe(true)
+      expect((await sideLook(page, '.topbar-rec-import')).selectedColours).toBe(true)
+      expect(await dividers(page), `${w}: both selected`).toEqual([])
+      await page.keyboard.press('Escape')
+      // the focus ring: outside the pill (positive offset), in a group that does not clip it
+      await imp.focus()
+      await page.keyboard.press('Shift+Tab') // from the keyboard: :focus-visible
+      await expect(count).toBeFocused()
+      const ring = await count.evaluate((el) => { const c = getComputedStyle(el); return { width: parseFloat(c.outlineWidth), offset: parseFloat(c.outlineOffset), style: c.outlineStyle } })
+      expect(ring.style).toBe('solid')
+      expect(ring.width).toBeGreaterThan(0)
+      expect(ring.offset).toBeGreaterThanOrEqual(0)
+      expect(await dividers(page), `${w}: focus`).toEqual([])
+    }
+  })
+}
+
 test('Simular and Autonomia: reachable, «em preparação», an empty state without figures, year or action', async ({ page, workspace }) => {
   await page.goto(`/?ws=${workspace.id}#planear`)
   const sections = page.getByRole('navigation', { name: 'Secções de Planear' })
