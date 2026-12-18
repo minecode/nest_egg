@@ -69,11 +69,6 @@ button:disabled { opacity: 0.5; cursor: default; }
 .event-chip { font-size: 12.5px; padding: 4px 10px; border-radius: 99px; background: var(--surface-1); border: 1px solid var(--border); }
 .event-chip small { color: var(--text-secondary); margin-left: 4px; }
 
-.goal-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-top: 10px; }
-button.goal-mini { display: flex; flex-direction: column; gap: 8px; text-align: left; padding: 12px 14px; border-radius: 11px; box-shadow: none; background: var(--surface-2); }
-button.goal-mini:hover { border-color: var(--accent); }
-.goal-mini .bar-track { height: 6px; }
-.goal-mini .hint { margin: 0; }
 .person-title { display: inline-flex; align-items: center; gap: 8px; }
 .person-title .swatch { width: 12px; height: 12px; }
 
@@ -200,7 +195,6 @@ input[type=file] { font-size: 13px; color: var(--text-secondary); }
 .goal-stats small { font-weight: 400; color: var(--text-secondary); }
 .goal .link { align-self: flex-start; font-size: 12px; }
 .goal-form { border: 1px dashed var(--border); border-radius: 10px; padding: 12px; }
-.badge.bad { color: var(--critical); border-color: currentColor; }
 .item em { color: var(--text-secondary); font-style: normal; }
 
 /* expense item editing */
@@ -432,10 +426,6 @@ td.nowrap > button.link + button.link { margin-left: 10px; }
 .grid > .card { min-width: 0; }
 .analysis-kpis .kpi .value { font-size: clamp(18px, 1.5vw, 24px); white-space: nowrap; }
 .analysis-table td .sub { font-size: 11.5px; margin: 2px 0 0 15px; }
-
-/* ---- sections: general vs yearly */
-.section-tag { margin-left: 10px; font-size: 11px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; vertical-align: middle;
-  padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); background: var(--surface-2); }
 
 /* ---- goals */
 .goals { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }

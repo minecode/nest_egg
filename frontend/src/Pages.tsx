@@ -17,7 +17,8 @@ const load = PAGE_MODULES
 
 const AccountsPage = lazyNamed(load.accounts, 'AccountsPage')
 const AnalysisPage = lazyNamed(load.analysis, 'AnalysisPage')
-const DashboardGeneral = lazyNamed(load.dashboard, 'DashboardGeneral')
+const OverviewGeneral = lazyNamed(load.overview, 'OverviewGeneral')
+const NetWorthDetail = lazyNamed(load.overview, 'NetWorthDetail')
 const DashboardYear = lazyNamed(load.dashboard, 'DashboardYear')
 const ExpenseAnalysis = lazyNamed(load.dashboard, 'ExpenseAnalysis')
 const IncomeSummary = lazyNamed(load.dashboard, 'IncomeSummary')
@@ -44,10 +45,9 @@ export function PageBody({ ws, meta, year, route: { page, sub }, focus, go, noti
   const summary = useQuery({ queryKey: qk.summary(ws, year), queryFn: () => api.summary(ws, year!), enabled: on })
   const income = useQuery({ queryKey: qk.income(ws, year), queryFn: () => api.income(ws, year!), enabled: on && page === 'receitas' && sub === 'vencimentos' })
   const expenses = useQuery({ queryKey: qk.expenses(ws, year), queryFn: () => api.expenses(ws, year!), enabled: on && page === 'despesas' && sub === 'tabela' })
-  const wide = page === 'dashboard' || (page === 'planear' && sub === 'objetivos')
+  const wide = page === 'planear' && sub === 'objetivos'
   const timeline = useQuery({ queryKey: qk.timeline(ws), queryFn: () => api.timeline(ws), enabled: wide })
   const goals = useQuery({ queryKey: qk.goals(ws), queryFn: () => api.goals(ws), enabled: wide })
-  const accounts = useQuery({ queryKey: qk.accounts(ws), queryFn: () => api.accounts(ws), enabled: page === 'dashboard' })
   const currentYear = ymOf(meta.today).year
   const missing = missingCurrentYear(meta.today, meta.years)
 
@@ -58,7 +58,9 @@ export function PageBody({ ws, meta, year, route: { page, sub }, focus, go, noti
         ? <div className="grid"><AnalysisPage ws={ws} year={currentYear} /></div>
         : sub === 'ano'
           ? <QueryState query={summary}>{(s) => <DashboardYear s={s} />}</QueryState>
-          : <DashboardGeneral t={timeline.data} goals={goals.data?.goals ?? []} acc={accounts.data} ws={ws} onGoals={() => go('planear', 'objetivos')} onProjection={() => go('definicoes', 'projecao')} />
+          : sub === 'patrimonio'
+            ? <NetWorthDetail ws={ws} go={go} />
+            : <OverviewGeneral ws={ws} meta={meta} go={go} />
       break
     case 'planear':
       body = sub === 'objetivos'

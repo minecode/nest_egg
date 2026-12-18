@@ -220,10 +220,11 @@ test('statements bring expenses and incomes: «Importar extrato» in the top bar
     await expect(h1).toBeVisible()
     await expect(h1).toBeFocused()
     expect(new URL(page.url()).hash).toBe('#extrato')
-    // «‹ Voltar a …» before the title on the same row (one-row header), back to where it came from;
+    // «‹ {página}» (named «Voltar a …») before the title on the same row (one-row header), back to where it came from;
     // Desfazer and «Ler o ficheiro outra vez» stay, no year nor add; the import side is the current one
     const back = page.getByRole('main').getByRole('link', { name: `Voltar a ${title}` })
     await expect(back).toBeVisible()
+    await expect(back).toHaveText(`‹ ${title}`)
     const [bb, hb] = [(await back.boundingBox())!, (await h1.boundingBox())!]
     expect(bb.x + bb.width).toBeLessThanOrEqual(hb.x)
     expect(Math.abs((bb.y + bb.height / 2) - (hb.y + hb.height / 2))).toBeLessThan(4)

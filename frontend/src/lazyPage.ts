@@ -49,6 +49,7 @@ export const PAGE_MODULES = {
   dashboard: () => import('./Dashboard'),
   expenses: () => import('./Expenses'),
   goals: () => import('./Goals'),
+  overview: () => import('./Overview'),
   income: () => import('./Income'),
   payslips: () => import('./Payslips'),
   settings: () => import('./Settings'),

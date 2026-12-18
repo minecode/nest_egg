@@ -192,6 +192,8 @@ describe('top bar (#173)', () => {
     renderApp()
     await screen.findByRole('heading', { level: 1, name: /Importar extrato/ })
     expect(screen.getByRole('link', { name: 'Voltar à Visão geral' }).getAttribute('href')).toBe('#dashboard')
+    // visible «‹ Visão geral» (owner decision 2026-12-18); the name says what it does and contains it
+    expect(screen.getByRole('link', { name: 'Voltar à Visão geral' }).textContent).toBe('‹ Visão geral')
   })
 
   it('?add=<kind> on a page without that kind opens nothing, now or later, and leaves the address (review P3-2, P3-3)', async () => {

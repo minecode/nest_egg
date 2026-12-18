@@ -14,7 +14,7 @@ import { UNDO_NOTHING } from './pageHeadText'
 import { PageBody } from './Pages'
 import { Skeleton } from './primitives/Feedback'
 import { qk } from './queryKeys'
-import { addActionFor, BACK_LABEL, isYearly, subsFor, TITLES, useRoute, type Route } from './routing'
+import { addActionFor, BACK_LABEL, BACK_NAME, detailTitle, isYearly, subsFor, TITLES, useRoute, type Route } from './routing'
 import { useFolder } from './storage/folderContext'
 import { StorageNotices } from './storage/StorageNotices'
 import { useTheme } from './themePref'
@@ -73,12 +73,15 @@ export default function App() {
 
   const addAction = addActionFor(page, sub)
   const addKinds = addAction?.kinds
-  const [title] = TITLES[page]
+  // a detail page (#dashboard/patrimonio): its own title, «‹ Visão geral» to its page, no sections
+  const detail = detailTitle(page, sub)
+  const [pageTitle] = TITLES[page]
+  const title = detail ?? pageTitle
   const yearly = isYearly(page, sub)
   const salaryMode = meta.data?.salary_mode
   const subs = subsFor(page, salaryMode)
   // an IRS link while in net mode (old bookmark, mode just switched): go to the first tab
-  const hidden = !!subs && !!meta.data && !subs.some(([k]) => k === sub)
+  const hidden = !!subs && !!meta.data && !detail && !subs.some(([k]) => k === sub)
   useEffect(() => { if (hidden && subs) go(page, subs[0][0]) }, [hidden, subs, go, page])
 
   // «Por completar» (top bar counter and its non-modal side panel, #193)
@@ -123,12 +126,17 @@ export default function App() {
         <ChartDefs />
         <PageHead
           title={title} headingRef={heading}
-          back={page === 'extrato' && (
-            <NavLink page={backTo?.page ?? 'dashboard'} sub={backTo?.sub} current={false} go={go} className="page-back" focusHeading>
+          back={page === 'extrato' ? (
+            <NavLink page={backTo?.page ?? 'dashboard'} sub={backTo?.sub} current={false} go={go} className="page-back" focusHeading
+              aria-label={BACK_NAME[backTo?.page ?? 'dashboard']}>
               <span aria-hidden="true">‹ </span>{BACK_LABEL[backTo?.page ?? 'dashboard']}
             </NavLink>
+          ) : detail && (
+            <NavLink page={page} current={false} go={go} className="page-back" focusHeading aria-label={BACK_NAME[page]}>
+              <span aria-hidden="true">‹ </span>{BACK_LABEL[page]}
+            </NavLink>
           )}
-          sections={subs && page !== 'definicoes' ? <SectionNav page={page} sub={sub} title={title} subs={subs} go={go} /> : undefined}
+          sections={subs && page !== 'definicoes' && !detail ? <SectionNav page={page} sub={sub} title={title} subs={subs} go={go} /> : undefined}
           year={yearly && year != null && meta.data ? { value: year, years: meta.data.years, set: setYear } : undefined}
           action={addAction && { label: addAction.label, onClick: () => { setSalaryEdit(null); setDialog('add') }, disabled: !meta.data }}
           fresh={meta.data && readAt ? { today: meta.data.today, readAt, openedAt: opened?.at ?? readAt, limited, demo } : null}

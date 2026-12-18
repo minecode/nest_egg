@@ -244,6 +244,16 @@ Pesos: 500 (texto), 600 (rótulos de linha), 700 (botões, números), 800 (títu
 | `--size-dialog-add` | 640px | altura única (decisão do dono, 2026-12-17: Despesa, Outra receita e Acontecimento cabem sem scroll; Vencimento faz scroll dentro do corpo) da janela «Adicionar» com tipos (limitada pela janela do browser), com o botão preso ao fundo |
 | `--text-pagebar-title` | clamp(20px, 2.6vh, 28px) | `h1` do cabeçalho de uma linha |
 | `--text-year-size` | 20px | o ano na pílula do cabeçalho, peso 800 |
+| `--size-row` | 40px | linha de lista e de tabela do painel sem scroll; base da paginação pela altura medida (36 na densidade compacta, 48 na grande; [painel/painel.md](painel/painel.md) §3.2 e §5.2, #197) |
+| `--size-pager` | 36px | paginador das listas do painel (32 compacta, 40 grande) |
+| `--gap-dash` | 16px | espaço da grelha 12 × 6 do painel (12 compacta, 24 grande) |
+| `--pad-card-dash` | 20px | interior dos cartões do painel (16 compacta, 24 grande) |
+| `--breakpoint-h-compact` | 760px | altura da janela abaixo da qual o painel fica compacto e o texto de apoio cede (§3.3 do painel) |
+| `--text-hero-num` | clamp(34px, min(9vh, 27cqh, 17cqw), 104px) | número herói do painel (Disponível); as unidades `cq*` do cartão garantem que cabe |
+| `--text-hero-sm-num` | clamp(30px, min(7.4vh, 22cqh, 13cqw), 88px) | heróis secundários (Património, gasto do mês) |
+| `--text-kpi-dash` | clamp(22px, min(4.4vh, 17cqh, 12cqw), 56px) | números da linha de baixo do painel |
+| `--text-card-title` | clamp(15px, 1.9vh, 20px) | título dos cartões do painel |
+| `--text-dash-body` | clamp(14px, 1.55vh, 17px) | texto dos cartões do painel |
 
 ## 4. Raios
 

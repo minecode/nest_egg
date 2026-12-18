@@ -93,4 +93,27 @@ describe('SidePanel (painel.md §5.1, decision 36)', () => {
     expect(screen.getByRole('complementary')).toBeTruthy()
     dialog.remove()
   })
+
+  it('one at a time: opening a second panel closes the first (#197)', async () => {
+    const user = userEvent.setup()
+    function Two() {
+      const [a, setA] = useState(false)
+      const [b, setB] = useState(false)
+      return (
+        <>
+          <button type="button" onClick={() => setA(true)}>Abrir A</button>
+          <button type="button" onClick={() => setB(true)}>Abrir B</button>
+          {a && <SidePanel title="Painel A" onClose={() => setA(false)} />}
+          {b && <SidePanel title="Painel B" onClose={() => setB(false)} />}
+        </>
+      )
+    }
+    render(<Two />)
+    await user.click(screen.getByRole('button', { name: 'Abrir A' }))
+    expect(screen.getByRole('complementary', { name: 'Painel A' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Abrir B' }))
+    expect(screen.queryByRole('complementary', { name: 'Painel A' })).toBeNull()
+    expect(screen.getByRole('complementary', { name: 'Painel B' })).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Fechar' }))
+  })
 })

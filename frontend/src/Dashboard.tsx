@@ -1,12 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { api, fmt, MONTH_SHORT, SERIES, type Accounts, type Goal, type Summary, type Timeline } from './api'
-import { qk } from './queryKeys'
+import { fmt, MONTH_SHORT, SERIES, type Summary } from './api'
 import { useColor, usePalette } from './colorsContext'
-import { ProjectionPicker } from './Projection'
-import { CategoryBars, CumulativeChart, Donut, IncomeBySourceChart, IncomeVsExpensesChart, NetWorthChart, YearsChart, type Slice, type YearPoint } from './charts'
-import { goalPlan } from './goalPlan'
-import { goalBadge, goalDateLabel } from './goalText'
+import { CategoryBars, CumulativeChart, Donut, IncomeBySourceChart, IncomeVsExpensesChart, type Slice } from './charts'
 
 export function Kpi({ label, value, foot, tone, accent = false }: { label: string; value: string; foot?: ReactNode; tone?: 'good' | 'bad'; accent?: boolean }) {
   return (
@@ -19,77 +14,18 @@ export function Kpi({ label, value, foot, tone, accent = false }: { label: strin
 }
 
 /** A titled block of cards inside a page. */
-export function Section({ title, hint, children, action, tag }: { title: string; hint?: ReactNode; children: ReactNode; action?: ReactNode; tag?: ReactNode }) {
+export function Section({ title, hint, children, action }: { title: string; hint?: ReactNode; children: ReactNode; action?: ReactNode }) {
   return (
     <>
       <div className="section-head span-12">
         <div>
-          <h2>{title}{tag && <span className="section-tag">{tag}</span>}</h2>
+          <h2>{title}</h2>
           {hint && <p>{hint}</p>}
         </div>
         {action}
       </div>
       {children}
     </>
-  )
-}
-
-/** Visão geral › Geral: where the money is today and how it moved; does not depend on the year. */
-export function DashboardGeneral({ t, goals, acc, ws, onGoals, onProjection }: { t?: Timeline; goals: Goal[]; acc?: Accounts; ws: string; onGoals: () => void; onProjection?: () => void }) {
-  const color = useColor()
-  const rows = t?.rows ?? []
-  const now = rows.filter((r) => !r.is_future).at(-1)
-  const first = rows[0]
-  const yearAgo = now ? rows.find((r) => r.year === now.year - 1 && r.month === now.month) : undefined
-  const prevMonth = now ? rows[rows.indexOf(now) - 1] : undefined
-  const change12 = now && yearAgo?.total != null ? (now.total ?? 0) - yearAgo.total : null
-  const where: Slice[] = now ? [
-    { key: 'available', label: 'Disponível (conta principal)', value: now.available ?? 0, color: SERIES[6] },
-    { key: 'savings', label: 'Poupança', value: now.savings ?? 0, color: SERIES[0] },
-    { key: 'investments', label: 'Investimento', value: now.investments ?? 0, color: SERIES[2] },
-    { key: 'other', label: 'Outras contas', value: now.other_accounts ?? 0, color: SERIES[3] },
-  ] : []
-  const perAccount: Slice[] = acc?.enabled && now ? [
-    { key: '__main', label: 'Conta principal (Disponível)', value: now.available ?? 0, color: 'var(--series-7)' },
-    ...acc.accounts.map((a, i) => ({
-      key: a.name, label: `${a.name} · ${a.type}`, color: color('accounts', a.name, SERIES[i % SERIES.length]),
-      value: acc.balances[a.name]?.find((p) => p.year === now.year && p.month === now.month)?.saldo ?? 0,
-    })),
-  ] : []
-  if (!t) return <div className="grid"><div className="span-12 empty">A carregar…</div></div>
-  return (
-    <div className="grid">
-      <div className="span-12 kpis">
-        <Kpi label="Património hoje" value={fmt.eur(now?.total)} foot={now ? `${MONTH_SHORT[now.month - 1]} ${now.year}` : undefined} />
-        <AvailableKpi now={now} prev={prevMonth} />
-        <Kpi label="Últimos 12 meses" value={change12 == null ? '—' : `${change12 >= 0 ? '+' : '−'}${fmt.eur(Math.abs(change12))}`} tone={change12 == null ? undefined : change12 >= 0 ? 'good' : 'bad'}
-          foot={yearAgo ? `Variação do património desde ${MONTH_SHORT[yearAgo.month - 1]} ${yearAgo.year}` : undefined} />
-        <Kpi label="Desde o início" value={fmt.eur((now?.total ?? 0) - (first?.total ?? 0))}
-          foot={first ? `Desde ${MONTH_SHORT[first.month - 1]} ${first.year}` : undefined} />
-      </div>
-      <section className="card span-12">
-        <div className="card-head">
-          <div>
-            <h3>Evolução do património</h3>
-            <p className="hint">Do separador Sumário; depois de “hoje” é a projeção da própria folha (despesa = média dos últimos 12 meses){t.rows.some((r) => r.extrapolated) && t.sheet_end ? `, e depois de ${MONTH_SHORT[t.sheet_end.month - 1]} ${t.sheet_end.year} a projeção da app, que continua a folha` : ''}. Os círculos são os objetivos.</p>
-          </div>
-          <ProjectionPicker ws={ws} t={t} onSettings={onProjection} />
-        </div>
-        <NetWorthChart rows={t.rows} today={t.today} goals={goals} sheetEnd={t.sheet_end} title="Evolução do património" />
-      </section>
-      <section className="card span-6">
-        <h3>Onde está</h3>
-        <p className="hint">{now ? `${MONTH_SHORT[now.month - 1]} ${now.year}, colunas do Sumário.` : ''}</p>
-        <Donut slices={where} center="património" title="Onde está o património" />
-      </section>
-      <section className="card span-6">
-        <h3>Por conta</h3>
-        <p className="hint">{acc?.enabled ? 'Conta principal (o Disponível) e o saldo de cada conta (inicial + reforços + rendimentos − liquidações).' : 'Ativa as contas para ver o investimento e a poupança por conta.'}</p>
-        {acc?.enabled ? <Donut slices={perAccount} center="em contas" title="Património por conta" /> : <div className="empty">Contas por ativar.</div>}
-      </section>
-      {goals.length > 0 && <GoalsStrip goals={goals} onOpen={onGoals} t={t} />}
-      <YearsSection t={t} ws={ws} />
-    </div>
   )
 }
 
@@ -142,72 +78,6 @@ function incomeFoot(s: Summary, pastMonths?: number) {
   else if (t.income_forecast) parts.push('O que esperas receber (meses futuros)')
   if (t.pending) parts.push(`por receber ${fmt.eurShort(t.pending)}`)
   return parts.length ? parts.join(' · ') : pastMonths != null ? `${pastMonths} meses decorridos` : undefined
-}
-
-/** Money at hand: the main account's balance in the Sumário, plus savings for a wider view. */
-function AvailableKpi({ now, prev }: { now?: Timeline['rows'][number]; prev?: Timeline['rows'][number] }) {
-  if (!now) return <Kpi label="Disponível" value="—" foot="A carregar…" />
-  const delta = prev?.available != null && now.available != null ? now.available - prev.available : null
-  const quick = (now.available ?? 0) + (now.savings ?? 0)
-  return (
-    <Kpi accent label="Disponível" value={fmt.eur(now.available)}
-      foot={<>
-        {MONTH_SHORT[now.month - 1]} {now.year}
-        {delta != null && <> · <span className={delta >= 0 ? 'up' : 'down'}>{delta >= 0 ? '▲' : '▼'} {fmt.eurShort(Math.abs(delta))}</span></>}
-        {now.savings ? <><br />+ poupança: <b>{fmt.eurShort(quick)}</b></> : null}
-      </>} />
-  )
-}
-
-function GoalsStrip({ goals, onOpen, t }: { goals: Goal[]; onOpen: () => void; t?: Timeline }) {
-  return (
-    <section className="card span-12">
-      <div className="card-head">
-        <h3>Objetivos</h3>
-        <button className="link" onClick={onOpen}>Ver detalhe →</button>
-      </div>
-      <div className="goal-strip">
-        {goals.map((g) => (
-          <button key={g.row} className="goal-mini" onClick={onOpen}>
-            <div className="goal-top"><b>{g.name}</b>{t && (() => { const b = goalBadge(g, goalPlan(g, t.rows, t.today)); return <span className={`badge ${b.cls}`}>{b.label}</span> })()}</div>
-            <div className="bar-track"><div className="bar-fill" style={{ width: `${Math.min(1, g.progress ?? 0) * 100}%`, background: 'var(--accent)' }} /></div>
-            <div className="hint">{fmt.eur(g.current)} de {fmt.eur(g.value)} · {goalDateLabel(g)}</div>
-          </button>
-        ))}
-      </div>
-    </section>
-  )
-}
-
-function YearsSection({ t, ws }: { t: Timeline; ws: string }) {
-  const today = new Date(t.today)
-  const cy = today.getFullYear()
-  // income still to be received this year (months up to today marked "n") is part of the projection
-  const current = useQuery({ queryKey: qk.summary(ws, cy), queryFn: () => api.summary(ws, cy) })
-  const pending = current.data?.totals.pending ?? 0
-  const byYear = new Map<number, typeof t.rows>()
-  for (const r of t.rows) byYear.set(r.year, [...(byYear.get(r.year) ?? []), r])
-  const sum = (rows: typeof t.rows, k: 'income' | 'expenses') => rows.reduce((a, r) => a + (r[k] ?? 0), 0)
-  const data: YearPoint[] = [...byYear.entries()].map(([y, rows], i, all) => {
-    const past = rows.filter((r) => !r.is_future), fut = rows.filter((r) => r.is_future)
-    const end = rows.at(-1)?.total ?? null
-    const prevEnd = i > 0 ? all[i - 1][1].at(-1)?.total ?? null : rows[0].total ?? null
-    const pend = y === cy ? pending : 0
-    return {
-      year: y,
-      income: sum(past, 'income'), incomeProj: sum(fut, 'income') + pend,
-      expenses: sum(past, 'expenses'), expensesProj: sum(fut, 'expenses'),
-      end, change: end != null && prevEnd != null ? end - prevEnd : null,
-      status: !past.length ? 'projecao' : fut.length || pend ? 'parcial' : 'real',
-    }
-  })
-  return (
-    <section className="card span-12">
-      <h3>Por ano</h3>
-      <p className="hint">Todos os anos registados. A parte às riscas é previsão.</p>
-      <YearsChart data={data} title="Receitas e despesas por ano" />
-    </section>
-  )
 }
 
 export function NoExpenses() {

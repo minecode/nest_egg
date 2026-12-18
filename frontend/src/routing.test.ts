@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ADD_LABELS, addActionFor, canonicalHash, isYearly, NAV, PAGES, parseHash, routeHash, subsFor, SUBS } from './routing'
+import { ADD_LABELS, addActionFor, canonicalHash, detailTitle, isYearly, NAV, PAGES, parseHash, routeHash, subsFor, SUBS } from './routing'
 
 describe('parseHash', () => {
   it('defaults to the dashboard and its first sub-page', () => {
@@ -18,14 +18,22 @@ describe('parseHash', () => {
     expect(parseHash('#receitas/xpto')).toEqual({ page: 'receitas', sub: 'resumo' })
   })
 
+  it('keeps a detail page under its page (#197); it has no main action', () => {
+    expect(parseHash('#dashboard/patrimonio')).toEqual({ page: 'dashboard', sub: 'patrimonio' })
+    expect(detailTitle('dashboard', 'patrimonio')).toBe('Evolução do património')
+    expect(detailTitle('dashboard', 'geral')).toBeUndefined()
+    expect(addActionFor('dashboard', 'patrimonio')).toBeUndefined()
+    expect(addActionFor('dashboard', 'geral')?.label).toBe('Adicionar')
+  })
+
   it('gives pages without sub-pages an empty sub', () => {
     expect(parseHash('#contas')).toEqual({ page: 'contas', sub: '' })
     expect(parseHash('#contas/whatever')).toEqual({ page: 'contas', sub: '' })
   })
 
   it('redirects old links', () => {
-    // #patrimonio used to land on the dashboard with no section, so no section link was current
-    expect(parseHash('#patrimonio')).toEqual({ page: 'dashboard', sub: 'geral' })
+    // #patrimonio, the MVP's net worth page: now the detail page «Evolução do património» (#197)
+    expect(parseHash('#patrimonio')).toEqual({ page: 'dashboard', sub: 'patrimonio' })
     expect(parseHash('#dashboard/resumo')).toEqual({ page: 'dashboard', sub: 'geral' })
     expect(parseHash('#vencimentos')).toEqual({ page: 'receitas', sub: 'vencimentos' })
   })
@@ -85,11 +93,11 @@ describe('canonicalHash (old links shown under their new address)', () => {
     expect(canonicalHash('#extrato/whatever')).toBe('#extrato')
     expect(canonicalHash('#objetivos')).toBe('#planear')
     expect(canonicalHash('#planear/objetivos')).toBe('#planear')
-    expect(canonicalHash('#patrimonio')).toBe('#dashboard')
+    expect(canonicalHash('#patrimonio')).toBe('#dashboard/patrimonio')
     expect(canonicalHash('#vencimentos')).toBe('#receitas/vencimentos')
   })
   it('leaves canonical and empty hashes alone', () => {
-    for (const h of ['', '#', '#dashboard', '#despesas/analise', '#planear/autonomia', '#extrato']) expect(canonicalHash(h)).toBeNull()
+    for (const h of ['', '#', '#dashboard', '#dashboard/patrimonio', '#despesas/analise', '#planear/autonomia', '#extrato']) expect(canonicalHash(h)).toBeNull()
   })
 })
 
