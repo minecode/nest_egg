@@ -92,9 +92,9 @@ describe('Visão geral › Geral (#197)', () => {
     ])
     expect(within(nw).getByRole('link', { name: 'Ver evolução' }).getAttribute('href')).toBe('#dashboard/patrimonio')
     const month = await screen.findByRole('region', { name: 'Despesas mensais' })
-    await within(month).findByText(/^\d[\d\s,]*.€ acima do previsto$/)
-    expect(within(month).getByRole('img', { name: /^Despesas regulares: 650,00.€, face ao previsto de 5\d\d,\d\d.€$/ })).toBeTruthy()
-    expect(within(month).getByText(/^Despesas regulares face ao previsto de 5\d\d,\d\d.€$/)).toBeTruthy()
+    await within(month).findByText(/^\d[\d\s,]*.€ acima do habitual$/)
+    expect(within(month).getByRole('img', { name: /^Despesas regulares: 650,00.€, face ao mês habitual de 5\d\d,\d\d.€$/ })).toBeTruthy()
+    expect(within(month).getByText(/^Despesas regulares face ao mês habitual de 5\d\d,\d\d.€$/)).toBeTruthy()
     expect(within(month).getByText(/^\+ 0,00.€ de despesas extraordinárias$/)).toBeTruthy()
     expect(within(month).getByRole('button', { name: 'Cafés' })).toBeTruthy()
     // no extraordinary spending: the same two figures (nothing moves), the total equal to the regulars
@@ -102,8 +102,9 @@ describe('Visão geral › Geral (#197)', () => {
     expect(figure(month, 'Total')).toBe(sp(`650,00${NB}€`))
     // the names chosen by the owner: never «Total do mês», «Despesa habitual» nor «Despesa total»
     expect(within(month).queryByText(/Total do mês|Despesa habitual|Despesa total/)).toBeNull()
-    // above the previsto, a category past the threshold: a row with «acima», its name a button to its panel
-    const movers = within(month).getByRole('list', { name: 'Categorias mais afastadas do previsto' })
+    // no forecast in the Sumário (ADR-0006): the regulars against the habitual month, so named
+    // above the habitual, a category past the threshold: a row with «acima», its name a button to its panel
+    const movers = within(month).getByRole('list', { name: 'Categorias mais afastadas do habitual' })
     expect(within(movers).getAllByText('acima').length).toBeGreaterThan(0)
     expect(within(month).getAllByRole('listitem').length).toBeGreaterThan(0)
     // above the habitual: no «o mês ainda não acabou» on the card (always in the panel)
@@ -135,6 +136,32 @@ describe('Visão geral › Geral (#197)', () => {
     expect(parts).toEqual(['Disponível7 meses', 'Poupanças9 meses', 'Investimentos2 meses'])
   })
 
+  it('with the Sumário\'s forecast (ADR-0006, owner decision 5): the month\'s total against it, the Disponível and Autonomia on it', async () => {
+    const user = userEvent.setup()
+    const t = tl()
+    // December forecasts 900 € (a value of its own, not the registered 2 000 €)
+    t.rows = t.rows.map((r) => (r.year === 2026 && r.month === 12 ? { ...r, expenses_forecast: 900 } : r))
+    vi.spyOn(api, 'timeline').mockResolvedValue(t)
+    renderPage()
+    const month = await screen.findByRole('region', { name: 'Despesas mensais' })
+    // 650 € in total against 900 €: the total is compared, and the box says so
+    expect(await within(month).findByText(sp(`250,00${NB}€ abaixo do previsto`))).toBeTruthy()
+    expect(within(month).getByText(sp(`Total face ao previsto de 900,00${NB}€`))).toBeTruthy()
+    expect(within(month).getByRole('img', { name: /^Total: 650,00.€, face ao previsto de 900,00.€$/ })).toBeTruthy()
+    // the categories keep their own habitual
+    expect(within(month).getByRole('list', { name: 'Categorias mais afastadas do habitual' })).toBeTruthy()
+    // 4 300 € today + 1 400 € to receive − (900 − 650) € still to spend
+    const disp = screen.getByRole('region', { name: 'Disponível agora' })
+    expect(within(disp).getByRole('group', { name: /^Disponível previsto no final de dezembro: cerca de 5.450,00.€, mais 1.150,00.€ do que hoje$/ })).toBeTruthy()
+    await user.click(within(disp).getByRole('button', { name: 'Ver últimos meses' }))
+    expect(within(screen.getByRole('dialog', { name: 'Disponível agora' })).getByText(/para chegar à despesa prevista\. A despesa prevista inclui as despesas extraordinárias\.$/)).toBeTruthy()
+    await user.keyboard('{Escape}')
+    // 10 300 € / 900 € = 11 months; the interval around 900 € does not change the whole months
+    const auto = screen.getByRole('region', { name: 'Autonomia' })
+    expect(within(auto).getByText('11 meses')).toBeTruthy()
+    expect(within(auto).getByText('Não muda com a variação das despesas.')).toBeTruthy()
+  })
+
   it('Disponível: the end of the month, with the pending incomes and the regulars still missing (#201, decision 5)', async () => {
     const user = userEvent.setup()
     renderPage()
@@ -148,7 +175,7 @@ describe('Visão geral › Geral (#197)', () => {
     expect(within(disp).queryByText(/Saldo previsto/)).toBeNull()
     await user.click(within(disp).getByRole('button', { name: 'Ver últimos meses' }))
     const panel = screen.getByRole('dialog', { name: 'Disponível agora' })
-    expect(within(panel).getByText(/^Previsão no final do mês: o Disponível de hoje, mais as receitas por receber, menos o que falta das despesas regulares para chegar ao mês habitual\. As despesas extraordinárias não entram na previsão\.$/)).toBeTruthy()
+    expect(within(panel).getByText(/^Previsão no final do mês: o Disponível de hoje, mais as receitas por receber, menos o que falta das despesas regulares para chegar ao mês habitual\. Ainda não há despesa prevista, por isso as despesas extraordinárias não entram na previsão\.$/)).toBeTruthy()
   })
 
   it('Disponível without earlier months: no forecast, said so', async () => {
@@ -190,8 +217,8 @@ describe('Visão geral › Geral (#197)', () => {
     vi.spyOn(api, 'analytics').mockResolvedValue(low)
     renderPage()
     const month = await screen.findByRole('region', { name: 'Despesas mensais' })
-    expect(await within(month).findByText(/^\d[\d\s,]*.€ abaixo do previsto$/)).toBeTruthy()
-    expect(within(within(month).getByRole('list', { name: 'Categorias mais afastadas do previsto' })).getAllByText('abaixo').length).toBeGreaterThan(0)
+    expect(await within(month).findByText(/^\d[\d\s,]*.€ abaixo do habitual$/)).toBeTruthy()
+    expect(within(within(month).getByRole('list', { name: 'Categorias mais afastadas do habitual' })).getAllByText('abaixo').length).toBeGreaterThan(0)
     expect(within(month).queryByText(/O mês ainda não acabou/)).toBeNull()
   })
 
@@ -209,11 +236,11 @@ describe('Visão geral › Geral (#197)', () => {
     renderPage()
     const month = await screen.findByRole('region', { name: 'Despesas mensais' })
     // the total = regular + extraordinary, same size as the regulars; the bar and the state stay regular-only
-    expect(await within(month).findByText(/^\d[\d\s,]*.€ acima do previsto$/)).toBeTruthy()
+    expect(await within(month).findByText(/^\d[\d\s,]*.€ acima do habitual$/)).toBeTruthy()
     expect(figure(month, 'Total')).toBe(sp(`1${NB}884,56${NB}€`))
     expect(figure(month, 'Despesas regulares')).toBe(sp(`650,00${NB}€`))
     expect(within(month).getByText(sp(`+ 1${NB}234,56${NB}€ de despesas extraordinárias`))).toBeTruthy()
-    expect(within(month).getByRole('img', { name: /^Despesas regulares: 650,00.€, face ao previsto de/ })).toBeTruthy()
+    expect(within(month).getByRole('img', { name: /^Despesas regulares: 650,00.€, face ao mês habitual de/ })).toBeTruthy()
     // the two figures share one style (MoneyDisplay, the same classes)
     const nums = month.querySelectorAll('.dash-month .dash-num')
     expect(nums).toHaveLength(2)

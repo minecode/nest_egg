@@ -407,7 +407,7 @@ for (const theme of ['light', 'dark'] as const) {
   })
 }
 
-test('Simular and Autonomia: reachable, «em preparação», an empty state without figures, year or action', async ({ page, workspace }) => {
+test('Simular: reachable, «em preparação», an empty state without figures, year or action; Autonomia is built (#181)', async ({ page, workspace }) => {
   await page.goto(`/?ws=${workspace.id}#planear`)
   const sections = page.getByRole('navigation', { name: 'Secções de Planear' })
   await sections.getByRole('link', { name: 'Simular, em preparação' }).click()
@@ -415,9 +415,11 @@ test('Simular and Autonomia: reachable, «em preparação», an empty state with
   await expect(page.getByRole('link', { name: 'Ver a Análise' })).toHaveAttribute('href', '#dashboard/analise')
   await expect(page.getByRole('group', { name: 'Ano' })).toHaveCount(0)
   await expect(page.getByRole('main').getByRole('button', { name: /^Adicionar/ })).toHaveCount(0)
-  await sections.getByRole('link', { name: 'Autonomia, em preparação' }).click()
-  await expect(page.getByRole('heading', { level: 2, name: 'Quanto tempo dura o teu dinheiro' })).toBeVisible()
-  await page.getByRole('link', { name: 'Ver as contas' }).click()
+  await expect(sections.getByRole('link', { name: 'Autonomia, em preparação' })).toHaveCount(0)
+  await sections.getByRole('link', { name: 'Autonomia', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Se as receitas parassem hoje' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Ano' })).toHaveCount(0)
+  await page.getByRole('region', { name: 'Quanto dura cada origem' }).getByRole('link', { name: 'Ver contas' }).click()
   await expect(page.getByRole('heading', { level: 1, name: /Contas/ })).toBeVisible()
 })
 

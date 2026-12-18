@@ -80,8 +80,8 @@ export const BACK_NAME: Record<Page, string> = {
   extrato: 'Voltar à Visão geral',
 }
 
-/** Planear's sections that are not built yet (#180, #181): shown with «Em preparação». */
-export const IN_PREPARATION: Partial<Record<Page, string[]>> = { planear: ['simular', 'autonomia'] }
+/** Planear's sections that are not built yet (#180): shown with «Em preparação». */
+export const IN_PREPARATION: Partial<Record<Page, string[]>> = { planear: ['simular'] }
 
 /** Pages (and sub-pages) that show the year (centred in the header): every section of Despesas, Receitas
  *  (IRS included, owner decision 34) and Contas, and Visão geral › Ano. Not the statement import (its own

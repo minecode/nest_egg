@@ -13,6 +13,7 @@ const PAGES: [hash: string, heading: RegExp][] = [
   ['#planear', /Planear/],
   ['#extrato', /Importar extrato/],
   ['#planear/simular', /Planear/],
+  ['#planear/autonomia', /Planear/],
   ['#definicoes', /Definições/],
 ]
 

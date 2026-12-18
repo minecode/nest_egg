@@ -222,6 +222,10 @@
   .dash-range__chart { display: block; inline-size: 100%; block-size: var(--space-3); overflow: visible; }
   .dash-range__track { stroke: var(--color-border-strong); stroke-width: 1; }
   .dash-range__chart--empty .dash-range__track { stroke-dasharray: 3 3; }
+  /* without an interval (fewer than 6 months, or no variation) the sentence may take two lines in a narrow card
+     (1280 × 650, #181: «Não muda com a variação das despesas.»): the empty track yields its line to it */
+  .dash-range__chart--empty { display: none; }
+  .dash-range:has(.dash-range__chart--empty) .dash-range__text { min-block-size: calc(1.3em * 2); }
   .dash-range__seg { stroke: var(--color-primary); stroke-width: 4; stroke-linecap: round; }
   .dash-range__dot { fill: var(--color-primary); stroke: var(--color-surface); stroke-width: 2; }
 
@@ -292,6 +296,39 @@
     .dash-geral__goals { grid-column: 5 / span 5; grid-row: 4 / span 3; }
     .dash-geral__auto { grid-column: 10 / span 3; grid-row: 4 / span 3; }
   }
+
+  /* ── Planear › Autonomia (#181; painel.md §4.7): the total 6×3 and its 12 months 6×3 / each source 6×6. The emergency
+     fund (#182) still needs a place: see the report of #181 ── */
+  @media (min-width: 1024px) and (min-height: 600px) {
+    .dash-autonomia__total { grid-column: 1 / span 6; grid-row: 1 / span 3; }
+    .dash-autonomia__history { grid-column: 1 / span 6; grid-row: 4 / span 3; }
+    .dash-autonomia__sources { grid-column: 7 / span 6; grid-row: 1 / span 6; }
+  }
+  .dash-autonomia__kpi { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+  .dash-autonomia__until { font-size: var(--text-card-title); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .dash-autonomia__notes { margin-block-start: auto; display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm-size); line-height: 1.35; }
+  .dash-autonomia__notes p { margin: 0; }
+  .dash-autonomia__basis { font-variant-numeric: tabular-nums; }
+  /* the chart fills the card; its table takes the plot's place and scrolls inside it */
+  .dash-autonomia__chart { flex: 1; min-block-size: 0; display: flex; flex-direction: column; }
+  .dash-autonomia__chart .chart-frame__table { flex: 1; min-block-size: 0; margin: 0; display: flex; flex-direction: column; }
+  .dash-autonomia__chart .chart-frame__table[hidden] { display: none; }
+  .dash-autonomia__chart .chart-frame__scroll { flex: 1; min-block-size: 0; max-block-size: none; }
+  .dash-autonomia__history .dash-foot { flex: none; }
+  /* each source: name · value · months · end, in columns; the totals in bold, the accounts indented */
+  .dash-autonomia__head, .dash-autonomia__row { display: grid; grid-template-columns: minmax(0, 1fr) 11ch 14ch 11ch; align-items: center; gap: var(--space-3); }
+  .dash-autonomia__head {
+    flex: none; padding-block-end: var(--space-1); border-block-end: 1px solid var(--color-border-strong);
+    color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 800;
+  }
+  .dash-autonomia__head > :not(:first-child) { text-align: end; }
+  .dash-autonomia__months, .dash-autonomia__end { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: end; }
+  .dash-autonomia__months { font-weight: 700; }
+  .dash-autonomia__end { color: var(--color-text-muted); }
+  .dash-autonomia__row--account .dash-row__name { padding-inline-start: var(--space-4); font-weight: 400; }
+  .dash-autonomia__row--account .dash-row__value { font-weight: 400; }
+  .dash-autonomia__row--total .dash-row__name, .dash-autonomia__row--total .dash-autonomia__months { font-weight: 800; }
+  .dash-autonomia__sources .dash-foot { flex: none; }
 
   /* ── side panels' content ── */
   .dash-panel-h { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-sm-size); font-weight: 800; }

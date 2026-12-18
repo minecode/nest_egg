@@ -239,7 +239,9 @@ describe('top bar (#173)', () => {
     const sections = await screen.findByRole('navigation', { name: 'Secções de Planear' })
     const link = within(sections).getByRole('link', { name: 'Simular, em preparação' })
     expect(link.getAttribute('aria-current')).toBe('page')
-    expect(within(sections).getByRole('link', { name: 'Autonomia, em preparação' })).toBeTruthy()
+    // Autonomia is built (#181): no tag any more
+    expect(within(sections).getByRole('link', { name: 'Autonomia' })).toBeTruthy()
+    expect(within(sections).queryByRole('link', { name: 'Autonomia, em preparação' })).toBeNull()
     expect(await screen.findByRole('heading', { level: 2, name: 'Simular uma despesa' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Ver a Análise' }).getAttribute('href')).toBe('#dashboard/analise')
     expect(screen.queryByLabelText('Ano')).toBeNull()

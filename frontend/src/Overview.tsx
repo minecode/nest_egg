@@ -6,12 +6,12 @@ import { DashCard, DashGrid, Donut, Meter, PagedList } from './DashGrid'
 import { goalPlan } from './goalPlan'
 import { dayMonth, splitByDate } from './itemDates'
 import { GOAL_STATE_BADGE, goalDateLabel, verdict } from './goalText'
-import { monthsText, RANGE_FEW, RANGE_FLAT, RANGE_WHY, rangeText, runwayParts, runwayRange, type RunwayPart, usualMonth } from './autonomy'
+import { expenseBasis, monthsText, NO_BASIS, RANGE_FEW, RANGE_FLAT, RANGE_WHY, rangeText, runwayParts, runwayRange, type RunwayPart } from './autonomy'
 import { CHART } from './chartKit'
 import {
   availableNow, availableOf, compareTitle, dayOf, explanation, extraLine, goalRows, in12Months, incomeTitle, MONTH_INCOMPLETE,
-  MONTHS_LONG, monthIncome, NO_COMPARISON, NO_HISTORY, paceReading, reserveParts,
-  MONTH_END_HOW, MONTH_END_NEGATIVE, MONTH_END_NO_HISTORY, monthEndChange, monthEndForecast, monthEndLine, monthEndReading,
+  MONTHS_LONG, monthIncome, MOVERS_LABEL, NO_COMPARISON, NO_HISTORY, paceReading, reserveParts,
+  monthEndHow, monthEndNegative, MONTH_END_NO_HISTORY, monthEndChange, monthEndForecast, monthEndLine, monthEndReading,
   monthPace, monthTitle, netWorth, partShares, type MonthEnd, untilDay, monthTotal, paceText, realRows,
   receivedOf, sinceMonthStart, type GoalRow, type MonthPace, type NetWorth, type PaceState,
 } from './overviewData'
@@ -95,20 +95,23 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
   const t = timeline.data
   const disp = t ? availableNow(t) : null
   const nw = t ? netWorth(t) : null
-  const pace = analytics.data ? monthPace(analytics.data, meta.today) : null
+  // the monthly expense of every count of months (ADR-0006, owner decision 5): the Sumário's forecast, or the
+  // habitual month when it is missing; it needs both answers, so nothing flips from one to the other on screen
+  const basisReady = !!t && !!analytics.data
+  const basis = basisReady ? expenseBasis(t.rows, analytics.data!.months, meta.today) : null
+  const pace = basisReady ? monthPace(analytics.data!, meta.today, basis) : null
   const income = summary.data ? monthIncome(summary.data, today.month) : null
   const goalList = goals.data && t ? goalRows(goals.data.goals, t.rows, meta.today) : null
-  // Autonomia does not need the current month in the file (autonomy.ts)
-  const usual = analytics.data ? usualMonth(analytics.data.months, meta.today) : null
   // the reserve: the Disponível, the savings and the investments (owner, 2026-12-18), by account type
   const reserve = disp && (accounts.data || accounts.isError) ? reserveParts(disp, accounts.data, meta.today) : null
-  const split = reserve ? runwayParts(reserve, usual?.value ?? null) : null
+  const split = reserve ? runwayParts(reserve, basis?.value ?? null) : null
   const runway = split?.total ?? null
-  const range = analytics.data && reserve ? runwayRange(analytics.data.months, meta.today, reserve.reduce((s, p) => s + p.value, 0)) : null
+  // the interval around the same number: centred on the basis, its spread from the history
+  const range = analytics.data && reserve && basis ? runwayRange(analytics.data.months, meta.today, reserve.reduce((s, p) => s + p.value, 0), basis.value) : null
   // the Disponível at the end of the month (owner decision 5): with the incomes still pending (Receitas' data) and
-  // the regulars still missing to the habitual month (the month card's pace)
+  // what is still missing of the month's spending to reach its reference (the month card's pace)
   const pending = income?.pending ?? 0
-  const endReady = !!analytics.data && (!hasYear || !!summary.data)
+  const endReady = basisReady && (!hasYear || !!summary.data)
   const monthEnd = endReady ? monthEndForecast(disp, pending, pace) : null
   const money = { animate: true, countChanges: false, resetKey: ws } as const
 
@@ -141,7 +144,7 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
 
         <DashCard className="dash-geral__month" label title="Despesas mensais" open={is('month') || is('cat')}
           actions={pace && <PanelButton label="Ver categorias e últimas despesas" expanded={is('month')} onClick={() => toggle({ kind: 'month' })} />}>
-          {!analytics.data ? <CardWait error={analytics.error} retry={() => analytics.refetch()} />
+          {!basisReady ? <CardWait error={analytics.error ?? timeline.error} retry={() => { analytics.refetch(); timeline.refetch() }} />
             : !pace ? <p className="dash-empty">Ainda não há despesas registadas em {MONTHS_LONG[today.month - 1]}.</p>
               : <MonthBody pace={pace} money={money} onCategory={(key) => toggle({ kind: 'cat', key })} />}
         </DashCard>
@@ -193,7 +196,7 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
         <DashCard className="dash-geral__auto" label title="Autonomia"
           actions={<MoreLink go={go} page="planear" sub="autonomia">Ver autonomia</MoreLink>}>
           {!t || !analytics.data || (!accounts.data && !accounts.isError) ? <CardWait error={timeline.error ?? analytics.error} retry={() => { timeline.refetch(); analytics.refetch() }} />
-            : runway == null || !usual ? <p className="dash-empty">Ainda não há meses anteriores para calcular a autonomia.</p>
+            : runway == null || !basis ? <p className="dash-empty">{NO_BASIS}</p>
               : <>
                 <p className="dash-num dash-num--kpi">{monthsText(runway)}</p>
                 <RangeLine range={range} runway={runway} />
@@ -202,7 +205,7 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
         </DashCard>
       </DashGrid>
 
-      {panel?.kind === 'disp' && t && disp && <AvailablePanel t={t} onClose={() => setPanel(null)} />}
+      {panel?.kind === 'disp' && t && disp && <AvailablePanel t={t} how={monthEndHow(basis?.source ?? 'previsto')} onClose={() => setPanel(null)} />}
       {panel?.kind === 'month' && pace && <MonthPanel ws={ws} pace={pace} hasYear={hasYear} onClose={() => setPanel(null)} />}
       {panel?.kind === 'cat' && pace && analytics.data && (
         <CategoryPanel pace={pace} catKey={panel.key} months={analytics.data.months} onClose={() => setPanel(null)} />
@@ -240,7 +243,7 @@ function MonthEndBlock({ month, f }: { month: number; f: MonthEnd | null }) {
           </svg>
         )}
         <Icon name={icon} size={16} />
-        <span>{!f ? MONTH_END_NO_HISTORY : negative ? MONTH_END_NEGATIVE : monthEndChange(f)}</span>
+        <span>{!f ? MONTH_END_NO_HISTORY : negative ? monthEndNegative(f.source) : monthEndChange(f)}</span>
       </p>
     </div>
   )
@@ -327,13 +330,14 @@ function RangeLine({ range, runway }: { range: { lo: number; hi: number } | null
  * The month card's body, option B «Conta e comparação» (cartao-mes.md, owner decisions 2026-12-18):
  * - left, the sum: «Despesas regulares» and its number, «+ X € de despesas extraordinárias» (with 0,00 € when there are
  *   none), a rule, then «Total» and its number, the same size (the two count-ups of the card);
- * - right, a sunken box named «Despesas regulares face ao previsto de X»: the state (word + icon), the bar of the
- *   regulars against the habitual month, and one explanation place, always the same height.
+ * - right, a sunken box named after the comparison (ADR-0006 decision 5): «Total face ao previsto de X» against the
+ *   Sumário's forecast, «Despesas regulares face ao mês habitual de X» without it; the state (word + icon), the bar
+ *   against that reference, and one explanation place (the categories against their own habitual), always the same height.
  * Nothing moves across states: the places are the same with and without extraordinary spending or history.
  */
 function MonthBody({ pace, money, onCategory }: { pace: MonthPace; money: { animate: true; countChanges: false; resetKey: string }; onCategory: (key: string) => void }) {
-  // a tenth of room past the larger of the two, so the mark of the habitual month is always seen
-  const top = Math.max(pace.habitual ?? 0, pace.spent) * 1.1
+  // a tenth of room past the larger of the two, so the mark of the reference is always seen
+  const top = Math.max(pace.basis?.value ?? 0, pace.compared) * 1.1
   const why = explanation(pace)
   const state = pace.state
   return (
@@ -350,14 +354,14 @@ function MonthBody({ pace, money, onCategory }: { pace: MonthPace; money: { anim
         </div>
       </div>
       <div className="dash-month__cmp">
-        <p className="dash-month__cmp-title">{compareTitle(pace.habitual)}</p>
+        <p className="dash-month__cmp-title">{compareTitle(pace.basis)}</p>
         <p className={`dash-state dash-state--${state ?? 'none'}`}>
-          <Icon name={state ? PACE_ICON[state] : 'info'} size={18} />{state ? paceText(state, pace.diff) : NO_COMPARISON}
+          <Icon name={state ? PACE_ICON[state] : 'info'} size={18} />{state ? paceText(state, pace.diff, pace.basis?.source) : NO_COMPARISON}
         </p>
-        {pace.habitual != null
+        {pace.basis != null
           ? (
-            <div className="dash-pace" role="img" aria-label={paceReading(pace.spent, pace.habitual)}>
-              <Meter value={pace.spent} max={top} mark={pace.habitual} className="dash-meter--pace" />
+            <div className="dash-pace" role="img" aria-label={paceReading(pace.compared, pace.basis)}>
+              <Meter value={pace.compared} max={top} mark={pace.basis.value} className="dash-meter--pace" />
             </div>
           )
           : <div className="dash-pace dash-pace--empty" aria-hidden />}
@@ -366,7 +370,7 @@ function MonthBody({ pace, money, onCategory }: { pace: MonthPace; money: { anim
           {why.kind === 'movers' && (
             /* like the income rows: the category, its direction in word and icon, the gap (owner, 2026-12-18);
                above first, then below, the furthest first; data-rank lets the lower rows yield on short screens */
-            <ul className="dash-movers" aria-label="Categorias mais afastadas do previsto">
+            <ul className="dash-movers" aria-label={MOVERS_LABEL}>
               {([['rises', why.rises], ['falls', why.falls]] as const).flatMap(([k, list]) => list.map((c, i) => (
                 <li key={c.key} className={`dash-movers__row dash-movers__row--${k}`} data-rank={i + 1}>
                   <button type="button" className="dash-link dash-movers__name" onClick={() => onCategory(c.key)}>{c.category}</button>
@@ -402,7 +406,7 @@ function GoalItem({ g, open, onOpen }: { g: GoalRow; open: boolean; onOpen: () =
 
 // ── side panels (P2) ──
 
-function AvailablePanel({ t, onClose }: { t: Timeline; onClose: () => void }) {
+function AvailablePanel({ t, how, onClose }: { t: Timeline; how: string; onClose: () => void }) {
   const { year, month } = dayOf(t.today)
   const ix = (r: { year: number; month: number }) => r.year * 12 + r.month - 1
   const now = year * 12 + month - 1
@@ -412,7 +416,7 @@ function AvailablePanel({ t, onClose }: { t: Timeline; onClose: () => void }) {
   const shown = real.slice(-6).reverse()
   return (
     <SidePanel title="Disponível agora" description="Na conta principal, mês a mês. O mês atual vai até hoje." onClose={onClose}>
-      <p className="dash-foot dash-panel-note">{MONTH_END_HOW}</p>
+      <p className="dash-foot dash-panel-note">{how}</p>
       <table className="dash-table">
         <caption className="sr-only">Disponível nos últimos meses</caption>
         <thead><tr><th scope="col">Mês</th><th scope="col" className="num">Disponível</th><th scope="col" className="num">Variação</th></tr></thead>
