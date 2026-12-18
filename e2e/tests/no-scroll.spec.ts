@@ -26,6 +26,26 @@ const GOALS = Array.from({ length: 12 }, (_, i) => ({
   metric: (['total', 'poupanca', 'disponivel', 'investimento'] as const)[i % 4],
 }))
 
+/** #201: Disponível's end-of-month forecast, Património's ring with its legend and its table in the ring's place,
+ *  Autonomia's interval, Receitas without the aggregate badge; nothing cut. */
+async function checkCards201(page: Page, label: string) {
+  const disp = page.getByRole('region', { name: 'Disponível agora' })
+  const end = disp.locator('.dash-end')
+  await expect(end).toHaveAttribute('aria-label', /^Disponível previsto no final de \S+: (cerca de .+|sem previsão)$/)
+  // one of the two forms shows: the month's name, or «do mês» in the compact density
+  await expect(end.locator('.dash-end__line > span:visible')).toHaveText(/^(Previsão de −?[\d\s]+,\d\d\s€ no final (de \S+|do mês)|Sem previsão para o final (de \S+|do mês))$/)
+  await expect(end.locator('.dash-end__change')).toHaveText(/^((mais|menos) [\d\s]+,\d\d\s€ do que hoje|As receitas que faltam não chegam para as despesas habituais do mês\.|Ainda não há meses anteriores para prever as despesas\.)$/)
+  const nw = page.getByRole('region', { name: 'Património' })
+  // the ring drawn in plain SVG (shows with the card) and its legend; no table toggle (owner, 2026-12-18)
+  await expect(nw.locator('.dash-donut')).toBeVisible()
+  await expect(nw.getByRole('list', { name: 'Onde está o património' }).getByRole('listitem').first()).toBeVisible()
+  await expect(nw.getByRole('button', { name: 'Ver como tabela' })).toHaveCount(0)
+  const auto = page.getByRole('region', { name: 'Autonomia' })
+  await expect(auto.locator('.dash-range__text')).toHaveText(/^(entre \d+ e \d+ (mês|meses)(, conforme as despesas variam)?|Não muda com a variação das despesas\.|Ainda não há 6 meses de despesas para mostrar a variação\.)$/)
+  // no aggregate badge in Receitas (#201)
+  await expect(page.getByRole('region', { name: 'Receitas mensais' }).locator('.ui-badge')).toHaveCount(0)
+}
+
 async function settle(page: Page) {
   await expect(page.locator('.page-head [data-slot=fresh]')).toBeVisible()
   await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0)
@@ -70,7 +90,7 @@ test.describe('Visão geral › Geral: no scroll on the viewport matrix (painel.
         expect(o.height, `${label}: the page scrolls vertically`).toBeLessThanOrEqual(o.inner)
         expect(o.width, `${label}: the page scrolls sideways`).toBeLessThanOrEqual(o.innerW)
         expect(o.cut, `${label}: content cut inside the grid`).toEqual([])
-        for (const name of ['Disponível agora', 'Património', /até agora$/]) {
+        for (const name of ['Disponível agora', 'Património', 'Despesas mensais']) {
           const num = page.getByRole('region', { name }).locator('.dash-num').first()
           await expect(num, `${label}: ${name}`).toBeInViewport({ ratio: 1 })
         }
@@ -80,6 +100,7 @@ test.describe('Visão geral › Geral: no scroll on the viewport matrix (painel.
         await goals.getByRole('button', { name: 'Página seguinte' }).click()
         await expect(goals.locator('.dash-pager__range')).toHaveText(/^Linhas \d+–\d+ de 12$/)
         expect((await overflow(page)).cut, `${label}: second page of goals`).toEqual([])
+        await checkCards201(page, label)
         if (AXE_AT.has(label)) await axeCheck(page, `dashboard-geral-${theme}-${label}`)
       }
     })
@@ -91,7 +112,7 @@ test.describe('Visão geral › Geral: no scroll on the viewport matrix (painel.
       // the engine's answers rewritten with long amounts (synthetic, invented): Disponível 123 456,78 €,
       // Património 1 234 567,89 €, the month's income 12 345,67 € of 23 456,78 €, and 23 456,78 € of
       // extraordinary spending in the month card. «acima»: 12 345,67 € regular. «abaixo»: 1,23 € regular, so
-      // the card also shows «O mês ainda não acabou…» (the tallest card)
+      // the card also lists the categories furthest above and below (up to 3 each, the tallest card)
       const regular = variant === 'acima' ? 12345.67 : 1.23
       await page.route(/\/api\/w\/[^/]+\/(timeline|analytics|summary\/\d+)$/, async (route) => {
         const res = await route.fetch()
@@ -110,17 +131,18 @@ test.describe('Visão geral › Geral: no scroll on the viewport matrix (painel.
         await page.reload()
         await settle(page)
         await expect(page.getByRole('region', { name: 'Disponível agora' }).locator('.sr-only').first()).toHaveText(/^123\s456,78\s€$/)
-        const month = page.getByRole('region', { name: /até agora$/ })
+        await checkCards201(page, label)
+        const month = page.getByRole('region', { name: 'Despesas mensais' })
         // option B (cartao-mes.md): «Despesas regulares» and «Total», the same size; the comparison box at the side
         const reg = month.locator('.dash-month__sum > div').filter({ hasText: 'Despesas regulares' })
         const tot = month.locator('.dash-month__sum > div').filter({ hasText: /^Total/ })
         await expect(tot.locator('.ui-money .sr-only')).toHaveText(variant === 'acima' ? /^35\s802,45\s€$/ : /^23\s458,01\s€$/)
         await expect(reg.locator('.ui-money .sr-only')).toHaveText(variant === 'acima' ? /^12\s345,67\s€$/ : /^1,23\s€$/)
-        await expect(reg.locator('.dash-month__extra')).toHaveText(/^\+ 23\s456,78\s€ de extraordinárias$/)
+        await expect(reg.locator('.dash-month__extra')).toHaveText(/^\+ 23\s456,78\s€ de despesas extraordinárias$/)
         expect(await reg.locator('.dash-num').evaluate((e) => getComputedStyle(e).fontSize), `${label}: the two numbers at one size`)
           .toBe(await tot.locator('.dash-num').evaluate((e) => getComputedStyle(e).fontSize))
-        await expect(month.locator('.dash-month__cmp .dash-state')).toHaveText(variant === 'acima' ? 'Acima do habitual' : 'Abaixo do habitual')
-        if (variant === 'abaixo') await expect(month.getByText(/^O mês ainda não acabou/)).toBeVisible()
+        await expect(month.locator('.dash-month__cmp .dash-state')).toHaveText(variant === 'acima' ? /^[\d\s,]+\s€ acima do previsto$/ : /^[\d\s,]+\s€ abaixo do previsto$/)
+        if (variant === 'abaixo') await expect(month.getByRole('list', { name: 'Categorias mais afastadas do previsto' }).getByText('abaixo').first()).toBeVisible()
         const o = await overflow(page)
         expect(o.height, `${label}: the page scrolls vertically`).toBeLessThanOrEqual(o.inner)
         expect(o.width, `${label}: the page scrolls sideways`).toBeLessThanOrEqual(o.innerW)
@@ -153,9 +175,9 @@ test.describe('Visão geral › Geral: no scroll on the viewport matrix (painel.
         await page.goto(`/?ws=${workspace.id}#dashboard`)
         await page.reload()
         await settle(page)
-        const month = page.getByRole('region', { name: /até agora$/ })
-        await expect(month.locator('.dash-month__cmp .dash-state')).toHaveText({ acima: 'Acima do habitual', abaixo: 'Abaixo do habitual', none: 'Sem comparação' }[s])
-        await expect(month.locator('.dash-month__extra')).toHaveText(s === 'acima' ? /^\+ 410,00\s€ de extraordinárias$/ : /^\+ 0,00\s€ de extraordinárias$/)
+        const month = page.getByRole('region', { name: 'Despesas mensais' })
+        await expect(month.locator('.dash-month__cmp .dash-state')).toHaveText({ acima: /^[\d\s,]+\s€ acima do previsto$/, abaixo: /^[\d\s,]+\s€ abaixo do previsto$/, none: 'Sem comparação' }[s])
+        await expect(month.locator('.dash-month__extra')).toHaveText(s === 'acima' ? /^\+ 410,00\s€ de despesas extraordinárias$/ : /^\+ 0,00\s€ de despesas extraordinárias$/)
         for (const sel of parts) {
           const tops = await month.locator(sel).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top * 2) / 2))
           if (!seen[sel]) seen[sel] = tops
@@ -165,6 +187,41 @@ test.describe('Visão geral › Geral: no scroll on the viewport matrix (painel.
         expect(o.cut, `${w}×${h} ${s}: content cut inside the grid`).toEqual([])
       }
     }
+  })
+
+  test('Objetivos without goals (#201): the icon and «Adicionar objetivo» fit; it opens Planear › Objetivos with the form and the focus in it', async ({ page, workspace }) => {
+    await page.route(/\/api\/w\/[^/]+\/goals$/, (route) => route.fulfill({ json: { goals: [] } }))
+    for (const [w, h] of [[1280, 650], [1920, 960]] as const) {
+      await page.setViewportSize({ width: w, height: h })
+      await page.goto(`/?ws=${workspace.id}#dashboard`)
+      await page.reload()
+      await settle(page)
+      const goals = page.getByRole('region', { name: 'Objetivos' })
+      await expect(goals.getByText('Ainda não há objetivos.')).toBeVisible()
+      const add = goals.getByRole('link', { name: 'Adicionar objetivo' })
+      await expect(add).toBeInViewport({ ratio: 1 })
+      await expect(add).toHaveAttribute('href', '#planear/objetivos/novo')
+      expect((await overflow(page)).cut, `${w}×${h}`).toEqual([])
+    }
+    await page.getByRole('region', { name: 'Objetivos' }).getByRole('link', { name: 'Adicionar objetivo' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: /Planear/ })).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Nome' })).toBeFocused()
+    // the address is #planear: «Voltar» or a reload does not open the form again
+    await expect(page).toHaveURL(/#planear$/)
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Adicionar objetivo' })).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Nome' })).toHaveCount(0)
+    // the address itself opens it too: on a fresh load, and as a hash change in the open app
+    const fresh = await page.context().newPage()
+    await fresh.goto(`/?ws=${workspace.id}#planear/objetivos/novo`)
+    await expect(fresh.getByRole('textbox', { name: 'Nome' })).toBeFocused()
+    await expect(fresh).toHaveURL(/#planear$/)
+    await fresh.close()
+    await page.goto(`/?ws=${workspace.id}#dashboard`)
+    await settle(page)
+    await page.evaluate(() => { location.hash = '#planear/objetivos/novo' })
+    await expect(page.getByRole('textbox', { name: 'Nome' })).toBeFocused()
+    await expect(page).toHaveURL(/#planear$/)
   })
 
   test('the side panel: no scroll, the Disponível stays visible and usable, nothing focusable under it, Esc gives the focus back', async ({ page, workspace }) => {

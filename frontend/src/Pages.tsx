@@ -40,7 +40,8 @@ export type PageProps = {
 }
 
 /** The body of the current page: its data and the page component. */
-export function PageBody({ ws, meta, year, route: { page, sub }, focus, go, notify, onEditSalary, theme, setTheme }: PageProps) {
+export function PageBody({ ws, meta, year, route, focus, go, notify, onEditSalary, theme, setTheme }: PageProps) {
+  const { page, sub } = route
   const on = year != null
   const summary = useQuery({ queryKey: qk.summary(ws, year), queryFn: () => api.summary(ws, year!), enabled: on })
   const income = useQuery({ queryKey: qk.income(ws, year), queryFn: () => api.income(ws, year!), enabled: on && page === 'receitas' && sub === 'vencimentos' })
@@ -67,7 +68,7 @@ export function PageBody({ ws, meta, year, route: { page, sub }, focus, go, noti
         ? (
           <div className="grid">
             <QueryState query={timeline}>
-              {(t) => <GoalsPanel key={ws} ws={ws} goals={goals.data?.goals ?? []} rows={t.rows} today={t.today} />}
+              {(t) => <GoalsPanel key={`${ws}|${route.intent ?? ''}`} ws={ws} goals={goals.data?.goals ?? []} rows={t.rows} today={t.today} startAdding={route.intent === 'novo'} />}
             </QueryState>
           </div>
         )

@@ -55,6 +55,7 @@ Regras que valem para todos os tokens de cor:
 | `--color-positive-strong` | `#0B7F60` | `#4FE0B5` | fundo do botão "Adicionada" |
 | `--color-on-positive` | `#FFFFFF` | `#062A20` | texto sobre positive-strong |
 | `--color-positive-soft` | `#DDF5EC` | `#123A30` | fundo do ícone "guardado" |
+| `--color-positive-on-sunken` | `#075C45` | `#4FE0B5` | texto positivo sobre `--color-surface-sunken` (caixa de comparação do cartão do mês, #201): `--color-positive` fica abaixo de 4,5:1 no tema claro |
 | `--color-negative` | `#C42A45` | `#FF8DA0` | erros, campo inválido, "Erro ao guardar" |
 | `--color-negative-soft` | `#FDE8EC` | `#3D1A24` | fundo de erro |
 | `--color-warning` | `#8F5B00` | `#FFC861` | ícone/contorno de aviso |

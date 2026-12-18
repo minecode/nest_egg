@@ -1,18 +1,23 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, fmt, MONTH_SHORT, type Goal, type GoalMetric, type TimelineRow } from './api'
 import { qk } from './queryKeys'
 import { GoalPlanChart } from './charts'
 import { goalField, goalPlan, type GoalPlan } from './goalPlan'
 import { GOAL_STATE_BADGE, goalDateLabel, goalState, months, verdict, ymLabel } from './goalText'
+import { Button } from './primitives/Button'
 import { Badge } from './primitives/Feedback'
 import { useConfirm } from './primitives/confirmContext'
 import { ErrorText, Field, Segmented } from './ui'
 
-export function GoalsPanel({ ws, goals, rows, today }: { ws: string; goals: Goal[]; rows: TimelineRow[]; today: string }) {
+export function GoalsPanel({ ws, goals, rows, today, startAdding = false }: {
+  ws: string; goals: Goal[]; rows: TimelineRow[]; today: string
+  /** arrived through «Adicionar objetivo» (#planear/objetivos/novo, #201): the form open, the focus in it */
+  startAdding?: boolean
+}) {
   const qc = useQueryClient()
   const ask = useConfirm()
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState(startAdding)
   const [editing, setEditing] = useState<number | null>(null)
   const [open, setOpen] = useState<number | null>(goals[0]?.row ?? null)
   const del = useMutation({
@@ -29,10 +34,12 @@ export function GoalsPanel({ ws, goals, rows, today }: { ws: string; goals: Goal
             <h2>Objetivos</h2>
             <p className="hint">Guardados no separador “Objetivos” do ficheiro. O ritmo é quanto o valor subiu em média nos últimos 12 meses.</p>
           </div>
-          <button onClick={() => { setAdding((a) => !a); setEditing(null) }}>{adding ? 'Fechar' : '+ Novo objetivo'}</button>
+          {adding
+            ? <Button size="sm" onClick={() => { setAdding(false); setEditing(null) }}>Fechar</Button>
+            : <Button size="sm" variant="primary" icon="plus" onClick={() => { setAdding(true); setEditing(null) }}>Adicionar objetivo</Button>}
         </div>
-        {adding && <GoalForm ws={ws} onDone={() => setAdding(false)} />}
-        {goals.length === 0 && !adding && <div className="empty">Ainda não há objetivos. Ex.: “Entrada da casa — 60 000 € de poupança em 2028”.</div>}
+        {adding && <GoalForm ws={ws} onDone={() => setAdding(false)} autoFocus={startAdding} />}
+        {goals.length === 0 && !adding && <div className="empty">Ainda não há objetivos. Por exemplo, «Entrada da casa: 60 000 € de poupança em 2028».</div>}
         <div className="goals">
           {goals.map((g) => {
             const p = plans.get(g.row)!
@@ -108,8 +115,12 @@ function splitWhen(g?: Goal): { precision: 'ano' | 'mes' | 'dia'; y: string; m: 
   return { precision: g.precision, y, m: String(Number(m)), d: g.precision === 'dia' ? g.target_date : '' }
 }
 
-function GoalForm({ ws, goal, onDone }: { ws: string; goal?: Goal; onDone: () => void }) {
+function GoalForm({ ws, goal, onDone, autoFocus = false }: { ws: string; goal?: Goal; onDone: () => void; autoFocus?: boolean }) {
   const qc = useQueryClient()
+  // arriving through «Adicionar objetivo» (#201): the focus on the first field once the form is mounted (not a
+  // dialog, so not data-autofocus; the page's own heading focus does not run for this navigation)
+  const first = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (autoFocus) first.current?.focus() }, [autoFocus])
   const w = splitWhen(goal)
   const [name, setName] = useState(goal?.name ?? '')
   const [value, setValue] = useState(goal ? String(goal.value).replace('.', ',') : '')
@@ -130,7 +141,7 @@ function GoalForm({ ws, goal, onDone }: { ws: string; goal?: Goal; onDone: () =>
   return (
     <form className="form goal-form" onSubmit={(e) => { e.preventDefault(); mut.mutate() }} onClick={(e) => e.stopPropagation()}>
       <div className="row-3">
-        <Field label="Nome"><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="ex.: Entrada da casa" /></Field>
+        <Field label="Nome"><input ref={first} value={name} onChange={(e) => setName(e.target.value)} required placeholder="ex.: Entrada da casa" /></Field>
         <Field label="Valor objetivo (€)"><input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} required /></Field>
         <Field label="Medido em">
           <select value={metric} onChange={(e) => setMetric(e.target.value as GoalMetric)}>

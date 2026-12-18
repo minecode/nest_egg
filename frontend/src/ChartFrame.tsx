@@ -2,6 +2,7 @@ import { Component, Suspense, use, useEffect, useId, useState, type ErrorInfo, t
 import { fmt, SERIES } from './api'
 import { CHART_ENTER_MS, loadRecharts, type ChartAnim, type ChartTable, type RechartsModule } from './chartKit'
 import { useMotionOK } from './motion'
+import { IconButton } from './primitives/Button'
 import { Icon } from './primitives/Icon'
 
 /**
@@ -15,7 +16,28 @@ import { Icon } from './primitives/Icon'
  * The theme of axes and grid is CSS on Recharts' classes (styles/charts.css); colours per element
  * come from tokens (chartKit.ts CHART).
  */
-export function ChartFrame({ title, table, height, legend, actions, className, children }: {
+/** The «Ver como tabela» / «Esconder tabela» toggle of a chart (aria-expanded, aria-controls the table). The
+ *  ChartFrame draws its own; a card without room for the frame's bar puts this one in its header (#201). */
+export function TableToggle({ shown, onToggle, controls, iconOnly = false }: {
+  shown: boolean; onToggle: () => void; controls: string
+  /** only the icon, the same name as its label (and as a tooltip): a card's header with no room for the text */
+  iconOnly?: boolean
+}) {
+  if (iconOnly) {
+    return (
+      <IconButton icon="table" size="sm" label={shown ? 'Esconder tabela' : 'Ver como tabela'} className="chart-frame__toggle-icon"
+        aria-expanded={shown} aria-controls={controls} onClick={onToggle} />
+    )
+  }
+  return (
+    <button type="button" className="chart-frame__toggle" aria-expanded={shown} aria-controls={controls} onClick={onToggle}>
+      <Icon name="table" size={16} />
+      {shown ? 'Esconder tabela' : 'Ver como tabela'}
+    </button>
+  )
+}
+
+export function ChartFrame({ title, table, height, legend, actions, className, tableShown, tableId: givenTableId, children }: {
   /** Accessible name of the chart and caption of its table. */
   title: string
   /** The values behind the chart; null when they are already on screen next to it (donut legend). */
@@ -27,10 +49,41 @@ export function ChartFrame({ title, table, height, legend, actions, className, c
   /** Controls (a segmented control), above the plot on the right, next to the table toggle. */
   actions?: ReactNode
   className?: string
-  children: (R: RechartsModule, anim: ChartAnim) => ReactNode
+  /** Controlled by a TableToggle outside the frame (a dashboard card's header): the frame draws no bar, and the
+   *  table takes the plot's place while it shows, so nothing around moves. */
+  tableShown?: boolean
+  /** the table's id, for the outside toggle's aria-controls */
+  tableId?: string
+  /** A Recharts render (loaded lazily), or a chart already drawn (a plain SVG: no wait for Recharts). */
+  children: ((R: RechartsModule, anim: ChartAnim) => ReactNode) | ReactNode
 }) {
-  const [showTable, setShowTable] = useState(false)
-  const tableId = useId()
+  const [ownShow, setShowTable] = useState(false)
+  const ownId = useId()
+  const tableId = givenTableId ?? ownId
+  const controlled = tableShown !== undefined
+  const showTable = controlled ? tableShown : ownShow
+  if (controlled) {
+    return (
+      <figure className={`chart-frame chart-frame--in-place${className ? ` ${className}` : ''}`} aria-label={title}>
+        <div className={`chart-frame__plot${height === '100%' ? ' chart-frame__plot--fill' : ''}`} hidden={showTable}>
+          {typeof children === 'function'
+            ? (
+              <ChartBoundary hasTable={!!table}>
+                <Suspense fallback={<ChartPlaceholder height={height} />}>
+                  <Plot render={children} />
+                </Suspense>
+              </ChartBoundary>
+            )
+            : children}
+        </div>
+        {table && (
+          <div id={tableId} className="chart-frame__table" hidden={!showTable}>
+            {showTable && <DataTable title={title} table={table} />}
+          </div>
+        )}
+      </figure>
+    )
+  }
   return (
     <figure className={`chart-frame${className ? ` ${className}` : ''}`} aria-label={title}>
       {(legend || actions || table) && (
@@ -39,23 +92,21 @@ export function ChartFrame({ title, table, height, legend, actions, className, c
           {(actions || table) && (
             <div className="chart-frame__actions">
               {actions}
-              {table && (
-                <button type="button" className="chart-frame__toggle" aria-expanded={showTable} aria-controls={tableId}
-                  onClick={() => setShowTable((v) => !v)}>
-                  <Icon name="table" size={16} />
-                  {showTable ? 'Esconder tabela' : 'Ver como tabela'}
-                </button>
-              )}
+              {table && <TableToggle shown={showTable} onToggle={() => setShowTable((v) => !v)} controls={tableId} />}
             </div>
           )}
         </div>
       )}
       <div className={`chart-frame__plot${height === '100%' ? ' chart-frame__plot--fill' : ''}`}>
-        <ChartBoundary hasTable={!!table}>
-          <Suspense fallback={<ChartPlaceholder height={height} />}>
-            <Plot render={children} />
-          </Suspense>
-        </ChartBoundary>
+        {typeof children === 'function'
+          ? (
+            <ChartBoundary hasTable={!!table}>
+              <Suspense fallback={<ChartPlaceholder height={height} />}>
+                <Plot render={children} />
+              </Suspense>
+            </ChartBoundary>
+          )
+          : children}
       </div>
       {table && (
         <div id={tableId} className="chart-frame__table" hidden={!showTable}>

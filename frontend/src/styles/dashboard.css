@@ -65,7 +65,9 @@
   .dash-card__label { margin: 0; color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
   .dash-card__actions { flex: none; display: flex; align-items: center; gap: var(--space-2); }
   .dash-card__body { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-  .dash-card__body > p { margin: 0; }
+  /* :where keeps this at class weight, so a later .dash-foot (margin-block-start: auto) still pins the card's
+     last line to the bottom (owner, 2026-12-18: content aligned at the top and at the bottom) */
+  .dash-card__body > :where(p) { margin: 0; }
 
   /* the hero (Disponível): the soft gradient of the highlight card, its own text colours (≥ 4.5:1) */
   .dash-card--hero { background: linear-gradient(135deg, var(--color-hero-start), var(--color-hero-end)); color: var(--color-on-hero); }
@@ -99,9 +101,9 @@
 
   /* ── the month so far ── */
   /* the month card, option B «Conta e comparação» (cartao-mes.md, #200): the sum on the left (regulars,
-     «+ … de extraordinárias», a rule, Total; one number size), the comparison of the regulars on the right in a
+     «+ … de despesas extraordinárias», a rule, Total; one number size), the comparison of the regulars on the right in a
      sunken box (its name, the state, the bar, one explanation place of a reserved height) */
-  .dash-month { flex: 1; min-block-size: 0; display: grid; grid-template-columns: 46fr 54fr; column-gap: var(--space-4); }
+  .dash-month { flex: 1; min-block-size: 0; display: grid; grid-template-columns: 38fr 62fr; column-gap: var(--space-4); }
   .dash-month__sum { display: flex; flex-direction: column; justify-content: space-between; min-inline-size: 0; }
   .dash-month__sum p { margin: 0; }
   .dash-month__label { color: var(--color-text-muted); font-size: var(--text-sm-size); font-weight: 700; line-height: 1.25; white-space: nowrap; }
@@ -121,11 +123,29 @@
   .dash-month__cmp .dash-state { font-size: var(--text-card-title); }
   .dash-month__cmp .dash-meter__track { fill: var(--color-surface); }
   .dash-month__why { font-size: var(--text-sm-size); line-height: 1.3; min-block-size: 2.6em; }
+  .dash-month__why p { margin: 0; }
+  /* the 3 furthest above and below the previsto, one list in the style of the income rows (owner, 2026-12-18) */
+  .dash-movers { margin: 0; padding: 0; list-style: none; }
+  .dash-movers__row { display: flex; align-items: center; gap: var(--space-3); min-inline-size: 0; block-size: var(--space-6); border-block-end: 1px solid var(--color-border); }
+  .dash-movers__row:last-child { border-block-end: 0; }
+  .dash-movers__name { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; font-weight: 600; }
+  .dash-movers__state { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-text-muted); white-space: nowrap; }
+  .dash-movers__row--rises .dash-movers__state .ui-icon { color: var(--color-negative); }
+  .dash-movers__row--falls .dash-movers__state .ui-icon { color: var(--color-positive-on-sunken); }
+  .dash-movers__diff { flex: none; min-inline-size: 9ch; text-align: end; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .dash-movers__row--rises .dash-movers__diff { color: var(--color-negative); }
+  .dash-movers__row--falls .dash-movers__diff { color: var(--color-positive-on-sunken); }
+  /* rows that do not fit yield, the furthest of each side stay (the card is a size container on the desktop) */
+  @container (max-height: 269px) { .dash-movers__row[data-rank="3"] { display: none; } }
+  @container (max-height: 219px) { .dash-movers__row[data-rank="2"] { display: none; } }
   .dash-pace--empty { border: 1px dashed var(--color-border-strong); border-radius: var(--radius-pill); }
   .dash-state { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 800; white-space: nowrap; }
+  /* owner, 2026-12-18: below the habitual reads positive (green), above negative (red); the word and the
+     icon carry the state too, never the colour alone */
   .dash-state--dentro .ui-icon { color: var(--color-positive); }
-  .dash-state--acima .ui-icon { color: var(--color-warning); }
-  .dash-state--abaixo .ui-icon, .dash-state--none .ui-icon { color: var(--color-text-muted); }
+  .dash-state--abaixo { color: var(--color-positive-on-sunken); }
+  .dash-state--acima { color: var(--color-negative); }
+  .dash-state--none .ui-icon { color: var(--color-text-muted); }
   .dash-state--none { color: var(--color-text-muted); font-weight: 700; }
   .dash-pace { flex: none; block-size: var(--space-3); margin-block: var(--space-1); }
 
@@ -136,10 +156,90 @@
   .dash-meter__mark { fill: var(--color-text); }
   .dash-meter--goal { block-size: var(--space-2); }
   .dash-meter--row { block-size: var(--space-2); }
+  .dash-meter--income { flex: none; block-size: var(--space-2); }
 
-  /* the line of the last 12 months */
-  .dash-spark { display: block; inline-size: 100%; block-size: 100%; overflow: visible; }
-  .dash-spark polyline { fill: none; stroke: var(--color-chart-line); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  /* ── Disponível: the end of the month (cartoes-geral.md §2): the forecast line, then the change with a thin
+     decorative line and its icon, in two reserved lines at the bottom of the hero card ── */
+  .dash-geral__disp .dash-foot { margin-block-start: 0; }
+  .dash-end { margin-block-start: auto; display: flex; flex-direction: column; gap: var(--space-1); }
+  .dash-end p { margin: 0; }
+  .dash-end__line { font-size: var(--text-sm-size); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .dash-end__short { display: none; }
+  @media (max-height: 759px) {
+    .dash-end__long { display: none; }
+    .dash-end__short { display: inline; }
+    /* compact: the forecast may take two lines, so the change keeps one: the decorative line yields */
+    .dash-end__spark { display: none; }
+    .dash-end__change { min-block-size: 1.3em; }
+    .dash-end { gap: 0; }
+  }
+  .dash-end__change {
+    display: flex; align-items: flex-start; gap: var(--space-2); min-block-size: 2.6em;
+    font-size: var(--text-sm-size); line-height: 1.3; font-variant-numeric: tabular-nums;
+  }
+  .dash-end__change .ui-icon { flex: none; margin-block-start: 1px; }
+  .dash-end--up .ui-icon { color: var(--color-positive); }
+  .dash-end--down .ui-icon, .dash-end--none .ui-icon { color: var(--color-on-hero-muted); }
+  .dash-end--negative .ui-icon { color: var(--color-warning); }
+  .dash-end__spark { flex: none; inline-size: calc(var(--space-9)); block-size: calc(var(--space-4) + 2px); overflow: visible; }
+  .dash-end__spark line { stroke: var(--color-hero-meter); stroke-width: 2; stroke-linecap: round; }
+  .dash-end__dot { fill: var(--color-hero-meter); }
+  .dash-end__dot--open { fill: var(--color-hero-end); stroke: var(--color-hero-meter); stroke-width: 2; }
+  .dash-panel-note { margin: 0 0 var(--space-3); }
+
+  /* ── Património: the ring of the four totals, the legend at its side (no table: owner, 2026-12-18) ── */
+  .dash-ring { flex: 1; min-block-size: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); }
+  /* a square as tall as the room, but never more than about 2/5 of the card's width (the legend needs the rest) */
+  .dash-ring__chart { block-size: min(100%, 40cqw); aspect-ratio: 1; min-block-size: 0; }
+  /* the shared plain-SVG donut (DashGrid Donut): starts at 12 o'clock */
+  .dash-donut { display: block; aspect-ratio: 1; transform: rotate(-90deg); }
+  .dash-donut__track { stroke: var(--color-surface-sunken); }
+  .dash-ring__donut { inline-size: 100%; block-size: 100%; }
+  .dash-ring .chart-table :is(th, td) { padding: 1px var(--space-2); font-size: var(--text-xs-size); }
+  .dash-ring__legend { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); min-inline-size: 0; font-size: var(--text-xs-size); }
+  .dash-ring__legend li { display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; }
+  .dash-ring__swatch { flex: none; inline-size: calc(var(--space-2) + 2px); block-size: calc(var(--space-2) + 2px); }
+  .dash-ring__name { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dash-ring__value { color: var(--color-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* a narrow card: the names keep the room, the amounts are in the table («Ver como tabela») */
+  @container (max-width: 400px) { .dash-ring__value { display: none; } }
+  .dash-ring__share { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: end; }
+  @media (max-height: 759px) {
+    /* compact: the table's head only for screen readers, so the four rows fit the ring's place */
+    .dash-ring .chart-table thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+
+  /* ── Autonomia: «entre X e Y meses» and a decorative segment from X to Y with a dot on the number ── */
+  .dash-range { display: flex; flex-direction: column; gap: var(--space-1); }
+  /* Autonomia: the reserve by account type, a donut and its legend, at the bottom of the card (owner, 2026-12-18) */
+  .dash-runway { margin-block-start: auto; flex: 0 1 auto; min-block-size: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); }
+  .dash-runway__ring { block-size: min(calc(var(--space-10) * 2), 28cqw); }
+  .dash-runway__legend { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); min-inline-size: 0; font-size: var(--text-xs-size); }
+  .dash-runway__legend li { display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; }
+  .dash-runway__name { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dash-runway__months { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .dash-range__text { margin: 0; font-size: var(--text-sm-size); font-weight: 700; line-height: 1.3; min-block-size: 1.3em; }
+  .dash-range__chart { display: block; inline-size: 100%; block-size: var(--space-3); overflow: visible; }
+  .dash-range__track { stroke: var(--color-border-strong); stroke-width: 1; }
+  .dash-range__chart--empty .dash-range__track { stroke-dasharray: 3 3; }
+  .dash-range__seg { stroke: var(--color-primary); stroke-width: 4; stroke-linecap: round; }
+  .dash-range__dot { fill: var(--color-primary); stroke: var(--color-surface); stroke-width: 2; }
+
+  /* ── Objetivos, empty: an icon, the sentence and «Adicionar objetivo» (cartoes-geral.md §5) ── */
+  .dash-goals-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: var(--space-2); text-align: center; }
+  /* the icon and the sentence centred in the room above, the button at the bottom like the other cards' last line */
+  .dash-goals-empty__icon { margin-block-start: auto; }
+  .dash-goals-empty > .ui-button { margin-block-start: auto; }
+  .dash-goals-empty__icon {
+    display: grid; place-items: center; inline-size: var(--space-9); block-size: var(--space-9); border-radius: var(--radius-pill);
+    background: var(--color-primary-soft); color: var(--color-primary);
+  }
+  .dash-goals-empty__icon .ui-icon { inline-size: calc(var(--space-6) + var(--space-1)); block-size: calc(var(--space-6) + var(--space-1)); }
+  @media (min-width: 1440px) and (min-height: 760px) {
+    .dash-goals-empty__icon { inline-size: calc(var(--space-9) + var(--space-4)); block-size: calc(var(--space-9) + var(--space-4)); }
+    .dash-goals-empty__icon .ui-icon { inline-size: var(--size-control-sm); block-size: var(--size-control-sm); }
+    .dash-goals-empty .ui-button { min-block-size: var(--size-control); }
+  }
 
   /* ── income of the month ── */
   .dash-kpi-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }

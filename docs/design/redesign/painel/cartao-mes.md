@@ -6,6 +6,7 @@
 > **Só valores sintéticos.**
 
 > **Decisões do dono (2026-12-18)**: prevalecem sobre tudo o que está abaixo.
+> 0. **Mais recente (2026-12-18, #201), prevalece sobre a decisão 4:** o estado tem cor de acordo com a situação: **abaixo do habitual a verde** (positivo, seta para baixo, `--color-positive-on-sunken`), **acima a vermelho** (negativo, seta para cima, `--color-negative`); «Dentro do habitual» mantém o visto. O estado mostra a diferença em euros: «108,28 € abaixo do habitual» / «38,20 € acima do habitual» (`paceText`). Por baixo da barra, «Mais acima: {categoria} +X €» e «Mais abaixo: {categoria} −X €», cada uma a partir do limiar da R4 e em qualquer estado; a explicação «O mês ainda não acabou…» sai do cartão e fica no painel do mês. O título do cartão passa a «DESPESAS MENSAIS». A cor nunca vai sozinha: há sempre a palavra e o ícone.
 > 1. **Opção B «Conta e comparação».**
 >    - Coluna da esquerda: «Despesas regulares» com o número; «+ X € de extraordinárias» ou «+ 0,00 € de extraordinárias»; um traço; «Total» com o número. Os dois números têm o mesmo tamanho.
 >    - Coluna da direita: uma caixa «Regulares face ao mês habitual de X», com o estado, a barra e a explicação.

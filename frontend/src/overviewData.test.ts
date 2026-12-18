@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { fmt, type Analytics, type AnalyticsMonth, type Goal, type Summary, type Timeline, type TimelineRow } from './api'
-import { runwayMonths, usualMonth } from './autonomy'
+import { fmt, type Accounts, type Analytics, type AnalyticsMonth, type Goal, type Summary, type Timeline, type TimelineRow } from './api'
+import { rangeText, RANGE_FEW, RANGE_FLAT, runwayMonths, runwayParts, runwayRange, usualMonth } from './autonomy'
 import { goalPlan } from './goalPlan'
 import { goalState } from './goalText'
 import {
   availableNow, availableOf, dayOf, goalRows, in12Months, incomeTitle, monthIncome, monthPace, monthTitle,
-  compareTitle, explanation, extraLine, MONTH_NOT_OVER, monthTotal, netWorth, NO_COMPARISON, NO_HISTORY, paceReading, receivedOf, riseThreshold, runwayBasis, sinceMonthStart, sparkLabel, untilDay,
+  compareTitle, explanation, extraLine, MOVERS, MONTH_END_HOW, MONTH_END_NEGATIVE, MONTH_END_NO_HISTORY, monthEndChange, monthEndForecast, monthEndLine, monthEndReading, monthTotal, reserveParts, netWorth, partShares, NO_COMPARISON, NO_HISTORY, paceReading, paceText, receivedOf, riseThreshold, sinceMonthStart, untilDay,
 } from './overviewData'
 
 // invented numbers only
@@ -104,7 +104,6 @@ describe('Património', () => {
     expect(n.series).toHaveLength(13)
     expect(n.series[0]).toMatchObject({ year: 2025, month: 12 })
     expect(in12Months(12000)).toBe(`+12${NB}000,00${NB}€ em 12 meses`)
-    expect(sparkLabel(n.series)).toBe(`Património de dez 2025 a dez 2026: de 12${NB}000,00${NB}€ a 24${NB}000,00${NB}€`)
   })
   it('1 January: 12 months back is January of the previous year', () => {
     const n = netWorth(timeline('2027-01-01', [2025, 1], 30))!
@@ -136,8 +135,9 @@ describe('{Mês} até agora: the month against «o habitual» (the whole habitua
     const low = monthPace(analytics('2026-06-02', { 'regular|Renda': 500 }), '2026-06-02')!
     expect(low.state).toBe('abaixo')
     expect(low.rise).toBeNull()
+    expect(low.fall).toMatchObject({ category: 'Mercado' })
   })
-  it('the category sentence: from max(10 €, 5 % of the habitual), never with «abaixo» (cartao-mes.md R4)', () => {
+  it('the categories furthest above and below: from max(10 €, 5 % of the habitual) (cartao-mes.md R4)', () => {
     expect(riseThreshold(100)).toBe(10)
     expect(riseThreshold(200)).toBe(10)
     expect(riseThreshold(900)).toBeCloseTo(45)
@@ -155,32 +155,35 @@ describe('{Mês} até agora: the month against «o habitual» (the whole habitua
     const big = (market: number) => monthPace(analytics('2026-06-15', { 'regular|Renda': 500, 'regular|Mercado': market, 'regular|Restaurantes': 100 }), '2026-06-15')!
     expect(big(344.99).rise).toBeNull()
     expect(big(345).rise).toMatchObject({ category: 'Mercado' })
-    // «abaixo» never shows it, even with a category far above its habitual
+    // «abaixo» shows it too (owner, 2026-12-18), next to the furthest below
     const below = monthPace(analytics('2026-06-15', { 'regular|Restaurantes': 300 }), '2026-06-15')!
     expect(below.state).toBe('abaixo')
-    expect(below.categories.find((c) => c.category === 'Restaurantes')!.diff).toBeCloseTo(200)
-    expect(below.rise).toBeNull()
+    expect(below.rise).toMatchObject({ category: 'Restaurantes', diff: 200 })
+    expect(below.fall).toMatchObject({ category: 'Renda', diff: -500 })
+    // the furthest below also waits for the threshold
+    expect(small(90.01).fall).toBeNull() // −9,99 €
+    expect(small(90).fall).toMatchObject({ category: 'Restaurantes', diff: -10 })
   })
-  it('the single explanation place follows the state (cartao-mes.md R3)', () => {
+  it('the explanation place: the categories furthest above and below the habitual, or the lack of history (owner, 2026-12-18)', () => {
     const below = monthPace(analytics('2026-06-15', { 'regular|Renda': 500 }), '2026-06-15')!
-    expect(explanation(below)).toEqual({ kind: 'not-over' })
+    // Mercado (habitual 300) and Restaurantes (100) not spent yet: the furthest below is Mercado
+    expect(explanation(below)).toMatchObject({ kind: 'movers', rises: [], falls: [{ category: 'Mercado' }, { category: 'Restaurantes' }] })
     const above = monthPace(analytics('2026-06-15', { 'regular|Renda': 500, 'regular|Mercado': 500, 'regular|Restaurantes': 100 }), '2026-06-15')!
     expect(above.state).toBe('acima')
-    expect(explanation(above)).toMatchObject({ kind: 'rise', rise: { category: 'Mercado' } })
+    expect(explanation(above)).toMatchObject({ kind: 'movers', rises: [{ category: 'Mercado' }] })
     const within = monthPace(analytics('2026-06-15', { 'regular|Renda': 500, 'regular|Mercado': 330, 'regular|Restaurantes': 110 }), '2026-06-15')!
     expect(explanation(within)).toEqual({ kind: 'empty' })
     const fresh: Analytics = { today: '2026-06-15', people: [], other_categories: [], categories: CATS, months: [month(2026, 6, { 'regular|Renda': 500 })] }
     expect(explanation(monthPace(fresh, '2026-06-15')!)).toEqual({ kind: 'no-history' })
     expect(NO_COMPARISON).toBe('Sem comparação')
     expect(NO_HISTORY).toBe('Ainda não há meses anteriores para comparar.')
-    expect(MONTH_NOT_OVER).toBe('O mês ainda não acabou e o mês habitual é um mês completo.')
   })
   it('the texts of the card: the extraordinary line, the box name, the bar name', () => {
-    expect(extraLine(0)).toBe(`+ 0,00${NB}€ de extraordinárias`)
-    expect(extraLine(410)).toBe(`+ 410,00${NB}€ de extraordinárias`)
-    expect(compareTitle(683.38)).toBe(`Regulares face ao mês habitual de 683,38${NB}€`)
-    expect(compareTitle(null)).toBe('Regulares face ao mês habitual')
-    expect(paceReading(575.1, 683.38)).toBe(`Despesas regulares: 575,10${NB}€, face ao mês habitual de 683,38${NB}€`)
+    expect(extraLine(0)).toBe(`+ 0,00${NB}€ de despesas extraordinárias`)
+    expect(extraLine(410)).toBe(`+ 410,00${NB}€ de despesas extraordinárias`)
+    expect(compareTitle(683.38)).toBe(`Despesas regulares face ao previsto de 683,38${NB}€`)
+    expect(compareTitle(null)).toBe('Despesas regulares face ao previsto')
+    expect(paceReading(575.1, 683.38)).toBe(`Despesas regulares: 575,10${NB}€, face ao previsto de 683,38${NB}€`)
   })
   it('31 December: the same whole month', () => {
     const p = monthPace(analytics('2026-12-31', { 'regular|Renda': 500, 'regular|Mercado': 300, 'regular|Restaurantes': 100 }), '2026-12-31')!
@@ -278,7 +281,6 @@ describe('Autonomia (autonomy.ts, one calculation for every page)', () => {
     expect(u.months).toBe(12)
     expect(u.value).toBeCloseTo(900)
     expect(runwayMonths(2400, 240, u.value)).toBe(2)
-    expect(runwayBasis(u.value)).toBe(`com o Disponível e as poupanças, ao ritmo de 900,00${NB}€ por mês`)
     expect(usualMonth([], '2027-01-01')).toBeNull()
   })
   it('whole months of the Disponível and the savings over the habitual month', () => {
@@ -286,6 +288,129 @@ describe('Autonomia (autonomy.ts, one calculation for every page)', () => {
     expect(runwayMonths(3000, null, 1100)).toBe(2)
     expect(runwayMonths(3000, 5000, null)).toBeNull()
     expect(runwayMonths(null, 5000, 1000)).toBeNull()
+  })
+})
+
+describe('Património: the four totals of the Sumário (#201)', () => {
+  const t = (v: Partial<TimelineRow>) => ({ today: '2026-12-17', rows: [row(2026, 12, v)], sheet_end: null,
+    projection: { until: null, income_growth: 0, expense_growth: 0, return_savings: 0, return_investments: 0 } }) as Timeline
+  it('the parts largest first, their shares of the ring; the total equal to their sum: no difference', () => {
+    const n = netWorth(t({ available: 2000, savings: 5000, investments: 3000, other_accounts: null, total: 10000 }))!
+    expect(n.parts.map((p) => [p.label, p.value])).toEqual([['Poupanças', 5000], ['Investimentos', 3000], ['Disponível', 2000]])
+    expect(n.difference).toBeNull()
+    const sh = partShares(n.parts)
+    expect(sh.get('savings')).toBeCloseTo(0.5)
+    expect(sh.get('available')).toBeCloseTo(0.2)
+  })
+  it('a negative balance (a credit card in Outras contas) is out of the ring: no share; the total is the workbook\'s', () => {
+    const n = netWorth(t({ available: 2000, savings: 3000, investments: 0, other_accounts: -250, total: 4750 }))!
+    expect(n.parts.map((p) => p.label)).toEqual(['Poupanças', 'Disponível', 'Outras contas'])
+    const sh = partShares(n.parts)
+    expect(sh.get('other')).toBeNull()
+    expect(sh.get('savings')).toBeCloseTo(0.6)
+    expect(n.difference).toBeNull()
+  })
+  it('a total that is not the sum of the parts (more than 1 €): the difference, for «Diferença para o total»', () => {
+    expect(netWorth(t({ available: 100, savings: 100, total: 250 }))!.difference).toBeCloseTo(50)
+    expect(netWorth(t({ available: 100, savings: 100, total: 200.5 }))!.difference).toBeNull()
+  })
+})
+
+describe('Disponível: the end of the month (#201, owner decision 5)', () => {
+  const disp = (value: number, current = true) => ({ value, delta: 0, year: 2026, month: 12, current, savings: 0, investments: 0 })
+  it('today + pending incomes − what is missing of the regulars to the habitual month', () => {
+    // 2 140,50 € today, 1 400 € still to receive, 575,10 € spent of a habitual 683,38 €
+    const f = monthEndForecast(disp(2140.5), 1400, { habitual: 683.38, spent: 575.1 })!
+    expect(f.value).toBeCloseTo(2140.5 + 1400 - 108.28)
+    expect(f.delta).toBeCloseTo(1291.72)
+    expect(monthEndLine(12, f)).toBe(`Previsão de 3${NB}432,22${NB}€ no final de dezembro`)
+    expect(monthEndLine(12, f, true)).toBe(`Previsão de 3${NB}432,22${NB}€ no final do mês`)
+    expect(monthEndChange(f)).toBe(`mais 1${NB}291,72${NB}€ do que hoje`)
+    expect(monthEndReading(12, f)).toBe(`Disponível previsto no final de dezembro: cerca de 3${NB}432,22${NB}€, mais 1${NB}291,72${NB}€ do que hoje`)
+  })
+  it('everything received: only the regulars still missing; «menos … do que hoje»', () => {
+    const f = monthEndForecast(disp(2140.5), 0, { habitual: 683.38, spent: 575.1 })!
+    expect(f.value).toBeCloseTo(2032.22)
+    expect(monthEndChange(f)).toBe(`menos 108,28${NB}€ do que hoje`)
+  })
+  it('regulars already above the habitual: nothing more is missing (max(0)), so the end is today + pending', () => {
+    const f = monthEndForecast(disp(1000), 200, { habitual: 600, spent: 750 })!
+    expect(f).toEqual({ value: 1200, delta: 200 })
+  })
+  it('a negative forecast: the value with the minus sign and the warning sentence', () => {
+    const f = monthEndForecast(disp(100), 0, { habitual: 900, spent: 300 })!
+    expect(f.value).toBe(-500)
+    expect(monthEndLine(12, f)).toBe(`Previsão de \u2212500,00${NB}€ no final de dezembro`)
+    expect(MONTH_END_NEGATIVE).toBe('As receitas que faltam não chegam para as despesas habituais do mês.')
+    expect(monthEndReading(12, f)).toBe(`Disponível previsto no final de dezembro: cerca de \u2212500,00${NB}€, as receitas que faltam não chegam para as despesas habituais do mês`)
+  })
+  it('no history (no habitual) or no Disponível of the current month: no forecast', () => {
+    expect(monthEndForecast(disp(1000), 200, { habitual: null, spent: 100 })).toBeNull()
+    expect(monthEndForecast(disp(1000), 200, null)).toBeNull()
+    expect(monthEndForecast(disp(1000, false), 200, { habitual: 600, spent: 100 })).toBeNull()
+    expect(monthEndLine(12, null)).toBe('Sem previsão para o final de dezembro')
+    expect(MONTH_END_NO_HISTORY).toBe('Ainda não há meses anteriores para prever as despesas.')
+    expect(monthEndReading(12, null)).toBe('Disponível previsto no final de dezembro: sem previsão')
+    expect(MONTH_END_HOW).toMatch(/^Previsão no final do mês: o Disponível de hoje, mais as receitas por receber, menos o que falta/)
+  })
+  it('31 December and 1 January: the month of today, from the engine\'s date', () => {
+    const t31 = timeline('2026-12-31', [2025, 1], 24)
+    const a31 = analytics('2026-12-31', { 'regular|Renda': 500 })
+    const f31 = monthEndForecast(availableNow(t31), 0, monthPace(a31, '2026-12-31'))!
+    expect(f31.value).toBeCloseTo(2400 - 400)
+    expect(monthEndLine(12, f31)).toMatch(/^Previsão de .* no final de dezembro$/)
+    // 1 January: January's Disponível and January's pace (habitual from Jan..Dec 2026)
+    const t1 = timeline('2027-01-01', [2025, 1], 25)
+    const a1 = analytics('2027-01-01', {})
+    const f1 = monthEndForecast(availableNow(t1), 0, monthPace(a1, '2027-01-01'))!
+    expect(f1.value).toBeCloseTo(2500 - 900)
+    expect(monthEndLine(1, f1)).toMatch(/^Previsão de .* no final de janeiro$/)
+    // 1 January before the year is prepared: no January row → no forecast
+    const t1b = timeline('2027-01-01', [2025, 1], 24)
+    expect(monthEndForecast(availableNow(t1b), 0, monthPace(a1, '2027-01-01'))).toBeNull()
+  })
+})
+
+describe('Autonomia: the interval «entre X e Y meses» (#201)', () => {
+  // regular 500 ± 50 in turns, and an extraordinary 300 € once: σ_total > σ_regular
+  const months = (today: string, n: number, extra = true) => {
+    const { year, month: m } = dayOf(today)
+    const out: AnalyticsMonth[] = []
+    for (let i = n; i >= 1; i--) {
+      const ti = year * 12 + m - 1 - i
+      const reg = i % 2 ? 550 : 450
+      out.push({ ...analytics(today, {}).months[0], year: Math.floor(ti / 12), month: (ti % 12) + 1, expenses_regular: reg,
+        expenses_temporary: extra && i === 3 ? 300 : 0 })
+    }
+    return out
+  }
+  it('worst case with the total spending\'s σ, best case with the regular σ; X ≤ ⌊R/u⌋ ≤ Y', () => {
+    const ms = months('2026-06-15', 12)
+    const r = runwayRange(ms, '2026-06-15', 10000)!
+    expect(r.months).toBe(12)
+    const u = 500
+    expect(r.lo).toBeLessThanOrEqual(Math.floor(10000 / u))
+    expect(r.hi).toBeGreaterThanOrEqual(Math.floor(10000 / u))
+    // without the extraordinary month the worst case is better (σ_total = σ_regular)
+    expect(runwayRange(months('2026-06-15', 12, false), '2026-06-15', 10000)!.lo).toBeGreaterThan(r.lo)
+    expect(rangeText(r.lo, r.hi)).toBe(`entre ${r.lo} e ${r.hi} meses`)
+    expect(rangeText(0, 1)).toBe('entre 0 e 1 mês')
+  })
+  it('fewer than 6 months: null (the note); the same spending every month: X = Y (no variation)', () => {
+    expect(runwayRange(months('2026-06-15', 5), '2026-06-15', 10000)).toBeNull()
+    expect(RANGE_FEW).toBe('Ainda não há 6 meses de despesas para mostrar a variação.')
+    const flat = months('2026-06-15', 8, false).map((m) => ({ ...m, expenses_regular: 500 }))
+    expect(runwayRange(flat, '2026-06-15', 10000)).toMatchObject({ lo: 20, hi: 20 })
+    expect(RANGE_FLAT).toBe('Não muda com a variação das despesas.')
+    expect(runwayRange(flat, '2026-06-15', null)).toBeNull()
+  })
+  it('31 December and 1 January: the 12 months before today, across the turn of the year', () => {
+    const dec = runwayRange(months('2026-12-31', 12), '2026-12-31', 10000)!
+    expect(dec.months).toBe(12)
+    // 1 January 2027 without the new year's sheets: the same months (Jan..Dec 2026), the same interval
+    const jan = runwayRange(months('2026-12-31', 12).map((m) => ({ ...m })), '2027-01-01', 10000)
+    expect(jan).toMatchObject({ months: 11 }) // Jan 2026..Nov 2026 + Dec 2026 = [today−12, today−1]: Dec 2025 is out
+    expect(runwayRange(months('2027-01-01', 12), '2027-01-01', 10000)).toMatchObject({ months: 12 })
   })
 })
 
@@ -303,5 +428,80 @@ describe('money formats of the overview (#200: with cents)', () => {
     // the overview's texts keep the cents (they were whole euros before #200)
     expect(sinceMonthStart(284.8)).toBe(`+284,80${NB}€ desde o início do mês`)
     expect(in12Months(-20.4)).toBe(`\u221220,40${NB}€ em 12 meses`)
+  })
+})
+
+describe('paceText: the state with the gap in euros (owner, 2026-12-18)', () => {
+  it('says how far below or above the habitual, and keeps «Dentro do previsto» without a figure', () => {
+    expect(paceText('abaixo', -108.28)).toBe(`108,28${NB}€ abaixo do previsto`)
+    expect(paceText('acima', 38.2)).toBe(`38,20${NB}€ acima do previsto`)
+    expect(paceText('dentro', 12)).toBe('Dentro do previsto')
+    expect(paceText('acima', null)).toBe('Acima do previsto')
+  })
+})
+
+describe('the month card lists the 3 categories furthest above and the 3 furthest below (owner, 2026-12-18)', () => {
+  it('keeps the furthest first and stops at MOVERS each side', () => {
+    const keys = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((n) => `regular|${n}`)
+    const cats: Analytics['categories'] = keys.map((key) => ({ key, section: 'regular', group: 'Casa', category: key.slice(8) }))
+    // habitual 100 each (800 in all, threshold 40 €); this month: A..D above by 50..200, E..H below by 50..100
+    const past = Object.fromEntries(keys.map((k) => [k, 100]))
+    const now: Record<string, number> = { 'regular|A': 300, 'regular|B': 250, 'regular|C': 200, 'regular|D': 150, 'regular|E': 0, 'regular|F': 20, 'regular|G': 40, 'regular|H': 50 }
+    const months: AnalyticsMonth[] = []
+    for (let m = 1; m <= 5; m++) months.push(month(2026, m, past))
+    months.push(month(2026, 6, now, { is_current: true }))
+    const p = monthPace({ today: '2026-06-15', people: [], other_categories: [], categories: cats, months }, '2026-06-15')!
+    expect(MOVERS).toBe(3)
+    expect(p.rises.map((c) => c.category)).toEqual(['A', 'B', 'C'])
+    expect(p.falls.map((c) => c.category)).toEqual(['E', 'F', 'G'])
+    expect(explanation(p)).toMatchObject({ kind: 'movers', rises: [{ category: 'A' }, { category: 'B' }, { category: 'C' }] })
+  })
+})
+
+describe('Autonomia: where the months come from, by account type (owner, 2026-12-18)', () => {
+  const now = { value: 1200, delta: 0, year: 2026, month: 12, current: true, savings: 6000, investments: 3400 }
+  it('without the accounts sheet: the Disponível, the Sumário\'s savings and investments', () => {
+    expect(reserveParts(now, null, '2026-12-18')).toEqual([
+      { key: 'available', label: 'Disponível', value: 1200 },
+      { key: 'savings', label: 'Poupanças', value: 6000 },
+      { key: 'investments', label: 'Investimentos', value: 3400 },
+    ])
+    // the runway counts the investments too: 10 600 € at 100 € a month, split so it adds up
+    expect(runwayParts(reserveParts(now, null, '2026-12-18'), 100)).toEqual({ total: 106, parts: [
+      { key: 'available', label: 'Disponível', value: 1200, months: 12 },
+      { key: 'savings', label: 'Poupanças', value: 6000, months: 60 },
+      { key: 'investments', label: 'Investimentos', value: 3400, months: 34 },
+    ] })
+  })
+  it('with the accounts sheet: savings and investment accounts by type, balance at today, inactive and other buckets out', () => {
+    const pt = (year: number, month: number, saldo: number) => ({ year, month, reforco: 0, rendimento: 0, liquidacao: 0, saldo })
+    const acc = {
+      enabled: true, types: [], movements: [], buckets: [], main: [], today: '2026-12-18',
+      accounts: [
+        { row: 1, name: 'DP 1', type: 'Depósito a prazo', bucket: 'Poupança', initial: 0, active: true, note: null },
+        { row: 2, name: 'DP 2', type: 'Depósito a prazo', bucket: 'Poupança', initial: 0, active: true, note: null },
+        { row: 3, name: 'Reforma', type: 'PPR', bucket: 'Investimento', initial: 0, active: true, note: null },
+        { row: 4, name: 'Cartão', type: 'Cartão', bucket: 'Outras contas', initial: 0, active: true, note: null },
+      ],
+      // DP 2's January 2027 balance is in the future: December counts
+      balances: { 'DP 1': [pt(2026, 11, 900), pt(2026, 12, 1000)], 'DP 2': [pt(2026, 12, 500), pt(2027, 1, 9999)], Reforma: [pt(2026, 12, 2000)], Cartão: [pt(2026, 12, 300)] },
+    } as unknown as Accounts
+    expect(reserveParts(now, acc, '2026-12-18')).toEqual([
+      { key: 'available', label: 'Disponível', value: 1200 },
+      { key: 'type|Depósito a prazo', label: 'Depósito a prazo', value: 1500 },
+      { key: 'type|PPR', label: 'PPR', value: 2000 },
+    ])
+  })
+  it('keeps the Disponível first, the rest by size, and joins the smallest in «Restantes» past 4 parts', () => {
+    const r = runwayParts([
+      { key: 'available', label: 'Disponível', value: 50 },
+      { key: 'a', label: 'A', value: 400 }, { key: 'b', label: 'B', value: 300 }, { key: 'c', label: 'C', value: 200 }, { key: 'd', label: 'D', value: 100 },
+    ], 100)!
+    expect(r.total).toBe(10)
+    expect(r.parts.map((p) => p.label)).toEqual(['Disponível', 'A', 'B', 'Restantes'])
+    expect(r.parts.at(-1)!.value).toBe(300)
+    expect(r.parts.reduce((s, p) => s + p.months, 0)).toBe(10)
+    expect(runwayParts([{ key: 'available', label: 'Disponível', value: -50 }], 100)).toEqual({ total: 0, parts: [] })
+    expect(runwayParts([{ key: 'available', label: 'Disponível', value: 50 }], 0)).toBeNull()
   })
 })

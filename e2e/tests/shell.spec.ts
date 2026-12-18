@@ -162,14 +162,15 @@ test('built app: boot JS under budget, Recharts only with a chart', async ({ pag
   expect(total).toBeLessThan(BUDGET)
   expect([...served.keys()].filter((p) => /\/recharts-/.test(p))).toEqual([])
 
-  // Visão geral › Geral draws its small line in SVG (#197): still no Recharts; the detail page brings it
+  // Visão geral › Geral draws its rings in plain SVG (#201): no Recharts there; Análise has Recharts charts, and
+  // Recharts comes with them, in its own chunk, after the boot
   await page.getByRole('navigation', { name: 'Páginas' }).getByRole('link', { name: 'Visão geral' }).click()
-  await expect(page.getByRole('region', { name: 'Património' }).getByRole('img')).toBeVisible()
-  await page.waitForLoadState('networkidle')
+  await expect(page.getByRole('region', { name: 'Património' }).locator('.dash-donut')).toBeVisible()
   expect([...served.keys()].filter((p) => /\/recharts-/.test(p))).toEqual([])
-  await page.getByRole('region', { name: 'Património' }).getByRole('link', { name: 'Ver evolução' }).click()
-  await expect(page.getByRole('main').locator('.recharts-surface').first()).toBeVisible()
+  await page.getByRole('link', { name: 'Análise' }).click()
+  await expect(page.locator('main .recharts-surface').first()).toBeVisible()
   expect([...served.keys()].some((p) => /recharts-/.test(p))).toBe(true)
+  for (const f of boot) expect(/recharts-/.test(f), f).toBe(false)
 })
 
 test('a page whose chunk fails to load: the shell stays, «Recarregar» downloads it again', async ({ page, workspace, mode }) => {

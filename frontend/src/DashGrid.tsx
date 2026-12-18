@@ -202,16 +202,21 @@ export function Meter({ value, max, mark, className }: { value: number; max: num
   )
 }
 
-/** A small line (the last 12 months), in SVG; the reading goes in `label` (role img) and the full data is
- *  on the detail page. Stretched to its box, the stroke keeps its width. */
-export function Sparkline({ values, label }: { values: number[]; label: string }) {
-  if (values.length < 2) return null
-  const lo = Math.min(...values), hi = Math.max(...values)
-  const span = hi - lo || 1
-  const pts = values.map((v, i) => `${(i / (values.length - 1)) * 100},${(1 - (v - lo) / span) * 96 + 2}`).join(' ')
+/** A donut drawn as a plain SVG (no Recharts: it shows with the rest of the card). Decorative: the legend or
+ *  the table next to it carries the values. Each part's arc starts at 12 o'clock, clockwise. */
+export function Donut({ parts, className }: { parts: { key: string; value: number; color: string }[]; className?: string }) {
+  const pos = parts.filter((p) => p.value > 0)
+  const sum = pos.reduce((s, p) => s + p.value, 0)
+  const r = 15.9155 // circumference 100: lengths are % of the circle
+  const lens = pos.map((p) => (sum > 0 ? (p.value / sum) * 100 : 0))
+  const starts = lens.map((_, i) => lens.slice(0, i).reduce((s, l) => s + l, 0))
   return (
-    <svg className="dash-spark" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={label} focusable="false">
-      <polyline points={pts} vectorEffect="non-scaling-stroke" />
+    <svg className={`dash-donut${className ? ` ${className}` : ''}`} viewBox="0 0 42 42" aria-hidden focusable="false">
+      <circle cx="21" cy="21" r={r} fill="none" className="dash-donut__track" strokeWidth="7" />
+      {pos.map((p, i) => (
+        <circle key={p.key} cx="21" cy="21" r={r} fill="none" stroke={p.color} strokeWidth="7"
+          strokeDasharray={`${lens[i]} ${100 - lens[i]}`} strokeDashoffset={-starts[i]} />
+      ))}
     </svg>
   )
 }

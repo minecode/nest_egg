@@ -116,6 +116,7 @@
   --color-positive-strong: light-dark(var(--p-green-700), var(--p-green-300));
   --color-on-positive: light-dark(var(--p-white), var(--p-green-950));
   --color-positive-soft: light-dark(var(--p-green-50), var(--p-green-900));
+  --color-positive-on-sunken: light-dark(var(--p-green-800), var(--p-green-300));
   --color-negative: light-dark(var(--p-red-600), var(--p-red-300));
   --color-negative-soft: light-dark(var(--p-red-50), var(--p-red-900));
   --color-warning: light-dark(var(--p-amber-700), var(--p-amber-300));

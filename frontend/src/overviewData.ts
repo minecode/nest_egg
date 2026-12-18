@@ -3,7 +3,7 @@
  * from the engine's answers (timeline, analytics, summary, goals). Pure, so unit tests can fix «today»
  * (31 Dec / 1 Jan included).
  */
-import { fmt, MONTH_SHORT, type Analytics, type AnalyticsMonth, type Goal, type Summary, type Timeline, type TimelineRow } from './api'
+import { fmt, MONTH_SHORT, type Accounts, type Analytics, type AnalyticsMonth, type Goal, type Summary, type Timeline, type TimelineRow } from './api'
 import { goalPlan } from './goalPlan'
 import { GOAL_STATE_ORDER, goalState, type GoalState } from './goalText'
 
@@ -29,8 +29,35 @@ export type AvailableNow = {
   value: number; delta: number | null; year: number; month: number
   /** false when the file has no Disponível for the current month: the value is of an earlier month (say which) */
   current: boolean
-  /** the savings of the same month (for Autonomia) */
+  /** the savings and the investments of the same month (for Autonomia) */
   savings: number | null
+  investments: number | null
+}
+
+/** What Autonomia counts on (owner, 2026-12-18): the Disponível, then the savings and the investment accounts
+ *  split by account type (Contas › tipos: «Depósito a prazo», «PPR»…), each with its balance at today (the last
+ *  month up to today). Without the accounts sheet, the Sumário's two totals «Poupanças» and «Investimentos».
+ *  Only positive amounts: an account below 0 adds nothing. */
+export type ReservePart = { key: string; label: string; value: number }
+export function reserveParts(disp: AvailableNow, acc: Accounts | null | undefined, todayIso: string): ReservePart[] {
+  const parts: ReservePart[] = [{ key: 'available', label: 'Disponível', value: disp.value }]
+  if (acc?.enabled && acc.accounts.length) {
+    const { year, month } = dayOf(todayIso)
+    const byType = new Map<string, ReservePart>()
+    for (const a of acc.accounts) {
+      if (a.bucket !== 'Poupança' && a.bucket !== 'Investimento') continue
+      const at = [...(acc.balances[a.name] ?? [])].reverse().find((p) => ix(p.year, p.month) <= ix(year, month))
+      if (!at) continue
+      const label = a.type || a.bucket
+      const part = byType.get(label) ?? { key: `type|${label}`, label, value: 0 }
+      part.value += at.saldo
+      byType.set(label, part)
+    }
+    parts.push(...byType.values())
+  } else {
+    parts.push({ key: 'savings', label: 'Poupanças', value: disp.savings ?? 0 }, { key: 'investments', label: 'Investimentos', value: disp.investments ?? 0 })
+  }
+  return parts.filter((p) => p.value > 0.004)
 }
 
 /** The main account's «Disponível» this month (decision 21: one value from the workbook) and its change
@@ -47,7 +74,7 @@ export function availableNow(t: Timeline): AvailableNow | null {
   const prev = rows.find((r) => ix(r.year, r.month) === at - 1)
   return {
     value: row.available!, delta: prev ? row.available! - prev.available! : null, year: row.year, month: row.month,
-    current: at === now, savings: row.savings,
+    current: at === now, savings: row.savings, investments: row.investments,
   }
 }
 
@@ -58,7 +85,18 @@ export const sinceMonthStart = (delta: number) => `${fmt.eurSigned(delta)} desde
 
 // ── Património ──
 
-export type NetWorth = { value: number; delta12: number | null; series: TimelineRow[]; year: number; month: number }
+/** The four totals of the Sumário (Património, cartoes-geral.md §1); `series` is the chart slot (CHART.series). */
+export type NetWorthPart = { key: 'available' | 'savings' | 'investments' | 'other'; label: string; value: number; series: number }
+export type NetWorth = {
+  value: number; delta12: number | null; series: TimelineRow[]; year: number; month: number
+  parts: NetWorthPart[]
+  /** total − the sum of the parts, when it is more than 1 € (the total is the workbook's own formula) */
+  difference: number | null
+}
+const NW_PARTS: [NetWorthPart['key'], keyof TimelineRow, string, number][] = [
+  ['available', 'available', 'Disponível', 0], ['savings', 'savings', 'Poupanças', 2],
+  ['investments', 'investments', 'Investimentos', 1], ['other', 'other_accounts', 'Outras contas', 3],
+]
 
 /** Net worth now, its change in 12 months and the last 13 points (12 months back to now) for the line. */
 export function netWorth(t: Timeline): NetWorth | null {
@@ -68,24 +106,36 @@ export function netWorth(t: Timeline): NetWorth | null {
   if (!now || now.total == null) return null
   const at = ix(now.year, now.month)
   const ago = past.find((r) => ix(r.year, r.month) === at - 12)
+  const parts = NW_PARTS.filter(([, f]) => now[f] != null && Math.abs(now[f] as number) > 0.004)
+    .map(([key, f, label, series]) => ({ key, label, value: now[f] as number, series }))
+    .sort((a, b) => b.value - a.value)
+  const rest = now.total - parts.reduce((s, p) => s + p.value, 0)
   return {
     value: now.total, delta12: ago?.total != null ? now.total - ago.total : null,
     series: past.filter((r) => ix(r.year, r.month) >= at - 12), year: now.year, month: now.month,
+    parts, difference: Math.abs(rest) > 1 ? rest : null,
   }
+}
+
+/** The share of a part in the ring: only the positive parts make the ring; a negative balance (a credit card in
+ *  Outras contas) is left out of it, and its share is «—». */
+export function partShares(parts: NetWorthPart[]): Map<NetWorthPart['key'], number | null> {
+  const ring = parts.filter((p) => p.value > 0).reduce((s, p) => s + p.value, 0)
+  return new Map(parts.map((p) => [p.key, p.value > 0 && ring > 0 ? p.value / ring : null]))
 }
 
 export const in12Months = (delta: number) => `${fmt.eurSigned(delta)} em 12 meses`
 
-/** The line's accessible reading: «Património de dez 2025 a dez 2026: de 70 000 € a 78 493 €». */
-export function sparkLabel(series: TimelineRow[]): string {
-  const a = series[0], b = series.at(-1)!
-  return `Património de ${MONTH_SHORT[a.month - 1]} ${a.year} a ${MONTH_SHORT[b.month - 1]} ${b.year}: de ${fmt.eur(a.total)} a ${fmt.eur(b.total)}`
-}
 
 // ── {Mês} até agora ──
 
 export type PaceState = 'dentro' | 'acima' | 'abaixo'
-export const PACE_TEXT: Record<PaceState, string> = { dentro: 'Dentro do habitual', acima: 'Acima do habitual', abaixo: 'Abaixo do habitual' }
+// «previsto» on the card, like its box title (owner, 2026-12-18); the panel keeps «habitual» for the mean
+export const PACE_TEXT: Record<PaceState, string> = { dentro: 'Dentro do previsto', acima: 'Acima do previsto', abaixo: 'Abaixo do previsto' }
+/** The state with the gap in euros (owner, 2026-12-18): «108,28 € abaixo do habitual» / «38,20 € acima do
+ *  habitual»; «Dentro do habitual» stays without a figure (the gap is inside the tolerance). */
+export const paceText = (state: PaceState, diff: number | null) =>
+  state === 'dentro' || diff == null ? PACE_TEXT[state] : `${fmt.eur(Math.abs(diff))} ${state} do previsto`
 /** ±5 % of the habitual (owner decision 14). */
 export const PACE_TOLERANCE = 0.05
 
@@ -106,13 +156,20 @@ export type MonthPace = {
   /** spent − habitual */
   diff: number | null
   categories: CategoryPace[]
-  /** the regular category furthest above its habitual, past the threshold (riseThreshold), never with «abaixo» */
+  /** the regular category furthest above its habitual, past the threshold (riseThreshold) */
   rise: CategoryPace | null
+  /** the regular category furthest below its habitual, past the same threshold (owner, 2026-12-18) */
+  fall: CategoryPace | null
+  /** up to MOVERS categories furthest above / below, past the threshold, the furthest first (owner, 2026-12-18) */
+  rises: CategoryPace[]
+  falls: CategoryPace[]
 }
 
 /** The category sentence shows from max(10 €, 5 % of the habitual month) (cartao-mes.md R4, owner decision
  *  2026-12-18): the 5 % repeat the ±5 % of «Dentro do habitual» (decision 14). */
 export const riseThreshold = (habitual: number) => Math.max(10, PACE_TOLERANCE * habitual)
+/** How many categories each side of the month card lists (owner, 2026-12-18: the 3 furthest above and below). */
+export const MOVERS = 3
 
 /**
  * The month so far against «o habitual» (painel.md §4.1, §7.3, decisions 11, 14 and 20).
@@ -120,7 +177,7 @@ export const riseThreshold = (habitual: number) => Math.max(10, PACE_TOLERANCE *
  *   expenses (fewer when the file is younger; none → no comparison).
  * - Owner decision 2026-12-18 (painel.md §7.3): the habitual up to today is the **whole** habitual month;
  *   no category is counted in proportion to the days gone. A month still running therefore tends to sit
- *   below it: the card says so when it does (MONTH_NOT_OVER).
+ *   below it; the month panel says the month may not be fully recorded (MONTH_INCOMPLETE).
  * - The state is «Dentro do habitual» within ±5 % of the habitual, else above or below.
  */
 export function monthPace(a: Analytics, todayIso: string): MonthPace | null {
@@ -143,13 +200,18 @@ export function monthPace(a: Analytics, todayIso: string): MonthPace | null {
   const diff = habitual != null ? spent - habitual : null
   const state: PaceState | null = habitual == null || habitual <= 0 ? null
     : Math.abs(diff!) <= habitual * PACE_TOLERANCE ? 'dentro' : diff! > 0 ? 'acima' : 'abaixo'
-  // with «abaixo» the explanation's place is the note that the month has not ended (cartao-mes.md R3, R4)
-  const rise = habitual != null && state !== 'abaixo'
-    ? categories.filter((c) => c.diff >= riseThreshold(habitual)).sort((x, y) => y.diff - x.diff)[0] ?? null
-    : null
+  // the furthest above and the furthest below, MOVERS of each, only past the threshold (owner, 2026-12-18)
+  const rises = habitual != null
+    ? categories.filter((c) => c.diff >= riseThreshold(habitual)).sort((x, y) => y.diff - x.diff).slice(0, MOVERS)
+    : []
+  const falls = habitual != null
+    ? categories.filter((c) => c.diff <= -riseThreshold(habitual)).sort((x, y) => x.diff - y.diff).slice(0, MOVERS)
+    : []
+  const rise = rises[0] ?? null
+  const fall = falls[0] ?? null
   return {
     year, month, day, spent, temporary: cur.expenses_temporary, extraordinary: extraordinaryOf(a, cur), habitual, months: n, state, diff,
-    categories: categories.sort((x, y) => y.diff - x.diff), rise,
+    categories: categories.sort((x, y) => y.diff - x.diff), rise, fall, rises, falls,
   }
 }
 
@@ -166,34 +228,63 @@ function extraordinaryOf(a: Analytics, cur: AnalyticsMonth): MonthPace['extraord
 /** The month's total expense, regular + extraordinary (owner, #200). Only the regular part is compared with
  *  the habitual. */
 export const monthTotal = (p: Pick<MonthPace, 'spent' | 'temporary'>) => p.spent + p.temporary
+/**
+ * The Disponível at the end of the month (cartoes-geral.md §2, owner decision 5): today's Disponível, plus the
+ * incomes still pending this month, minus what is still missing of the regular spending to reach the habitual
+ * month: max(0, habitual − regular spent). Extraordinary spending is left out (the panel says so).
+ * Checked in the engine (synthetic workbook): the Sumário's Disponível of the month already takes the registered
+ * expenses and the month's automatic transfer to savings, and counts an income only once it is marked received
+ * (so the pending ones are added here). Null without the Disponível of the current month or without a habitual.
+ */
+export type MonthEnd = { value: number; delta: number }
+export function monthEndForecast(disp: AvailableNow | null, pending: number, pace: Pick<MonthPace, 'habitual' | 'spent'> | null): MonthEnd | null {
+  if (!disp?.current || pace?.habitual == null) return null
+  const value = disp.value + Math.max(0, pending) - Math.max(0, pace.habitual - pace.spent)
+  return { value, delta: value - disp.value }
+}
+const endMoney = (v: number) => (v < 0 ? fmt.eurSigned(v) : fmt.eur(v))
+/** «Previsão de 2 482,22 € no final de dezembro» (owner, 2026-12-18), or «Sem previsão para o final de
+ *  dezembro»; `short`: «… do mês» (compact). */
+export const monthEndLine = (month: number, f: MonthEnd | null, short = false) => {
+  const when = short ? 'do mês' : `de ${MONTHS_LONG[month - 1]}`
+  return f ? `Previsão de ${endMoney(f.value)} no final ${when}` : `Sem previsão para o final ${when}`
+}
+export const MONTH_END_NEGATIVE = 'As receitas que faltam não chegam para as despesas habituais do mês.'
+export const MONTH_END_NO_HISTORY = 'Ainda não há meses anteriores para prever as despesas.'
+/** «mais 341,72 € do que hoje» / «menos 108,28 € do que hoje». */
+export const monthEndChange = (f: MonthEnd) => `${f.delta >= 0 ? 'mais' : 'menos'} ${fmt.eur(Math.abs(f.delta))} do que hoje`
+/** The block's accessible name, always with the month. */
+export function monthEndReading(month: number, f: MonthEnd | null): string {
+  const head = `Disponível previsto no final de ${MONTHS_LONG[month - 1]}`
+  if (!f) return `${head}: sem previsão`
+  return `${head}: cerca de ${endMoney(f.value)}, ${f.value < 0 ? MONTH_END_NEGATIVE.charAt(0).toLowerCase() + MONTH_END_NEGATIVE.slice(1, -1) : monthEndChange(f)}`
+}
+export const MONTH_END_HOW = 'Previsão no final do mês: o Disponível de hoje, mais as receitas por receber, menos o que falta das despesas regulares para chegar ao mês habitual. As despesas extraordinárias não entram na previsão.'
+
 /** «Dezembro até agora». */
 export const monthTitle = (month: number) => `${cap(MONTHS_LONG[month - 1])} até agora`
 /** «até 17 dez» (the current month in a list of months). */
 export const untilDay = (day: number, month: number) => `até ${day} ${MONTH_SHORT[month - 1]}`
-/** On the card, only when the month is below the habitual (owner decision 2026-12-18, point 4): the
- *  comparison is with a whole month, and this one has not ended. */
-export const MONTH_NOT_OVER = 'O mês ainda não acabou e o mês habitual é um mês completo.'
 /** The state and the explanation without any earlier month to compare with. */
 export const NO_COMPARISON = 'Sem comparação'
 export const NO_HISTORY = 'Ainda não há meses anteriores para comparar.'
 /** The line under the regular spending (cartao-mes.md option B, R6). */
 export const extraLine = (temporary: number) =>
-  `+ ${temporary > 0.004 ? `${fmt.eur(temporary)} de extraordinárias` : `${fmt.eur(0)} de extraordinárias`}`
-/** The name of the comparison box (option B): «Regulares face ao mês habitual de 683,38 €». */
+  `+ ${fmt.eur(temporary > 0.004 ? temporary : 0)} de despesas extraordinárias`
+/** The name of the comparison box (option B): «Despesas regulares face ao previsto de 683,38 €» (owner, 2026-12-18). */
 export const compareTitle = (habitual: number | null) =>
-  habitual != null ? `Regulares face ao mês habitual de ${fmt.eur(habitual)}` : 'Regulares face ao mês habitual'
+  habitual != null ? `Despesas regulares face ao previsto de ${fmt.eur(habitual)}` : 'Despesas regulares face ao previsto'
 /** The bar's accessible name (cartao-mes.md §7). */
 export const paceReading = (spent: number, habitual: number) =>
-  `Despesas regulares: ${fmt.eur(spent)}, face ao mês habitual de ${fmt.eur(habitual)}`
+  `Despesas regulares: ${fmt.eur(spent)}, face ao previsto de ${fmt.eur(habitual)}`
 
-/** What the single explanation place next to the state says (cartao-mes.md R3): the note that the month has
- *  not ended with «abaixo»; the category sentence with «acima»/«dentro» when one passes the threshold (else
- *  empty); the lack of history without a habitual. Its height is reserved, so nothing moves. */
-export type Explanation = { kind: 'not-over' } | { kind: 'rise'; rise: CategoryPace } | { kind: 'no-history' } | { kind: 'empty' }
-export function explanation(p: Pick<MonthPace, 'habitual' | 'state' | 'rise'>): Explanation {
+/** What the explanation place under the bar says (owner, 2026-12-18, replaces cartao-mes.md R3): the category
+ *  furthest above and the one furthest below the habitual, each when it passes the threshold («Mais acima:» /
+ *  «Mais abaixo:»); the lack of history without a habitual. Its two lines are reserved, so nothing moves. */
+export type Explanation = { kind: 'movers'; rises: CategoryPace[]; falls: CategoryPace[] } | { kind: 'no-history' } | { kind: 'empty' }
+export function explanation(p: Pick<MonthPace, 'habitual' | 'state' | 'rises' | 'falls'>): Explanation {
   if (p.habitual == null || p.state == null) return { kind: 'no-history' }
-  if (p.state === 'abaixo') return { kind: 'not-over' }
-  return p.rise ? { kind: 'rise', rise: p.rise } : { kind: 'empty' }
+  return p.rises.length || p.falls.length ? { kind: 'movers', rises: p.rises, falls: p.falls } : { kind: 'empty' }
 }
 /** Always in the month panel: the same, and that the month may not be fully recorded yet (#189). */
 export const MONTH_INCOMPLETE = 'O mês ainda não acabou e pode haver despesas por registar.'
@@ -240,4 +331,3 @@ export function goalRows(goals: Goal[], rows: TimelineRow[], todayIso: string): 
 // ── Autonomia: one calculation for every page, in autonomy.ts ──
 
 /** «com o Disponível e as poupanças, ao ritmo de 683 € por mês». */
-export const runwayBasis = (usual: number) => `com o Disponível e as poupanças, ao ritmo de ${fmt.eur(usual)} por mês`

@@ -2,15 +2,17 @@ import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { api, fmt, MONTH_SHORT, type Goal, type Meta, type Timeline } from './api'
 import { NetWorthChart, YearsChart, type YearPoint } from './charts'
-import { DashCard, DashGrid, Meter, PagedList, Sparkline } from './DashGrid'
+import { DashCard, DashGrid, Donut, Meter, PagedList } from './DashGrid'
 import { goalPlan } from './goalPlan'
 import { GOAL_STATE_BADGE, goalDateLabel, verdict } from './goalText'
-import { monthsText, runwayMonths, usualMonth } from './autonomy'
+import { monthsText, RANGE_FEW, RANGE_FLAT, RANGE_WHY, rangeText, runwayParts, runwayRange, type RunwayPart, usualMonth } from './autonomy'
+import { CHART } from './chartKit'
 import {
   availableNow, availableOf, compareTitle, dayOf, explanation, extraLine, goalRows, in12Months, incomeTitle, MONTH_INCOMPLETE,
-  MONTH_NOT_OVER, MONTHS_LONG, monthIncome, NO_COMPARISON, NO_HISTORY, paceReading,
-  monthPace, monthTitle, netWorth, untilDay, monthTotal, PACE_TEXT, realRows, receivedOf, runwayBasis, sinceMonthStart, sparkLabel,
-  type GoalRow, type MonthPace, type PaceState,
+  MONTHS_LONG, monthIncome, NO_COMPARISON, NO_HISTORY, paceReading, reserveParts,
+  MONTH_END_HOW, MONTH_END_NEGATIVE, MONTH_END_NO_HISTORY, monthEndChange, monthEndForecast, monthEndLine, monthEndReading,
+  monthPace, monthTitle, netWorth, partShares, type MonthEnd, untilDay, monthTotal, paceText, realRows,
+  receivedOf, sinceMonthStart, type GoalRow, type MonthPace, type NetWorth, type PaceState,
 } from './overviewData'
 import { ProjectionPicker } from './Projection'
 import { Button } from './primitives/Button'
@@ -20,7 +22,7 @@ import { Icon, type IconName } from './primitives/Icon'
 import { MoneyDisplay } from './primitives/MoneyDisplay'
 import { SidePanel } from './primitives/SidePanel'
 import { qk } from './queryKeys'
-import type { Go } from './routing'
+import { NEW_GOAL_HASH, type Go } from './routing'
 import { NavLink } from './TopBar'
 
 type Panel = { kind: 'disp' } | { kind: 'month' } | { kind: 'cat'; key: string } | { kind: 'goal'; row: number }
@@ -66,7 +68,7 @@ function CardWait({ error, retry }: { error: unknown; retry: () => void }) {
 }
 
 // «Abaixo» is a clock in a neutral colour: still running, not good news (cartao-mes.md R5)
-const PACE_ICON: Record<PaceState, IconName> = { dentro: 'check', acima: 'arrowUp', abaixo: 'clock' }
+const PACE_ICON: Record<PaceState, IconName> = { dentro: 'check', acima: 'arrowUp', abaixo: 'arrowDown' }
 
 /**
  * Visão geral › Geral (#197; painel.md §4.1): the home screen, on the no-scroll 12 × 6 grid. Read from
@@ -83,6 +85,8 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
   const analytics = useQuery({ queryKey: qk.analytics(ws), queryFn: () => api.analytics(ws) })
   const goals = useQuery({ queryKey: qk.goals(ws), queryFn: () => api.goals(ws) })
   const summary = useQuery({ queryKey: qk.summary(ws, today.year), queryFn: () => api.summary(ws, today.year), enabled: hasYear })
+  // Autonomia's parts by account type (owner, 2026-12-18); without the accounts sheet, the Sumário's totals
+  const accounts = useQuery({ queryKey: qk.accounts(ws), queryFn: () => api.accounts(ws) })
   const [panel, setPanel] = useState<Panel | null>(null)
   const toggle = (p: Panel) => setPanel((cur) => (cur && JSON.stringify(cur) === JSON.stringify(p) ? null : p))
   const is = (k: Panel['kind']) => panel?.kind === k
@@ -95,7 +99,16 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
   const goalList = goals.data && t ? goalRows(goals.data.goals, t.rows, meta.today) : null
   // Autonomia does not need the current month in the file (autonomy.ts)
   const usual = analytics.data ? usualMonth(analytics.data.months, meta.today) : null
-  const runway = runwayMonths(disp?.value ?? null, disp?.savings ?? null, usual?.value ?? null)
+  // the reserve: the Disponível, the savings and the investments (owner, 2026-12-18), by account type
+  const reserve = disp && (accounts.data || accounts.isError) ? reserveParts(disp, accounts.data, meta.today) : null
+  const split = reserve ? runwayParts(reserve, usual?.value ?? null) : null
+  const runway = split?.total ?? null
+  const range = analytics.data && reserve ? runwayRange(analytics.data.months, meta.today, reserve.reduce((s, p) => s + p.value, 0)) : null
+  // the Disponível at the end of the month (owner decision 5): with the incomes still pending (Receitas' data) and
+  // the regulars still missing to the habitual month (the month card's pace)
+  const pending = income?.pending ?? 0
+  const endReady = !!analytics.data && (!hasYear || !!summary.data)
+  const monthEnd = endReady ? monthEndForecast(disp, pending, pace) : null
   const money = { animate: true, countChanges: false, resetKey: ws } as const
 
   return (
@@ -110,7 +123,7 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
                 {disp.current
                   ? disp.delta != null && <p className="dash-line"><Delta value={disp.delta} text={sinceMonthStart(disp.delta)} /></p>
                   : <p className="dash-line">{availableOf(disp.year, disp.month)}</p>}
-                <p className="dash-foot dash-y1">Na conta principal.</p>
+                {disp.current && endReady && <MonthEndBlock month={today.month} f={monthEnd} />}
               </>}
         </DashCard>
 
@@ -121,18 +134,18 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
               : <>
                 <MoneyDisplay value={nw.value} {...money} className="dash-num dash-num--hero-sm" />
                 {nw.delta12 != null && <p className="dash-line"><Delta value={nw.delta12} text={in12Months(nw.delta12)} /></p>}
-                <div className="dash-fill"><Sparkline values={nw.series.map((r) => r.total ?? 0)} label={sparkLabel(nw.series)} /></div>
+                {nw.parts.length > 0 && <NetWorthRing nw={nw} />}
               </>}
         </DashCard>
 
-        <DashCard className="dash-geral__month" title={monthTitle(today.month)} open={is('month') || is('cat')}
+        <DashCard className="dash-geral__month" label title="Despesas mensais" open={is('month') || is('cat')}
           actions={pace && <PanelButton label="Ver categorias e últimas despesas" expanded={is('month')} onClick={() => toggle({ kind: 'month' })} />}>
           {!analytics.data ? <CardWait error={analytics.error} retry={() => analytics.refetch()} />
             : !pace ? <p className="dash-empty">Ainda não há despesas registadas em {MONTHS_LONG[today.month - 1]}.</p>
               : <MonthBody pace={pace} money={money} onCategory={(key) => toggle({ kind: 'cat', key })} />}
         </DashCard>
 
-        <DashCard className="dash-geral__income" title={incomeTitle(today.month)}
+        <DashCard className="dash-geral__income" label title="Receitas mensais"
           actions={<MoreLink go={go} page="receitas">Ver receitas</MoreLink>}>
           {!hasYear ? <p className="dash-empty">{today.year} ainda não está preparado.</p>
             : !summary.data ? <CardWait error={summary.error} retry={() => summary.refetch()} />
@@ -142,10 +155,9 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
                     <MoneyDisplay value={income.received} {...money} className="dash-num dash-num--kpi" />
                     <span className="dash-muted" aria-hidden>de {fmt.eur(income.expected)} recebidos</span>
                     <span className="sr-only">{receivedOf(income.received, income.expected)}</span>
-                    {income.pending > 0.004
-                      ? <Badge tone="warning" icon="clock">Por receber</Badge>
-                      : <Badge tone="positive" icon="check">Tudo recebido</Badge>}
                   </p>
+                  {/* received against what is still to come (owner, 2026-12-18); the words above say the same */}
+                  <Meter value={income.received} max={income.expected} className="dash-meter--income" />
                   <PagedList items={income.sources} keyOf={(s) => s.key} label={incomeTitle(today.month)} render={(s) => (
                     <div className="dash-row">
                       <span className="dash-row__name">{s.name}{s.kind === 'vencimento' && <span className="dash-muted"> · vencimento</span>}</span>
@@ -158,23 +170,33 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
                 </>}
         </DashCard>
 
-        <DashCard className="dash-geral__goals" title="Objetivos" open={is('goal')}
+        <DashCard className="dash-geral__goals" label title="Objetivos" open={is('goal')}
           actions={<MoreLink go={go} page="planear" sub="objetivos">Ver objetivos</MoreLink>}>
           {!goalList ? <CardWait error={goals.error ?? timeline.error} retry={() => { goals.refetch(); timeline.refetch() }} />
-            : !goalList.length ? <p className="dash-empty">Ainda não há objetivos.</p>
+            : !goalList.length ? (
+              <div className="dash-goals-empty">
+                <span className="dash-goals-empty__icon" aria-hidden><Icon name="planear" size={24} /></span>
+                <p className="dash-empty">Ainda não há objetivos.</p>
+                {/* to Planear › Objetivos with the form open and the focus in it (#201) */}
+                <a className="ui-button ui-button--primary ui-button--sm" href={NEW_GOAL_HASH}
+                  onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); go('planear', 'objetivos', null, { intent: 'novo' }) }}>
+                  <Icon name="plus" size={16} />Adicionar objetivo
+                </a>
+              </div>
+            )
               : <PagedList items={goalList} keyOf={(g) => String(g.goal.row)} label="Objetivos" className="dash-list--tall" render={(g) => (
                 <GoalItem g={g} open={panel?.kind === 'goal' && panel.row === g.goal.row} onOpen={() => toggle({ kind: 'goal', row: g.goal.row })} />
               )} />}
         </DashCard>
 
-        <DashCard className="dash-geral__auto" title="Autonomia"
+        <DashCard className="dash-geral__auto" label title="Autonomia"
           actions={<MoreLink go={go} page="planear" sub="autonomia">Ver autonomia</MoreLink>}>
-          {!t || !analytics.data ? <CardWait error={timeline.error ?? analytics.error} retry={() => { timeline.refetch(); analytics.refetch() }} />
+          {!t || !analytics.data || (!accounts.data && !accounts.isError) ? <CardWait error={timeline.error ?? analytics.error} retry={() => { timeline.refetch(); analytics.refetch() }} />
             : runway == null || !usual ? <p className="dash-empty">Ainda não há meses anteriores para calcular a autonomia.</p>
               : <>
-                <p className="dash-kpi-label">Sem receitas, dava para</p>
                 <p className="dash-num dash-num--kpi">{monthsText(runway)}</p>
-                <p className="dash-foot">{runwayBasis(usual.value)}</p>
+                <RangeLine range={range} runway={runway} />
+                {split && <RunwayRing parts={split.parts} />}
               </>}
         </DashCard>
       </DashGrid>
@@ -192,11 +214,119 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
   )
 }
 
+/** The Disponível at the end of the month (cartoes-geral.md §2, owner decision 5): «Previsão de X no final de {mês}»
+ *  («… do mês» in the compact density), then a thin decorative line from today to the end of the month and
+ *  «mais/menos X do que hoje» with its icon; a warning when the forecast is negative; without a habitual, no forecast.
+ *  The second line keeps two lines of room, so nothing moves across states. No count-up. */
+function MonthEndBlock({ month, f }: { month: number; f: MonthEnd | null }) {
+  const negative = f != null && f.value < 0
+  const kind = !f ? 'none' : negative ? 'negative' : f.delta >= 0 ? 'up' : 'down'
+  const icon: IconName = { none: 'info', negative: 'warning', up: 'arrowUp', down: 'arrowDown' }[kind] as IconName
+  // the line's end, up or down in proportion to the change (capped): decorative, the words carry it
+  const slope = f && f.delta !== 0 ? Math.max(-6, Math.min(6, (f.delta / Math.max(1, Math.abs(f.value - f.delta))) * 30)) : 0
+  return (
+    <div className={`dash-end dash-end--${kind}`} role="group" aria-label={monthEndReading(month, f)}>
+      <p className="dash-end__line" aria-hidden>
+        <span className="dash-end__long">{monthEndLine(month, f)}</span>
+        <span className="dash-end__short">{monthEndLine(month, f, true)}</span>
+      </p>
+      <p className="dash-end__change" aria-hidden>
+        {f && !negative && (
+          <svg className="dash-end__spark" viewBox="0 0 56 18" focusable="false">
+            <line x1="4" y1="9" x2="52" y2={9 - slope} />
+            <circle cx="4" cy="9" r="3" className="dash-end__dot" />
+            <circle cx="52" cy={9 - slope} r="3" className="dash-end__dot dash-end__dot--open" />
+          </svg>
+        )}
+        <Icon name={icon} size={16} />
+        <span>{!f ? MONTH_END_NO_HISTORY : negative ? MONTH_END_NEGATIVE : monthEndChange(f)}</span>
+      </p>
+    </div>
+  )
+}
+
+/** The net worth's four totals as a ring (cartoes-geral.md §1, owner decision 2): the positive parts make the
+ *  ring, largest first; a negative balance is only in the legend and the table. The table toggle is in the card's
+ *  header (no room for the frame's bar), and the table takes the ring's place. */
+/** Where the net worth is (owner, 2026-12-18): a plain-SVG ring (it shows with the card) and its legend, which
+ *  carries the values (no table toggle: the owner took it out; the history is in «Ver evolução»). */
+function NetWorthRing({ nw }: { nw: NetWorth }) {
+  const shares = partShares(nw.parts)
+  const ring = nw.parts.filter((p) => p.value > 0)
+  const title = 'Onde está o património'
+  return (
+    <div className="dash-ring">
+      <div className="dash-ring__chart">
+        <Donut parts={ring.map((p) => ({ key: p.key, value: p.value, color: CHART.series[p.series] }))} className="dash-ring__donut" />
+      </div>
+      <ul className="dash-ring__legend" aria-label={title}>
+          {nw.parts.map((p) => {
+            const share = shares.get(p.key)
+            return (
+              <li key={p.key}>
+                <svg className="dash-ring__swatch" aria-hidden focusable="false">
+                  {share != null && <rect width="100%" height="100%" rx="2" fill={CHART.series[p.series]} />}
+                </svg>
+                <span className="dash-ring__name">{p.label}</span>
+                {share != null && <span className="dash-ring__value dash-y1">{fmt.eur(p.value)}</span>}
+                <span className="dash-ring__share">{share == null ? fmt.eurSigned(p.value) : fmt.pct(share)}</span>
+              </li>
+            )
+          })}
+      </ul>
+    </div>
+  )
+}
+
+/** Where the months come from (owner, 2026-12-18): a donut of the reserve by account type (the Disponível, each
+ *  type of savings and investment account), with the months of each in words beside it (never the colour alone).
+ *  The ring is drawn here (no Recharts on the overview's first paint); the legend is its data. */
+const RUNWAY_SERIES = [0, 2, 3, 4, 5, 1]
+function RunwayRing({ parts }: { parts: RunwayPart[] }) {
+  const color = (i: number) => CHART.series[RUNWAY_SERIES[i % RUNWAY_SERIES.length]]
+  return (
+    <div className="dash-runway">
+      <Donut parts={parts.map((p, i) => ({ key: p.key, value: p.value, color: color(i) }))} className="dash-runway__ring" />
+      <ul className="dash-runway__legend" aria-label="De onde vêm os meses">
+        {parts.map((p, i) => (
+          <li key={p.key}>
+            <svg className="dash-ring__swatch" aria-hidden focusable="false"><rect width="100%" height="100%" rx="2" fill={color(i)} /></svg>
+            <span className="dash-runway__name">{p.label}</span>
+            <span className="dash-runway__months">{monthsText(p.months)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** Autonomia's interval (cartoes-geral.md §4, owner decision 3): «entre X e Y meses», a decorative segment from X to
+ *  Y with a dot on the number; the same place with fewer than 6 months (the note) or no variation. */
+function RangeLine({ range, runway }: { range: { lo: number; hi: number } | null; runway: number }) {
+  const max = range ? Math.max(range.hi, runway, 1) * 1.15 : 1
+  const pct = (v: number) => `${(v / max) * 100}%`
+  const flat = range != null && range.lo === range.hi
+  return (
+    <div className="dash-range">
+      <p className="dash-range__text">
+        {!range ? <span className="dash-muted">{RANGE_FEW}</span>
+          : flat ? <span className="dash-muted">{RANGE_FLAT}</span>
+            : <>{rangeText(range.lo, range.hi)}<span className="dash-muted dash-y1">{RANGE_WHY}</span></>}
+      </p>
+      <svg className={`dash-range__chart${range && !flat ? '' : ' dash-range__chart--empty'}`} aria-hidden focusable="false">
+        <line className="dash-range__track" x1="0" x2="100%" y1="50%" y2="50%" />
+        {range && !flat && <line className="dash-range__seg" x1={pct(range.lo)} x2={pct(range.hi)} y1="50%" y2="50%" />}
+        {range && !flat && <circle className="dash-range__dot" cx={pct(runway)} cy="50%" r="4" />}
+      </svg>
+    </div>
+  )
+}
+
 /**
  * The month card's body, option B «Conta e comparação» (cartao-mes.md, owner decisions 2026-12-18):
- * - left, the sum: «Despesas regulares» and its number, «+ X € de extraordinárias» (with 0,00 € when there are
+ * - left, the sum: «Despesas regulares» and its number, «+ X € de despesas extraordinárias» (with 0,00 € when there are
  *   none), a rule, then «Total» and its number, the same size (the two count-ups of the card);
- * - right, a sunken box named «Regulares face ao mês habitual de X»: the state (word + icon), the bar of the
+ * - right, a sunken box named «Despesas regulares face ao previsto de X»: the state (word + icon), the bar of the
  *   regulars against the habitual month, and one explanation place, always the same height.
  * Nothing moves across states: the places are the same with and without extraordinary spending or history.
  */
@@ -221,7 +351,7 @@ function MonthBody({ pace, money, onCategory }: { pace: MonthPace; money: { anim
       <div className="dash-month__cmp">
         <p className="dash-month__cmp-title">{compareTitle(pace.habitual)}</p>
         <p className={`dash-state dash-state--${state ?? 'none'}`}>
-          <Icon name={state ? PACE_ICON[state] : 'info'} size={18} />{state ? PACE_TEXT[state] : NO_COMPARISON}
+          <Icon name={state ? PACE_ICON[state] : 'info'} size={18} />{state ? paceText(state, pace.diff) : NO_COMPARISON}
         </p>
         {pace.habitual != null
           ? (
@@ -230,17 +360,24 @@ function MonthBody({ pace, money, onCategory }: { pace: MonthPace; money: { anim
             </div>
           )
           : <div className="dash-pace dash-pace--empty" aria-hidden />}
-        <p className="dash-month__why" aria-hidden={why.kind === 'empty' || undefined}>
-          {why.kind === 'not-over' && MONTH_NOT_OVER}
-          {why.kind === 'no-history' && NO_HISTORY}
-          {why.kind === 'rise' && (
-            <>
-              Mais do que o habitual:{' '}
-              <button type="button" className="dash-link" onClick={() => onCategory(why.rise.key)}>{why.rise.category}</button>,{' '}
-              {fmt.eurSigned(why.rise.diff)}
-            </>
+        <div className="dash-month__why" aria-hidden={why.kind === 'empty' || undefined}>
+          {why.kind === 'no-history' && <p>{NO_HISTORY}</p>}
+          {why.kind === 'movers' && (
+            /* like the income rows: the category, its direction in word and icon, the gap (owner, 2026-12-18);
+               above first, then below, the furthest first; data-rank lets the lower rows yield on short screens */
+            <ul className="dash-movers" aria-label="Categorias mais afastadas do previsto">
+              {([['rises', why.rises], ['falls', why.falls]] as const).flatMap(([k, list]) => list.map((c, i) => (
+                <li key={c.key} className={`dash-movers__row dash-movers__row--${k}`} data-rank={i + 1}>
+                  <button type="button" className="dash-link dash-movers__name" onClick={() => onCategory(c.key)}>{c.category}</button>
+                  <span className="dash-movers__state">
+                    <Icon name={k === 'rises' ? 'arrowUp' : 'arrowDown'} size={16} />{k === 'rises' ? 'acima' : 'abaixo'}
+                  </span>
+                  <span className="dash-movers__diff">{fmt.eurSigned(c.diff)}</span>
+                </li>
+              )))}
+            </ul>
           )}
-        </p>
+        </div>
       </div>
     </div>
   )
@@ -274,6 +411,7 @@ function AvailablePanel({ t, onClose }: { t: Timeline; onClose: () => void }) {
   const shown = real.slice(-6).reverse()
   return (
     <SidePanel title="Disponível agora" description="Na conta principal, mês a mês. O mês atual vai até hoje." onClose={onClose}>
+      <p className="dash-foot dash-panel-note">{MONTH_END_HOW}</p>
       <table className="dash-table">
         <caption className="sr-only">Disponível nos últimos meses</caption>
         <thead><tr><th scope="col">Mês</th><th scope="col" className="num">Disponível</th><th scope="col" className="num">Variação</th></tr></thead>
