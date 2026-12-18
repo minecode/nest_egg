@@ -40,6 +40,7 @@ FULL_MONTHS = {"janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho
 _DATE_FULL = re.compile(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$")
 _DATE_ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _DATE_SHORT = re.compile(r"^(\d{1,2})[-/.](\d{1,2})$")
+_DAY_PREFIX = re.compile(r"^(\d{1,2})/(\d{1,2})(?:\s|$)")  # a «dd/mm» left in an item's text (outside its window)
 _AMOUNT = re.compile(r"^[-+]?(?:\d{1,3}(?:[ .,]\d{3})+|\d+)[.,]\d{2}[-+]?$|^[-+]?\d+[.,]\d{2}(?:€|EUR)?$")
 _SKIP_LINE = re.compile(r"saldo (inicial|anterior|final|disponivel|contabilistico)|total (dos )?movimentos|^a transportar|^transporte")
 
@@ -657,6 +658,12 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
             same_day = bool(c.get("date")) and c["date"][5:] == t["date"][5:]
             if c.get("date") and not same_day:
                 continue  # the item already belongs to a movement of another day
+            if not c.get("date"):
+                # a «dd/mm» outside the item's window stays in its text (not read as a date): it still names a
+                # day, so it never pairs with a movement of another day (as before #189)
+                m = _DAY_PREFIX.match(str(c.get("description") if "description" in c else c.get("note") or "").strip())
+                if m and (int(m[1]), int(m[2])) != (d.day, d.month):
+                    continue
             base = (0 if same_day else 1) + dist * 2
             fit = 0 if not fits or (c.get("section"), c.get("category")) in fits else 0.5
             pairs.append((base + fit, base, ti, ci))

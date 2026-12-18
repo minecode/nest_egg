@@ -30,9 +30,11 @@ export function splitByDate<T extends { date?: string | null }>(items: T[], orde
 export function lastExpenseDate(detail: ExpensesDetail | undefined, year: number, month: number, todayIso: string): string | null {
   if (!detail || detail.year !== year) return null
   let last: string | null = null
+  // only days of this month: the column may hold a date of the month next door (±1, e.g. 31 Dec in January)
+  const ym = `${year}-${String(month).padStart(2, '0')}`
   for (const r of detail.rows) {
     for (const i of r.months[String(month)]?.items ?? []) {
-      if (i.date && i.date <= todayIso && (!last || i.date > last)) last = i.date
+      if (i.date && i.date.startsWith(ym) && i.date <= todayIso && (!last || i.date > last)) last = i.date
     }
   }
   return last

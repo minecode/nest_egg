@@ -35,6 +35,14 @@ describe('item dates (#189)', () => {
     expect(lastExpenseDate(d, 2027, 12, '2027-12-31')).toBeNull()  // another year's data
     expect(lastExpenseDate(undefined, 2026, 12, '2026-12-31')).toBeNull()
   })
+  it('1 January: a 31 December date kept in January\'s column is not «Despesas até 31 dez» (#189 review)', () => {
+    const jan = (dates: (string | null)[]) => ({ year: 2027, rows: [
+      { section: 'regular', group: 'Casa', category: 'Mercado', total: 0,
+        months: { 1: { amount: dates.length, items: dates.map((date) => ({ expr: '1', amount: 1, note: null, date })) } } },
+    ] }) as unknown as ExpensesDetail
+    expect(lastExpenseDate(jan(['2026-12-31', null]), 2027, 1, '2027-01-01')).toBeNull()
+    expect(lastExpenseDate(jan(['2026-12-31', '2027-01-01']), 2027, 1, '2027-01-01')).toBe('2027-01-01')
+  })
   it('the move warning only when the engine took the date away', () => {
     expect(dateClearedNote({ date_cleared: true })).toBe(' · A data foi retirada porque não é do mês novo.')
     expect(dateClearedNote({})).toBe('')
