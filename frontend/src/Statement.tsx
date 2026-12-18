@@ -248,6 +248,7 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
     mutationFn: () => api.statementNotes(ws, toNote.map((t) => ({
       year: t.match!.year, month: t.match!.month, section: (t.match!.section ?? 'regular') as 'regular' | 'temporaria',
       category: t.match!.category!, index: t.match!.index!, expected: t.match!.amount, note: notes[t.id].note.trim(),
+      date: t.date,  // the movement's day goes apart from the description (#189)
     }))),
     onSuccess: async (r) => {
       await qc.invalidateQueries({ queryKey: qk.ws(ws) })
@@ -261,11 +262,11 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
     mutationFn: () => api.statementIncome(ws, {
       add: incomeSel.filter((t) => t.status === 'receita').map((t) => {
         const c = incomes[t.id]
-        return { year: t.year, month: c.month, amount: t.amount, note: c.note.trim() || undefined, category: c.cat || undefined, merchant: t.merchant }
+        return { year: t.year, month: c.month, amount: t.amount, note: c.note.trim() || undefined, category: c.cat || undefined, merchant: t.merchant, date: t.date }
       }),
       notes: incomeSel.filter((t) => t.status === 'receita_registada' && t.match?.index != null).map((t) => {
         const c = incomes[t.id]
-        return { year: t.match!.year, month: t.match!.month, index: t.match!.index!, expected: t.match!.amount, note: c.note.trim(), category: c.cat, merchant: t.merchant }
+        return { year: t.match!.year, month: t.match!.month, index: t.match!.index!, expected: t.match!.amount, note: c.note.trim(), category: c.cat, merchant: t.merchant, date: t.date }
       }),
     }),
     onSuccess: async (r) => {
@@ -554,7 +555,7 @@ function IncomeMoves({ ws, res, cats, onDone }: { ws: string; res: StatementResu
     mutationFn: () => api.statementToIncome(ws, pick.map((t) => ({
       year: t.match!.year, month: t.match!.month, section: t.match!.section ?? 'regular', category: t.match!.category!,
       index: t.match!.index!, expected: t.match!.amount, note: sel[t.id].note.trim() || undefined,
-      income_category: sel[t.id].cat || undefined, merchant: t.merchant,
+      income_category: sel[t.id].cat || undefined, merchant: t.merchant, date: t.date,
     }))),
     onSuccess: async (r) => {
       await qc.invalidateQueries({ queryKey: qk.ws(ws) })

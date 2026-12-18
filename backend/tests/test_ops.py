@@ -93,10 +93,10 @@ def test_edit_move_and_delete_expense_item(book):
     ops.add_expense(book, year=2026, month=11, category="Supermercados", amount=12.34, note="Lidl")
     items = _cell_items(book, "Supermercados", 11)
     i = len(items) - 1
-    assert items[i] == {"expr": "12.34", "amount": 12.34, "note": "Lidl"}
+    assert items[i] == {"expr": "12.34", "amount": 12.34, "note": "Lidl", "date": None}
     ops.edit_expense_item(book, year=2026, month=11, section="regular", category="Supermercados",
                           index=i, expected=12.34, amount=13, note="Lidl (corrigido)")
-    assert _cell_items(book, "Supermercados", 11)[i] == {"expr": "13", "amount": 13, "note": "Lidl (corrigido)"}
+    assert _cell_items(book, "Supermercados", 11)[i] == {"expr": "13", "amount": 13, "note": "Lidl (corrigido)", "date": None}
     with pytest.raises(ops.OpError, match="mudou") as err:  # stale screen
         ops.edit_expense_item(book, year=2026, month=11, section="regular", category="Supermercados",
                               index=i, expected=12.34, delete=True)

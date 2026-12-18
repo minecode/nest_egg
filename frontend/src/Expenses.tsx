@@ -1,13 +1,15 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
-import { api, fmt, MONTH_SHORT, type ExpensesDetail, type WriteResult } from './api'
+import { api, fmt, MONTH_SHORT, type ExpenseItem, type ExpensesDetail, type WriteResult } from './api'
+import { ItemDateInput } from './ItemDateInput'
+import { dateClearedNote, dayMonth, inMonth, splitByDate } from './itemDates'
 import { qk } from './queryKeys'
 import { useConfirm } from './primitives/confirmContext'
 import { ErrorText } from './ui'
 
 type Section = 'regular' | 'temporaria'
 type Sel = { cat: string; section: Section; month: number }
-type Item = { expr: string; amount: number; note: string | null }
+type Item = ExpenseItem
 
 function num(text: string): number | null {
   if (!text.trim()) return null
@@ -139,16 +141,15 @@ function CellPanel({ ws, d, sel, group, amount, items, onDone, onClose }: {
         </div>
         <button className="icon" onClick={onClose} aria-label="Fechar detalhe">✕</button>
       </div>
-      {items && items.length > 0 && (
-        <ul className="item-list">
-          {items.map((it, i) => (
-            <li key={`${i}-${it.expr}-${it.note}`} className={it.amount < 0 ? 'refund' : ''}>
+      {items && items.length > 0 && <ItemList items={items} render={(it, i) => (
+            <li key={`${i}-${it.expr}-${it.note}-${it.date}`} className={it.amount < 0 ? 'refund' : ''}>
               {editing === i ? (
                 <ItemEditor ws={ws} d={d} sel={sel} index={i} item={it} onCancel={() => setEditing(null)} onSaved={finish} />
               ) : copying === i ? (
                 <CopyItem ws={ws} d={d} sel={sel} item={it} onCancel={() => setCopying(null)} onSaved={finish} />
               ) : (
                 <>
+                  {it.date && <span className="item-date">{dayMonth(it.date)}</span>}
                   <span className="amt">{fmt.eur(it.amount)}</span>
                   {/[-+*/]/.test(it.expr.slice(1)) && <code className="expr">{it.expr}</code>}
                   <span className="note">{it.note ?? <span className="no-note"><i className="unnamed-dot" aria-hidden /> sem nota — usa Editar para juntar a referência</span>}</span>
@@ -167,9 +168,7 @@ function CellPanel({ ws, d, sel, group, amount, items, onDone, onClose }: {
                 </>
               )}
             </li>
-          ))}
-        </ul>
-      )}
+          )} />}
       <ErrorText error={del.error} />
       {items != null && (adding
         ? <QuickAdd ws={ws} d={d} sel={sel} onSaved={finish} onCancel={items.length ? () => setAdding(false) : undefined} />
@@ -185,6 +184,10 @@ function ItemEditor({ ws, d, sel, index, item, onCancel, onSaved }: {
   const [amount, setAmount] = useState(String(item.amount).replace('.', ','))
   const [note, setNote] = useState(item.note ?? '')
   const [month, setMonth] = useState(sel.month)
+  // the date goes with the request only when changed here: untouched, the engine keeps it, or takes it
+  // away when the item moves to a month whose window does not hold it (owner decision 3, ADR-0006)
+  const [date, setDate] = useState<string | null>(null)
+  const shownDate = date ?? item.date ?? ''
   const [target, setTarget] = useState(`${sel.section}|${sel.cat}`)
   const [toSection, toCategory] = target.split('|') as [Section, string]
   const moving = month !== sel.month || target !== `${sel.section}|${sel.cat}`
@@ -192,17 +195,20 @@ function ItemEditor({ ws, d, sel, index, item, onCancel, onSaved }: {
     mutationFn: () => api.editExpenseItem(ws, {
       year: d.year, month: sel.month, section: sel.section, category: sel.cat, index, expected: item.amount,
       amount: num(amount) ?? undefined, note,
+      ...(date != null ? { date: date || null } : {}),
       ...(moving ? { to_month: month, to_category: toCategory, to_section: toSection } : {}),
     }),
-    onSuccess: (r) => onSaved(moving
+    onSuccess: (r) => onSaved((moving
       ? `Movido para ${toCategory} · ${MONTH_SHORT[month - 1]} ${d.year}`
-      : `Atualizado em ${sel.cat} · ${MONTH_SHORT[sel.month - 1]}`, r),
+      : `Atualizado em ${sel.cat} · ${MONTH_SHORT[sel.month - 1]}`) + dateClearedNote(r), r),
   })
   return (
-    <form className="item-edit" onSubmit={(e) => { e.preventDefault(); m.mutate() }}>
+    // noValidate: an untouched date may sit outside the new month's bounds; the engine decides (and says so)
+    <form className="item-edit" noValidate onSubmit={(e) => { e.preventDefault(); m.mutate() }}>
       <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Valor" autoFocus />
       <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nota" aria-label="Nota" />
-      <select value={month} onChange={(e) => setMonth(Number(e.target.value))} aria-label="Mês">
+      <ItemDateInput year={d.year} month={month} value={shownDate} onChange={setDate} label="Data (opcional)" />
+      <select value={month} onChange={(e) => { setMonth(Number(e.target.value)); if (date && !inMonth(date, d.year, Number(e.target.value))) setDate(null) }} aria-label="Mês">
         {MONTH_SHORT.map((l, i) => <option key={l} value={i + 1}>{l}</option>)}
       </select>
       <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Categoria">
@@ -259,17 +265,34 @@ function QuickAdd({ ws, d, sel, onSaved, onCancel }: {
 }) {
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
+  const [date, setDate] = useState('')  // always empty to start with (owner decision 4, ADR-0006)
   const m = useMutation({
-    mutationFn: () => api.addExpense(ws, { year: d.year, month: sel.month, category: sel.cat, section: sel.section, amount: num(amount)!, note: note || undefined }),
-    onSuccess: (r) => { onSaved(`Adicionado ${fmt.eur(num(amount))} a ${sel.cat} · ${MONTH_SHORT[sel.month - 1]} ${d.year}`, r); setAmount(''); setNote('') },
+    mutationFn: () => api.addExpense(ws, { year: d.year, month: sel.month, category: sel.cat, section: sel.section, amount: num(amount)!, note: note || undefined, date: date || undefined }),
+    onSuccess: (r) => { onSaved(`Adicionado ${fmt.eur(num(amount))} a ${sel.cat} · ${MONTH_SHORT[sel.month - 1]} ${d.year}`, r); setAmount(''); setNote(''); setDate('') },
   })
   return (
     <form className="item-edit add" onSubmit={(e) => { e.preventDefault(); m.mutate() }}>
       <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Valor (€)" aria-label="Valor" autoFocus />
       <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nota (opcional)" aria-label="Nota" />
+      <ItemDateInput year={d.year} month={sel.month} value={date} onChange={setDate} label="Data (opcional)" />
       <button type="submit" className="primary" disabled={!num(amount) || m.isPending}>Adicionar</button>
       {onCancel && <button type="button" onClick={onCancel}>Cancelar</button>}
       <ErrorText error={m.error} />
     </form>
+  )
+}
+
+/** The items of a cell: the dated ones by day, then the undated ones apart, in the sheet's order (#189).
+ *  `render` gets each item with its index in the sheet (the one edits and deletes use). */
+export function ItemList({ items, render }: { items: Item[]; render: (it: Item, index: number) => ReactNode }) {
+  const { dated, undated } = splitByDate(items.map((it, index) => ({ it, index, date: it.date })))
+  return (
+    <>
+      {dated.length > 0 && <ul className="item-list">{dated.map((x) => render(x.it, x.index))}</ul>}
+      {undated.length > 0 && <>
+        {dated.length > 0 && <h3 className="item-list-head">Sem data</h3>}
+        <ul className="item-list">{undated.map((x) => render(x.it, x.index))}</ul>
+      </>}
+    </>
   )
 }

@@ -182,7 +182,10 @@ export type Goal = {
   tracking: GoalTracking | null
 }
 
-export type ExpenseCell = { amount: number; items: { expr: string; amount: number; note: string | null }[] | null }
+/** One item of an expense cell. `date` (ISO or null) is read from the «dd/mm» at the start of the note in the
+ *  sheet, and `note` comes without it (#189, ADR-0006). */
+export type ExpenseItem = { expr: string; amount: number; note: string | null; date?: string | null }
+export type ExpenseCell = { amount: number; items: ExpenseItem[] | null }
 export type ExpensesDetail = {
   year: number
   tab: string
@@ -199,17 +202,19 @@ export type ExpenseItemEdit = {
   year: number; month: number; section: 'regular' | 'temporaria'; category: string; index: number; expected: number
   delete?: boolean; amount?: number; note?: string
   to_year?: number; to_month?: number; to_category?: string; to_section?: 'regular' | 'temporaria'
+  /** absent: the item keeps its date (a move to a month outside its window clears it: `date_cleared`); null: no date */
+  date?: string | null
 }
-export type ExpenseIn = { year: number; month: number; category: string; amount: number; section: 'regular' | 'temporaria'; note?: string; new_category?: boolean }
+export type ExpenseIn = { year: number; month: number; category: string; amount: number; section: 'regular' | 'temporaria'; note?: string; new_category?: boolean; date?: string | null }
 
 export type StatementStatus = 'registada' | 'em_falta' | 'receita' | 'receita_registada' | 'sem_separador'
   | 'dividida' | 'com_devolucao' | 'devolucao' | 'devolucao_registada' | 'valor_diferente'
-export type StatementItem = { year: number; month: number; section: 'regular' | 'temporaria'; category: string; index: number; amount: number; note?: string | null }
+export type StatementItem = { year: number; month: number; section: 'regular' | 'temporaria'; category: string; index: number; amount: number; note?: string | null; date?: string | null }
 export type StatementTx = {
   id: number; date: string; description: string; amount: number; balance: number | null; sign_source: string
   year: number; month: number; status: StatementStatus; merchant: string
   confidence?: 'alta' | 'media' | 'baixa'
-  match?: { year: number; month: number; section?: string; category?: string | null; index?: number; amount: number; note?: string | null; kind?: string; who?: string | null; description?: string | null }
+  match?: { year: number; month: number; section?: string; category?: string | null; index?: number; amount: number; note?: string | null; kind?: string; who?: string | null; description?: string | null; date?: string | null }
   income_suggestion?: string | null
   /** a credit registered as a negative expense that looks like income: suggest moving it */
   income_move?: { income_category: string | null; note: string }
@@ -245,6 +250,8 @@ export type StatementResult = {
 export type OtherIncomeItem = {
   year: number; month: number; is_future: boolean; index: number; expr: string; amount: number
   note: string | null; category: string | null; description: string | null
+  /** read from the «dd/mm» after the category in the sheet (#189); `description` comes without it */
+  date?: string | null
 }
 export type IncomeHistory = {
   today: string; people: string[]; categories: string[]
@@ -271,6 +278,8 @@ export type IrsRecalcItem = { year: number; month: number; person_index: number;
 export type IrsCheck = { first_official: string; months: IrsCheckMonth[] }
 export type StatementNote = {
   year: number; month: number; section: 'regular' | 'temporaria'; category: string; index: number; expected: number; note: string
+  /** the movement's day; absent keeps the item's date */
+  date?: string
 }
 export type StatementLine = {
   date: string; description: string; amount: number; year: number; month: number
@@ -359,7 +368,7 @@ async function download(path: string, opts?: RequestOptions): Promise<EngineFile
   return file
 }
 
-export type WriteResult = { recalculated: number; backup: string; [k: string]: unknown }
+export type WriteResult = { recalculated: number; backup: string; date_cleared?: boolean; warnings?: string[]; [k: string]: unknown }
 
 export const api = {
   workspaces: (opts?: RequestOptions) => get<{ workspaces: Workspace[] }>('/api/workspaces', opts),
@@ -404,7 +413,7 @@ export const api = {
   markFuturePending: (ws: string) => send<WriteResult & { changed: number }>('POST', `/api/w/${ws}/income/future-pending`),
   setReceived: (ws: string, body: { year: number; month: number; person_index: number; recebido: boolean }) =>
     send<WriteResult>('POST', `/api/w/${ws}/income/received`, body),
-  addOtherIncome: (ws: string, body: { year: number; month: number; amount: number; note?: string; category?: string }) =>
+  addOtherIncome: (ws: string, body: { year: number; month: number; amount: number; note?: string; category?: string; date?: string | null }) =>
     send<WriteResult>('POST', `/api/w/${ws}/income/other`, body),
   irsSituation: (ws: string, opts?: RequestOptions) => get<{ entries: IrsSituation[]; labels: Record<Situacao, string>; people: string[] }>(`/api/w/${ws}/irs/situation`, opts),
   setIrsSituation: (ws: string, entries: IrsSituation[]) => send<WriteResult>('PUT', `/api/w/${ws}/irs/situation`, { entries }),
@@ -413,13 +422,13 @@ export const api = {
   irsRecalc: (ws: string, items: IrsRecalcItem[], mode: 'acerto' | 'tabela' = 'acerto') =>
     send<WriteResult & { recalculated_months: { year: number; month: number; person: string; tabela: number; acerto: number; retencao: number }[] }>('POST', `/api/w/${ws}/irs/recalc`, { items, mode }),
   incomeHistory: (ws: string, opts?: RequestOptions) => get<IncomeHistory>(`/api/w/${ws}/income-history`, opts),
-  editOtherIncome: (ws: string, body: { year: number; month: number; index: number; expected: number; delete?: boolean; amount?: number; note?: string; category?: string; to_year?: number; to_month?: number }) =>
+  editOtherIncome: (ws: string, body: { year: number; month: number; index: number; expected: number; delete?: boolean; amount?: number; note?: string; category?: string; to_year?: number; to_month?: number; date?: string | null }) =>
     send<WriteResult>('POST', `/api/w/${ws}/income/other/item`, body),
   statementIncome: (ws: string, body: {
-    add: { year: number; month: number; amount: number; note?: string; category?: string; merchant?: string }[]
-    notes: { year: number; month: number; index: number; expected: number; note?: string; category?: string; merchant?: string }[]
+    add: { year: number; month: number; amount: number; note?: string; category?: string; merchant?: string; date?: string }[]
+    notes: { year: number; month: number; index: number; expected: number; note?: string; category?: string; merchant?: string; date?: string }[]
   }) => send<WriteResult & { added?: unknown[]; updated?: number; skipped?: unknown[] }>('POST', `/api/w/${ws}/statement/income`, body),
-  statementToIncome: (ws: string, items: { year: number; month: number; section: string; category: string; index: number; expected: number; note?: string; income_category?: string; merchant?: string }[]) =>
+  statementToIncome: (ws: string, items: { year: number; month: number; section: string; category: string; index: number; expected: number; note?: string; income_category?: string; merchant?: string; date?: string }[]) =>
     send<WriteResult & { moved: unknown[] }>('POST', `/api/w/${ws}/statement/to-income`, { items }),
   setEvent: (ws: string, body: { year: number; month: number; text: string }) => send<WriteResult>('POST', `/api/w/${ws}/events`, body),
   addGoal: (ws: string, body: { name: string; value: number; when: string; metric: GoalMetric; note?: string }) =>

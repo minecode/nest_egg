@@ -7,6 +7,8 @@ import { IncomeYearsChart } from './charts'
 import { IrsCheckCard, IrsSituationCard } from './IrsSituation'
 import { useConfirm } from './primitives/confirmContext'
 import { ErrorText } from './ui'
+import { ItemDateInput } from './ItemDateInput'
+import { dateClearedNote, dayMonth, inMonth, splitByDate } from './itemDates'
 
 const UNCAT = 'Sem categoria'
 const NO_DESC = '__sem_descricao__'
@@ -91,14 +93,15 @@ function OtherByCategory({ h }: { h: IncomeHistory }) {
   )
 }
 
-type Draft = { amount: string; category: string; note: string; month: number }
+/** `date` null: untouched (an edit keeps the item's date; the engine takes it away on a move out of its window) */
+type Draft = { amount: string; category: string; note: string; month: number; date: string | null }
 
 function OtherIncomeYear({ ws, h, year, onDone, initialFilter = '' }: { ws: string; h: IncomeHistory; year: number; onDone: (msg: string) => void; initialFilter?: string }) {
   const qc = useQueryClient()
   const ask = useConfirm()
   const items = h.items.filter((i) => i.year === year)
   const [editing, setEditing] = useState<string | null>(null)  // `${month}-${index}` or `new-${month}`
-  const [draft, setDraft] = useState<Draft>({ amount: '', category: '', note: '', month: 1 })
+  const [draft, setDraft] = useState<Draft>({ amount: '', category: '', note: '', month: 1, date: '' })
   const [catFilter, setCatFilter] = useState<string>(initialFilter)
   const done = async (msg: string) => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); setEditing(null); onDone(msg) }
   const save = useMutation({
@@ -107,10 +110,11 @@ function OtherIncomeYear({ ws, h, year, onDone, initialFilter = '' }: { ws: stri
       if (amount == null || amount === 0) throw new Error('Indica um valor diferente de 0')
       return it
         ? api.editOtherIncome(ws, { year, month: it.month, index: it.index, expected: it.amount, amount, note: draft.note, category: draft.category,
+          ...(draft.date != null ? { date: draft.date || null } : {}),
           ...(draft.month !== it.month ? { to_year: year, to_month: draft.month } : {}) })
-        : api.addOtherIncome(ws, { year, month: draft.month, amount, note: draft.note || undefined, category: draft.category || undefined })
+        : api.addOtherIncome(ws, { year, month: draft.month, amount, note: draft.note || undefined, category: draft.category || undefined, date: draft.date || undefined })
     },
-    onSuccess: (_r, it) => done(it ? 'Receita atualizada' : `Receita de ${draft.amount} € adicionada (${MONTH_SHORT[draft.month - 1]} ${year})`),
+    onSuccess: (r, it) => done((it ? 'Receita atualizada' : `Receita de ${draft.amount} € adicionada (${MONTH_SHORT[draft.month - 1]} ${year})`) + dateClearedNote(r)),
   })
   const del = useMutation({
     mutationFn: (it: OtherIncomeItem) => api.editOtherIncome(ws, { year, month: it.month, index: it.index, expected: it.amount, delete: true }),
@@ -128,8 +132,12 @@ function OtherIncomeYear({ ws, h, year, onDone, initialFilter = '' }: { ws: stri
           <option value="">— sem categoria —</option>
           {cats.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
-        <input value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} placeholder="descrição (ex.: 03/06 MB WAY de João)" aria-label="Descrição" maxLength={120} />
-        <select value={draft.month} onChange={(e) => setDraft({ ...draft, month: Number(e.target.value) })} aria-label="Mês">
+        <input value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} placeholder="descrição (ex.: MB WAY de João)" aria-label="Descrição" maxLength={120} />
+        <ItemDateInput year={year} month={draft.month} value={draft.date ?? it?.date ?? ''} onChange={(v) => setDraft({ ...draft, date: v })} label="Data (opcional)" />
+        <select value={draft.month} onChange={(e) => {
+          const month = Number(e.target.value)
+          setDraft({ ...draft, month, date: draft.date && !inMonth(draft.date, year, month) ? (it ? null : '') : draft.date })
+        }} aria-label="Mês">
           {MONTH_SHORT.map((l, i) => <option key={l} value={i + 1}>{l}</option>)}
         </select>
         <button type="button" onClick={() => setEditing(null)}>Cancelar</button>
@@ -152,7 +160,7 @@ function OtherIncomeYear({ ws, h, year, onDone, initialFilter = '' }: { ws: stri
             {[...cats, UNCAT].map((c) => <option key={c} value={c}>{c}</option>)}
             <option value={NO_DESC}>Sem descrição</option>
           </select>
-          <button className="primary" onClick={() => open('new', { amount: '', category: '', note: '', month: Math.min(12, new Date(h.today).getFullYear() === year ? new Date(h.today).getMonth() + 1 : 1) })}>+ Outra receita</button>
+          <button className="primary" onClick={() => open('new', { amount: '', category: '', note: '', date: '', month: Math.min(12, new Date(h.today).getFullYear() === year ? new Date(h.today).getMonth() + 1 : 1) })}>+ Outra receita</button>
         </div>
       </div>
       <ErrorText error={del.error} />
@@ -163,7 +171,9 @@ function OtherIncomeYear({ ws, h, year, onDone, initialFilter = '' }: { ws: stri
             {editing === 'new' && editor(null)}
             {MONTH_SHORT.map((label, mi) => {
               const month = mi + 1
-              const list = shownItems.filter((i) => i.month === month)
+              // #189: by day, the undated ones after them
+              const { dated, undated } = splitByDate(shownItems.filter((i) => i.month === month))
+              const list = [...dated, ...undated]
               if (!list.length) return null
               const total = list.reduce((a, i) => a + i.amount, 0)
               return (
@@ -178,9 +188,9 @@ function OtherIncomeYear({ ws, h, year, onDone, initialFilter = '' }: { ws: stri
                           <td>{it.category
                             ? <span className="badge">{it.category}</span>
                             : <span className="muted">—</span>}</td>
-                          <td>{it.description ?? <span className="muted">—</span>}</td>
+                          <td>{it.date && <span className="muted num">{dayMonth(it.date)} </span>}{it.description ?? (it.date ? null : <span className="muted">—</span>)}</td>
                           <td className="nowrap">
-                            <button className="link" onClick={() => open(key, { amount: String(it.amount).replace('.', ','), category: it.category ?? '', note: it.description ?? '', month })}>Editar</button>{' '}
+                            <button className="link" onClick={() => open(key, { amount: String(it.amount).replace('.', ','), category: it.category ?? '', note: it.description ?? '', month, date: null })}>Editar</button>{' '}
                             <button className="link danger" disabled={del.isPending} onClick={async () => {
                               if (await ask({ title: 'Apagar esta receita?', body: `${fmt.eur(it.amount)} em ${label}.`, confirmLabel: 'Apagar receita', tone: 'danger' })) del.mutate(it)
                             }}>Apagar</button>

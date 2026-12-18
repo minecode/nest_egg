@@ -84,7 +84,8 @@ def test_statement_import_flow(client):
     assert again["transactions"][1]["confidence"] == "alta"  # the note carries dd/mm
     detail = client.get(f"/api/w/{ws['id']}/expenses/2026").json()
     sup = next(x for x in detail["rows"] if x["category"] == "Supermercados")
-    assert sup["months"]["12"]["items"][-1]["note"] == "02/12 COMPRA LIDL LISBOA"
+    # ADR-0006: the date is read apart from the note ("02/12 COMPRA LIDL LISBOA" in the sheet)
+    assert {k: sup["months"]["12"]["items"][-1][k] for k in ("note", "date")} == {"note": "COMPRA LIDL LISBOA", "date": "2026-12-02"}
     assert client.post(f"/api/w/{ws['id']}/statement", data=dec, files={"file": ("e.pdf", b"nope", "application/pdf")}).status_code == 400
 
 
@@ -113,7 +114,7 @@ def test_statement_period_is_the_users(client):
         "month": t["month"], "category": "Supermercados"}]})
     assert r.status_code == 200, r.text
     sup = next(x for x in client.get(f"/api/w/{wid}/expenses/2026").json()["rows"] if x["category"] == "Supermercados")
-    assert sup["months"]["12"]["items"][-1]["note"] == "02/12 COMPRA LIVRARIA"
+    assert {k: sup["months"]["12"]["items"][-1][k] for k in ("note", "date")} == {"note": "COMPRA LIVRARIA", "date": "2026-12-02"}
 
     yearly = client.post(f"/api/w/{wid}/statement", data={"year": "2026", "month": ""}, files=pdf).json()
     assert yearly["assigned_period"] == {"year": 2026, "month": None} and yearly["excluded"] == []
@@ -138,11 +139,12 @@ def test_statement_adds_descriptions_to_registered_expenses(client):
     pdf = _pdf(rows, PT_HEADER)
     dec = {"year": "2026", "month": "12"}
     t = client.post(f"/api/w/{wid}/statement", data=dec, files={"file": ("e.pdf", pdf, "application/pdf")}).json()["transactions"][0]
-    assert t["status"] == "registada" and t["note_suggestion"] == "01/12 LIDL LISBOA"
+    # the suggestion is the description; the movement's day goes apart as "date" (ADR-0006)
+    assert t["status"] == "registada" and t["note_suggestion"] == "LIDL LISBOA"
     m = t["match"]
     before = _totals(client, wid)
     item = {"year": m["year"], "month": m["month"], "section": m["section"], "category": m["category"],
-            "index": m["index"], "expected": m["amount"], "note": t["note_suggestion"]}
+            "index": m["index"], "expected": m["amount"], "note": t["note_suggestion"], "date": t["date"]}
     r = client.post(f"/api/w/{wid}/statement/notes", json={"items": [item]})
     assert r.status_code == 200 and r.json()["updated"] == 1, r.text
     assert _totals(client, wid) == before  # a note never changes a value
@@ -701,3 +703,38 @@ def test_worker_entry_point_round_trips_json_files_and_crashes(tmp_path, monkeyp
     crash = worker_api.handle("GET", f"/api/w/{wid}/goals")
     assert crash["status"] == 500 and json.loads(crash["body"])["code"] == "engine_crash"
     assert "1234,56" not in capsys.readouterr().err
+
+
+def test_item_dates_through_the_api(client):
+    """#189: items carry `date` apart from `note`; an edit without "date" keeps it, null clears it;
+    a move outside the date's window clears it and says so."""
+    wid = _ws(client, "Datas")
+    sup = lambda m: next(x for x in client.get(f"/api/w/{wid}/expenses/2026").json()["rows"]  # noqa: E731
+                         if x["category"] == "Supermercados")["months"][str(m)]["items"]
+    r = client.post(f"/api/w/{wid}/expenses", json={"year": 2026, "month": 11, "category": "Supermercados",
+                                                     "amount": 3.2, "note": "Pão", "date": "2026-11-14"})
+    assert r.status_code == 200, r.text
+    i = len(sup(11)) - 1
+    assert {k: sup(11)[i][k] for k in ("note", "date")} == {"note": "Pão", "date": "2026-11-14"}
+    edit = {"year": 2026, "month": 11, "section": "regular", "category": "Supermercados", "index": i, "expected": 3.2}
+    assert client.post(f"/api/w/{wid}/expenses/item", json=edit | {"note": "Pão de forma"}).status_code == 200
+    assert sup(11)[i]["date"] == "2026-11-14"
+    assert client.post(f"/api/w/{wid}/expenses/item", json=edit | {"date": None}).status_code == 200
+    assert sup(11)[i]["date"] is None
+    assert client.post(f"/api/w/{wid}/expenses/item", json=edit | {"date": "2026-11-15"}).status_code == 200
+    bad = client.post(f"/api/w/{wid}/expenses/item", json=edit | {"date": "2026-01-15"})
+    assert bad.status_code == 400 and bad.json()["code"] == "validation"
+    moved = client.post(f"/api/w/{wid}/expenses/item", json=edit | {"to_month": 2})
+    assert moved.status_code == 200 and moved.json()["date_cleared"] is True and moved.json()["warnings"] == ["date_cleared"]
+    assert sup(2)[-1]["date"] is None and sup(2)[-1]["note"] == "Pão de forma"
+
+    r = client.post(f"/api/w/{wid}/income/other", json={"year": 2026, "month": 11, "amount": 15, "note": "MB WAY",
+                                                         "category": "Reembolsos", "date": "2026-11-02"})
+    assert r.status_code == 200, r.text
+    month = next(h for h in client.get(f"/api/w/{wid}/income/2026").json()["household"] if h["month"] == 11)
+    it = month["items"][-1]
+    assert {k: it[k] for k in ("category", "description", "date")} == {"category": "Reembolsos", "description": "MB WAY", "date": "2026-11-02"}
+    oi = {"year": 2026, "month": 11, "index": it["index"], "expected": 15}
+    assert client.post(f"/api/w/{wid}/income/other/item", json=oi | {"note": "MB WAY Ana"}).status_code == 200
+    month = next(h for h in client.get(f"/api/w/{wid}/income/2026").json()["household"] if h["month"] == 11)
+    assert month["items"][-1]["date"] == "2026-11-02"

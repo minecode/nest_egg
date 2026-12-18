@@ -11,6 +11,7 @@ import ast
 import operator
 import re
 import unicodedata
+from datetime import date
 
 MONTHS_PT = [
     "janeiro", "fevereiro", "março", "abril", "maio", "junho",
@@ -254,6 +255,61 @@ def split_net_extras(formula) -> tuple[str, list[dict]] | None:
 
 
 _INCOME_CAT = re.compile(r"^\s*\[([^\]]+)\]\s*(.*)$", re.S)
+_ITEM_DATE = re.compile(r"^(\d{1,2})/(\d{1,2})(?=\s|$)\s*(.*)$", re.S)
+
+
+def item_date(day: int, month: int, sheet_year: int, column_month: int) -> date | None:
+    """The date of a «dd/mm» written in the item of a month column: the sheet's year, or the
+    year next to it when the date crosses the turn of the year (a December date in a January
+    column is of the previous year; a January date in a December column, of the next one).
+    None when the day does not exist or the date is more than one month away from the column."""
+    for year in (sheet_year - 1, sheet_year, sheet_year + 1):
+        if abs((year * 12 + month) - (sheet_year * 12 + column_month)) <= 1:
+            try:
+                return date(year, month, day)
+            except ValueError:
+                return None
+    return None
+
+
+def date_in_window(value: date, sheet_year: int, column_month: int) -> bool:
+    """Can an item of this month column carry this date (the column's month ± 1)?"""
+    return item_date(value.day, value.month, sheet_year, column_month) == value
+
+
+def split_item_note(note: str | None, sheet_year: int, column_month: int, *,
+                    with_category: bool = False) -> tuple[str | None, date | None, str | None]:
+    """The parts of an item's note (ADR-0006): «dd/mm descrição» for an expense,
+    «[Categoria] dd/mm descrição» for an «Outras receitas» item (`with_category`).
+
+    '05/12 Pingo Doce' (Despesas 26, December) -> (None, date(2026, 12, 5), 'Pingo Doce')
+    '[Reembolsos] 30/12 MB WAY' (Receitas 27, January) -> ('Reembolsos', date(2026, 12, 30), 'MB WAY')
+    A «dd/mm» that is no date of this column (impossible day, months away) stays in the
+    description, without error."""
+    if not note:
+        return None, None, None
+    category, rest = None, note
+    if with_category:
+        m = _INCOME_CAT.match(note)
+        if m:
+            category, rest = m.group(1).strip() or None, m.group(2)
+    rest = rest.strip()
+    m = _ITEM_DATE.match(rest)
+    if m:
+        found = item_date(int(m.group(1)), int(m.group(2)), sheet_year, column_month)
+        if found is not None:
+            return category, found, m.group(3).strip() or None
+    return category, None, rest or None
+
+
+def join_item_note(category: str | None, when: date | None, description: str | None) -> str | None:
+    """Inverse of split_item_note: the text of the item's N("…")."""
+    category = (category or "").strip().replace("[", "(").replace("]", ")")
+    parts = [f"[{category}]" if category else "", f"{when.day:02d}/{when.month:02d}" if when else "",
+             (description or "").strip()]
+    return " ".join(p for p in parts if p) or None
+
+
 
 
 def split_income_note(note: str | None) -> tuple[str | None, str | None]:
@@ -267,8 +323,4 @@ def split_income_note(note: str | None) -> tuple[str | None, str | None]:
 
 
 def join_income_note(category: str | None, description: str | None) -> str | None:
-    category = (category or "").strip().replace("[", "(").replace("]", ")")
-    description = (description or "").strip()
-    if category:
-        return f"[{category}] {description}".strip()
-    return description or None
+    return join_item_note(category, None, description)

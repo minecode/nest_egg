@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 
 from datetime import date, datetime
 
-from .parsing import formula_items, looks_numeric, month_number, normalize, parse_bool, parse_number, split_income_note, split_irs_adjust, split_net_extras
+from .parsing import formula_items, looks_numeric, month_number, normalize, parse_bool, parse_number, split_irs_adjust, split_item_note, split_net_extras, join_item_note
 
 # label (normalized, prefix match) -> field name. Order matters: more specific first.
 PAYSLIP_LABELS: list[tuple[str, str]] = [
@@ -175,7 +175,16 @@ def _slug(label: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", normalize(label)).strip("_")
 
 
-def _other_items(formula, value) -> list[dict]:
+def _dated_expense_items(items: list[dict], year: int, month: int) -> list[dict]:
+    """Each item with its «dd/mm» date (ISO or None) and the note without it (ADR-0006)."""
+    out = []
+    for it in items:
+        _, when, desc = split_item_note(it.get("note"), year, month)
+        out.append(it | {"note": desc, "date": when.isoformat() if when else None})
+    return out
+
+
+def _other_items(formula, value, year: int, month: int) -> list[dict]:
     items = formula_items(formula) if isinstance(formula, str) else None
     if items is None:
         items = [{"expr": str(value), "amount": round(value, 2), "note": None}] if value else []
@@ -183,8 +192,9 @@ def _other_items(formula, value) -> list[dict]:
     for i, it in enumerate(items):
         if not it["amount"] and not it.get("note"):
             continue  # =SUM(0) placeholders
-        cat, desc = split_income_note(it.get("note"))
-        out.append(it | {"index": i, "category": cat, "description": desc})
+        cat, when, desc = split_item_note(it.get("note"), year, month, with_category=True)
+        out.append(it | {"index": i, "category": cat, "description": desc, "note": join_item_note(cat, None, desc),
+                         "date": when.isoformat() if when else None})
     return out
 
 
@@ -220,7 +230,8 @@ def read_income_tab(name: str, rows: list[list], people: list[str] | None = None
                 if hh_field == "outras_receitas":
                     household[month].outras_receitas = value or 0.0
                     household[month].items = _other_items(
-                        _cell(formulas[r - 1], col) if formulas is not None and r - 1 < len(formulas) else None, value)
+                        _cell(formulas[r - 1], col) if formulas is not None and r - 1 < len(formulas) else None, value,
+                        year, month)
                 else:
                     household[month].total_sheet = value
                 continue
@@ -310,6 +321,8 @@ def read_expense_tab(name: str, rows: list[list], formulas: list[list] | None = 
                 items = formula_items(raw)
             else:  # a plain number is one item (editable like any other)
                 items = [{"expr": f"{amount:.2f}".rstrip("0").rstrip("."), "amount": amount, "note": None}]
+            if items is not None:
+                items = _dated_expense_items(items, year, month)
             lines.append(ExpenseLine(year, month, section, group, label, amount, items))
     return ExpenseYear(year=year, tab=name, categories=categories, lines=lines, sheet_totals=sheet_totals)
 

@@ -31,7 +31,8 @@ def test_expense_tab_sections_signs_and_items():
         (2, "regular", "Animais", "Vet", 5),
         (2, "temporaria", "Despesas temporárias", "Férias", 300),
     ]
-    assert exp.lines[0].items == [{"expr": "500", "amount": 500, "note": None}, {"expr": "300", "amount": 300, "note": None}]
+    assert exp.lines[0].items == [{"expr": "500", "amount": 500, "note": None, "date": None},
+                                  {"expr": "300", "amount": 300, "note": None, "date": None}]
     assert exp.sheet_totals == {1: 810.0, 2: 775.0}
     assert [c["category"] for c in exp.categories] == ["Renda", "Hospital", "Vet", "Férias"]
 

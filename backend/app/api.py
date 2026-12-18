@@ -240,6 +240,7 @@ class ExpenseIn(BaseModel):
     section: Literal["regular", "temporaria"] = "regular"
     note: str | None = None
     new_category: bool = False
+    date: str | None = Field(default=None, max_length=10)  # "YYYY-MM-DD"; null or "" = no date (ADR-0006)
 
 
 @router.post("/api/w/{ws_id}/expenses")
@@ -263,11 +264,20 @@ class ExpenseItemEdit(BaseModel):
     to_month: int | None = Field(default=None, ge=1, le=12)
     to_category: str | None = None
     to_section: Literal["regular", "temporaria"] | None = None
+    date: str | None = Field(default=None, max_length=10)  # absent = keep the item's date; null or "" = clear
+
+
+def _edit_fields(body: BaseModel) -> dict:
+    """The edit's fields; "date" only when the request sent it (absent keeps the item's date)."""
+    data = body.model_dump()
+    if "date" not in body.model_fields_set:
+        data.pop("date", None)
+    return data
 
 
 @router.post("/api/w/{ws_id}/expenses/item")
 def edit_expense_item(ws_id: str, body: ExpenseItemEdit):
-    return _done(ws_id, ops.edit_expense_item(store().file(ws_id), **body.model_dump()))
+    return _done(ws_id, ops.edit_expense_item(store().file(ws_id), **_edit_fields(body)))
 
 
 class ExpenseBatch(BaseModel):
@@ -410,6 +420,7 @@ class OtherIncomeIn(BaseModel):
     amount: float
     note: str | None = None
     category: str | None = None
+    date: str | None = Field(default=None, max_length=10)  # "YYYY-MM-DD"; null or "" = no date (ADR-0006)
 
 
 @router.post("/api/w/{ws_id}/income/other")
@@ -435,11 +446,12 @@ class OtherIncomeItemIn(BaseModel):
     category: str | None = None
     to_year: int | None = None
     to_month: int | None = Field(default=None, ge=1, le=12)
+    date: str | None = Field(default=None, max_length=10)  # absent = keep the item's date; null or "" = clear
 
 
 @router.post("/api/w/{ws_id}/income/other/item")
 def edit_other_income_item(ws_id: str, body: OtherIncomeItemIn):
-    return _done(ws_id, ops.edit_other_income_item(store().file(ws_id), **body.model_dump()))
+    return _done(ws_id, ops.edit_other_income_item(store().file(ws_id), **_edit_fields(body)))
 
 
 class OtherIncomeNote(BaseModel):
@@ -450,6 +462,7 @@ class OtherIncomeNote(BaseModel):
     note: str | None = None
     category: str | None = None
     merchant: str | None = None  # learn merchant → category for the next statements
+    date: str | None = Field(default=None, max_length=10)  # the movement's day; null keeps the item's date
 
 
 class OtherIncomeStmt(OtherIncomeIn):
@@ -843,6 +856,7 @@ class StatementNote(BaseModel):
     index: int = Field(ge=0)
     expected: float
     note: str = Field(max_length=120)
+    date: str | None = Field(default=None, max_length=10)  # the movement's day; null keeps the item's date
 
 
 class StatementNotes(BaseModel):
@@ -865,6 +879,7 @@ class ExpenseToIncome(BaseModel):
     note: str | None = Field(default=None, max_length=120)
     income_category: str | None = None
     merchant: str | None = None  # learn merchant → income category
+    date: str | None = Field(default=None, max_length=10)  # the movement's day; null keeps the item's date
 
 
 class ExpensesToIncome(BaseModel):

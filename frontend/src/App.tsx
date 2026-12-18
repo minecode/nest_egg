@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Suspense, useEffect, useId, useRef, useState, ViewTransition, type ReactNode } from 'react'
 import type { Kind } from './AddEntry'
 import { api } from './api'
@@ -9,9 +9,11 @@ import { lazyNamed, PAGE_MODULES, prefetchWhenIdle } from './lazyPage'
 import { useMotionOK } from './motion'
 import { TARGET_ROUTE, useIncomplete } from './incomplete'
 import { IncompletePanel } from './IncompletePanel'
+import { lastExpenseDate } from './itemDates'
 import { PageHead, SectionNav } from './PageHead'
 import { UNDO_NOTHING } from './pageHeadText'
 import { PageBody } from './Pages'
+import { ymOf } from './period'
 import { Skeleton } from './primitives/Feedback'
 import { qk } from './queryKeys'
 import { addActionFor, BACK_LABEL, BACK_NAME, detailTitle, isYearly, subsFor, TITLES, useRoute, type Route } from './routing'
@@ -103,6 +105,14 @@ export default function App() {
   const readAt = meta.dataUpdatedAt
   const [opened, setOpened] = useState<{ ws: string | null; at: number } | null>(null)
   if (readAt && (!opened || opened.ws !== ws)) setOpened({ ws, at: readAt })
+  // «Despesas até …» (#189): the most recent date of the current month's expenses (the same query as the pages')
+  const todayIso = meta.data?.today
+  const now = todayIso ? ymOf(todayIso) : null
+  const thisYear = useQuery({
+    queryKey: qk.expenses(ws, now?.year ?? null), queryFn: () => api.expenses(ws!, now!.year),
+    enabled: !!ws && !!now && !!meta.data?.years.includes(now.year),
+  })
+  const lastExpense = now && todayIso ? lastExpenseDate(thisYear.data, now.year, now.month, todayIso) : null
 
   return (
     <ColorsProvider value={{ map: meta.data?.workspace.settings.colors ?? {}, ws }}>
@@ -139,7 +149,7 @@ export default function App() {
           sections={subs && page !== 'definicoes' && !detail ? <SectionNav page={page} sub={sub} title={title} subs={subs} go={go} /> : undefined}
           year={yearly && year != null && meta.data ? { value: year, years: meta.data.years, set: setYear } : undefined}
           action={addAction && { label: addAction.label, onClick: () => { setSalaryEdit(null); setDialog('add') }, disabled: !meta.data }}
-          fresh={meta.data && readAt ? { today: meta.data.today, readAt, openedAt: opened?.at ?? readAt, limited, demo } : null}
+          fresh={meta.data && readAt ? { today: meta.data.today, readAt, openedAt: opened?.at ?? readAt, limited, demo, lastExpense } : null}
           undo={{ onClick: undo, busy: undoPending, blocked: undoBlocked }}
           refresh={{ onClick: () => refresh.mutate(), busy: refresh.isPending, disabled: !ws }} />
         {/* notices about the folder go under the header, never above it (painel.md §3.5) */}

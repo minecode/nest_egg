@@ -73,7 +73,7 @@ novos valores em cache. Inclui as fórmulas exclusivas do Google Sheets do Sumá
 
 | Ação | O que muda na folha |
 |---|---|
-| Despesa | acrescenta um argumento ao `=SUM(...)` da categoria/mês; a nota opcional vai como `+N("nota")` (vale 0) |
+| Despesa | acrescenta um argumento ao `=SUM(...)` da categoria/mês; a nota opcional vai como `+N("nota")` (vale 0). A data opcional (#189, ADR-0006) fica no início da nota: `+N("05/12 nota")`; o ano vem do separador (±1 na viragem do ano) e as notas antigas que já começam por `dd/mm` leem-se como data. Mover para um mês fora da janela da data (mês ± 1) tira-lhe a data (`date_cleared`) |
 | Editar / mover / remover despesa | reescreve o `=SUM(...)` da célula sem esse argumento (ou com o novo valor/nota); ao mover, acrescenta-o à célula de destino. Um valor simples (sem fórmula) conta como um item. Se a folha mudou entretanto, a operação é recusada |
 | Copiar despesa para um mês | no detalhe da célula, **Copiar** junta o mesmo valor à mesma categoria no mês (e ano) escolhido, com ou sem o descritivo; o original fica |
 | Nova categoria temporária | nova linha na secção "Despesas temporárias" |
@@ -84,7 +84,7 @@ novos valores em cache. Inclui as fórmulas exclusivas do Google Sheets do Sumá
 | Recebido / por receber | separador Receitas (vencimentos): clicar no estado escreve `y`/`n` em "Recebido (s/n)", em qualquer mês. Meses futuros contam **sempre** para a projeção; `n` só tira o vencimento às contas no mês atual (ou passados). Para a folha fazer o mesmo, o Total de cada "Receitas AA" passa (na 1.ª alteração) de `IF(B9="n",0,B7)` para `IF(AND(B9="n",DATE(ano,mês,1)<=TODAY()),0,B7)`. "Editar" abre o vencimento desse mês (só esse mês ou daí em diante) |
 | Categorias (Definições) | renomear uma categoria/grupo regular muda o "Template despesas" (todos os anos); adicionar insere uma linha no template e em todos os "Despesas AA", como "Inserir linha": totais, fórmulas do Sumário (incl. as do Google Sheets) e gráficos acompanham. Categorias temporárias: por ano |
 | Importar extrato | as despesas aceites entram como `valor+N("dd/mm descrição")`, todas num só passo (um só "Desfazer") |
-| Outra receita | acrescenta ao `=SUM(...)` de "Outras receitas" do mês, com categoria e descrição na nota: `40+N("[Vendas] OLX bicicleta")`. No separador **Receitas** cada valor dessa linha pode ser editado (valor, categoria, descrição, mês) ou removido; valores antigos sem nota aparecem como "Sem categoria" |
+| Outra receita | acrescenta ao `=SUM(...)` de "Outras receitas" do mês, com categoria e descrição na nota: `40+N("[Vendas] OLX bicicleta")`, e a data opcional depois da categoria: `40+N("[Vendas] 03/12 OLX bicicleta")`. No separador **Receitas** cada valor dessa linha pode ser editado (valor, categoria, descrição, mês) ou removido; valores antigos sem nota aparecem como "Sem categoria" |
 | Evento | coluna "Eventos" do Sumário (aparece nos gráficos) |
 | Objetivo | separador `Objetivos` (criado se não existir): Nome, Valor, Data (AAAA, AAAA-MM ou AAAA-MM-DD), Métrica, Nota, Criado em. Objetivos sem "Criado em" assumem o mês atual |
 | Pessoas (Definições) | renomear muda os cabeçalhos "Salário base (X)"/"Idade (X)" do Sumário; adicionar insere uma coluna no fim de cada mês em todos os "Receitas AA" e no "Template receitas" (só nas linhas do recibo, até ao Total; a tabela de IRS por baixo não mexe), com fórmulas de taxa/retenção/SS/líquido e o Total refeito; remover apaga essa coluna e limpa os cabeçalhos do Sumário (as colunas do Sumário ficam, sem uso). Uma pessoa nova não tem coluna "Idade" |
@@ -278,7 +278,7 @@ Separadores reconhecidos: `Receitas AA` (N colunas por mês = N pessoas; nomes v
 | `GET /api/w/{id}/meta` | anos, pessoas, separadores |
 | `GET /api/w/{id}/summary/{ano}` | sumário mensal, KPIs, eventos, património |
 | `GET /api/w/{id}/income/{ano}` · `expenses/{ano}` · `timeline` · `goals` | detalhe |
-| `POST /api/w/{id}/expenses` · `expenses/batch` · `income/salary` · `income/other` · `events` · `goals` | escrever (`income/salary` aceita `scope: mes\|a_partir`, `until_year`, `until_month`, `situacao`, `dependentes_deficiencia`, `conjuge_deficiencia`, `extras: [{amount, note}]`, `extras_all_months`) |
+| `POST /api/w/{id}/expenses` · `expenses/batch` · `income/salary` · `income/other` · `events` · `goals` | escrever (`expenses`, `expenses/item`, `income/other` e `income/other/item` aceitam `date: "AAAA-MM-DD" \| null`; numa edição, sem `date` a data fica; nos itens lidos `date` vem à parte e `note`/`description` sem o prefixo; `income/salary` aceita `scope: mes\|a_partir`, `until_year`, `until_month`, `situacao`, `dependentes_deficiencia`, `conjuge_deficiencia`, `extras: [{amount, note}]`, `extras_all_months`) |
 | `POST /api/w/{id}/income/extras` | substituir os valores extra (subsídios, prémios) de um mês/pessoa: `{year, month, person_index, extras: [{amount, note}]}` |
 | `GET/POST /api/w/{id}/categories` · `POST categories/rename` | listar / adicionar (regular num grupo, novo grupo, temporária num ano) / renomear |
 | `POST /api/w/{id}/statement/to-income` | despesas negativas → "Outras receitas" |
