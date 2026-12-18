@@ -107,7 +107,7 @@ export default function App() {
   return (
     <ColorsProvider value={{ map: meta.data?.workspace.settings.colors ?? {}, ws }}>
     {/* while the side panel is open, the page reserves its width (shell.css), so nothing focusable hides under it (WCAG 2.4.11) */}
-    <div className="shell" data-panel-open={panelOpen && incomplete ? '' : undefined}>
+    <div className="shell">
       <SkipLink />
       <TopBar page={page} go={go} people={meta.data?.people}
         workspaces={list} ws={ws} onSelectWs={setWs} onManage={() => setDialog('workspaces')}

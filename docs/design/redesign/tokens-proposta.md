@@ -27,6 +27,7 @@ Regras que valem para todos os tokens de cor:
 | `--color-border` | `#E4E5F0` | `#2A2B45` | divisórias decorativas (não precisam de 3:1) |
 | `--color-border-strong` | `#7D7F99` | `#6E7091` | contorno de campos e botões secundários (≥ 3:1) |
 | `--color-scrim` | `rgb(21 21 43 / .5)` | `rgb(0 0 0 / .62)` | fundo do diálogo modal |
+| `--color-scrim-panel` | `rgb(21 21 43 / .16)` | `rgb(0 0 0 / .4)` | fundo do painel lateral sobre a página, com `--blur-panel` (#206) |
 
 ### 1.2 Ação e marca
 
@@ -241,7 +242,8 @@ Pesos: 500 (texto), 600 (rótulos de linha), 700 (botões, números), 800 (títu
 | `--size-topbar` | 68px | altura da barra de topo fixa; `scroll-padding-top` (com `--space-4`) e `top` das listas coladas |
 | `--size-pagebar` | 52px | cabeçalho da página numa só linha ([painel/painel.md](painel/painel.md) §3.7, #193) |
 | `--size-year` / `--size-year-step` | 40px / 34px | pílula do Ano no centro do cabeçalho e os seus botões redondos ‹ › |
-| `--size-side-panel` | 440px | largura do painel lateral não modal: `min(440px, 38vw)` (§5.1 do painel) |
+| `--size-side-panel` | 440px | largura mínima do painel lateral; cresce com o conteúdo até 60vw, sem scroll lateral (#206, §5.1 do painel) |
+| `--blur-panel` | 8px | desfoque da página por trás do painel lateral (#206) |
 | `--size-dialog-add` | 640px | altura única (decisão do dono, 2026-12-17: Despesa, Outra receita e Acontecimento cabem sem scroll; Vencimento faz scroll dentro do corpo) da janela «Adicionar» com tipos (limitada pela janela do browser), com o botão preso ao fundo |
 | `--text-pagebar-title` | clamp(20px, 2.6vh, 28px) | `h1` do cabeçalho de uma linha |
 | `--text-year-size` | 20px | o ano na pílula do cabeçalho, peso 800 |
@@ -293,7 +295,7 @@ Uso: `1` cartões, navegação, indicador; `2` tooltip, chips; `3` diálogo, pop
 | `--focus-width` | 3px |
 | `--focus-offset` | 2px |
 | `--z-sticky` | 20 (barra de topo) |
-| `--z-panel` | 30 (painel lateral não modal, #193) |
+| `--z-panel` | 30 (painel lateral e o seu fundo desfocado, #206) |
 | `--z-toast` | 40 |
 | `--z-popover` / `--z-dialog` | camada superior nativa (`popover`, `<dialog>`): sem z-index |
 

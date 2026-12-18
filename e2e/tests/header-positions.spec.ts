@@ -220,20 +220,14 @@ test.describe('header and top bar: fixed positions (dev harness)', () => {
     await expect(counter).toHaveAccessibleName(/^Por completar · \d+: .+ por completar em \d{4}$/)
     const withN = (await snapshot(page)).boxes
     await counter.click()
-    const panel = page.getByRole('complementary', { name: 'Por completar' })
+    const panel = page.getByRole('dialog', { name: 'Por completar' })
     await expect(panel).toBeVisible()
     await expect(panel.getByRole('button', { name: 'Fechar' })).toBeFocused()
-    // not modal: the page behind can still be used, and nothing is inert
-    expect(await page.evaluate(() => document.querySelectorAll('[inert], dialog[open]').length)).toBe(0)
-    await expect(page.getByRole('main')).toBeVisible()
-    // nothing focusable in the page hides under the panel (WCAG 2.4.11): the page reserves its width
-    const covered = await page.evaluate(() => {
-      const p = document.querySelector('.ui-side-panel')!.getBoundingClientRect()
-      return [...document.querySelectorAll<HTMLElement>('main a[href], main button, main select, main input, main [tabindex="0"]')]
-        .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 1 && r.height > 1 && r.right > p.left && r.left < p.right && r.bottom > p.top && r.top < p.bottom })
-        .map((el) => el.getAttribute('aria-label') ?? el.textContent?.trim())
-    })
-    expect(covered).toEqual([])
+    // modal over a blurred page (#206): the page is inert and does not reflow; the top bar stays usable
+    await expect(panel).toHaveAttribute('aria-modal', 'true')
+    await expect(page.getByRole('main', { includeHidden: true })).toHaveAttribute('inert', '')
+    await expect(page.locator('.topbar')).not.toHaveAttribute('inert')
+    await expect(page.locator('.ui-side-panel-scrim')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(panel).toBeHidden()
     await expect(counter).toBeFocused()

@@ -5,7 +5,10 @@
 > Base: [investigacao.md](investigacao.md) (UX research, mesma data), `barra-topo.md`, `direcoes.md` (B, Aurora), `tokens-proposta.md`, `movimento.md`, `ligar-pasta.md`, `glossario.md`, `voz.md`, `mensagens.md`. Código lido: `Dashboard.tsx`, `Analysis.tsx`, `Expenses.tsx`, `Income.tsx`, `Accounts*.tsx`, `Goals.tsx`, `Statement.tsx`, `Settings.tsx`, `Payslips.tsx`, `styles/tokens.css`.
 > **Sem dados reais.** Todos os números da maqueta são sintéticos, com a forma da `fixture_workbook.py` e do `make_demo` (pessoas «Ana» e «Bruno», pasta «Casa Silva»).
 
-> **Decisão do dono (2026-12-16, painel lateral)**: prevalece sobre o que está abaixo dela, incluindo a decisão 26 e o `barra-topo.md` §1.2.
+> **Decisão do dono (2026-12-18, painel lateral, #206)**: substitui a decisão 36 e prevalece sobre o resto do documento.
+> 42. **O painel lateral comporta-se sempre da mesma forma, em todas as páginas.** Ocupa toda a altura da zona de conteúdo, por baixo da barra do topo, à direita. A página por trás fica desfocada (`--color-scrim-panel` com `--blur-panel`) e inerte, e nunca se reajusta. A barra do topo continua utilizável. É uma janela modal (`role="dialog"`, `aria-modal`): o Tab fica dentro do painel, e fecha com «Fechar», Esc ou um clique no fundo desfocado, com o foco a voltar a quem o abriu. Um painel de cada vez. A largura acompanha o conteúdo, a partir de 440 px e até 60 % da janela, para nunca haver scroll lateral.
+
+> ~~**Decisão do dono (2026-12-16, painel lateral)**~~ (substituída pela decisão 42): prevalece sobre o que está abaixo dela, incluindo a decisão 26 e o `barra-topo.md` §1.2.
 > 36. **O painel lateral não é modal.** Abre à direita sem véu, o Disponível continua visível e a página por trás continua utilizável. Esc fecha e devolve o foco a quem o abriu. A forma de alternar o foco entre o painel e a página com o teclado define-se na implementação (M4). O painel tem `role="complementary"` com nome, não `aria-modal`.
 
 > **Decisão do dono (2026-12-16, validação)**: prevalece sobre o que está abaixo dela.

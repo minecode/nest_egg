@@ -224,67 +224,84 @@ test.describe('Visão geral › Geral: no scroll on the viewport matrix (painel.
     await expect(page).toHaveURL(/#planear$/)
   })
 
-  test('the side panel: no scroll, the Disponível stays visible and usable, nothing focusable under it, Esc gives the focus back', async ({ page, workspace }) => {
+  test('the side panel (#206): full content height, the page blurred, inert and not reflowed, Tab kept inside, as wide as its content', async ({ page, workspace }) => {
     for (const [w, h] of [[1280, 650], [1920, 960]] as const) {
       await page.setViewportSize({ width: w, height: h })
       await page.goto(`/?ws=${workspace.id}#dashboard`)
       await settle(page)
+      const grid = page.locator('.dash')
+      const before = await grid.boundingBox()
       const open = page.getByRole('button', { name: 'Ver categorias e últimas despesas' })
       await open.click()
-      const panel = page.getByRole('complementary', { name: /até agora$/ })
+      const panel = page.getByRole('dialog', { name: /até agora$/ })
       await expect(panel).toBeVisible()
+      await expect(panel).toHaveAttribute('aria-modal', 'true')
       await expect(panel.getByRole('button', { name: 'Fechar' })).toBeFocused()
-      await expect(open).toHaveAttribute('aria-expanded', 'true')
+      // the full height of the content area: from under the top bar to the bottom margin
+      const geo = await page.evaluate(() => {
+        const p = document.querySelector('.ui-side-panel')!.getBoundingClientRect()
+        const bar = document.querySelector('.topbar')!.getBoundingClientRect()
+        const body = document.querySelector('.ui-side-panel__body')!
+        const scrim = getComputedStyle(document.querySelector('.ui-side-panel-scrim')!)
+        return { top: p.top, barBottom: bar.bottom, bottom: p.bottom, left: p.left, right: p.right, inner: innerHeight, width: innerWidth,
+          sideways: body.scrollWidth - body.clientWidth, blur: scrim.backdropFilter }
+      })
+      expect(geo.top).toBeGreaterThanOrEqual(geo.barBottom - 1)
+      expect(geo.top - geo.barBottom).toBeLessThanOrEqual(24)
+      expect(geo.inner - geo.bottom).toBeLessThanOrEqual(24)
+      expect(geo.left).toBeGreaterThanOrEqual(0)
+      expect(geo.right).toBeLessThanOrEqual(geo.width)
+      expect(geo.sideways, `${w}×${h}: no sideways scroll in the panel`).toBeLessThanOrEqual(0)
+      expect(geo.blur).toMatch(/blur\(/)
+      // the page behind: inert, not reflowed; the top bar stays usable; no page scroll
+      await expect(page.getByRole('main', { includeHidden: true })).toHaveAttribute('inert', '')
+      await expect(page.locator('.topbar')).not.toHaveAttribute('inert')
+      expect(await grid.boundingBox()).toEqual(before)
       const o = await overflow(page)
       expect(o.height).toBeLessThanOrEqual(o.inner)
-      expect(o.cut).toEqual([])
-      // not modal; the Disponível is not covered, and nothing of it is inert while the panel is open
-      expect(await page.evaluate(() => document.querySelectorAll('dialog[open]').length)).toBe(0)
-      const disp = page.getByRole('region', { name: 'Disponível agora' })
-      await expect(disp.locator('.dash-num')).toBeInViewport({ ratio: 1 })
-      expect(await disp.locator('[inert]').count(), 'the Disponível never inert').toBe(0)
-      await expect(disp).not.toHaveAttribute('inert')
-      // WCAG 2.4.11: nothing focusable is hidden (half or more of it) under the panel unless it is inert
-      const hidden = await page.evaluate(() => {
-        const p = document.querySelector('.ui-side-panel')!.getBoundingClientRect()
-        return [...document.querySelectorAll<HTMLElement>('main a[href], main button, main select, main input, main [tabindex="0"]')]
-          .filter((el) => !el.closest('.ui-side-panel, [inert]'))
-          .filter((el) => {
-            const r = el.getBoundingClientRect()
-            const w = Math.max(0, Math.min(r.right, p.right) - Math.max(r.left, p.left))
-            const h = Math.max(0, Math.min(r.bottom, p.bottom) - Math.max(r.top, p.top))
-            return r.width > 1 && r.height > 1 && w * h >= (r.width * r.height) / 2
-          })
-          .map((el) => el.getAttribute('aria-label') ?? el.textContent?.trim())
-      })
-      expect(hidden, `${w}×${h}: focusable elements under the panel`).toEqual([])
-      // inert per control, not per card: a visible control of a partly covered card still answers and
-      // swaps the panel («abrir outro bloco», one at a time)
-      const goal = page.getByRole('region', { name: 'Objetivos' }).locator('.dash-goal').first()
-      await expect(goal).not.toHaveAttribute('inert')
-      await goal.click()
+      // Tab stays in the panel
+      for (let i = 0; i < 12; i++) {
+        await page.keyboard.press('Tab')
+        expect(await page.evaluate(() => !!document.activeElement?.closest('.ui-side-panel')), `Tab ${i + 1} inside`).toBe(true)
+      }
+      // a click on the blurred background closes it; the focus goes back to the opener and nothing stays inert
+      await page.mouse.click(40, geo.inner - 40)
       await expect(panel).toBeHidden()
-      await expect(page.getByRole('complementary')).toHaveCount(1)
-      await expect(goal).toHaveAttribute('aria-expanded', 'true')
-      await page.keyboard.press('Escape')
-      await expect(page.getByRole('complementary')).toHaveCount(0)
-      await expect(goal).toBeFocused()
-      // Esc on the first panel gives the focus back to its opener (even when it sat under the panel)
+      await expect(open).toBeFocused()
+      await expect(page.getByRole('main')).not.toHaveAttribute('inert')
+      // Esc closes too
       await open.click()
       await expect(panel).toBeVisible()
       await page.keyboard.press('Escape')
       await expect(panel).toBeHidden()
       await expect(open).toBeFocused()
-      // the page's own panel, then the top bar's «Por completar»: one at a time
-      await disp.getByRole('button', { name: 'Ver últimos meses' }).click()
-      await expect(page.getByRole('complementary', { name: 'Disponível agora' })).toBeVisible()
+      // the page's own panel, then the top bar's «Por completar» (the top bar stays usable): one at a time
+      await page.getByRole('region', { name: 'Disponível agora' }).getByRole('button', { name: 'Ver últimos meses' }).click()
+      await expect(page.getByRole('dialog', { name: 'Disponível agora' })).toBeVisible()
       await page.locator('.topbar-rec-count').click()
-      await expect(page.getByRole('complementary', { name: 'Por completar' })).toBeVisible()
-      await expect(page.getByRole('complementary')).toHaveCount(1)
+      await expect(page.getByRole('dialog', { name: 'Por completar' })).toBeVisible()
+      await expect(page.getByRole('dialog')).toHaveCount(1)
       await page.keyboard.press('Escape')
-      await expect(page.getByRole('complementary')).toHaveCount(0)
-      expect(await page.locator('.dash [inert]').count(), 'nothing stays inert once the panel is closed').toBe(0)
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      expect(await page.locator('[inert]').count(), 'nothing stays inert once the panel is closed').toBe(0)
     }
+  })
+
+  test('the side panel over Importar extrato (#206): the page does not reflow, it is blurred behind', async ({ page, workspace }) => {
+    await page.setViewportSize({ width: 1280, height: 650 })
+    await page.goto(`/?ws=${workspace.id}#extrato`)
+    await expect(page.getByRole('heading', { level: 1, name: /Importar extrato/ })).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    // the page's width and place, the panel's concern (its height may still grow as the page loads)
+    const content = page.locator('main')
+    const box = async () => { const b = (await content.boundingBox())!; return { x: b.x, y: b.y, width: b.width } }
+    const before = await box()
+    await page.locator('.topbar-rec-count').click()
+    await expect(page.getByRole('dialog', { name: 'Por completar' })).toBeVisible()
+    expect(await box()).toEqual(before)
+    await expect(page.getByRole('main', { includeHidden: true })).toHaveAttribute('inert', '')
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 
   test('«Ver evolução» opens the detail page, which may scroll; «‹ Visão geral» comes back', async ({ page, workspace, axeCheck }) => {

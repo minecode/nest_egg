@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { IconButton } from './Button'
 
 /** A modal dialog or an open popover handles its own Esc. */
@@ -12,20 +13,22 @@ export const CLOSE_EVENT = 'ui-side-panel-close'
 const otherLayerOpen = () =>
   !!document.querySelector('dialog[open]') || !!document.activeElement?.closest('[popover]')
 
+/** What stays usable while a panel is open: the top bar (pages, «Por completar», the folder). */
+const KEEP = '.topbar'
+
 /**
- * A side panel (painel.md §5.1, owner decision 36): it opens on the right, under the page header, to look
- * something up and close it without losing the page. **Not modal**: no scrim, no focus trap, the page
- * behind stays visible and usable, and Tab goes on from the panel into the page.
- * - `role="complementary"` named by its title (not `aria-modal`).
+ * A side panel (painel.md §5.1; owner, 2026-12-18, #206, replaces decision 36): the same everywhere. It takes
+ * the full height of the content area, under the top bar, on the right; **everything behind it is blurred and
+ * inert**, and the page never reflows. Modal: a dialog (`aria-modal`), Tab stays inside it, «Fechar», Esc or a
+ * click on the blurred background closes it, and the focus goes back to the opener.
+ * - Rendered in a portal at the end of <body>, so the page (the shell's children but the top bar) can be made
+ *   inert while it is open; the top bar stays usable.
  * - Opening moves the focus to «Fechar» (its first control), which announces the title with it.
- * - «Fechar» and Esc (anywhere, unless a modal dialog is open or the focus is in a popover) call `onClose`; the focus then goes
- *   back to `returnFocus()`, or to the element that had it when it opened.
- * - Keyboard path: the panel sits in the DOM where the caller puts it (the app: right after the top bar,
- *   before <main>), so Tab goes opener → … → the panel → the page; Shift+Tab goes back the same way.
+ * - «Fechar», Esc (anywhere, unless a modal dialog is open or the focus is in a popover) and the background
+ *   call `onClose`; the focus then goes back to `returnFocus()`, or to the element that had it when it opened.
  * - It scrolls inside; it slides in from the right with full motion, and only appears when reduced
  *   (components.css).
- * - One at a time: opening a panel closes any other one (its `onClose`), wherever it lives (the app's
- *   «Por completar», a page's own panel).
+ * - One at a time: opening a panel closes any other one (its `onClose`), wherever it lives.
  * Mounted while open (`{open && <SidePanel …/>}`), like `Modal`.
  */
 export function SidePanel({ id: givenId, title, description, onClose, returnFocus, children, className }: {
@@ -47,13 +50,22 @@ export function SidePanel({ id: givenId, title, description, onClose, returnFocu
   const returnRef = useRef(returnFocus)
   useLayoutEffect(() => { onCloseRef.current = onClose; returnRef.current = returnFocus })
 
+  // The page behind is inert while the panel is open (the shell's children but the top bar). A layout effect
+  // declared before the focus one, so on close it is lifted first and the focus can go back into the page.
+  useLayoutEffect(() => {
+    const shell = document.querySelector('.shell')
+    const made = shell ? [...shell.children].filter((el) => !el.matches(KEEP) && !el.hasAttribute('inert')) : []
+    for (const el of made) el.setAttribute('inert', '')
+    return () => { for (const el of made) el.removeAttribute('inert') }
+  }, [])
+
   // Mounted = opened by the person: focus «Fechar» once (quietly: its tooltip is for the pointer and for
   // moving onto it with Tab, not for this programmatic focus). On close (unmount), give the focus back,
   // unless it already moved elsewhere on purpose (a row that navigates moves it to the new page's heading).
   useLayoutEffect(() => {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const button = close.current
-    const panel = button?.closest('aside')
+    const panel = button?.closest('[role="dialog"]')
     if (button) {
       button.setAttribute('data-quiet-focus', '')
       button.focus()
@@ -80,6 +92,24 @@ export function SidePanel({ id: givenId, title, description, onClose, returnFocu
     }
   }, [id])
 
+  // Tab stays inside the panel (modal)
+  useEffect(() => {
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || otherLayerOpen()) return
+      const panel = close.current?.closest('[role="dialog"]')
+      if (!panel) return
+      const items = [...panel.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+        .filter((el) => !el.closest('[hidden], [inert]') && getComputedStyle(el).display !== 'none')
+      if (!items.length) return
+      const first = items[0], last = items[items.length - 1]
+      const inside = panel.contains(document.activeElement)
+      if (e.shiftKey && (document.activeElement === first || !inside)) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && (document.activeElement === last || !inside)) { e.preventDefault(); first.focus() }
+    }
+    window.addEventListener('keydown', onTab)
+    return () => window.removeEventListener('keydown', onTab)
+  }, [])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || otherLayerOpen()) return
@@ -92,16 +122,21 @@ export function SidePanel({ id: givenId, title, description, onClose, returnFocu
     return () => window.removeEventListener('keydown', onKey, true)
   }, [])
 
-  return (
-    <aside id={givenId} role="complementary" aria-labelledby={titleId} className={`ui-side-panel${className ? ` ${className}` : ''}`}>
-      <div className="ui-side-panel__head">
-        <div className="ui-side-panel__titles">
-          <h2 className="ui-side-panel__title" id={titleId}>{title}</h2>
-          {description && <div className="ui-side-panel__desc">{description}</div>}
+  return createPortal(
+    <>
+      {/* the blurred background: a click on it closes the panel (the keyboard has Esc and «Fechar») */}
+      <div className="ui-side-panel-scrim" aria-hidden onClick={() => onCloseRef.current()} />
+      <div id={givenId} role="dialog" aria-modal="true" aria-labelledby={titleId} className={`ui-side-panel${className ? ` ${className}` : ''}`}>
+        <div className="ui-side-panel__head">
+          <div className="ui-side-panel__titles">
+            <h2 className="ui-side-panel__title" id={titleId}>{title}</h2>
+            {description && <div className="ui-side-panel__desc">{description}</div>}
+          </div>
+          <IconButton ref={close} icon="close" label="Fechar" size="sm" onClick={() => onCloseRef.current()} />
         </div>
-        <IconButton ref={close} icon="close" label="Fechar" size="sm" onClick={() => onCloseRef.current()} />
+        <div className="ui-side-panel__body">{children}</div>
       </div>
-      <div className="ui-side-panel__body">{children}</div>
-    </aside>
+    </>,
+    document.body,
   )
 }

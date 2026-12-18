@@ -278,12 +278,23 @@
   .ui-dialog__body h3 { margin: var(--space-5) 0 var(--space-2); font-size: var(--text-sm-size); font-weight: 800; }
   .ui-dialog__foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); }
 
-  /* ── Side panel (painel.md §5.1, decision 36): not modal, no scrim; under the page header, on the right,
-     never over the left of the page; scrolls inside. Slides in with full motion, only appears when reduced ── */
+  /* ── Side panel (painel.md §5.1; owner, 2026-12-18, #206): the full height of the content area under the top
+     bar, on the right; the page behind blurred and inert (the scrim), never reflowed. Scrolls inside. Slides in
+     with full motion, only appears when reduced ── */
+  .ui-side-panel-scrim {
+    position: fixed; z-index: var(--z-panel); inset: var(--size-topbar) 0 0 0;
+    background: var(--color-scrim-panel); -webkit-backdrop-filter: blur(var(--blur-panel)); backdrop-filter: blur(var(--blur-panel));
+    animation: ui-side-panel-scrim-in var(--motion-duration-enter) var(--motion-easing-enter) both;
+  }
+  :root[data-motion='reduced'] .ui-side-panel-scrim { animation: none; }
+  @keyframes ui-side-panel-scrim-in { from { opacity: 0; } }
   .ui-side-panel {
     position: fixed; z-index: var(--z-panel);
-    inset-block: calc(var(--size-topbar) + var(--space-6) + var(--size-pagebar)) var(--space-4);
-    inset-inline-end: var(--pad-page-x); inline-size: min(var(--size-side-panel), 38vw);
+    inset-block: var(--size-topbar) var(--space-4);
+    /* as wide as its content needs (owner, 2026-12-18: never a sideways scroll), from the usual width up to
+       60 % of the window; past that, the content wraps */
+    inset-inline-end: var(--pad-page-x); inline-size: fit-content;
+    min-inline-size: min(var(--size-side-panel), calc(100vw - 2 * var(--pad-page-x))); max-inline-size: max(min(var(--size-side-panel), calc(100vw - 2 * var(--pad-page-x))), 60vw);
     display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5);
     border-radius: var(--radius-card); background: var(--color-surface-raised); box-shadow: var(--shadow-3); color: var(--color-text);
     animation: ui-side-panel-in var(--motion-duration-enter) var(--motion-easing-enter) both;
@@ -293,7 +304,7 @@
   .ui-side-panel__head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); }
   .ui-side-panel__title { margin: 0; font: var(--text-h2-weight) var(--text-h2-size)/1.2 var(--font-display); letter-spacing: -.02em; }
   .ui-side-panel__desc { margin-block-start: var(--space-1); color: var(--color-text-muted); font-size: var(--text-sm-size); }
-  .ui-side-panel__body { flex: 1; min-block-size: 0; overflow: auto; margin-inline: calc(-1 * var(--space-2)); padding-inline: var(--space-2); }
+  .ui-side-panel__body { flex: 1; min-block-size: 0; overflow-y: auto; overflow-x: hidden; margin-inline: calc(-1 * var(--space-2)); padding-inline: var(--space-2); }
 
   /* ── Toast ── */
   .ui-toast-region {

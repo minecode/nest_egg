@@ -98,6 +98,7 @@
   --color-border: light-dark(var(--p-ink-150), var(--p-ink-800));
   --color-border-strong: light-dark(var(--p-ink-500), var(--p-ink-550));
   --color-scrim: light-dark(rgb(21 21 43 / .5), rgb(0 0 0 / .62));
+  --color-scrim-panel: light-dark(rgb(21 21 43 / .16), rgb(0 0 0 / .4));
   --color-primary: light-dark(var(--p-violet-600), var(--p-violet-300));
   --color-primary-hover: light-dark(var(--p-violet-700), var(--p-violet-200));
   --color-on-primary: light-dark(var(--p-white), var(--p-violet-950));
@@ -171,6 +172,7 @@
   --text-card-title: clamp(15px, 1.9vh, 20px);
   --text-dash-body: clamp(14px, 1.55vh, 17px);
   --size-side-panel: 440px;
+  --blur-panel: 8px;
   --size-cell: 40px;
   --size-icon: 20px;
   --size-illustration: 160px 120px;
