@@ -9,7 +9,12 @@ import { motionIsFull } from './motion'
  *  `extrato` is a detail page outside the bar (statements bring expenses and incomes; owner decision
  *  2026-12-16): reached from the add dialog of Visão geral and from Despesas and Receitas. */
 export type Page = 'dashboard' | 'despesas' | 'receitas' | 'contas' | 'planear' | 'definicoes' | 'extrato'
-export type Route = { page: Page; sub: string }
+/** `intent: 'novo'` (#201): arrive with the page's creation form open (Planear › Objetivos: «Adicionar objetivo»).
+ *  It is read from `#planear/objetivos/novo` and never written back to the address (routeHash leaves it out),
+ *  so the address becomes `#planear` and «Voltar» or a reload does not open the form again. */
+export type Route = { page: Page; sub: string; intent?: 'novo' }
+/** Where «Adicionar objetivo» goes: Planear › Objetivos with the form open, the focus on its first field. */
+export const NEW_GOAL_HASH = '#planear/objetivos/novo'
 type NavItem = { page: Page; label: string; icon: IconName }
 
 export const NAV: NavItem[] = [
@@ -92,7 +97,8 @@ export const subsFor = (page: Page, salaryMode: 'bruto' | 'liquido' | undefined)
 
 /** Route of a location hash ('#receitas/irs'), including the redirects of old links. */
 export function parseHash(hash: string): Route {
-  const [p, s] = hash.replace(/^#/, '').split('/')
+  const [p, s, extra] = hash.replace(/^#/, '').split('/')
+  if (p === 'planear' && s === 'objetivos' && extra === 'novo') return { page: 'planear', sub: 'objetivos', intent: 'novo' }
   // the MVP's net worth page: its chart now lives in the detail page «Evolução do património» (#197)
   if (p === 'patrimonio') return { page: 'dashboard', sub: 'patrimonio' }
   if (p === 'dashboard' && s === 'resumo') return { page: 'dashboard', sub: 'geral' }
@@ -125,6 +131,8 @@ export type NavOptions = {
   instant?: boolean
   /** Move the keyboard focus to the new page's heading once it is shown (movimento.md §4, #3). */
   focusHeading?: boolean
+  /** Arrive with the page's creation form open (Route.intent) */
+  intent?: 'novo'
 }
 export type Go = (page: Page, sub?: string, focus?: AlertTarget | null, opts?: NavOptions) => void
 
@@ -158,7 +166,7 @@ export function useRoute(addParam: string | null) {
   const [headingSeq, setHeadingSeq] = useState(0)
   const [pending, startNav] = useTransition()
   const go = useCallback<Go>((page, sub, f = null, opts = {}) => {
-    const r = { page, sub: sub ?? defaultSub(page) }
+    const r: Route = { page, sub: sub ?? defaultSub(page), ...(opts.intent ? { intent: opts.intent } : {}) }
     history.replaceState(null, '', routeHash(r))
     const apply = () => {
       setRoute(r); setFocus(f)
@@ -186,8 +194,10 @@ export function useRoute(addParam: string | null) {
       history.replaceState(null, '', `${location.pathname}${search}${addParam === 'extrato' ? routeHash(STATEMENT) : canonicalHash(location.hash) ?? location.hash}`)
     } else fixAddress()
     const on = () => {
+      // read the route before the address is tidied: an intent (#planear/objetivos/novo) is only in the hash
+      const r = parseHash(location.hash)
       fixAddress()
-      const apply = () => setRoute(parseHash(location.hash))
+      const apply = () => setRoute(r)
       if (motionIsFull()) startNav(apply)
       else apply()
     }

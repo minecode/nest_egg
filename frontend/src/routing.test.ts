@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ADD_LABELS, addActionFor, canonicalHash, detailTitle, isYearly, NAV, PAGES, parseHash, routeHash, subsFor, SUBS } from './routing'
+import { ADD_LABELS, addActionFor, canonicalHash, detailTitle, NEW_GOAL_HASH, isYearly, NAV, PAGES, parseHash, routeHash, subsFor, SUBS } from './routing'
 
 describe('parseHash', () => {
   it('defaults to the dashboard and its first sub-page', () => {
@@ -84,6 +84,19 @@ describe('subsFor (salary mode)', () => {
   it('gross mode keeps them', () => {
     expect(keys('receitas', 'bruto')).toContain('irs')
     expect(keys('definicoes', 'bruto')).toContain('irs')
+  })
+})
+
+describe('«Adicionar objetivo» from Visão geral (#201): #planear/objetivos/novo', () => {
+  it('opens Planear › Objetivos with the creation intent, which never goes back to the address', () => {
+    expect(NEW_GOAL_HASH).toBe('#planear/objetivos/novo')
+    expect(parseHash(NEW_GOAL_HASH)).toEqual({ page: 'planear', sub: 'objetivos', intent: 'novo' })
+    // shown as #planear, so «Voltar» or a reload does not open the form again
+    expect(routeHash(parseHash(NEW_GOAL_HASH))).toBe('#planear')
+    expect(canonicalHash(NEW_GOAL_HASH)).toBe('#planear')
+    // only there: «novo» elsewhere is ignored
+    expect(parseHash('#despesas/tabela/novo')).toEqual({ page: 'despesas', sub: 'tabela' })
+    expect(parseHash('#planear/objetivos')).toEqual({ page: 'planear', sub: 'objetivos' })
   })
 })
 

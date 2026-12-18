@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="pt-PT" data-theme="light" data-size="1280">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visão geral › Geral: cartões (#201)</title>
+<!-- Source of cartoes-geral.html. Build: python3 src/build_cartao.py (inlines tokens.css and the font). Synthetic values only. -->
+<style>
+@font-face { font-family: "Plus Jakarta Sans"; font-weight: 400 800; font-display: block; src: url(data:font/woff2;base64,/*FONT*/) format("woff2"); }
+/*TOKENS*/
+
+/* ── mockup page (not product) ── */
+* { box-sizing: border-box; }
+body { margin: 0; padding: var(--space-6) var(--space-7) var(--space-9); background: var(--color-bg); color: var(--color-text); font: 400 var(--text-body-size)/1.45 var(--font-body); }
+.doc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-block-end: var(--space-6); }
+.doc-bar h1 { margin: 0 var(--space-4) 0 0; font-size: var(--text-h2-size); font-weight: 800; }
+.doc-bar button { min-block-size: var(--size-control-sm); padding: 0 var(--space-4); border: 1px solid var(--color-border-strong); border-radius: var(--radius-pill); background: var(--color-surface); color: var(--color-text); font: 700 var(--text-sm-size) var(--font-body); cursor: pointer; }
+.doc-bar button[aria-pressed=true] { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); }
+:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
+.doc-note { color: var(--color-text-muted); font-size: var(--text-sm-size); margin: 0; }
+.group { margin-block-end: var(--space-8); }
+.group > h2 { margin: 0 0 var(--space-1); font-size: var(--text-h2-size); font-weight: 800; }
+.group > p { margin: 0 0 var(--space-4); max-inline-size: 100ch; color: var(--color-text-muted); font-size: var(--text-sm-size); }
+.states { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-6); }
+.state > h3 { margin: 0 0 var(--space-2); font-size: var(--text-sm-size); font-weight: 700; color: var(--color-text-muted); }
+
+/* ── grid cells: measured on the app (compact density at 1280 × 650, normal at 1920 × 960) ── */
+:root { --col: 90.33px; --gap: 12px; --row3: 228px; --dash-pad: 16px; --vh: 6.5px; }
+[data-size="1920"] { --col: 140px; --gap: 16px; --row3: 396px; --dash-pad: 20px; --vh: 9.6px; }
+.page { display: grid; grid-template-columns: repeat(12, var(--col)); grid-template-rows: var(--row3) var(--row3); gap: var(--gap); padding: var(--gap); border-radius: var(--radius-card); background: var(--color-bg); outline: 1px dashed var(--color-border-strong); inline-size: max-content; }
+.card {
+  --span: 3; inline-size: calc(var(--span) * var(--col) + (var(--span) - 1) * var(--gap)); block-size: var(--row3);
+  container-type: size; overflow: hidden; display: flex; flex-direction: column; padding: var(--dash-pad);
+  border-radius: var(--radius-card); background: var(--color-surface); box-shadow: var(--shadow-1); color: var(--color-text);
+  font-size: clamp(14px, calc(var(--vh) * 1.55), 17px);
+}
+.page .card { inline-size: auto; grid-column: span var(--span); }
+.card--hero { background: linear-gradient(135deg, var(--color-hero-start), var(--color-hero-end)); color: var(--color-on-hero); }
+.card--hero .label-up, .card--hero .muted { color: var(--color-on-hero-muted); }
+.card__head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-block-size: var(--space-7); margin-block-end: var(--space-2); }
+.card__title { margin: 0; font-weight: 800; font-size: clamp(15px, calc(var(--vh) * 1.9), 20px); letter-spacing: -.01em; white-space: nowrap; }
+.label-up { margin: 0; color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; line-height: 1.25; }
+.more { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-link); font-weight: 700; font-size: var(--text-sm-size); text-decoration: none; text-align: end; line-height: 1.25; }
+.card--hero .more { color: var(--color-on-hero); }
+.card__body { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.card__body > p { margin: 0; }
+.ico { flex: none; inline-size: 18px; block-size: 18px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: var(--icon-cap); stroke-linejoin: var(--icon-join); }
+.ico--16 { inline-size: 16px; block-size: 16px; }
+
+.num { margin: 0; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.num--hero { font-size: clamp(34px, min(calc(var(--vh) * 9), 27cqh, 16cqw), 104px); }
+.num--hero-sm { font-size: clamp(30px, min(calc(var(--vh) * 7.4), 22cqh, 13cqw), 88px); }
+.num--kpi { font-size: clamp(22px, min(calc(var(--vh) * 4.4), 17cqh, 12cqw), 56px); }
+.muted { color: var(--color-text-muted); }
+.small { font-size: var(--text-xs-size); line-height: 1.3; }
+.sm { font-size: var(--text-sm-size); line-height: 1.3; }
+.b { font-weight: 700; }
+.pill { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--color-accent-soft); color: var(--color-accent-text); font-size: var(--text-sm-size); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.y1 { } [data-size="1280"] .y1 { display: none; } [data-size="1920"] .y0 { display: none; }
+.sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ── 1 · Património: donut of where the money is ── */
+.nw-chart { flex: 1; min-block-size: 0; display: flex; align-items: center; gap: var(--space-3); position: relative; }
+.donut { flex: none; block-size: 100%; max-block-size: 100%; aspect-ratio: 1; }
+.donut path { stroke: var(--color-surface); stroke-width: 2; }
+.legend { flex: 1; min-inline-size: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px var(--space-2); margin: 0; padding: 0; list-style: none; font-size: var(--text-xs-size); line-height: 1.35; font-variant-numeric: tabular-nums; }
+.legend li { display: contents; }
+.legend .sw { inline-size: 10px; block-size: 10px; border-radius: 3px; }
+.legend .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legend .val { text-align: end; white-space: nowrap; font-weight: 700; }
+.legend .val .eur { font-weight: 400; color: var(--color-text-muted); margin-inline-end: var(--space-2); }
+[data-size="1280"] .legend .eur { display: none; }
+[data-size="1280"] .nw-table thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.nw-table th, .nw-table td { line-height: 1.25; }
+.acts { display: flex; align-items: center; gap: var(--space-2); }
+.tbl-btn { display: grid; place-items: center; inline-size: 28px; block-size: 28px; padding: 0; border: 1px solid var(--color-border); border-radius: var(--radius-cell); background: var(--color-surface); color: var(--color-text-muted); cursor: pointer; }
+.tbl-btn[aria-expanded=true] { background: var(--color-primary-soft); color: var(--color-primary); border-color: var(--color-primary); }
+.nw-table { flex: 1; inline-size: 100%; border-collapse: collapse; font-size: var(--text-xs-size); font-variant-numeric: tabular-nums; align-self: flex-start; }
+.nw-table th, .nw-table td { padding: 1px var(--space-2) 1px 0; text-align: start; white-space: nowrap; }
+.nw-table td { text-align: end; }
+.nw-table thead th { color: var(--color-text-muted); font-weight: 700; }
+.nw-table caption { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* ── 2 · Disponível: the end-of-month forecast (owner, 2026-12-18) ── */
+.fc { margin-block-start: auto; display: flex; flex-direction: column; gap: 2px; }
+.fc__line { margin: 0; font-size: var(--text-sm-size); line-height: 1.3; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fc__slot { margin: 0; display: flex; align-items: center; gap: var(--space-2); min-block-size: 2.6em; font-size: var(--text-xs-size); line-height: 1.3; color: var(--color-on-hero-muted); font-variant-numeric: tabular-nums; }
+.fc__slot .ico { flex: none; }
+.fc__slot--warn { align-items: flex-start; color: var(--color-on-hero); }
+.fc__slot--warn .ico { color: var(--color-warning); margin-block-start: 1px; }
+.fc__slot--up .ico { color: var(--color-positive); }
+.fc__slot--down .ico { color: var(--color-on-hero-muted); }
+.slope { flex: none; inline-size: 56px; block-size: 18px; overflow: visible; }
+.slope line { stroke: var(--color-hero-meter); stroke-width: 2; stroke-linecap: round; }
+.slope circle { fill: var(--color-hero-meter); }
+.slope circle.end { fill: var(--color-hero-start); stroke: var(--color-hero-meter); stroke-width: 2; }
+
+/* ── 3 · Receitas ── */
+.kpi-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+.rows { margin-block-start: var(--space-1); }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3); min-block-size: 36px; border-block-start: 1px solid var(--color-border); font-size: var(--text-sm-size); }
+[data-size="1920"] .row { min-block-size: 40px; }
+.row:first-child { border-block-start: 0; }
+.row__state { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-text-muted); white-space: nowrap; }
+.row__state .ico { color: var(--color-positive); }
+.row__state--pending .ico { color: var(--color-warning); }
+.row__val { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.removed { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-2); border: 1px dashed var(--color-negative); border-radius: var(--radius-badge); color: var(--color-negative); font-size: var(--text-xs-size); font-weight: 700; text-decoration: line-through; }
+
+/* ── 4 · Autonomia ── */
+.range { margin: 0; font-size: var(--text-sm-size); font-weight: 700; min-block-size: 1.3em; font-variant-numeric: tabular-nums; }
+.rplot { position: relative; flex: none; block-size: 14px; }
+.rplot__axis { position: absolute; inset-inline: 0; inset-block-start: 6px; block-size: 2px; background: var(--color-surface-sunken); border-radius: 1px; }
+.rplot__span { position: absolute; inset-block-start: 3px; block-size: 8px; border-radius: var(--radius-pill); background: var(--color-primary-soft); border: 2px solid var(--color-primary); }
+.rplot__dot { position: absolute; inset-block-start: 0; inline-size: 14px; block-size: 14px; margin-inline-start: -7px; border-radius: 50%; background: var(--color-primary); border: 2px solid var(--color-surface); }
+.foot { margin-block-start: auto !important; color: var(--color-text-muted); font-size: var(--text-sm-size); line-height: 1.3; }
+
+/* ── 5 · Objetivos: empty state ── */
+.empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: var(--space-3); text-align: center; }
+.empty__icon { display: grid; place-items: center; inline-size: 56px; block-size: 56px; border-radius: 50%; background: var(--color-primary-soft); color: var(--color-primary); }
+.empty__icon .ico { inline-size: 28px; block-size: 28px; }
+[data-size="1920"] .empty__icon { inline-size: 72px; block-size: 72px; }
+[data-size="1920"] .empty__icon .ico { inline-size: 36px; block-size: 36px; }
+.btn { display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: var(--size-control-sm); padding: 0 var(--space-4); border-radius: var(--radius-pill); background: var(--color-primary); color: var(--color-on-primary); font-size: var(--text-sm-size); font-weight: 700; text-decoration: none; }
+[data-size="1920"] .btn { min-block-size: var(--size-control); }
+.empty { gap: var(--space-2); }
+.empty p { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm-size); }
+
+/* ── month card, option B (as approved; only for the page view) ── */
+.mb { display: grid; grid-template-columns: 46fr 54fr; column-gap: var(--space-4); block-size: 100%; }
+.mb .num { font-size: clamp(28px, min(calc(var(--vh) * 7.4), 13.5cqh, 6.2cqw), 88px); }
+.mb__sum { display: flex; flex-direction: column; justify-content: space-between; padding-block-end: var(--space-1); }
+.mb__sum .lbl { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm-size); font-weight: 700; }
+.mb__extra { margin: var(--space-1) 0 0; padding-block-end: var(--space-1); border-block-end: 1px solid var(--color-border-strong); }
+.mb__cmp { display: flex; flex-direction: column; gap: 2px; padding: var(--space-2) var(--space-4); border-radius: var(--radius-control); background: var(--color-surface-sunken); }
+.mb__cmp p { margin: 0; }
+.mb__state { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 800; font-size: clamp(16px, calc(var(--vh) * 2.6), 24px); }
+.mb__state .ico { color: var(--color-text-muted); }
+.mb__bar { position: relative; block-size: 10px; margin-block: 5px; border-radius: var(--radius-pill); background: var(--color-surface); }
+.mb__bar span { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: var(--radius-pill); background: var(--color-primary); }
+.mb__bar b { position: absolute; inset-block: -5px; inline-size: 3px; background: var(--color-text); border-radius: 2px; }
+</style>
+</head>
+<body>
+<div class="doc-bar" role="toolbar" aria-label="Opções da maqueta">
+  <h1>Visão geral › Geral: cartões (#201)</h1>
+  <button type="button" data-set="theme" data-val="light">Claro</button>
+  <button type="button" data-set="theme" data-val="dark">Escuro</button>
+  <button type="button" data-set="size" data-val="1280">Janela 1280 × 650</button>
+  <button type="button" data-set="size" data-val="1920">Janela 1920 × 960</button>
+  <p class="doc-note">Valores sintéticos. Cada cartão tem o tamanho real da sua célula na grelha 12 × 6. Especificação: cartoes-geral.md.</p>
+</div>
+<main id="out"></main>
+<script>
+const ICON = { arrowUp: 'M12 19V5m0 0-6 6m6-6 6 6', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13v4l3 2', check: 'm5 12 5 5L20 7',
+  warning: 'M12 4 2.5 20h19zm0 6v4m0 3h.01', info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-5v-5m0-3h.01', panel: 'M4 5h16v14H4zM14 5v14',
+  chevronRight: 'm9 6 6 6-6 6', arrowDown: 'M12 5v14m0 0 6-6m-6 6-6-6', plus: 'M12 5v14M5 12h14', planear: 'M5 21V4m0 0h11l-2 3.5 2 3.5H5M9 21c2-3 6-2 8-5',
+  table: 'M5.5 5h13a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3.5 10h17M3.5 14.5h17M9 10v9' };
+const icon = (n, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${ICON[n]}"/></svg>`;
+const eur = (v) => { const s = Math.abs(v).toFixed(2).split('.'); return (v < 0 ? '−' : '') + s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ',' + s[1] + ' €'; };
+const eurS = (v) => (v >= 0 ? '+' : '') + eur(v);
+const pctT = (v) => Math.round(v * 100) + ' %';
+const months = (n) => `${n} ${n === 1 ? 'mês' : 'meses'}`;
+
+// ── synthetic household (never real data) ──
+const H = { disp: 2140.50, sav: 18300.00, inv: 24900.00, other: 1200.00, habitual: 683.38, regular: 575.10, d12: 6120.40 };
+const card = (span, title, body, { hero = false, label = false, action = '', cls = '' } = {}) => `
+  <section class="card ${hero ? 'card--hero' : ''} ${cls}" style="--span:${span}" aria-label="${title}">
+    <div class="card__head">${label ? `<h4 class="label-up">${title}</h4>` : `<h4 class="card__title">${title}</h4>`}${action}</div>
+    <div class="card__body">${body}</div></section>`;
+const tblBtn = (i, on = false) => `<button type="button" class="tbl-btn" aria-expanded="${on}" aria-label="${on ? 'Esconder tabela' : 'Ver como tabela'}" title="${on ? 'Esconder tabela' : 'Ver como tabela'}" data-toggle-table="${i}">${icon('table', 'ico--16')}</button>`;
+const nwActs = (on = false) => `<span class="acts">${more('Ver evolução')}${tblBtn(PARTS.length - 1, on)}</span>`;
+const more = (t) => `<a class="more" href="#">${t} ${icon('chevronRight', 'ico--16')}</a>`;
+const panelBtn = (t) => `<a class="more" href="#">${t} ${icon('panel', 'ico--16')}</a>`;
+
+// 1 · Património
+const SLOT = { 'Disponível': 1, 'Poupanças': 3, 'Investimentos': 2, 'Outras contas': 4, 'Restantes': 5 };
+function slices(parts) {
+  // positive parts only (a negative balance is not a share), largest first, at most 5 + «Outras»
+  const pos = parts.filter((p) => p.v > 0).sort((a, b) => b.v - a.v);
+  const top = pos.length > 6 ? pos.slice(0, 5).concat([{ n: 'Restantes', v: pos.slice(5).reduce((s, p) => s + p.v, 0) }]) : pos;
+  const sum = top.reduce((s, p) => s + p.v, 0);
+  return top.map((p) => ({ ...p, share: p.v / sum }));
+}
+function donut(sl) {
+  let a0 = -Math.PI / 2; const R = 50, r = 31;
+  const pt = (a, rad) => `${(60 + rad * Math.cos(a)).toFixed(2)} ${(60 + rad * Math.sin(a)).toFixed(2)}`;
+  return `<svg class="donut" viewBox="0 0 120 120" aria-hidden="true">${sl.map((s) => {
+    const a1 = a0 + s.share * 2 * Math.PI; const big = s.share > 0.5 ? 1 : 0;
+    const d = s.share >= 0.9999 ? `M60 10a50 50 0 1 1 0 100a50 50 0 1 1 0-100M60 29a31 31 0 1 0 0 62a31 31 0 1 0 0-62Z`
+      : `M${pt(a0, R)}A${R} ${R} 0 ${big} 1 ${pt(a1, R)}L${pt(a1, r)}A${r} ${r} 0 ${big} 0 ${pt(a0, r)}Z`;
+    a0 = a1; return `<path d="${d}" fill="var(--color-chart-series-${SLOT[s.n] ?? 6})"/>`; }).join('')}</svg>`;
+}
+const PARTS = [];
+function figInner(parts, table) {
+  const sl = slices(parts); const neg = parts.filter((p) => p.v < 0);
+  const legend = `<ul class="legend">${sl.map((s) => `<li><span class="sw" style="background:var(--color-chart-series-${SLOT[s.n] ?? 6})"></span><span class="name">${s.n}</span><span class="val"><span class="eur">${eur(s.v)}</span>${pctT(s.share)}</span></li>`).join('')}
+    ${neg.map((p) => `<li><span></span><span class="name">${p.n}</span><span class="val">${eur(p.v)}</span></li>`).join('')}</ul>`;
+  const tbl = `<table class="nw-table"><caption>Onde está o património</caption><thead><tr><th scope="col">Onde</th><th scope="col">Valor</th><th scope="col">Parte</th></tr></thead><tbody>
+    ${parts.map((p) => { const x = sl.find((y) => y.n === p.n); return `<tr><th scope="row">${p.n}</th><td>${eur(p.v)}</td><td>${x ? pctT(x.share) : '—'}</td></tr>`; }).join('')}</tbody></table>`;
+  return `${table ? tbl : donut(sl) + legend}
+`;
+}
+function nwBody(parts, total, d12, { table = false } = {}) {
+  PARTS.push(parts);
+  return `<p class="num num--hero-sm">${eur(total)}</p>
+    <p class="pill">${icon('arrowUp', 'ico--16')}${eurS(d12)} em 12 meses</p>
+    <figure class="nw-chart" style="margin:0" aria-label="Onde está o património" data-i="${PARTS.length - 1}">${figInner(parts, table)}</figure>`;
+}
+const P = (o) => [{ n: 'Disponível', v: o.disp }, { n: 'Poupanças', v: o.sav }, { n: 'Investimentos', v: o.inv }, { n: 'Outras contas', v: o.other }];
+const tot = (parts) => parts.reduce((s, p) => s + p.v, 0);
+
+// 2 · Disponível
+// forecast = Disponível now + incomes still to receive this month − max(0, habitual month − regular spent so far).
+// Extraordinary spending is not forecast (said in the panel). Without a habitual month there is no forecast.
+// compact: «No fim do mês» (the month name does not fit with long values); from the normal density, the month's name
+const FIM = '<span class="y0">No fim do mês</span><span class="y1">No fim de dezembro</span>';
+function dispBody(disp, st) {
+  const head = `<p class="num num--hero">${eur(disp)}</p><p class="pill">${icon('arrowUp', 'ico--16')}${eurS(285.40)} desde o início do mês</p>`;
+  const foot = '<p class="foot y1 muted">Na conta principal.</p>';
+  if (st.habitual == null) return head + `<div class="fc"><p class="fc__line muted">${FIM}: sem previsão</p>
+    <p class="fc__slot">${icon('info', 'ico--16')}<span>Ainda não há meses anteriores para prever as despesas.</span></p></div>` + foot;
+  const need = Math.max(0, st.habitual - st.regular); const x = disp + st.pending - need; const d = x - disp;
+  const line = `<p class="fc__line">${FIM}: cerca de <b>${eur(x)}</b></p>`;
+  if (x < 0) return head + `<div class="fc" role="group" aria-label="Disponível previsto no fim de dezembro: cerca de ${eur(x)}">${line}
+    <p class="fc__slot fc__slot--warn">${icon('warning', 'ico--16')}<span>As receitas que faltam não chegam para as despesas habituais do mês.</span></p></div>` + foot;
+  const k = Math.max(-1, Math.min(1, d / Math.max(disp, 1) * 4)); const y1 = 9, y2 = 9 - k * 7;
+  const slope = `<svg class="slope" viewBox="0 0 56 18" aria-hidden="true"><line x1="4" y1="${y1}" x2="52" y2="${y2.toFixed(1)}"/><circle cx="4" cy="${y1}" r="3"/><circle class="end" cx="52" cy="${y2.toFixed(1)}" r="3"/></svg>`;
+  const words = d >= 0 ? `mais ${eur(d)} do que hoje` : `menos ${eur(-d)} do que hoje`;
+  return head + `<div class="fc" role="group" aria-label="Disponível previsto no fim de dezembro: cerca de ${eur(x)}, ${words}">${line}
+    <p class="fc__slot fc__slot--${d >= 0 ? 'up' : 'down'}">${slope}${icon(d >= 0 ? 'arrowUp' : 'arrowDown', 'ico--16')}<span>${words}</span></p></div>` + foot;
+}
+
+// 3 · Receitas
+function incBody(rows, { before = false } = {}) {
+  const exp = rows.reduce((s, r) => s + r.v, 0), rec = rows.filter((r) => r.done).reduce((s, r) => s + r.v, 0);
+  const badge = before ? (rec < exp ? `<span class="removed">${icon('clock', 'ico--16')}Por receber</span>` : `<span class="removed">${icon('check', 'ico--16')}Tudo recebido</span>`) : '';
+  return `<p class="kpi-line"><span class="num num--kpi">${eur(rec)}</span><span class="muted sm">de ${eur(exp)} recebidos</span>${badge}</p>
+    <div class="rows">${rows.map((r) => `<div class="row"><span>${r.n}${r.kind ? `<span class="muted"> · ${r.kind}</span>` : ''}</span>
+      <span class="row__state ${r.done ? '' : 'row__state--pending'}">${icon(r.done ? 'check' : 'clock', 'ico--16')}${r.done ? 'recebido' : 'por receber'}</span><span class="row__val">${eur(r.v)}</span></div>`).join('')}</div>`;
+}
+
+// 4 · Autonomia
+function sd(xs) { const m = xs.reduce((s, x) => s + x, 0) / xs.length; return Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / (xs.length - 1)); }
+function autoBody(o, form) {
+  const R = o.disp + o.sav; const u = o.habitual; const mid = Math.floor(R / u);
+  const head = `<p class="muted sm b">Sem receitas, dava para</p><p class="num num--kpi">${months(mid)}</p>`;
+  const foot = `<p class="foot">com o Disponível e as poupanças, ao ritmo de ${eur(u)} por mês</p>`;
+  if (o.hist.length < 6) return head + `<p class="range muted" style="font-weight:400">Ainda não há 6 meses de despesas para mostrar a variação.</p><div class="rplot" aria-hidden="true"></div>` + foot;
+  const sTot = sd(o.hist.map((h) => h.reg + h.ext)), sReg = sd(o.hist.map((h) => h.reg));
+  const lo = Math.floor(R / (u + sTot)), hi = Math.floor(R / Math.max(u - sReg, u / 2));
+  const scale = (n) => (n / (hi * 1.15) * 100).toFixed(1) + '%';
+  const plot = `<div class="rplot" aria-hidden="true"><div class="rplot__axis"></div><div class="rplot__span" style="inset-inline-start:${scale(lo)};inline-size:calc(${scale(hi)} - ${scale(lo)})"></div><div class="rplot__dot" style="inset-inline-start:${scale(mid)}"></div></div>`;
+  const text = (form === 'range' ? `entre ${lo} e ${months(hi)}` : `± ${months(Math.round(mid * sTot / u))}`) + '<span class="y1" style="font-weight:400">, conforme as despesas variam</span>';
+  return head + `<p class="range">${text}</p>${form === 'range' ? plot : '<div class="rplot" aria-hidden="true"></div>'}` + foot;
+}
+
+// 5 · Objetivos
+const goalsEmpty = () => `<div class="empty"><span class="empty__icon" aria-hidden="true">${icon('planear')}</span><p>Ainda não há objetivos.</p><a class="btn" href="#planear/objetivos/novo">${icon('plus', 'ico--16')}Adicionar objetivo</a></div>`;
+
+// month card (option B, approved) for the page view
+const monthB = () => `<div class="mb"><div class="mb__sum"><div><p class="lbl">Despesas regulares</p><p class="num">${eur(H.regular)}</p><p class="small muted mb__extra">+ ${eur(123.45)} de extraordinárias</p></div><div><p class="lbl">Total</p><p class="num">${eur(H.regular + 123.45)}</p></div></div>
+  <div class="mb__cmp"><p class="small muted">Regulares face ao mês habitual de ${eur(H.habitual)}</p><p class="mb__state">${icon('clock')}Abaixo do habitual</p><div class="mb__bar"><span style="inline-size:${(H.regular / (H.habitual * 1.1) * 100).toFixed(1)}%"></span><b style="inset-inline-start:${(100 / 1.1).toFixed(1)}%"></b></div><p class="sm">O mês ainda não acabou e o habitual conta o mês todo.</p></div></div>`;
+
+const HIST = [[640, 0], [702, 0], [655, 380], [690, 0], [731, 0], [668, 120], [699, 0], [712, 0], [645, 0], [688, 950], [701, 0], [670, 0]].map(([reg, ext]) => ({ reg, ext }));
+const INC = [{ n: 'Ana', kind: 'vencimento', v: 1814.00, done: true }, { n: 'Bruno', kind: 'vencimento', v: 1415.00, done: true }, { n: 'Rendas', kind: '', v: 450.00, done: false }];
+const DISP = (st) => card(3, 'Disponível agora', dispBody(H.disp, st), { hero: true, label: true, action: panelBtn('Ver últimos meses') });
+
+const GROUPS = [
+  { id: 'pagina', name: 'A página inteira', note: 'Os seis cartões nas células atuais (§3.4), com o cartão do mês na opção B aprovada, a Disponível com a previsão do fim do mês, o Património com os 4 totais, a Autonomia com intervalo e os Objetivos com o botão de criar (decisões do dono de 2026-12-18).',
+    page: true },
+  { id: 'patrimonio', name: '1 · Património: onde está o dinheiro', note: 'O gráfico de linha passa para «Ver evolução». Decisão do dono: o anel mostra os quatro totais do Sumário (Disponível, Poupanças, Investimentos, Outras contas), que a timeline já dá. A legenda leva nome e percentagem (e o valor a partir da densidade normal); o botão de tabela troca o gráfico pela tabela no mesmo sítio.',
+    states: [
+      ['Quatro partes', card(3, 'Património', nwBody(P(H), tot(P(H)), H.d12), { label: true, action: nwActs() })],
+      ['«Ver como tabela» ligado', card(3, 'Património', nwBody(P(H), tot(P(H)), H.d12, { table: true }), { label: true, action: nwActs(true) })],
+      ['Só duas partes', card(3, 'Património', nwBody(P({ disp: 2140.5, sav: 9800, inv: 0, other: 0 }).filter((p) => p.v), 11940.5, 1830.2), { label: true, action: nwActs() })],
+      ['Uma parte negativa, valores longos', card(3, 'Património', nwBody(P({ disp: 12345.67, sav: 98760.12, inv: 245310.4, other: -1250 }), 355206.19, 41230.55), { label: true, action: nwActs() })],
+    ] },
+  { id: 'disponivel', name: '2 · Disponível agora: o fim do mês', note: 'Decisão do dono (2026-12-18): sai a margem até ao habitual (o cartão do mês já a mostra). Fica a previsão do fim do mês: Disponível de hoje + receitas por receber este mês − o que falta das regulares para chegar ao mês habitual. Uma linha fina vai do valor de hoje ao do fim do mês; a direção diz-se com ícone e palavras. Sem histórico, não há previsão.',
+    states: [
+      ['Receitas por receber', DISP({ ...H, pending: 450.00 })],
+      ['Tudo recebido', DISP({ ...H, pending: 0 })],
+      ['Previsão negativa', card(3, 'Disponível agora', dispBody(210.40, { ...H, pending: 0, regular: 120.00 }), { hero: true, label: true, action: panelBtn('Ver últimos meses') })],
+      ['Sem histórico', DISP({ ...H, habitual: null })],
+      ['Valores longos', card(3, 'Disponível agora', dispBody(49602.40, { ...H, pending: 1815.00, habitual: 11020.90, regular: 8345.67 }), { hero: true, label: true, action: panelBtn('Ver últimos meses') })],
+    ] },
+  { id: 'receitas', name: '3 · Receitas: só os estados de cada receita', note: 'Sai a etiqueta agregada («Por receber», «Tudo recebido»). O número e «de X recebidos» ficam, e cada linha mantém o seu estado com ícone e texto.',
+    states: [
+      ['Antes (o que sai, riscado)', card(4, 'Receitas de dezembro', incBody(INC.slice(0, 2).map((r, i) => ({ ...r, done: i === 0 })), { before: true }), { action: more('Ver receitas') })],
+      ['Depois · uma por receber', card(4, 'Receitas de dezembro', incBody(INC), { action: more('Ver receitas') })],
+      ['Depois · tudo recebido', card(4, 'Receitas de dezembro', incBody(INC.map((r) => ({ ...r, done: true }))), { action: more('Ver receitas') })],
+    ] },
+  { id: 'autonomia', name: '4 · Autonomia: a variação', note: 'Decisão do dono: intervalo, com o mínimo de 6 meses. o pior caso usa o mês habitual mais o desvio-padrão das despesas totais (com extraordinárias); o melhor usa o mês habitual menos o desvio-padrão das regulares. ',
+    states: [
+      ['Intervalo (decidido)', card(3, 'Autonomia', autoBody({ ...H, hist: HIST }, 'range'), { action: more('Ver autonomia') })],
+            ['Menos de 6 meses de despesas', card(3, 'Autonomia', autoBody({ ...H, hist: HIST.slice(0, 4) }, 'range'), { action: more('Ver autonomia') })],
+      ['Valores longos', card(3, 'Autonomia', autoBody({ ...H, disp: 49602.40, sav: 152300, hist: HIST }, 'range'), { action: more('Ver autonomia') })],
+    ] },
+  { id: 'objetivos', name: '5 · Objetivos: estado vazio com ícone', note: 'Decisão do dono: ícone e botão para criar. O ícone «planear» (a bandeira da navegação) num círculo, a frase atual e «Adicionar objetivo», que abre Planear › Objetivos com o formulário de novo objetivo já aberto.',
+    states: [['Sem objetivos', card(5, 'Objetivos', goalsEmpty(), { action: more('Ver objetivos') })]] },
+];
+
+function render() {
+  const only = new URLSearchParams(location.search).get('g');
+  document.getElementById('out').innerHTML = GROUPS.filter((g) => !only || g.id === only).map((g) => `<section class="group" id="g-${g.id}"><h2>${g.name}</h2><p>${g.note}</p>
+    ${g.page ? `<div class="page">${[
+      DISP({ ...H, pending: 450.00 }),
+      card(3, 'Património', nwBody(P(H), tot(P(H)), H.d12), { label: true, action: nwActs() }),
+      card(6, 'Dezembro até agora', monthB(), { action: panelBtn('Ver categorias e últimas despesas') }),
+      card(4, 'Receitas de dezembro', incBody(INC), { action: more('Ver receitas') }),
+      card(5, 'Objetivos', goalsEmpty(), { action: more('Ver objetivos') }),
+      card(3, 'Autonomia', autoBody({ ...H, hist: HIST }, 'range'), { action: more('Ver autonomia') })].join('')}</div>`
+    : `<div class="states">${g.states.map(([t, c]) => `<div class="state"><h3>${t}</h3>${c}</div>`).join('')}</div>`}</section>`).join('');
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-toggle-table]'); if (!b) return;
+  const fig = b.closest('.card').querySelector('.nw-chart'); const on = b.getAttribute('aria-expanded') !== 'true';
+  fig.innerHTML = figInner(PARTS[Number(b.dataset.toggleTable)], on); // the button and the area keep their place
+  b.setAttribute('aria-expanded', String(on)); b.setAttribute('aria-label', on ? 'Esconder tabela' : 'Ver como tabela'); b.title = b.getAttribute('aria-label');
+});
+function setFrom(q) {
+  const root = document.documentElement;
+  root.dataset.theme = q.get('theme') || root.dataset.theme;
+  root.dataset.size = q.get('size') || root.dataset.size;
+  document.querySelectorAll('[data-set]').forEach((b) => b.setAttribute('aria-pressed', String(root.dataset[b.dataset.set] === b.dataset.val)));
+}
+document.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => {
+  const q = new URLSearchParams(location.search); q.set(b.dataset.set, b.dataset.val); history.replaceState(null, '', '?' + q); setFrom(q);
+}));
+setFrom(new URLSearchParams(location.search));
+render();
+</script>
+</body>
+</html>

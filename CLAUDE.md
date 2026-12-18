@@ -85,6 +85,7 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 
 ## Equipa (agentes em `~/.claude/agents/`)
 Consulta o especialista quando a tarefa entra na área dele. Não chames a equipa toda por rotina.
+- **Decisão do dono (2026-12-18), para poupar tokens:** os ajustes pequenos (texto, cor, alinhamento, espaçamento, um estado visual, uma correção localizada) fazem-se diretamente, sem agentes. Os agentes ficam para o que é crítico ou estrutural: escrita no livro, contratos e API, arquitetura, ecrãs ou fluxos novos, redesenhos e revisões de alterações grandes. As verificações da matriz «Testes e validação» continuam obrigatórias.
 - `software-architect`: limites entre motor, worker e armazenamento, contratos, segurança, Pyodide.
 - `senior-backend-developer`: motor Python. `senior-frontend-developer`: React, transporte, tokens.
 - `senior-product-designer`: ecrãs, fluxos e componentes novos; tokens; Desfazer e histórico; indicador de armazenamento.
