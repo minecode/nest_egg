@@ -51,7 +51,7 @@ export function verdict(g: Goal, p: GoalPlan): { tone: 'ok' | 'pending' | 'bad';
   if (p.paceEta && p.paceEtaDiff != null) {
     const when = ymLabel(p.paceEta.y, p.paceEta.m)
     if (p.paceEtaDiff <= 0) return { tone: 'ok', text: `Ao ritmo atual chegas lá em ${when}${p.paceEtaDiff < 0 ? `, ${months(-p.paceEtaDiff)} antes do prazo` : ', no prazo'}.` }
-    return { tone: 'pending', text: `Ao ritmo atual só chegas lá em ${when}, ${months(p.paceEtaDiff)} depois do prazo. Faltam ${fmt.eur0((p.needed ?? 0) - p.pace)} por mês.` }
+    return { tone: 'pending', text: `Ao ritmo atual só chegas lá em ${when}, ${months(p.paceEtaDiff)} depois do prazo. Faltam ${fmt.eur((p.needed ?? 0) - p.pace)} por mês.` }
   }
   return { tone: 'pending', text: 'Ao ritmo atual não chegas lá.' }
 }

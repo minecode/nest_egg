@@ -157,6 +157,25 @@ def _ws(client, name="T"):
         return client.post("/api/workspaces", data={"name": name}, files={"file": ("data.xlsx", fh)}).json()["id"]
 
 
+def test_new_extraordinary_category_shows_without_amounts(client):
+    """#200: an extraordinary category just created (empty month cells) is in the expenses of its year,
+    in the current year and in another one, and can take an expense."""
+    wid = _ws(client)
+    for year in (2026, 2027):
+        r = client.post(f"/api/w/{wid}/categories", json={"name": f"Obras {year}", "section": "temporaria", "year": year})
+        assert r.status_code == 200, r.text
+        rows = client.get(f"/api/w/{wid}/expenses/{year}").json()["rows"]
+        new = [x for x in rows if x["category"] == f"Obras {year}"]
+        assert new and new[0]["section"] == "temporaria" and new[0]["total"] == 0
+        assert all(v is None for v in new[0]["months"].values())
+    # not in the other year's tab
+    assert not [x for x in client.get(f"/api/w/{wid}/expenses/2027").json()["rows"] if x["category"] == "Obras 2026"]
+    r = client.post(f"/api/w/{wid}/expenses", json={"year": 2026, "month": 12, "category": "Obras 2026", "section": "temporaria", "amount": 123.45})
+    assert r.status_code == 200, r.text
+    row = next(x for x in client.get(f"/api/w/{wid}/expenses/2026").json()["rows"] if x["category"] == "Obras 2026")
+    assert row["total"] == 123.45
+
+
 def _totals(client, wid):
     return [(r["year"], r["month"], r["total"], r["savings"], r["investments"], r["available"])
             for r in client.get(f"/api/w/{wid}/timeline").json()["rows"]]

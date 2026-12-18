@@ -54,7 +54,7 @@ export function availableNow(t: Timeline): AvailableNow | null {
 /** «Valor de dezembro de 2026.»: the Disponível shown is not of the current month. */
 export const availableOf = (year: number, month: number) => `Valor de ${MONTHS_LONG[month - 1]} de ${year}.`
 
-export const sinceMonthStart = (delta: number) => `${fmt.eur0Signed(delta)} desde o início do mês`
+export const sinceMonthStart = (delta: number) => `${fmt.eurSigned(delta)} desde o início do mês`
 
 // ── Património ──
 
@@ -74,12 +74,12 @@ export function netWorth(t: Timeline): NetWorth | null {
   }
 }
 
-export const in12Months = (delta: number) => `${fmt.eur0Signed(delta)} em 12 meses`
+export const in12Months = (delta: number) => `${fmt.eurSigned(delta)} em 12 meses`
 
 /** The line's accessible reading: «Património de dez 2025 a dez 2026: de 70 000 € a 78 493 €». */
 export function sparkLabel(series: TimelineRow[]): string {
   const a = series[0], b = series.at(-1)!
-  return `Património de ${MONTH_SHORT[a.month - 1]} ${a.year} a ${MONTH_SHORT[b.month - 1]} ${b.year}: de ${fmt.eur0(a.total)} a ${fmt.eur0(b.total)}`
+  return `Património de ${MONTH_SHORT[a.month - 1]} ${a.year} a ${MONTH_SHORT[b.month - 1]} ${b.year}: de ${fmt.eur(a.total)} a ${fmt.eur(b.total)}`
 }
 
 // ── {Mês} até agora ──
@@ -94,7 +94,10 @@ export type MonthPace = {
   year: number; month: number; day: number
   /** regular expenses registered this month (the extraordinary ones apart) */
   spent: number
+  /** extraordinary expenses this month (painel.md §4.1; #200): shown apart, never in the habitual */
   temporary: number
+  /** the month's extraordinary categories with an amount, largest first */
+  extraordinary: { key: string; category: string; spent: number }[]
   /** the habitual month: mean of the regular expenses of the last 12 months with expenses; null without history */
   habitual: number | null
   /** how many months the habitual comes from */
@@ -103,9 +106,13 @@ export type MonthPace = {
   /** spent − habitual */
   diff: number | null
   categories: CategoryPace[]
-  /** the regular category furthest above its habitual, if any */
+  /** the regular category furthest above its habitual, past the threshold (riseThreshold), never with «abaixo» */
   rise: CategoryPace | null
 }
+
+/** The category sentence shows from max(10 €, 5 % of the habitual month) (cartao-mes.md R4, owner decision
+ *  2026-12-18): the 5 % repeat the ±5 % of «Dentro do habitual» (decision 14). */
+export const riseThreshold = (habitual: number) => Math.max(10, PACE_TOLERANCE * habitual)
 
 /**
  * The month so far against «o habitual» (painel.md §4.1, §7.3, decisions 11, 14 and 20).
@@ -136,22 +143,58 @@ export function monthPace(a: Analytics, todayIso: string): MonthPace | null {
   const diff = habitual != null ? spent - habitual : null
   const state: PaceState | null = habitual == null || habitual <= 0 ? null
     : Math.abs(diff!) <= habitual * PACE_TOLERANCE ? 'dentro' : diff! > 0 ? 'acima' : 'abaixo'
-  const rise = n ? categories.filter((c) => c.diff >= 0.5).sort((x, y) => y.diff - x.diff)[0] ?? null : null
+  // with «abaixo» the explanation's place is the note that the month has not ended (cartao-mes.md R3, R4)
+  const rise = habitual != null && state !== 'abaixo'
+    ? categories.filter((c) => c.diff >= riseThreshold(habitual)).sort((x, y) => y.diff - x.diff)[0] ?? null
+    : null
   return {
-    year, month, day, spent, temporary: cur.expenses_temporary, habitual, months: n, state, diff,
+    year, month, day, spent, temporary: cur.expenses_temporary, extraordinary: extraordinaryOf(a, cur), habitual, months: n, state, diff,
     categories: categories.sort((x, y) => y.diff - x.diff), rise,
   }
 }
 
+/** The month's extraordinary categories («Extraordinária», glossário): every `temporaria|…` amount of the
+ *  month, named from the file's categories (or from the key, for one the list does not have yet). */
+function extraordinaryOf(a: Analytics, cur: AnalyticsMonth): MonthPace['extraordinary'] {
+  const names = new Map(a.categories.map((c) => [c.key, c.category]))
+  return Object.entries(cur.by_category)
+    .filter(([k, v]) => k.startsWith('temporaria|') && Math.abs(v) > 0.004)
+    .map(([key, spent]) => ({ key, category: names.get(key) ?? key.slice('temporaria|'.length), spent }))
+    .sort((x, y) => y.spent - x.spent)
+}
+
+/** The month's total expense, regular + extraordinary (owner, #200). Only the regular part is compared with
+ *  the habitual. */
+export const monthTotal = (p: Pick<MonthPace, 'spent' | 'temporary'>) => p.spent + p.temporary
 /** «Dezembro até agora». */
 export const monthTitle = (month: number) => `${cap(MONTHS_LONG[month - 1])} até agora`
 /** «até 17 dez» (the current month in a list of months). */
 export const untilDay = (day: number, month: number) => `até ${day} ${MONTH_SHORT[month - 1]}`
-/** The tag of the month card: until #189 the engine has no day of the last expense (§7.3 fallback). */
-export const monthTag = (month: number) => `despesas de ${MONTHS_LONG[month - 1]}`
 /** On the card, only when the month is below the habitual (owner decision 2026-12-18, point 4): the
  *  comparison is with a whole month, and this one has not ended. */
-export const MONTH_NOT_OVER = 'O mês ainda não acabou e o habitual conta o mês todo.'
+export const MONTH_NOT_OVER = 'O mês ainda não acabou e o mês habitual é um mês completo.'
+/** The state and the explanation without any earlier month to compare with. */
+export const NO_COMPARISON = 'Sem comparação'
+export const NO_HISTORY = 'Ainda não há meses anteriores para comparar.'
+/** The line under the regular spending (cartao-mes.md option B, R6). */
+export const extraLine = (temporary: number) =>
+  `+ ${temporary > 0.004 ? `${fmt.eur(temporary)} de extraordinárias` : `${fmt.eur(0)} de extraordinárias`}`
+/** The name of the comparison box (option B): «Regulares face ao mês habitual de 683,38 €». */
+export const compareTitle = (habitual: number | null) =>
+  habitual != null ? `Regulares face ao mês habitual de ${fmt.eur(habitual)}` : 'Regulares face ao mês habitual'
+/** The bar's accessible name (cartao-mes.md §7). */
+export const paceReading = (spent: number, habitual: number) =>
+  `Despesas regulares: ${fmt.eur(spent)}, face ao mês habitual de ${fmt.eur(habitual)}`
+
+/** What the single explanation place next to the state says (cartao-mes.md R3): the note that the month has
+ *  not ended with «abaixo»; the category sentence with «acima»/«dentro» when one passes the threshold (else
+ *  empty); the lack of history without a habitual. Its height is reserved, so nothing moves. */
+export type Explanation = { kind: 'not-over' } | { kind: 'rise'; rise: CategoryPace } | { kind: 'no-history' } | { kind: 'empty' }
+export function explanation(p: Pick<MonthPace, 'habitual' | 'state' | 'rise'>): Explanation {
+  if (p.habitual == null || p.state == null) return { kind: 'no-history' }
+  if (p.state === 'abaixo') return { kind: 'not-over' }
+  return p.rise ? { kind: 'rise', rise: p.rise } : { kind: 'empty' }
+}
 /** Always in the month panel: the same, and that the month may not be fully recorded yet (#189). */
 export const MONTH_INCOMPLETE = 'O mês ainda não acabou e pode haver despesas por registar.'
 
@@ -177,7 +220,7 @@ export function monthIncome(s: Summary, month: number): MonthIncome | null {
 
 export const incomeTitle = (month: number) => `Receitas de ${MONTHS_LONG[month - 1]}`
 /** «1 850 € de 3 400 € recebidos». */
-export const receivedOf = (received: number, expected: number) => `${fmt.eur0(received)} de ${fmt.eur0(expected)} recebidos`
+export const receivedOf = (received: number, expected: number) => `${fmt.eur(received)} de ${fmt.eur(expected)} recebidos`
 
 // ── Objetivos ──
 
@@ -197,4 +240,4 @@ export function goalRows(goals: Goal[], rows: TimelineRow[], todayIso: string): 
 // ── Autonomia: one calculation for every page, in autonomy.ts ──
 
 /** «com o Disponível e as poupanças, ao ritmo de 683 € por mês». */
-export const runwayBasis = (usual: number) => `com o Disponível e as poupanças, ao ritmo de ${fmt.eur0(usual)} por mês`
+export const runwayBasis = (usual: number) => `com o Disponível e as poupanças, ao ritmo de ${fmt.eur(usual)} por mês`

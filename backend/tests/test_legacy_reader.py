@@ -36,6 +36,22 @@ def test_expense_tab_sections_signs_and_items():
     assert [c["category"] for c in exp.categories] == ["Renda", "Hospital", "Vet", "Férias"]
 
 
+def test_expense_tab_extraordinary_category_without_amounts():
+    """#200: below the Total every labelled row is an extraordinary category, also before it has any amount
+    (one just created); a regular row without numbers is still a group title."""
+    rows = [["Categoria/Mês", "janeiro", "fevereiro", "total"],
+            ["Casa", None, None, None],
+            ["Renda", 800.0, 800.0, 1600.0],
+            ["Total", 800.0, 800.0, 1600.0],
+            ["Despesas temporárias", None, None, None],
+            ["Férias", 0.0, 300.0, 300.0],
+            ["Obras", None, None, None]]
+    exp = read_expense_tab("Despesas 26", rows)
+    assert [(c["section"], c["group"], c["category"]) for c in exp.categories] == [
+        ("regular", "Casa", "Renda"), ("temporaria", "Despesas temporárias", "Férias"), ("temporaria", "Despesas temporárias", "Obras")]
+    assert not [l for l in exp.lines if l.category == "Obras"]
+
+
 def test_income_tab_starting_mid_year():
     rows = [[">", "novembro", None, "dezembro", None],
             ["Vencimento líquido", 1000.0, 500.0, 1000.0, 500.0]]

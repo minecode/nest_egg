@@ -249,8 +249,9 @@ Pesos: 500 (texto), 600 (rótulos de linha), 700 (botões, números), 800 (títu
 | `--gap-dash` | 16px | espaço da grelha 12 × 6 do painel (12 compacta, 24 grande) |
 | `--pad-card-dash` | 20px | interior dos cartões do painel (16 compacta, 24 grande) |
 | `--breakpoint-h-compact` | 760px | altura da janela abaixo da qual o painel fica compacto e o texto de apoio cede (§3.3 do painel) |
-| `--text-hero-num` | clamp(34px, min(9vh, 27cqh, 17cqw), 104px) | número herói do painel (Disponível); as unidades `cq*` do cartão garantem que cabe |
+| `--text-hero-num` | clamp(34px, min(9vh, 27cqh, 16cqw), 104px) | número herói do painel (Disponível); as unidades `cq*` do cartão garantem que cabe (16cqw desde a #200: com cêntimos, «123 456,78 €» cabe a 1280 × 650) |
 | `--text-hero-sm-num` | clamp(30px, min(7.4vh, 22cqh, 13cqw), 88px) | heróis secundários (Património, gasto do mês) |
+| `--text-month-num` | clamp(28px, min(7.4vh, 13.5cqh, 6.2cqw), 88px) | os dois números do cartão do mês, «Despesas regulares» e «Total», do mesmo tamanho ([painel/cartao-mes.md](painel/cartao-mes.md), opção B, #200) |
 | `--text-kpi-dash` | clamp(22px, min(4.4vh, 17cqh, 12cqw), 56px) | números da linha de baixo do painel |
 | `--text-card-title` | clamp(15px, 1.9vh, 20px) | título dos cartões do painel |
 | `--text-dash-body` | clamp(14px, 1.55vh, 17px) | texto dos cartões do painel |

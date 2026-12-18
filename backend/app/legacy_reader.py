@@ -293,9 +293,11 @@ def read_expense_tab(name: str, rows: list[list], formulas: list[list] | None = 
         if key.startswith("despesas temporarias"):
             section, group = "temporaria", label
             continue
-        if not has_numbers:
-            if section == "regular":
-                group = label
+        # A regular row without numbers is a group title. Below the Total every labelled row is an
+        # extraordinary category, with or without amounts yet: a category just created there has empty
+        # month cells (#200; the same rule as workbook_ops.list_categories).
+        if not has_numbers and section == "regular":
+            group = label
             continue
         categories.append({"section": section, "group": group, "category": label})
         frow = formulas[r] if formulas and r < len(formulas) else []
