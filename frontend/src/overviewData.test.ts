@@ -5,7 +5,7 @@ import { goalPlan } from './goalPlan'
 import { goalState } from './goalText'
 import {
   availableNow, availableOf, dayOf, goalRows, in12Months, incomeTitle, monthIncome, monthPace, monthTitle,
-  compareTitle, explanation, extraLine, MOVERS, MONTH_END_HOW, MONTH_END_NEGATIVE, MONTH_END_NO_HISTORY, monthEndChange, monthEndForecast, monthEndLine, monthEndReading, monthTotal, reserveParts, netWorth, partShares, NO_COMPARISON, NO_HISTORY, paceReading, paceText, receivedOf, riseThreshold, sinceMonthStart, untilDay,
+  compareTitle, explanation, extraLine, MOVERS, monthEndHow, monthEndNegative, MONTH_END_NO_HISTORY, MOVERS_LABEL, monthEndChange, monthEndForecast, monthEndLine, monthEndReading, monthTotal, reserveParts, netWorth, partShares, NO_COMPARISON, NO_HISTORY, paceReading, paceText, receivedOf, riseThreshold, sinceMonthStart, untilDay,
 } from './overviewData'
 
 // invented numbers only
@@ -181,9 +181,13 @@ describe('{Mês} até agora: the month against «o habitual» (the whole habitua
   it('the texts of the card: the extraordinary line, the box name, the bar name', () => {
     expect(extraLine(0)).toBe(`+ 0,00${NB}€ de despesas extraordinárias`)
     expect(extraLine(410)).toBe(`+ 410,00${NB}€ de despesas extraordinárias`)
-    expect(compareTitle(683.38)).toBe(`Despesas regulares face ao previsto de 683,38${NB}€`)
-    expect(compareTitle(null)).toBe('Despesas regulares face ao previsto')
-    expect(paceReading(575.1, 683.38)).toBe(`Despesas regulares: 575,10${NB}€, face ao previsto de 683,38${NB}€`)
+    // ADR-0006 decision 5: the total against the Sumário's forecast; the regulars against the habitual month, so named
+    expect(compareTitle({ value: 780.55, source: 'previsto' })).toBe(`Total face ao previsto de 780,55${NB}€`)
+    expect(compareTitle({ value: 683.38, source: 'habitual' })).toBe(`Despesas regulares face ao mês habitual de 683,38${NB}€`)
+    expect(compareTitle(null)).toBe('Total face ao previsto')
+    expect(paceReading(650, { value: 780.55, source: 'previsto' })).toBe(`Total: 650,00${NB}€, face ao previsto de 780,55${NB}€`)
+    expect(paceReading(575.1, { value: 683.38, source: 'habitual' })).toBe(`Despesas regulares: 575,10${NB}€, face ao mês habitual de 683,38${NB}€`)
+    expect(MOVERS_LABEL).toBe('Categorias mais afastadas do habitual')
   })
   it('31 December: the same whole month', () => {
     const p = monthPace(analytics('2026-12-31', { 'regular|Renda': 500, 'regular|Mercado': 300, 'regular|Restaurantes': 100 }), '2026-12-31')!
@@ -320,7 +324,7 @@ describe('Disponível: the end of the month (#201, owner decision 5)', () => {
   const disp = (value: number, current = true) => ({ value, delta: 0, year: 2026, month: 12, current, savings: 0, investments: 0 })
   it('today + pending incomes − what is missing of the regulars to the habitual month', () => {
     // 2 140,50 € today, 1 400 € still to receive, 575,10 € spent of a habitual 683,38 €
-    const f = monthEndForecast(disp(2140.5), 1400, { habitual: 683.38, spent: 575.1 })!
+    const f = monthEndForecast(disp(2140.5), 1400, { basis: { value: 683.38, source: 'habitual' as const }, compared: 575.1 })!
     expect(f.value).toBeCloseTo(2140.5 + 1400 - 108.28)
     expect(f.delta).toBeCloseTo(1291.72)
     expect(monthEndLine(12, f)).toBe(`Previsão de 3${NB}432,22${NB}€ no final de dezembro`)
@@ -329,29 +333,30 @@ describe('Disponível: the end of the month (#201, owner decision 5)', () => {
     expect(monthEndReading(12, f)).toBe(`Disponível previsto no final de dezembro: cerca de 3${NB}432,22${NB}€, mais 1${NB}291,72${NB}€ do que hoje`)
   })
   it('everything received: only the regulars still missing; «menos … do que hoje»', () => {
-    const f = monthEndForecast(disp(2140.5), 0, { habitual: 683.38, spent: 575.1 })!
+    const f = monthEndForecast(disp(2140.5), 0, { basis: { value: 683.38, source: 'habitual' as const }, compared: 575.1 })!
     expect(f.value).toBeCloseTo(2032.22)
     expect(monthEndChange(f)).toBe(`menos 108,28${NB}€ do que hoje`)
   })
   it('regulars already above the habitual: nothing more is missing (max(0)), so the end is today + pending', () => {
-    const f = monthEndForecast(disp(1000), 200, { habitual: 600, spent: 750 })!
-    expect(f).toEqual({ value: 1200, delta: 200 })
+    const f = monthEndForecast(disp(1000), 200, { basis: { value: 600, source: 'habitual' as const }, compared: 750 })!
+    expect(f).toEqual({ value: 1200, delta: 200, source: 'habitual' })
   })
   it('a negative forecast: the value with the minus sign and the warning sentence', () => {
-    const f = monthEndForecast(disp(100), 0, { habitual: 900, spent: 300 })!
+    const f = monthEndForecast(disp(100), 0, { basis: { value: 900, source: 'habitual' as const }, compared: 300 })!
     expect(f.value).toBe(-500)
     expect(monthEndLine(12, f)).toBe(`Previsão de \u2212500,00${NB}€ no final de dezembro`)
-    expect(MONTH_END_NEGATIVE).toBe('As receitas que faltam não chegam para as despesas habituais do mês.')
+    expect(monthEndNegative('habitual')).toBe('As receitas que faltam não chegam para as despesas habituais do mês.')
     expect(monthEndReading(12, f)).toBe(`Disponível previsto no final de dezembro: cerca de \u2212500,00${NB}€, as receitas que faltam não chegam para as despesas habituais do mês`)
   })
   it('no history (no habitual) or no Disponível of the current month: no forecast', () => {
-    expect(monthEndForecast(disp(1000), 200, { habitual: null, spent: 100 })).toBeNull()
+    expect(monthEndForecast(disp(1000), 200, { basis: null, compared: 100 })).toBeNull()
     expect(monthEndForecast(disp(1000), 200, null)).toBeNull()
-    expect(monthEndForecast(disp(1000, false), 200, { habitual: 600, spent: 100 })).toBeNull()
+    expect(monthEndForecast(disp(1000, false), 200, { basis: { value: 600, source: 'habitual' as const }, compared: 100 })).toBeNull()
     expect(monthEndLine(12, null)).toBe('Sem previsão para o final de dezembro')
     expect(MONTH_END_NO_HISTORY).toBe('Ainda não há meses anteriores para prever as despesas.')
     expect(monthEndReading(12, null)).toBe('Disponível previsto no final de dezembro: sem previsão')
-    expect(MONTH_END_HOW).toMatch(/^Previsão no final do mês: o Disponível de hoje, mais as receitas por receber, menos o que falta/)
+    expect(monthEndHow('habitual')).toMatch(/^Previsão no final do mês: o Disponível de hoje, mais as receitas por receber, menos o que falta das despesas regulares para chegar ao mês habitual/)
+    expect(monthEndHow('previsto')).toMatch(/menos o que falta do total das despesas do mês para chegar à despesa prevista\. A despesa prevista inclui as despesas extraordinárias\.$/)
   })
   it('31 December and 1 January: the month of today, from the engine\'s date', () => {
     const t31 = timeline('2026-12-31', [2025, 1], 24)
@@ -463,14 +468,14 @@ describe('Autonomia: where the months come from, by account type (owner, 2026-12
   it('without the accounts sheet: the Disponível, the Sumário\'s savings and investments', () => {
     expect(reserveParts(now, null, '2026-12-18')).toEqual([
       { key: 'available', label: 'Disponível', value: 1200 },
-      { key: 'savings', label: 'Poupanças', value: 6000 },
-      { key: 'investments', label: 'Investimentos', value: 3400 },
+      { key: 'savings', label: 'Poupanças', value: 6000, bucket: 'Poupança' },
+      { key: 'investments', label: 'Investimentos', value: 3400, bucket: 'Investimento' },
     ])
     // the runway counts the investments too: 10 600 € at 100 € a month, split so it adds up
     expect(runwayParts(reserveParts(now, null, '2026-12-18'), 100)).toEqual({ total: 106, parts: [
       { key: 'available', label: 'Disponível', value: 1200, months: 12 },
-      { key: 'savings', label: 'Poupanças', value: 6000, months: 60 },
-      { key: 'investments', label: 'Investimentos', value: 3400, months: 34 },
+      { key: 'savings', label: 'Poupanças', value: 6000, bucket: 'Poupança', months: 60 },
+      { key: 'investments', label: 'Investimentos', value: 3400, bucket: 'Investimento', months: 34 },
     ] })
   })
   it('with the accounts sheet: savings and investment accounts by type, balance at today, inactive and other buckets out', () => {
@@ -488,8 +493,8 @@ describe('Autonomia: where the months come from, by account type (owner, 2026-12
     } as unknown as Accounts
     expect(reserveParts(now, acc, '2026-12-18')).toEqual([
       { key: 'available', label: 'Disponível', value: 1200 },
-      { key: 'type|Depósito a prazo', label: 'Depósito a prazo', value: 1500 },
-      { key: 'type|PPR', label: 'PPR', value: 2000 },
+      { key: 'type|Depósito a prazo', label: 'Depósito a prazo', value: 1500, bucket: 'Poupança' },
+      { key: 'type|PPR', label: 'PPR', value: 2000, bucket: 'Investimento' },
     ])
   })
   it('keeps the Disponível first, the rest by size, and joins the smallest in «Restantes» past 4 parts', () => {

@@ -46,6 +46,7 @@ export function prefetchWhenIdle(loaders: (() => Promise<unknown>)[]) {
 export const PAGE_MODULES = {
   accounts: () => import('./Accounts'),
   analysis: () => import('./Analysis'),
+  autonomy: () => import('./AutonomyPage'),
   dashboard: () => import('./Dashboard'),
   expenses: () => import('./Expenses'),
   goals: () => import('./Goals'),

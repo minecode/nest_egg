@@ -9,5 +9,6 @@ Registo versionado das decisões que limitam o desenho do Pé-de-meia. O plano c
 | [0003](0003-ponto-de-ligacao-da-api.md) | Uma só costura de transporte; rotas sem framework no worker | Decidido 2026-12-15 (implementado) |
 | [0004](0004-gratis-primeiro.md) | Lançar primeiro grátis e sem contas; monetizar no fim | Decidido 2026-12-15 |
 | [0005](0005-porta-de-armazenamento.md) | Porta de armazenamento: o motor usa caminhos; o adaptador sincroniza com a pasta | Decidido 2026-12-15 |
+| [0006](0006-datas-nos-itens-e-fundo-de-emergencia.md) | Datas na nota «dd/mm» dos itens; fundo de emergência em `_app`; vista de crise no frontend | Aceite 2026-12-18 |
 
 Nova decisão: copia o formato de uma existente (Contexto · Decisão · Consequências), numera a seguir e acrescenta-a a esta tabela. Uma decisão substituída não se apaga: marca-se «Substituída por NNNN».

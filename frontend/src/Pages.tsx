@@ -17,6 +17,7 @@ const load = PAGE_MODULES
 
 const AccountsPage = lazyNamed(load.accounts, 'AccountsPage')
 const AnalysisPage = lazyNamed(load.analysis, 'AnalysisPage')
+const AutonomyPage = lazyNamed(load.autonomy, 'AutonomyPage')
 const OverviewGeneral = lazyNamed(load.overview, 'OverviewGeneral')
 const NetWorthDetail = lazyNamed(load.overview, 'NetWorthDetail')
 const DashboardYear = lazyNamed(load.dashboard, 'DashboardYear')
@@ -72,7 +73,9 @@ export function PageBody({ ws, meta, year, route, focus, go, notify, onEditSalar
             </QueryState>
           </div>
         )
-        : <NotYet section={sub} go={go} />
+        : sub === 'autonomia'
+          ? <AutonomyPage ws={ws} meta={meta} go={go} />
+          : <NotYet section={sub} go={go} />
       break
     case 'receitas':
       body = sub === 'vencimentos'
@@ -134,18 +137,13 @@ export function PageBody({ ws, meta, year, route, focus, go, notify, onEditSalar
   )
 }
 
-/** Planear › Simular (#180) and › Autonomia (#181) are not built yet (barra-topo.md §7): an honest empty
+/** Planear › Simular (#180) is not built yet (barra-topo.md §7): an honest empty
  *  state, with no disabled forms, invented figures or promised dates, and a link to what exists. */
 const NOT_YET: Record<string, { title: string; text: string; link: [string, Page, string?] }> = {
   simular: {
     title: 'Simular uma despesa',
     text: 'Aqui vais poder experimentar uma despesa, de uma vez ou todos os meses, e ver o efeito no património, na previsão e nos objetivos antes de decidir. Nada do que simulares fica guardado.',
     link: ['Ver a Análise', 'dashboard', 'analise'],
-  },
-  autonomia: {
-    title: 'Quanto tempo dura o teu dinheiro',
-    text: 'Aqui vais ver durante quantos meses consegues pagar as despesas habituais se deixares de ter receitas, com o que tens na conta principal, nas poupanças e nos investimentos.',
-    link: ['Ver as contas', 'contas'],
   },
 }
 
