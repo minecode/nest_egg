@@ -20,14 +20,17 @@ function Host({ onOutside = () => {} }: { onOutside?: () => void }) {
   )
 }
 
-describe('SidePanel (painel.md §5.1, decision 36)', () => {
-  it('is a named complementary region, not modal; opening focuses «Fechar»', async () => {
+describe('SidePanel (painel.md §5.1; owner 2026-12-18, #206: modal over a blurred, inert page)', () => {
+  it('is a named modal dialog with a background that closes it; opening focuses «Fechar»', async () => {
     const user = userEvent.setup()
     render(<Host />)
     await user.click(screen.getByRole('button', { name: 'Abrir' }))
-    const panel = screen.getByRole('complementary', { name: 'Por completar' })
-    expect(panel.getAttribute('aria-modal')).toBeNull()
+    const panel = screen.getByRole('dialog', { name: 'Por completar' })
+    expect(panel.getAttribute('aria-modal')).toBe('true')
     expect(panel.closest('dialog')).toBeNull()
+    // in a portal at the end of <body>, after its blurred background
+    expect(panel.parentElement).toBe(document.body)
+    expect(panel.previousElementSibling?.className).toBe('ui-side-panel-scrim')
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Fechar' }))
     // a quiet, programmatic focus: no tooltip over the panel
     expect(document.querySelector('.ui-tooltip[data-open]')).toBeNull()
@@ -57,7 +60,7 @@ describe('SidePanel (painel.md §5.1, decision 36)', () => {
     await user.click(screen.getByRole('button', { name: 'Abrir' }))
     await user.click(screen.getByRole('button', { name: 'Na página' }))
     expect(onOutside).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('complementary', { name: 'Por completar' })).toBeTruthy() // still open
+    expect(screen.getByRole('dialog', { name: 'Por completar' })).toBeTruthy() // still open
     expect(document.querySelector('[inert]')).toBeNull()
   })
 
@@ -68,7 +71,7 @@ describe('SidePanel (painel.md §5.1, decision 36)', () => {
     await user.click(opener)
     await user.click(screen.getByRole('button', { name: 'Linha' }))
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
-    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(opener)
   })
 
@@ -78,7 +81,7 @@ describe('SidePanel (painel.md §5.1, decision 36)', () => {
     const opener = screen.getByRole('button', { name: 'Abrir' })
     await user.click(opener)
     await user.click(screen.getByRole('button', { name: 'Fechar' }))
-    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(opener)
   })
 
@@ -90,7 +93,7 @@ describe('SidePanel (painel.md §5.1, decision 36)', () => {
     dialog.setAttribute('open', '')
     document.body.append(dialog)
     fireEvent.keyDown(document.body, { key: 'Escape' })
-    expect(screen.getByRole('complementary')).toBeTruthy()
+    expect(screen.getByRole('dialog')).toBeTruthy()
     dialog.remove()
   })
 
@@ -110,10 +113,41 @@ describe('SidePanel (painel.md §5.1, decision 36)', () => {
     }
     render(<Two />)
     await user.click(screen.getByRole('button', { name: 'Abrir A' }))
-    expect(screen.getByRole('complementary', { name: 'Painel A' })).toBeTruthy()
+    expect(screen.getByRole('dialog', { name: 'Painel A' })).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Abrir B' }))
-    expect(screen.queryByRole('complementary', { name: 'Painel A' })).toBeNull()
-    expect(screen.getByRole('complementary', { name: 'Painel B' })).toBeTruthy()
+    expect(screen.queryByRole('dialog', { name: 'Painel A' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Painel B' })).toBeTruthy()
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Fechar' }))
+  })
+
+  it('makes the page inert behind it (the shell but the top bar) and lifts it on close, the focus back on the opener', async () => {
+    const user = userEvent.setup()
+    function Shell() {
+      const [open, setOpen] = useState(false)
+      const opener = useRef<HTMLButtonElement>(null)
+      return (
+        <div className="shell">
+          <header className="topbar"><button ref={opener} type="button" onClick={() => setOpen(true)}>Abrir</button></header>
+          <main><button type="button">Na página</button></main>
+          {open && <SidePanel title="Painel" onClose={() => setOpen(false)} returnFocus={() => opener.current}><button type="button">Linha</button></SidePanel>}
+        </div>
+      )
+    }
+    render(<Shell />)
+    await user.click(screen.getByRole('button', { name: 'Abrir' }))
+    expect(document.querySelector('main')!.hasAttribute('inert')).toBe(true)
+    expect(document.querySelector('.topbar')!.hasAttribute('inert')).toBe(false)
+    // Tab stays in the panel: «Fechar» → «Linha» → «Fechar»
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Linha' }))
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Fechar' }))
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Linha' }))
+    // a click on the blurred background closes it
+    await user.click(document.querySelector('.ui-side-panel-scrim')!)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.querySelector('main')!.hasAttribute('inert')).toBe(false)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Abrir' }))
   })
 })

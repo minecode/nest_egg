@@ -272,11 +272,7 @@
      from an enabled «Ler o ficheiro outra vez» */
   .page-head__right .ui-icon-button:not([aria-disabled='true']) { color: var(--color-text); }
 
-  /* the side panel is open: the page under the header reserves its width (plus the gap), so nothing
-     focusable hides under it (WCAG 2.4.11); the header itself does not move */
-  .shell:is([data-panel-open], :has(.ui-side-panel)) :is(.page-sections, .storage-notice) {
-    margin-inline-end: calc(min(var(--size-side-panel), 38vw) + var(--space-4));
-  }
+  /* the side panel is open (#206): the page does not reflow; it is blurred and inert behind the panel */
 
   /* the main action keeps one box wherever it shows: as wide as its widest label, the label centred */
   .page-action-labels { display: inline-grid; justify-items: center; }

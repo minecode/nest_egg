@@ -147,7 +147,7 @@ describe('Visão geral › Geral (#197)', () => {
     expect(end.querySelector('.ui-money')).toBeNull()
     expect(within(disp).queryByText(/Saldo previsto/)).toBeNull()
     await user.click(within(disp).getByRole('button', { name: 'Ver últimos meses' }))
-    const panel = screen.getByRole('complementary', { name: 'Disponível agora' })
+    const panel = screen.getByRole('dialog', { name: 'Disponível agora' })
     expect(within(panel).getByText(/^Previsão no final do mês: o Disponível de hoje, mais as receitas por receber, menos o que falta das despesas regulares para chegar ao mês habitual\. As despesas extraordinárias não entram na previsão\.$/)).toBeTruthy()
   })
 
@@ -219,7 +219,7 @@ describe('Visão geral › Geral (#197)', () => {
     expect(nums).toHaveLength(2)
     expect(nums[0].className).toBe(nums[1].className)
     await user.click(within(month).getByRole('button', { name: 'Ver categorias e últimas despesas' }))
-    const panel = screen.getByRole('complementary', { name: 'Dezembro até agora' })
+    const panel = screen.getByRole('dialog', { name: 'Dezembro até agora' })
     expect(within(panel).getByRole('heading', { name: 'Extraordinárias' })).toBeTruthy()
     expect(within(panel).getByText('Ficam fora das médias.')).toBeTruthy()
     const total = within(panel).getByRole('table', { name: 'Resumo do mês' })
@@ -246,7 +246,7 @@ describe('Visão geral › Geral (#197)', () => {
     renderPage()
     const open = await screen.findByRole('button', { name: 'Ver categorias e últimas despesas' })
     await user.click(open)
-    const panel = screen.getByRole('complementary', { name: 'Dezembro até agora' })
+    const panel = screen.getByRole('dialog', { name: 'Dezembro até agora' })
     expect(open.getAttribute('aria-expanded')).toBe('true')
     expect(within(panel).getByRole('rowheader', { name: 'Cafés' })).toBeTruthy()
     // no extraordinary spending this month: no «Extraordinárias» group; the total is the regular one
@@ -255,7 +255,7 @@ describe('Visão geral › Geral (#197)', () => {
     expect(await within(panel).findByText('Pastelaria')).toBeTruthy()
     expect(within(panel).getByText(/O mês ainda não acabou e pode haver despesas por registar\./)).toBeTruthy()
     await user.keyboard('{Escape}')
-    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(open)
   })
 
@@ -264,14 +264,14 @@ describe('Visão geral › Geral (#197)', () => {
     renderPage()
     const goals = await screen.findByRole('region', { name: 'Objetivos' })
     await user.click((await within(goals).findAllByRole('button'))[0])
-    const panel = screen.getByRole('complementary', { name: 'Viagem' })
+    const panel = screen.getByRole('dialog', { name: 'Viagem' })
     expect(within(panel).getByText('Falta')).toBeTruthy()
     expect(within(panel).getByText('Precisas de pôr')).toBeTruthy()
     expect(within(panel).getByText('Com base em')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Cafés' }))
     // one panel at a time: the category replaces the goal
-    expect(screen.queryByRole('complementary', { name: 'Viagem' })).toBeNull()
-    expect(screen.getByRole('complementary', { name: 'Cafés' })).toBeTruthy()
+    expect(screen.queryByRole('dialog', { name: 'Viagem' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Cafés' })).toBeTruthy()
   })
 
   it('1 January before the year is prepared, with the app\'s projection in January: real months only; Autonomia still there', async () => {

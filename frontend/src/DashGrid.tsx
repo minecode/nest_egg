@@ -1,6 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { IconButton } from './primitives/Button'
-import { CLOSE_EVENT, OPEN_EVENT } from './primitives/SidePanel'
 
 /**
  * The no-scroll dashboard (painel.md §3, D5; #197): a fixed grid of 12 columns × 6 rows that takes the
@@ -12,76 +11,8 @@ import { CLOSE_EVENT, OPEN_EVENT } from './primitives/SidePanel'
  * Reused by every main page as it moves onto the grid (Visão geral › Ano, Despesas, …).
  */
 export function DashGrid({ className, children }: { className: string; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useCoveredInert(ref)
-  return <div ref={ref} className={`dash ${className}`}>{children}</div>
-}
-
-/** What can take the focus inside the grid. */
-const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])'
-
-/**
- * The side panel over a dashboard (painel.md §5.1, D6): it covers the right of the grid, never the
- * Disponível, and the page does not shrink under it (the cards keep their size, so the numbers keep their
- * scale). A control it hides must not take the focus out of sight (WCAG 2.4.11): every focusable element of
- * the grid that the panel covers fully or mostly (half its area or more) is inert while it is open; what
- * stays visible keeps working, so another block can swap the panel (owner decision 36).
- * Measured on the panel's layout box (offset*, not its sliding transform). Nothing is observed while no
- * panel is open: the panels announce themselves (SidePanel OPEN_EVENT / CLOSE_EVENT); while one is open,
- * again on resize, on scroll and when the grid's own children change (pagination, data).
- */
-function useCoveredInert(ref: React.RefObject<HTMLDivElement | null>) {
-  useEffect(() => {
-    const grid = ref.current
-    if (!grid) return
-    const made = new Set<Element>()
-    let mo: MutationObserver | null = null
-    const release = () => { for (const el of made) el.removeAttribute('inert'); made.clear() }
-    const update = () => {
-      const panel = document.querySelector<HTMLElement>('.ui-side-panel')
-      if (!panel) { stop(); return }
-      const p = { left: panel.offsetLeft, right: panel.offsetLeft + panel.offsetWidth, top: panel.offsetTop, bottom: panel.offsetTop + panel.offsetHeight }
-      const covered = new Set<Element>()
-      for (const el of grid.querySelectorAll(FOCUSABLE)) {
-        const r = el.getBoundingClientRect()
-        const area = r.width * r.height
-        if (!area) continue
-        const w = Math.max(0, Math.min(r.right, p.right) - Math.max(r.left, p.left))
-        const h = Math.max(0, Math.min(r.bottom, p.bottom) - Math.max(r.top, p.top))
-        if (w * h >= area / 2) covered.add(el)
-      }
-      for (const el of made) if (!covered.has(el)) { el.removeAttribute('inert'); made.delete(el) }
-      // the attribute itself, not only our record: SidePanel lifts it from an opener to give the focus back
-      for (const el of covered) { if (!el.hasAttribute('inert')) el.setAttribute('inert', ''); made.add(el) }
-    }
-    const start = () => {
-      update()
-      if (mo) return
-      mo = new MutationObserver(update)
-      // the grid's direct children (cards) and what they render; not the whole document
-      for (const card of grid.children) mo.observe(card, { childList: true, subtree: true })
-      window.addEventListener('resize', update)
-      window.addEventListener('scroll', update, true)
-    }
-    function stop() {
-      mo?.disconnect()
-      mo = null
-      window.removeEventListener('resize', update)
-      window.removeEventListener('scroll', update, true)
-      release()
-    }
-    const onOpen = () => start()
-    // after a close another panel may still be open (one swaps the other): measure again, stop if none
-    const onClose = () => { if (document.querySelector('.ui-side-panel')) update(); else stop() }
-    window.addEventListener(OPEN_EVENT, onOpen)
-    window.addEventListener(CLOSE_EVENT, onClose)
-    if (document.querySelector('.ui-side-panel')) start()
-    return () => {
-      window.removeEventListener(OPEN_EVENT, onOpen)
-      window.removeEventListener(CLOSE_EVENT, onClose)
-      stop()
-    }
-  }, [ref])
+  // a side panel makes the whole page inert behind its blurred background (SidePanel, #206)
+  return <div className={`dash ${className}`}>{children}</div>
 }
 
 /** A card of the grid: an h2 (the title, or a small uppercase label on the KPI cards), the actions in the
