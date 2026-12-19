@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ADD_LABELS, addActionFor, canonicalHash, detailTitle, NEW_GOAL_HASH, isYearly, NAV, PAGES, parseHash, routeHash, subsFor, SUBS } from './routing'
+import { ADD_LABELS, addActionFor, canonicalHash, detailParent, detailTitle, NEW_GOAL_HASH, isYearly, NAV, PAGES, parseHash, routeHash, subsFor, SUBS } from './routing'
 
 describe('parseHash', () => {
   it('defaults to the dashboard and its first sub-page', () => {
@@ -24,6 +24,17 @@ describe('parseHash', () => {
     expect(detailTitle('dashboard', 'geral')).toBeUndefined()
     expect(addActionFor('dashboard', 'patrimonio')).toBeUndefined()
     expect(addActionFor('dashboard', 'geral')?.label).toBe('Adicionar')
+    expect(detailParent('patrimonio')).toBeUndefined()
+  })
+
+  it('«Comparar períodos» is a detail page of Visão geral › Ano (#198): back to Ano, no year, no main action', () => {
+    expect(parseHash('#dashboard/ano/comparar')).toEqual({ page: 'dashboard', sub: 'ano/comparar' })
+    expect(routeHash({ page: 'dashboard', sub: 'ano/comparar' })).toBe('#dashboard/ano/comparar')
+    expect(canonicalHash('#dashboard/ano/comparar')).toBeNull()
+    expect(detailTitle('dashboard', 'ano/comparar')).toBe('Comparar períodos')
+    expect(detailParent('ano/comparar')).toBe('ano')
+    expect(addActionFor('dashboard', 'ano/comparar')).toBeUndefined()
+    expect(isYearly('dashboard', 'ano/comparar')).toBe(false)
   })
 
   it('gives pages without sub-pages an empty sub', () => {
@@ -35,6 +46,10 @@ describe('parseHash', () => {
     // #patrimonio, the MVP's net worth page: now the detail page «Evolução do património» (#197)
     expect(parseHash('#patrimonio')).toEqual({ page: 'dashboard', sub: 'patrimonio' })
     expect(parseHash('#dashboard/resumo')).toEqual({ page: 'dashboard', sub: 'geral' })
+    // #198: the Análise section is gone; its link opens Visão geral › Ano
+    expect(parseHash('#dashboard/analise')).toEqual({ page: 'dashboard', sub: 'ano' })
+    expect(canonicalHash('#dashboard/analise')).toBe('#dashboard/ano')
+    expect(SUBS.dashboard).toEqual([['geral', 'Geral'], ['ano', 'Ano']])
     expect(parseHash('#vencimentos')).toEqual({ page: 'receitas', sub: 'vencimentos' })
   })
 

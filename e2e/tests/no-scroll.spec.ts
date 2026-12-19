@@ -526,3 +526,73 @@ test.describe('Planear › Autonomia (#181): no scroll on the viewport matrix', 
     expect(shown).toBeLessThanOrEqual(whole + 1)
   })
 })
+
+/** Visão geral › Ano (#198; painel.md §3.4 and §4.2): the three numbers, «O que mudou» and the chart fit every window
+ *  of the matrix in both themes; the numbers on screen; the table and the running saldo take the plot's place without
+ *  cutting anything; a month and a category open their side panel; «Comparar períodos» is the detail page (it scrolls)
+ *  and «‹ Visão geral» goes back to Ano; the old #dashboard/analise opens Ano. */
+test.describe('Visão geral › Ano (#198): no scroll on the viewport matrix', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('financial-tool:motion', 'reduced'))
+  })
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`${theme}: fits every window, nothing cut, the three numbers on screen`, async ({ page, workspace, axeCheck }) => {
+      test.setTimeout(120_000)
+      await page.addInitScript((t) => localStorage.setItem('financial-tool:theme', t), theme)
+      for (const [w, h] of SIZES) {
+        const label = `${w}×${h}`
+        await page.setViewportSize({ width: w, height: h })
+        await page.goto(`/?ws=${workspace.id}#dashboard/ano`)
+        await page.reload()
+        await expect(page.getByRole('heading', { level: 1, name: 'Visão geral' })).toBeVisible()
+        await expect(page.getByRole('button', { name: /^Ver janeiro de \d{4}$/ })).toBeVisible()
+        await settle(page)
+        const o = await overflow(page)
+        expect(o.height, `${label}: the page scrolls vertically`).toBeLessThanOrEqual(o.inner)
+        expect(o.width, `${label}: the page scrolls sideways`).toBeLessThanOrEqual(o.innerW)
+        expect(o.cut, `${label}: content cut inside the grid`).toEqual([])
+        for (const name of [/^Receitas em \d{4}$/, /^Despesas em \d{4}$/, /^Saldo (previsto )?em \d{4}$/]) {
+          const card = page.getByRole('region', { name })
+          // a number, or «Sem previsão» when a month to come has no forecast
+          await expect(card.locator('.dash-num, .dash-noforecast').first(), `${label}: ${name}`).toBeInViewport({ ratio: 1 })
+        }
+        await expect(page.getByRole('figure', { name: /^Receitas e despesas de cada mês de \d{4}$/ }).locator('.recharts-surface')).toBeVisible()
+        if (AXE_AT.has(label)) {
+          const chart = page.getByRole('region', { name: 'Receitas e despesas' })
+          await chart.getByRole('button', { name: 'Ver como tabela' }).click()
+          await expect(chart.getByRole('table')).toBeVisible()
+          expect((await overflow(page)).cut, `${label}: with the table`).toEqual([])
+          await chart.getByRole('button', { name: 'Esconder tabela' }).click()
+          await chart.getByRole('radio', { name: 'Acumulado' }).click()
+          await expect(page.getByRole('figure', { name: /^Saldo acumulado de \d{4}/ }).locator('.recharts-surface')).toBeVisible()
+          expect((await overflow(page)).cut, `${label}: the running saldo`).toEqual([])
+          await axeCheck(page, `dashboard-ano-${theme}-${label}`)
+        }
+      }
+    })
+  }
+
+  test('a month opens its side panel; «Comparar períodos» is the detail page; the old Análise link opens Ano', async ({ page, workspace }) => {
+    await page.setViewportSize({ width: 1280, height: 650 })
+    await page.goto(`/?ws=${workspace.id}#dashboard/ano`)
+    const jan = page.getByRole('button', { name: /^Ver janeiro de \d{4}$/ })
+    await jan.click()
+    const panel = page.getByRole('dialog', { name: /^Janeiro de \d{4}$/ })
+    await expect(panel).toBeVisible()
+    await expect(jan).toHaveAttribute('aria-expanded', 'true')
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
+    await expect(jan).toBeFocused()
+
+    await page.getByRole('main').getByRole('link', { name: 'Comparar períodos' }).click()
+    await expect(page).toHaveURL(/#dashboard\/ano\/comparar$/)
+    await expect(page.getByRole('heading', { level: 1, name: 'Comparar períodos' })).toBeVisible()
+    await page.locator('.page-back').click()
+    await expect(page).toHaveURL(/#dashboard\/ano$/)
+
+    await page.goto(`/?ws=${workspace.id}#dashboard/analise`)
+    await expect(page).toHaveURL(/#dashboard\/ano$/)
+    await expect(page.getByRole('navigation', { name: 'Secções de Visão geral' }).getByRole('link', { name: 'Análise' })).toHaveCount(0)
+  })
+})

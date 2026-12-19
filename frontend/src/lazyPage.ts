@@ -55,6 +55,7 @@ export const PAGE_MODULES = {
   payslips: () => import('./Payslips'),
   settings: () => import('./Settings'),
   statement: () => import('./Statement'),
+  year: () => import('./Year'),
 }
 
 // The app shell (top bar with the storage indicator, page header, pages' frame, react-query): its own chunk, after the folder layer.

@@ -85,7 +85,11 @@ function routes(page: Page) {
   const list: [string, () => Promise<void>][] = []
   const add = (label: string, click: () => Promise<void>) => list.push([label, click])
   add('Visão geral', () => nav('Visão geral').click())
-  for (const s of ['Ano', 'Análise', 'Geral']) add(`Visão geral › ${s}`, () => sections('Visão geral', s).click())
+  add('Visão geral › Ano', () => sections('Visão geral', 'Ano').click())
+  // the detail page «Comparar períodos» (#198), from Ano; «‹ Visão geral» goes back to Ano
+  add('Comparar períodos', () => page.getByRole('main').getByRole('link', { name: 'Comparar períodos' }).click())
+  add('‹ Visão geral (Ano)', () => page.locator('.page-back').click())
+  add('Visão geral › Geral', () => sections('Visão geral', 'Geral').click())
   // the detail page of the net worth (#197): «‹ Voltar» starts the left zone at the same x
   add('Evolução do património', () => page.getByRole('main').getByRole('link', { name: 'Ver evolução' }).click())
   add('‹ Visão geral', () => page.locator('.page-back').click())

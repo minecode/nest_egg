@@ -29,7 +29,7 @@ export const PAGES: Page[] = [...NAV.map((n) => n.page), 'definicoes', 'extrato'
 
 /** Sub-pages, shown as tabs under the page title. The first is the default. */
 export const SUBS: Partial<Record<Page, [string, string][]>> = {
-  dashboard: [['geral', 'Geral'], ['ano', 'Ano'], ['analise', 'Análise']],
+  dashboard: [['geral', 'Geral'], ['ano', 'Ano']],
   despesas: [['tabela', 'Mês a mês'], ['analise', 'Por categoria']],
   receitas: [['resumo', 'Resumo'], ['vencimentos', 'Vencimentos'], ['outras', 'Outras receitas'], ['irs', 'IRS']],
   planear: [['objetivos', 'Objetivos'], ['simular', 'Simular'], ['autonomia', 'Autonomia']],
@@ -47,10 +47,13 @@ export const TITLES: Record<Page, [string, string]> = {
 /** Detail pages that belong to a page (painel.md §5.1): their own address under the page, «‹ Visão geral»
  *  before the h1, no sections, no main action; they scroll (the main pages do not). */
 export const DETAILS: Partial<Record<Page, Record<string, string>>> = {
-  dashboard: { patrimonio: 'Evolução do património' },
+  dashboard: { patrimonio: 'Evolução do património', 'ano/comparar': 'Comparar períodos' },
 }
 /** The title of a detail page, or undefined for a main page or section. */
 export const detailTitle = (page: Page, sub: string): string | undefined => DETAILS[page]?.[sub]
+/** The section a detail page goes back to: «Comparar períodos» (`ano/comparar`) to Visão geral › Ano, the others to
+ *  the page's first section. */
+export const detailParent = (sub: string): string | undefined => (sub.includes('/') ? sub.slice(0, sub.indexOf('/')) : undefined)
 
 /** The add button in the page header: an explicit label, and the kinds its dialog offers (the first is
  *  chosen). Nothing on the other pages (barra-topo.md §1). */
@@ -102,6 +105,9 @@ export function parseHash(hash: string): Route {
   // the MVP's net worth page: its chart now lives in the detail page «Evolução do património» (#197)
   if (p === 'patrimonio') return { page: 'dashboard', sub: 'patrimonio' }
   if (p === 'dashboard' && s === 'resumo') return { page: 'dashboard', sub: 'geral' }
+  // #198: the old Análise is Visão geral › Ano; its controls are the detail page «Comparar períodos»
+  if (p === 'dashboard' && s === 'analise') return { page: 'dashboard', sub: 'ano' }
+  if (p === 'dashboard' && s === 'ano' && extra === 'comparar') return { page: 'dashboard', sub: 'ano/comparar' }
   if (p === 'vencimentos') return { page: 'receitas', sub: 'vencimentos' }
   // #173: the goals live in Planear; the statement import was briefly a Despesas section
   if (p === 'despesas' && s === 'extrato') return { page: 'extrato', sub: '' }

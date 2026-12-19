@@ -40,7 +40,7 @@ separadores por baixo do título, e cada um tem endereço próprio (ex.: `#recei
 
 | Página | Separadores | O que tem |
 |---|---|---|
-| **Visão geral** | **Geral** · **Ano** · **Análise** | **Geral** não depende do ano: património, **Disponível**, variação em 12 meses, desde o início, evolução do património (componentes ou empilhada), onde está, **por conta** (inclui a conta principal / Disponível), objetivos e histórico por ano. **Ano** é o ano escolhido: receita (até ao mês atual a recebida, nos meses futuros a prevista), despesas, poupança, despesa média e gráficos do ano. O seletor de ano só aparece nas páginas que dependem do ano (Visão geral › Ano, Receitas exceto IRS, Despesas, Contas) |
+| **Visão geral** | **Geral** · **Ano** | **Geral** não depende do ano: património, **Disponível**, variação em 12 meses, desde o início, evolução do património (componentes ou empilhada), onde está, **por conta** (inclui a conta principal / Disponível), objetivos e histórico por ano. **Ano** é o ano escolhido contra o anterior, em três perguntas: como vai o ano (receitas, despesas e saldo do ano inteiro, com a previsão nos meses que faltam), o que mudou (o saldo, as categorias regulares que mais subiram e desceram nos meses fechados dos dois anos, as extraordinárias à parte) e como vamos acabar (cada mês, ou o saldo acumulado contra o ano anterior). Um mês ou uma categoria abrem um painel lateral; a comparação avançada é a página de detalhe **Comparar períodos** (`#dashboard/ano/comparar`; o antigo `#dashboard/analise` abre o Ano). O seletor de ano só aparece nas páginas que dependem do ano (Visão geral › Ano, Receitas exceto IRS, Despesas, Contas) |
 | **Objetivos** | — | Objetivos (criar, editar, apagar) e, para o objetivo aberto, o plano até ao prazo |
 | **Receitas** | Resumo · Vencimentos · Outras receitas · IRS | Receitas por fonte e por ano; recibos por pessoa; outras receitas com categoria; situação IRS e verificação |
 | **Despesas** | Mês a mês · Análise | A matriz da folha; despesas por grupo e por categoria |
@@ -198,7 +198,7 @@ pode fazer-se de três formas:
 "Usar a tabela" troca a retenção pela da tabela (mais o acerto já registado); o líquido, que é uma fórmula
 sobre a retenção, acompanha. Ao gravar um vencimento a partir do bruto, o acerto do mês mantém-se.
 
-### Análise (Visão geral → Análise)
+### Comparar períodos (Visão geral → Ano → Comparar períodos)
 
 Qualquer janela temporal contra o **mesmo período do ano anterior** ou o **período anterior**:
 mês (MTD), trimestre (QTD), ano até hoje (YTD), últimos 3/6/12 meses, ano completo (com previsão)
