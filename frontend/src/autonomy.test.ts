@@ -264,7 +264,9 @@ describe('runwayBySource: each source on its own (#181, owner decision 7)', () =
       'Conta poupança': [pt(2026, 11, 2900), pt(2026, 12, 3000)], Mealheiro: [pt(2026, 12, 250), pt(2027, 1, 99999)],
       Fundo: [pt(2026, 12, 1999)], Cartão: [pt(2026, 12, -300)],
     })
-    const r = runwayBySource(disp, acc, 500, '2026-12-18')
+    // the Sumário's totals are the accounts' sums (the Sumário adds them up through «Movimentos contas»)
+    const sumario = { ...disp, savings: 3250, investments: 1999 }
+    const r = runwayBySource(sumario, acc, 500, '2026-12-18')
     expect(r.map((x) => [x.label, x.kind, x.value, monthsDecimal(x.months!)])).toEqual([
       ['Disponível', 'available', 1500, '3,0 meses'],
       ['Conta poupança', 'account', 3000, '6,0 meses'],
@@ -276,11 +278,11 @@ describe('runwayBySource: each source on its own (#181, owner decision 7)', () =
     ])
     // half a month from 18 December runs out in January, not «0 meses» in December
     expect(r[2].until).toEqual({ year: 2027, month: 1 })
-    expect(Math.floor(r.at(-1)!.months!)).toBe(runwayParts(reserveParts(disp, acc, '2026-12-18'), 500)!.total)
+    expect(Math.floor(r.at(-1)!.months!)).toBe(runwayParts(reserveParts(sumario, acc, '2026-12-18'), 500)!.total)
   })
   it('negative balances: 0 months, no date; they add nothing to the total', () => {
     const acc = accounts({ 'Conta poupança': [pt(2026, 12, -200)], Mealheiro: [], Fundo: [pt(2026, 12, 1000)] })
-    const r = runwayBySource({ ...disp, value: -80 }, acc, 500, '2026-12-18')
+    const r = runwayBySource({ value: -80, savings: -200, investments: 1000 }, acc, 500, '2026-12-18')
     expect(monthsDecimal(r[0].months!)).toBe('0 meses')
     expect(r.map((x) => [x.label, x.value, x.months, x.until])).toEqual([
       ['Disponível', -80, 0, null],
@@ -293,7 +295,7 @@ describe('runwayBySource: each source on its own (#181, owner decision 7)', () =
     // a closed account with nothing in it is left out; one with money stays even when closed
     const closed = accounts({ 'Conta poupança': [pt(2026, 12, 0)], Mealheiro: [pt(2026, 12, 0)], Velha: [pt(2026, 12, 0)], Antiga: [pt(2026, 12, 70)] },
       [{ name: 'Velha', type: 'Depósito a prazo', bucket: 'Poupança', active: false }, { name: 'Antiga', type: 'Depósito a prazo', bucket: 'Poupança', active: false }])
-    expect(runwayBySource(disp, closed, 500, '2026-12-18').map((x) => x.label)).toEqual(
+    expect(runwayBySource({ ...disp, savings: 70, investments: 0 }, closed, 500, '2026-12-18').map((x) => x.label)).toEqual(
       ['Disponível', 'Conta poupança', 'Mealheiro', 'Antiga', 'Total das poupanças', 'Total'])
   })
   it('no monthly expense (no forecast and no history, or no spending): the values, but no months nor dates', () => {
@@ -307,6 +309,61 @@ describe('runwayBySource: each source on its own (#181, owner decision 7)', () =
     expect(runwayBySource(disp, null, 500, '2026-12-31')[0].until).toEqual({ year: 2027, month: 3 })
     expect(runwayBySource(disp, null, 500, '2027-01-01')[0].until).toEqual({ year: 2027, month: 4 })
     expect(runwayBySource({ ...disp, value: 400 }, null, 500, '2027-01-01')[0].until).toEqual({ year: 2027, month: 1 })
+  })
+})
+
+describe('the Sumário\'s totals are the authority: «Outras poupanças» for what no account holds (#209)', () => {
+  // the synthetic workbook after «Ativar contas» (backend test_accounts_vs_summary): the savings account holds
+  // 16 258 €, the Sumário 22 858 €; the 6 600 € are the automatic transfers (22 × 300 €) that are in no account
+  const acc = accounts({ 'Conta poupança': [pt(2026, 11, 15950), pt(2026, 12, 16258)], Mealheiro: [], Fundo: [pt(2026, 12, 6600)] })
+  const disp = { value: 4000, savings: 22858, investments: 6600 }
+  it('reserveParts adds the difference, so the reserve is the Sumário\'s Disponível + savings + investments', () => {
+    const parts = reserveParts(disp, acc, '2026-12-18')
+    expect(parts).toEqual([
+      { key: 'available', label: 'Disponível', value: 4000 },
+      { key: 'type|Depósito a prazo', label: 'Depósito a prazo', value: 16258, bucket: 'Poupança' },
+      { key: 'type|Fundos', label: 'Fundos', value: 6600, bucket: 'Investimento' },
+      { key: 'other|Poupança', label: 'Outras poupanças', value: 6600, bucket: 'Poupança' },
+    ])
+    expect(parts.reduce((s, p) => s + p.value, 0)).toBe(4000 + 22858 + 6600)
+  })
+  it('the crisis view: the row between the accounts and their total, the totals as the card\'s', () => {
+    const r = runwayBySource(disp, acc, 1000, '2026-12-18')
+    expect(r.map((x) => [x.label, x.kind, x.value])).toEqual([
+      ['Disponível', 'available', 4000],
+      ['Conta poupança', 'account', 16258],
+      ['Outras poupanças', 'other', 6600],
+      ['Total das poupanças', 'bucket', 22858],
+      ['Fundo', 'account', 6600],
+      ['Total dos investimentos', 'bucket', 6600],
+      ['Total', 'total', 33458],
+    ])
+    // the emergency fund on «todas as poupanças» reads the Sumário's savings too
+    const p = fundProgress({ fund: { target: { kind: 'amount', value: 30000 }, source: { kind: 'savings' } }, missing: false }, r, { value: 1000, year: 2027, month: 1 })
+    expect(p).toMatchObject({ have: 22858 })
+  })
+  it('a bucket with money in the Sumário and no account of its own: only «Outros investimentos» and the total', () => {
+    const r = runwayBySource({ ...disp, investments: 6900 }, accounts({ 'Conta poupança': [pt(2026, 12, 22858)], Mealheiro: [], Fundo: [] }), 1000, '2026-12-18')
+    expect(r.map((x) => [x.label, x.value])).toEqual([
+      ['Disponível', 4000], ['Conta poupança', 22858], ['Total das poupanças', 22858],
+      ['Outros investimentos', 6900], ['Total dos investimentos', 6900], ['Total', 33758],
+    ])
+  })
+  it('no difference (the accounts add up), cents of rounding, or more in the accounts than in the Sumário: no extra part', () => {
+    const keys = (d: typeof disp) => reserveParts(d, acc, '2026-12-18').map((p) => p.key)
+    expect(keys({ ...disp, savings: 16258 })).not.toContain('other|Poupança')
+    expect(keys({ ...disp, savings: 16258.004 })).not.toContain('other|Poupança')
+    expect(keys({ ...disp, savings: 10000 })).not.toContain('other|Poupança')
+    // without the Sumário's total (no such column), nothing to reconcile
+    expect(keys({ ...disp, savings: null } as unknown as typeof disp)).not.toContain('other|Poupança')
+  })
+  it('the history: each month against that month\'s Sumário, across the turn of the year', () => {
+    const accY = accounts({ 'Conta poupança': [pt(2026, 12, 1000), pt(2027, 1, 1100)], Mealheiro: [], Fundo: [] })
+    const tl: Timeline = {
+      today: '2027-01-01', sheet_end: null, projection: { until: null, income_growth: 0, expense_growth: 0, return_savings: 0, return_investments: 0 },
+      rows: [row(2026, 12, { available: 500, savings: 1300, investments: 0 }), row(2027, 1, { available: 500, savings: 1700, investments: 0 })],
+    }
+    expect(runwayHistory(tl, accY, 100).map((p) => [p.year, p.month, p.reserve])).toEqual([[2026, 12, 1800], [2027, 1, 2200]])
   })
 })
 
@@ -368,7 +425,7 @@ describe('runwayHistory: the total runway over the last 12 months, at today\'s m
 describe('fundProgress: the emergency fund over the crisis view\'s rows and the forecast (#182)', () => {
   const T = '2026-12-17'
   const F = { value: 780.55, year: 2027, month: 1 }
-  const disp = { value: 2140.5, savings: 18300, investments: 24900 }
+  const disp = { value: 2140.5, savings: 18300, investments: 24600 } // the Sumário's: Cripto's −300 included
   const pt = (saldo: number) => [{ year: 2026, month: 12, reforco: 0, rendimento: 0, liquidacao: 0, saldo }]
   const acc = {
     enabled: true, types: [], movements: [], buckets: [], main: [], today: T,

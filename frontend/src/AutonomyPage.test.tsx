@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type Accounts, type EmergencyFundState, type Analytics, type AnalyticsMonth, type Meta, type Timeline, type TimelineRow } from './api'
-import { ALONE_NOTE, AutonomyPage, NO_ACCOUNTS_NOTE, SELL_NOTE } from './AutonomyPage'
+import { ALONE_NOTE, AutonomyPage, NO_ACCOUNTS_NOTE, OTHER_NOTE, SELL_NOTE } from './AutonomyPage'
 import { OverviewGeneral } from './Overview'
 import { setMotionPref } from './motion'
 import { ConfirmProvider } from './primitives/Confirm'
@@ -16,14 +16,14 @@ const TODAY = '2026-12-17'
 const ws = { id: 'w1', name: 'Casa', created_at: '', updated_at: '', original_filename: null, settings: {} }
 const meta = { workspace: ws, years: [2025, 2026], tabs: [], people: ['Ana'], today: TODAY, salary_mode: 'bruto' } as Meta
 
-/** 24 months: Disponível 2 000 €, savings 5 000 €, investments 1 000 €; the Sumário forecasts `forecast` for January. */
-function tl(forecast: number | null = 800): Timeline {
+/** 24 months: Disponível 2 000 €, savings 5 000 €, investments 1 000 € (or `sums`); the Sumário forecasts `forecast` for January. */
+function tl(forecast: number | null = 800, sums: { savings: number; investments: number } = { savings: 5000, investments: 1000 }): Timeline {
   const rows: TimelineRow[] = []
   for (let i = 0; i < 25; i++) {
     const y = 2025 + Math.floor(i / 12), m = (i % 12) + 1
     const jan = y === 2027
     rows.push({ year: y, month: m, is_future: jan, event: null, income: 3000, expenses: jan ? 0 : 600, expenses_forecast: jan ? forecast : 600,
-      balance: null, savings: 5000, investments: 1000, available: 2000 + (jan ? 0 : 0), other_accounts: null, total: 8000, total_forecast: null })
+      balance: null, ...sums, available: 2000, other_accounts: null, total: 2000 + sums.savings + sums.investments, total_forecast: null })
   }
   return { today: TODAY, rows, sheet_end: { year: 2027, month: 1 }, projection: { until: null, income_growth: 0, expense_growth: 0, return_savings: 0, return_investments: 0 } }
 }
@@ -48,6 +48,8 @@ const on = {
   ],
   balances: { 'Conta poupança': pt(4000), 'Fundo global': pt(1600), Ações: pt(-100) },
 } as unknown as Accounts
+/** The Sumário's totals that `on`'s accounts add up to (the Sumário sums every account, the negative one too). */
+const ON_SUMS = { savings: 4000, investments: 1500 }
 
 function renderPage(node = <AutonomyPage ws="w1" meta={meta} go={vi.fn()} />) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -97,6 +99,7 @@ describe('Planear › Autonomia (#181)', () => {
   })
 
   it('with the accounts sheet: each account, the bucket totals; a negative balance is 0 months and «sem reserva»', async () => {
+    vi.spyOn(api, 'timeline').mockResolvedValue(tl(800, ON_SUMS))
     vi.spyOn(api, 'accounts').mockResolvedValue(on)
     renderPage()
     await screen.findByRole('list', { name: 'Quanto dura cada origem' })
@@ -110,6 +113,22 @@ describe('Planear › Autonomia (#181)', () => {
       sp(`Total7${NB}600,00${NB}€9,5 mesesaté out 2027`),
     ])
     expect(screen.queryByText(new RegExp(NO_ACCOUNTS_NOTE))).toBeNull()
+    expect(screen.queryByText(new RegExp(OTHER_NOTE))).toBeNull()
+  })
+
+  it('the Sumário has savings no account holds (#209, e.g. the automatic transfer): «Outras poupanças», so the totals agree', async () => {
+    // the Sumário's savings are 5 000 €, the savings accounts hold 4 000 €
+    vi.spyOn(api, 'timeline').mockResolvedValue(tl(800, { ...ON_SUMS, savings: 5000 }))
+    vi.spyOn(api, 'accounts').mockResolvedValue(on)
+    renderPage()
+    await screen.findByRole('list', { name: 'Quanto dura cada origem' })
+    expect(rowsOf().slice(1, 4)).toEqual([
+      sp(`Conta poupança4${NB}000,00${NB}€5,0 mesesaté mai 2027`),
+      sp(`Outras poupanças1${NB}000,00${NB}€1,3 mesesaté jan 2027`),
+      sp(`Total das poupanças5${NB}000,00${NB}€6,3 mesesaté jun 2027`),
+    ])
+    expect(rowsOf().at(-1)).toBe(sp(`Total8${NB}600,00${NB}€10,8 mesesaté nov 2027`))
+    expect(screen.getByText(new RegExp(OTHER_NOTE))).toBeTruthy()
   })
 
   it('no forecast, with a year of history (ADR-0006, owner decision 13): «Sem previsão» in the total, the sources and the history', async () => {
@@ -193,7 +212,7 @@ describe('Planear › Autonomia › Fundo de emergência (#182)', () => {
   const text = (el: HTMLElement) => sp(el.textContent ?? '')
   beforeEach(() => {
     setMotionPref('reduced')
-    vi.spyOn(api, 'timeline').mockResolvedValue(tl())
+    vi.spyOn(api, 'timeline').mockResolvedValue(tl(800, ON_SUMS))
     vi.spyOn(api, 'analytics').mockResolvedValue(an())
     vi.spyOn(api, 'accounts').mockResolvedValue(on)
   })
@@ -236,7 +255,7 @@ describe('Planear › Autonomia › Fundo de emergência (#182)', () => {
   })
 
   it('a months target without a forecast: «Sem previsão», the target «por calcular» (ADR-0006, owner decision 13)', async () => {
-    vi.spyOn(api, 'timeline').mockResolvedValue(tl(null)) // a year of history, but no forecast
+    vi.spyOn(api, 'timeline').mockResolvedValue(tl(null, ON_SUMS)) // a year of history, but no forecast
     vi.spyOn(api, 'emergencyFund').mockResolvedValue({ fund: { target: { kind: 'months', value: 6 }, source: { kind: 'available' } }, missing: false })
     renderPage()
     const card = await fundCard()

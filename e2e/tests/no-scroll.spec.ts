@@ -359,7 +359,8 @@ test.describe('Planear › Autonomia (#181): no scroll on the viewport matrix', 
           const res = await request.post(`${API_URL}/api/w/${workspace.id}/accounts/enable`)
           expect(res.ok(), `enable accounts: HTTP ${res.status()}`).toBeTruthy()
           const fund = await request.put(`${API_URL}/api/w/${workspace.id}/emergency-fund`, {
-            data: { target: { kind: 'amount', value: 987654.32 }, source: { kind: 'account', name: 'XTB' } },
+            // the savings account: it stays on the list's first page (#209 adds «Outras poupanças» after it)
+            data: { target: { kind: 'amount', value: 987654.32 }, source: { kind: 'account', name: 'Poupança' } },
           })
           expect(fund.ok(), `set the emergency fund: HTTP ${fund.status()}`).toBeTruthy()
         }
@@ -385,6 +386,8 @@ test.describe('Planear › Autonomia (#181): no scroll on the viewport matrix', 
             await expect(fund.getByRole('img', { name: /de uma meta de/ })).toBeVisible()
             await expect(fund.getByRole('button', { name: 'Editar fundo' })).toBeInViewport({ ratio: 1 })
             await expect(list.locator('.dash-autonomia__tag')).toHaveText('fundo')
+            // #209: the Sumário's automatic savings transfers are in no account: their own row, so the totals agree
+            await expect(list.getByRole('listitem').filter({ hasText: 'Outras poupanças' })).toBeVisible()
           } else {
             await expect(fund.getByRole('button', { name: 'Definir fundo de emergência' })).toBeInViewport({ ratio: 1 })
           }

@@ -336,6 +336,46 @@ def test_savings_rule(client):
         formula.TODAY_OVERRIDE = None
 
 
+def _savings_gap(client, wid, until):
+    """Per month up to `until`: the Sumário's savings minus every savings account's balance (/accounts)."""
+    data = client.get(f"/api/w/{wid}/accounts").json()
+    names = [a["name"] for a in data["accounts"] if a["bucket"] == "Poupança"]
+    by = {}
+    for n in names:
+        for p in data["balances"][n]:
+            by[(p["year"], p["month"])] = by.get((p["year"], p["month"]), 0) + p["saldo"]
+    return {(y, m): round(s - by[(y, m)], 2) for y, m, _, s, _, _ in _totals(client, wid) if (y, m) <= until and s is not None}
+
+
+@pytest.mark.parametrize("today", [(2026, 12, 18), (2026, 12, 31), (2027, 1, 1)])
+def test_savings_accounts_vs_summary(client, today):
+    """#209: with the accounts on, the savings accounts fall short of the Sumário's «Poupança» by exactly the
+    automatic transfers of the savings rule (Configurações A5/B5), which the Sumário's formula adds and no
+    movement records. Nothing else differs (initial balances, reforços, juros): the reader and enable_accounts
+    agree with the Sumário. After «só no futuro» (make_future_only) they add up at every month up to today; the
+    frontend's reserve shows any remaining difference as «Outras poupanças» (autonomy.ts reserveParts)."""
+    from datetime import date
+    from app import formula
+    formula.TODAY_OVERRIDE = date(*today)
+    try:
+        wid = _ws(client, "G")
+        client.post(f"/api/w/{wid}/accounts/enable")
+        ym = today[:2]
+        rule = client.get(f"/api/w/{wid}/savings-rule").json()
+        past = rule["past_transfers"]
+        assert past and all(t["amount"] == 300 for t in past)
+        gap = _savings_gap(client, wid, ym)
+        # the gap of each month is the sum of the automatic transfers up to that month, and only that
+        for k, g in gap.items():
+            assert g == round(sum(t["amount"] for t in past if (t["year"], t["month"]) <= k), 2), k
+        assert gap[max(gap)] == 300 * len(past) > 0
+        r = client.post(f"/api/w/{wid}/savings-rule/future-only", json={"account": "Poupança"})
+        assert r.status_code == 200, r.text
+        assert set(_savings_gap(client, wid, ym).values()) == {0}
+    finally:
+        formula.TODAY_OVERRIDE = None
+
+
 def _backups(tmp_path, wid):
     return len(list((tmp_path / "ws" / wid / "backups").glob("data-*.xlsx")))
 
