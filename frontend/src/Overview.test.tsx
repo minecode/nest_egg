@@ -130,6 +130,15 @@ describe('Visão geral › Geral (#197)', () => {
     expect(within(disp).queryByText(sp(`+100,00${NB}€ desde o início do mês`))).toBeNull()
   })
 
+  it('the old automatic transfer still on (#216 review): no alert, even above the limit', async () => {
+    vi.mocked(api.savingsRule).mockResolvedValue({ ...rule(4000), legacy: true })
+    renderPage()
+    const disp = await screen.findByRole('region', { name: 'Disponível agora' })
+    expect(await within(disp).findByText(sp(`+100,00${NB}€ desde o início do mês`))).toBeTruthy()
+    await waitFor(() => expect(api.savingsRule).toHaveBeenCalled())
+    expect(within(disp).queryByText(/acima do limite/)).toBeNull()
+  })
+
   it('the Disponível at its limit (#216): no alert, the change since the start of the month', async () => {
     vi.mocked(api.savingsRule).mockResolvedValue(rule(4300))
     renderPage()

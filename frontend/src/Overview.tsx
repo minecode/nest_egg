@@ -96,7 +96,9 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
 
   const t = timeline.data
   const disp = t ? availableNow(t) : null
-  const limit = rule.data?.limit ?? null
+  // while the old automatic transfer is still on, the Sumário moves the money itself: no alert, or a reforço made
+  // after it would count twice (#216 review)
+  const limit = rule.data && !rule.data.legacy ? rule.data.limit : null
   const over = overLimit(disp, limit)
   const nw = t ? netWorth(t) : null
   // the monthly expense of every count of months (ADR-0006, owner decision 13): the Sumário's forecast only; the
