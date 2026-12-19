@@ -30,9 +30,12 @@ class WorkspaceError(ValueError):
         self.code = code
 
 
-def validate_template(path: Path) -> dict:
-    """Check that a workbook follows the template. Returns {years, people, warnings}."""
+def validate_template(path: Path, check_format: bool = True) -> dict:
+    """Check that a workbook follows the template and, with check_format, that it is the one format
+    the app opens (ADR-0007; workbook_format.py). Returns {years, people, warnings}."""
     import openpyxl
+
+    from . import workbook_format
 
     try:
         wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
@@ -63,6 +66,10 @@ def validate_template(path: Path) -> dict:
                 warnings.append(f"'{name}' não tem cabeçalho de meses e será ignorado")
         if errors:
             raise WorkspaceError("O ficheiro não segue o template: " + "; ".join(errors), "file_invalid")
+        if check_format:
+            kind = workbook_format.file_status(path)
+            if kind != workbook_format.CURRENT:
+                raise workbook_format.error(kind)
         years = sorted({year_from_tab(n) for n in income + expenses})
         return {"years": years, "people": people, "warnings": warnings}
     finally:
@@ -97,12 +104,18 @@ class WorkspaceStore:
             raise WorkspaceError(f"Workspace '{ws_id}' não existe", "not_found")
         return ws
 
-    def file(self, ws_id: str) -> Path:
+    def file(self, ws_id: str, checked: bool = True) -> Path:
+        """The workspace's workbook. checked: refuse one that is not the current format (ADR-0007);
+        only the download of the file itself skips it."""
         self.get(ws_id)
-        return self.root / ws_id / "data.xlsx"
+        path = self.root / ws_id / "data.xlsx"
+        if checked:
+            from .workbook_format import require_current
+            require_current(path)
+        return path
 
     # -- mutations
-    def create(self, name: str, source: Path, original_filename: str | None = None) -> dict:
+    def create(self, name: str, source: Path, original_filename: str | None = None, check_format: bool = True) -> dict:
         name = (name or "").strip()
         if not name:
             raise WorkspaceError("Dá um nome ao workspace")
@@ -110,7 +123,7 @@ class WorkspaceStore:
             items = self._load()
             if any(normalize(w["name"]) == normalize(name) for w in items):
                 raise WorkspaceError(f"Já existe um workspace chamado '{name}'")
-            info = validate_template(source)
+            info = validate_template(source, check_format)
             ws_id = uuid.uuid4().hex[:10]
             folder = self.root / ws_id
             folder.mkdir(parents=True)
@@ -174,7 +187,8 @@ class WorkspaceStore:
             self._save([w for w in items if w["id"] != ws_id])
 
     def seed(self, name: str, source: Path) -> None:
-        """Create a first workspace from an existing file when the registry is empty."""
+        """Create a first workspace from an existing file when the registry is empty. The format is
+        not checked here: an old file is still registered, and opening it says what is wrong."""
         with self._lock:
             if not self._load() and Path(source).exists():
-                self.create(name, Path(source), Path(source).name)
+                self.create(name, Path(source), Path(source).name, check_format=False)

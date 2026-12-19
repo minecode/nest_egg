@@ -30,7 +30,7 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 - **Escrita cirúrgica:** só mudam as células tocadas, e gráficos, estilos e fórmulas ficam intactos. Nunca gravar com openpyxl. Manter `_check_xml` e o recálculo completo depois de escrever, para que os valores em cache fiquem certos.
 - **Uma ação do utilizador = um commit = um save, um backup, um Desfazer.** O commit é `transaction()`/`_commit` ou, para alterações estruturais, `_commit_structural`, que não pode correr dentro de uma transação. Nada de escrever fora de `workbook_ops` nem de saltar o lock ou o backup.
 - **I/O de ficheiros:** os backups, o redo e os restauros passam só por `storage.py`, e substituir é sempre atómico. Ainda há I/O legado em `xlsx_writer.save`, `workspaces.py`, `api._upload_to_temp` e nos `unlink` de `workbook_ops`: não acrescentar mais fora de `storage.py`.
-- **Compatibilidade com livros existentes:** aceitar rótulos antigos, não renomear folhas nem rótulos do utilizador, preservar chaves desconhecidas de `_app` e não migrar sem backup. Ainda não há versão do template (P0-8 por fazer).
+- **Um só formato de livro (ADR-0007, decisão do dono de 2026-12-19):** a app abre só livros com `template_version` atual em `_app`. Um livro antigo ou de outra versão é recusado (`file_old_format` / `file_newer_format`) e nunca é convertido pela app. Os livros antigos passam uma vez pelo script `backend/scripts/migrate_workbook.py`, que nunca escreve por cima da entrada e só grava depois de verificar os totais. A entrada fica intacta e serve de cópia de segurança. Não renomear folhas nem rótulos do utilizador e preservar chaves desconhecidas de `_app`.
 - **Frontend:** as páginas falam com o motor só pela `Transport` (`api.ts`). Texto vindo do livro é sempre texto: `dangerouslySetInnerHTML`, `eval` e scripts inline são proibidos (CSP estrita é o alvo).
 
 ## Comandos
@@ -42,6 +42,7 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 | Motor em Pyodide | `cd backend/pyodide && npm test`; na primeira vez `npm ci && ./fetch_wheels.sh`, que faz downloads |
 | Frontend | `cd frontend && npm run lint && npm run build && npm test` (só o `build` corre o `tsc`) |
 | Arrancar em dev (agentes) | `cd backend && .venv/bin/python -m scripts.make_demo && WORKSPACES_DIR=$(mktemp -d) SEED_XLSX=../data/demo.xlsx .venv/bin/python -m uvicorn app.main:app --port 8765` + `cd frontend && npm run dev` → http://localhost:5180 |
+| Converter um livro antigo (ADR-0007) | `cd backend && .venv/bin/python -m scripts.migrate_workbook ANTIGO.xlsx --dry-run`, depois `--out NOVO.xlsx`. Corre-o o dono; os agentes só sobre livros sintéticos (`tests/fixture_workbook.build_old`) |
 | Docker | `docker compose up --build`: usa os dados reais, só a pedido do dono |
 | Quadro do plano no GitHub | `python3 scripts/sync_plan_board.py` (dry-run): atualiza Status, «Commit» e «Commit date» das issues referidas pelo `#N` do assunto ou por `Refs`/`Closes #N`, e lista commits sem issue; `--apply` depois de um merge e a pedido do dono |
 

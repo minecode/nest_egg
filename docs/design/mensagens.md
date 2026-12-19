@@ -13,6 +13,14 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 ---
 
 
+> **Decisão do dono do produto (2026-12-19, #212, ADR-0007)**: prevalece sobre o texto abaixo. Textos propostos, a rever pelo copywriter.
+> - A app abre só o formato atual do livro e nunca converte. Há dois códigos novos (§3):
+>   - `file_old_format`: o livro não tem versão ou tem uma versão antiga. Motor: «Este ficheiro está num formato antigo que o Pé-de-meia já não abre. Converte-o primeiro para o formato atual. Não alterámos nada.» No ecrã de entrada da pasta: título **O ficheiro de dados desta pasta está num formato antigo**, com o corpo «O Pé-de-meia já não abre este formato. Converte o ficheiro para o formato atual e volta a escolher a pasta. Não alterámos nada.» e o botão **Escolher outra pasta**.
+>   - `file_newer_format`: o livro foi escrito por uma versão mais recente da app. Motor: «Este ficheiro precisa de uma versão mais recente da app. Recarrega a página para a atualizar.» No ecrã de entrada: título **Este ficheiro precisa de uma versão mais recente da app**, com o corpo «Recarrega a página para atualizar a app. Não alterámos nada.»
+> - Desfazer ou Refazer sobre uma cópia de outro formato: «Esta cópia de segurança está num formato antigo e não pode ser reposta. Não alterámos nada.» (ou «… precisa de uma versão mais recente da app. …»), com o mesmo código.
+> - Saem do produto «Ativar contas» (Accounts.tsx:27/36), os nomes de contas fixos (accounts.py:230, resolvido: as contas criam-se no script, com nomes dados por quem o corre) e a caixa «Desligar passagem automática» das Definições.
+> - Autonomia: «Para ver cada conta à parte, acrescenta as tuas contas em Contas.» (era «… ativa as contas em Contas.») e ««Outras poupanças» e «Outros investimentos» são dinheiro que o ficheiro conta mas que não está em nenhuma conta, como um valor escrito à mão.» (deixa de falar da passagem automática).
+
 > **Decisão do dono do produto (2026-12-16, M3)** — prevalece sobre o texto abaixo:
 > - Novo código `engine_load_failed` (§3): o motor não chegou a carregar ao abrir a app. Texto: «Não foi possível preparar a app. Recarrega a página para tentar outra vez.», com o botão **Recarregar**. Aparece no ecrã de arranque e no ecrã de entrada da pasta e, quando nenhum JS chega a correr, no ecrã de arranque estático (`index.html`, ao fim de 20 s).
 > - Percentagens sem espaço antes de `%` («60%»), como em [voz.md](voz.md): «A preparar a app… 60%».
@@ -254,6 +262,8 @@ Contrato proposto para FE-1 (`EngineError`): `{ code, params?, field?, detail? }
 | `offline` | Pedido aos servidores (conta, subscrição) sem rede | **Sem ligação à internet.** Continuas a poder trabalhar; os dados são guardados na pasta. | — | Estado (11) | — |
 | `session_expired` | Sessão da conta expirou | **A tua sessão terminou.** Entra outra vez; os teus dados continuam na pasta. | **Entrar** | Diálogo | — |
 | `unsupported_browser` | Sem File System Access | Ver privacidade §6 (modo limitado) | **Continuar em modo limitado** | Ecrã de entrada | — |
+| `file_old_format` | O livro não tem versão do formato ou tem uma antiga (ADR-0007). A app nunca o converte | **O ficheiro de dados desta pasta está num formato antigo.** O Pé-de-meia já não abre este formato. Converte o ficheiro para o formato atual e volta a escolher a pasta. Não alterámos nada. | **Escolher outra pasta** | Ecrã de entrada da pasta; inline ao escolher um ficheiro | — |
+| `file_newer_format` | O livro tem uma versão do formato mais recente do que a app | **Este ficheiro precisa de uma versão mais recente da app.** Recarrega a página para atualizar a app. Não alterámos nada. | **Escolher outra pasta** | Ecrã de entrada da pasta; inline ao escolher um ficheiro | — |
 | `engine_load_failed` | O motor não carregou ao abrir a app (worker recusado, ficheiros do motor em falta ou corrompidos, sem rede na primeira visita) | Não foi possível preparar a app. Recarrega a página para tentar outra vez. | **Recarregar** | Ecrã de arranque e ecrã de entrada da pasta | — |
 | `engine_crash` | O worker/motor terminou ou rebentou (inclui `engine_bug`: erros "impossíveis") | **A app teve um problema e foi reiniciada.** O que já estava guardado está seguro. Se a última alteração não aparecer, volta a fazê-la. | **Recarregar** · Detalhes para o suporte | Banner (FE-1) | — |
 | `unknown` | Qualquer erro sem código (fallback) | **Algo correu mal.** Tenta outra vez. Se continuar, envia-nos os detalhes para o suporte. | **Tentar outra vez** | Toast | — |

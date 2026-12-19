@@ -106,3 +106,26 @@ def test_boot_again_drops_cached_grids_of_a_replaced_file(isolated):
     os.utime(path, (stat.st_atime, stat.st_mtime))
     worker_api.boot(str(folder))
     assert key not in workbook_cache._cache
+
+
+@pytest.mark.parametrize("which", ["old", "newer"])
+def test_boot_refuses_a_workbook_of_another_format(isolated, which):
+    """ADR-0007: the folder's data.xlsx must be the current format. An old one (no version) or one written by a newer
+    app is refused at boot with its code, and nothing is written (the app never converts)."""
+    import json as _json
+    from app import app_settings, worker_api
+    from app import workbook_ops as ops
+    from tests.fixture_workbook import shared_old_path
+
+    folder = _folder(isolated, with_data=False)
+    if which == "old":
+        shutil.copy2(shared_old_path(), folder / "data.xlsx")
+    else:
+        shutil.copy2(shared_path(), folder / "data.xlsx")
+        ops._commit(folder / "data.xlsx", lambda doc, ctx: doc.set_value(app_settings.SHEET, "B2", _json.dumps(99)) or {},
+                    make_backup=False)
+    before = _files(isolated)
+    raw = (folder / "data.xlsx").read_bytes()
+    r = worker_api.boot(str(folder), "Casa")
+    assert r["code"] == ("file_old_format" if which == "old" else "file_newer_format") and "ws_id" not in r
+    assert _files(isolated) == before and (folder / "data.xlsx").read_bytes() == raw

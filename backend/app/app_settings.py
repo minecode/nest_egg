@@ -9,6 +9,9 @@ together with the numbers.
 A value longer than one cell allows is split across the following columns. The sheet is
 created hidden on the first write; people can unhide it in Excel, but the app owns it.
 Keys the app doesn't know are kept untouched (written by a newer version).
+
+The row `template_version` marks the workbook's format (ADR-0007, roadmap P0-8): the app opens only
+TEMPLATE_VERSION (workbook_format.py). Only the migration script (scripts/migrate_workbook.py) writes it.
 """
 
 from __future__ import annotations
@@ -26,6 +29,8 @@ CHUNK = 30000  # Excel allows 32,767 characters per cell
 KEYS = ("colors", "projection", "irs_profiles", "irs_periods", "income_rules", "import_rules", "income_categories",
         "salary_mode", "emergency_fund")
 SALARY_MODES = ("bruto", "liquido")
+VERSION_KEY = "template_version"
+TEMPLATE_VERSION = 1  # the one format the app opens (ADR-0007)
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 log = logging.getLogger(__name__)
@@ -67,9 +72,22 @@ def present(values) -> bool:
     return SHEET in values
 
 
+def version(values):
+    """The `template_version` row as written (any JSON value), or None without one."""
+    for _, key, text in _rows(values):
+        if key == VERSION_KEY:
+            try:
+                return json.loads(text)
+            except ValueError:
+                return text
+    return None
+
+
 def read(values) -> dict:
     out = {}
     for _, key, text in _rows(values):
+        if key == VERSION_KEY:  # the format, not a setting (workbook_format.py)
+            continue
         try:
             value = _clean(key, json.loads(text))
             if value is not None:
@@ -106,6 +124,11 @@ def edit_settings(doc, ctx, changes: dict) -> None:
         while ctx.cell(SHEET, row, c) not in (None, ""):  # leftovers of a longer value
             doc.set_value(SHEET, cell_ref(row, c), None)
             c += 1
+
+
+def edit_version(doc, ctx) -> None:
+    """Inside a commit: mark the workbook as the current format (only the migration does this)."""
+    edit_settings(doc, ctx, {VERSION_KEY: TEMPLATE_VERSION})
 
 
 def write(path: Path, **changes) -> dict:

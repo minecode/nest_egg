@@ -131,7 +131,7 @@ export function FundDialog({ ws, state, sources, basis, acc, focusSource = false
 
   const valueOf = (key: string) => sources.find((r) => r.key === key)?.value ?? 0
   const money = (v: number) => (v < 0 ? fmt.eurSigned(v) : fmt.eur(v))
-  const accountsOf = (bucket: 'Poupança' | 'Investimento') => (acc?.enabled ? acc.accounts : [])
+  const accountsOf = (bucket: 'Poupança' | 'Investimento') => (acc?.accounts ?? [])
     .filter((a) => a.bucket === bucket && (a.active || sources.some((r) => r.key === `account|${a.name}`) || source === `account|${a.name}`))
 
   const b = fundBasis(basis) // the forecast only (ADR-0006, owner decision 13)

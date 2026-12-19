@@ -184,16 +184,16 @@ def _totals(client, wid):
 
 
 def test_accounts_flow(client):
+    """Every workbook of the current format has the accounts (ADR-0007): the synthetic one, the two the migration
+    created (fixture_workbook.ACCOUNTS)."""
     wid = _ws(client)
     before = _totals(client, wid)
-    assert client.get(f"/api/w/{wid}/accounts").json()["enabled"] is False
-    r = client.post(f"/api/w/{wid}/accounts/enable")
-    assert r.status_code == 200, r.text
-    assert _totals(client, wid) == before  # migration keeps every Sumário number
     data = client.get(f"/api/w/{wid}/accounts").json()
-    names = [a["name"] for a in data["accounts"]]
-    assert {"Trade Republic", "Scrambleup", "Revolut", "XTB"} <= set(names)
-    assert data["movements"] and data["balances"]["Trade Republic"]
+    assert "enabled" not in data
+    assert [a["name"] for a in data["accounts"]] == ["Investimentos", "Poupanças"]
+    assert data["movements"] and data["balances"]["Investimentos"] and data["balances"]["Poupanças"]
+    # an empty investment account of the user's
+    assert client.post(f"/api/w/{wid}/accounts", json={"name": "XTB", "type": "Investimento", "initial": 0}).status_code == 200
     # a new current account aggregates into "Outras contas"
     assert client.post(f"/api/w/{wid}/accounts", json={"name": "CGD", "type": "Conta à ordem", "initial": 0}).status_code == 200
     r = client.post(f"/api/w/{wid}/accounts/movements", json={"year": 2026, "month": 11, "account": "CGD", "reforco": 100})
@@ -292,14 +292,13 @@ def test_reconciliation(client):
     values, _ = workbook_grids(m.store().file(wid))
     rows = [r for r in values["Saldos reais"][1:] if r and r[0]]
     assert [round(r[5], 2) for r in rows] == [0, 12.5]
-    # accounts too, once enabled
-    client.post(f"/api/w/{wid}/accounts/enable")
+    # the accounts too
     rep = client.get(f"/api/w/{wid}/reconciliation").json()
-    tr = {(x["year"], x["month"]): x for x in rep["rows"]["Trade Republic"]}
+    tr = {(x["year"], x["month"]): x for x in rep["rows"]["Investimentos"]}
     v = tr[(2026, 6)]["sheet"]
-    client.post(f"/api/w/{wid}/reconciliation", json={"items": [{"year": 2026, "month": 6, "account": "Trade Republic", "real": v}]})
+    client.post(f"/api/w/{wid}/reconciliation", json={"items": [{"year": 2026, "month": 6, "account": "Investimentos", "real": v}]})
     values, _ = workbook_grids(m.store().file(wid))
-    row = next(r for r in values["Saldos reais"][1:] if r and r[2] == "Trade Republic")
+    row = next(r for r in values["Saldos reais"][1:] if r and r[2] == "Investimentos")
     assert round(row[4], 2) == round(v, 2) and row[5] == 0
     # clearing removes the row
     client.post(f"/api/w/{wid}/reconciliation", json={"items": [{"year": 2026, "month": 11, "real": None}]})
@@ -307,135 +306,95 @@ def test_reconciliation(client):
     assert next(x for x in rep["rows"]["Conta principal"] if (x["year"], x["month"]) == (2026, 11))["real"] is None
 
 
-def _past(rows, cut):
-    return [x for x in rows if (x[0], x[1]) < cut]
+def test_savings_limit(client, tmp_path):
+    """#216/#212: Configurações A5 is only the Disponível's limit (the overview's alert). The current format has no
+    automatic transfer, so changing the limit moves no total; each change is one save and one Desfazer."""
+    wid = _ws(client, "S")
+    before = _totals(client, wid)
+    # synthetic workbook: Configurações A5 = 6000
+    assert client.get(f"/api/w/{wid}/savings-rule").json() == {"configurable": True, "limit": 6000}
+    n = _backups(tmp_path, wid)
+    assert client.put(f"/api/w/{wid}/savings-rule", json={"limit": 1}).status_code == 200
+    assert client.get(f"/api/w/{wid}/savings-rule").json()["limit"] == 1
+    assert _backups(tmp_path, wid) == n + 1
+    assert _totals(client, wid) == before
+    assert client.put(f"/api/w/{wid}/savings-rule", json={"limit": None}).status_code == 200
+    assert client.get(f"/api/w/{wid}/savings-rule").json()["limit"] is None
+    assert client.put(f"/api/w/{wid}/savings-rule", json={"limit": 0}).status_code == 422
+    for _ in range(2):
+        assert client.post(f"/api/w/{wid}/undo").status_code == 200
+    assert client.get(f"/api/w/{wid}/savings-rule").json()["limit"] == 6000
+    assert _totals(client, wid) == before
 
 
-@pytest.mark.parametrize("with_accounts", [True, False], ids=["accounts", "no-accounts"])
-def test_savings_rule_convert(client, tmp_path, with_accounts):
-    """#216: the old automatic transfer becomes the Disponível's limit. One confirmed action keeps the transfers of the
-    months before the current one (as movements of the chosen savings account, or frozen in the formula without the
-    accounts sheet), drops the current month's and every later one, and is one backup and one Desfazer."""
+@pytest.mark.parametrize("route", ["/accounts/enable", "/savings-rule/convert"])
+def test_removed_legacy_routes(client, route):
+    """#212: the app no longer converts old workbooks (the migration script does), so these routes are gone, in both
+    transports, and the workbook is left alone."""
+    wid = _ws(client, "X")
+    before = _totals(client, wid)
+    r = client.post(f"/api/w/{wid}{route}", json={"account": "Poupanças"})
+    assert r.status_code in (404, 405) and r.json()["code"] in ("not_found", "validation", "unknown")
+    assert _totals(client, wid) == before
+
+
+def _migrated(tmp_path, today, name="old.xlsx"):
+    """The synthetic OLD workbook converted by the migration as of `today` (as the owner's script would)."""
     from datetime import date
-    from app import formula
-    formula.TODAY_OVERRIDE = date(2026, 12, 3)
+    from app import formula, migration
+    import shutil
+    from tests.fixture_workbook import ACCOUNTS, shared_old_path
+
+    path = tmp_path / name
+    shutil.copy2(shared_old_path(), path)
+    before, formula.TODAY_OVERRIDE = formula.TODAY_OVERRIDE, date(*today)
     try:
-        wid = _ws(client, "S")
-        if with_accounts:
-            client.post(f"/api/w/{wid}/accounts/enable")
-        before = _totals(client, wid)
-        rule = client.get(f"/api/w/{wid}/savings-rule").json()
-        # synthetic workbook: Configurações A5 = 6000 (the limit), B5 = 300 (the old transfer)
-        assert rule["legacy"] and rule["limit"] == 6000 and rule["configurable"]
-        assert rule["from"] == {"year": 2026, "month": 12}
-        past = [(t["year"], t["month"]) for t in rule["past_transfers"]]
-        assert past and all(ym < (2026, 12) for ym in past) and rule["dropped_count"] > 0
-        # the limit cannot change while the old rule reads it: it would rewrite past transfers
-        r = client.put(f"/api/w/{wid}/savings-rule", json={"limit": 5000})
-        assert r.status_code == 400 and r.json()["code"] == "conflict"
-        assert _totals(client, wid) == before
-        n = _backups(tmp_path, wid)
-        if with_accounts:
-            bad = client.post(f"/api/w/{wid}/savings-rule/convert", json={"account": None})
-            assert bad.status_code == 400 and bad.json()["code"] == "validation"
-            acc_before = client.get(f"/api/w/{wid}/accounts").json()["balances"]["Poupança"]
-        r = client.post(f"/api/w/{wid}/savings-rule/convert", json={"account": "Poupança" if with_accounts else None})
-        assert r.status_code == 200, r.text
-        assert _backups(tmp_path, wid) == n + 1  # one action, one save, one Desfazer
-        after = _totals(client, wid)
-        # past months unchanged (recalculated values), the current month and later without any transfer
-        assert _past(after, (2026, 12)) == _past(before, (2026, 12))
-        assert next(x for x in after if x[:2] == (2026, 12))[3] < next(x for x in before if x[:2] == (2026, 12))[3]
-        rule2 = client.get(f"/api/w/{wid}/savings-rule").json()
-        assert not rule2["legacy"] and not rule2["past_transfers"] and rule2["dropped_count"] == 0
-        if with_accounts:
-            acc_after = client.get(f"/api/w/{wid}/accounts").json()["balances"]["Poupança"]
-            assert round(acc_after[-1]["saldo"] - acc_before[-1]["saldo"], 2) == 300 * len(past)
-        # a second conversion has nothing to do
-        again = client.post(f"/api/w/{wid}/savings-rule/convert", json={"account": "Poupança"})
-        assert again.status_code == 400 and again.json()["code"] == "conflict"
-        # now the limit is the alert's only: changing it moves no total, past or future
-        assert client.put(f"/api/w/{wid}/savings-rule", json={"limit": 1}).status_code == 200
-        assert client.get(f"/api/w/{wid}/savings-rule").json()["limit"] == 1
-        assert _totals(client, wid) == after
-        assert client.put(f"/api/w/{wid}/savings-rule", json={"limit": None}).status_code == 200
-        assert client.get(f"/api/w/{wid}/savings-rule").json()["limit"] is None
-        bad = client.put(f"/api/w/{wid}/savings-rule", json={"limit": 0})
-        assert bad.status_code == 422
-        # Desfazer: back to before each write, the conversion's included
-        for _ in range(3):
-            assert client.post(f"/api/w/{wid}/undo").status_code == 200
-        assert client.get(f"/api/w/{wid}/savings-rule").json()["legacy"]
-        assert _totals(client, wid) == before
+        migration.migrate(path, make_backup=False, **ACCOUNTS)
     finally:
-        formula.TODAY_OVERRIDE = None
+        formula.TODAY_OVERRIDE = before
+    return path
+
+
+def _ws_from(client, path, name):
+    with path.open("rb") as fh:
+        r = client.post("/api/workspaces", data={"name": name}, files={"file": ("data.xlsx", fh)})
+    assert r.status_code == 200, r.text
+    return r.json()["id"]
 
 
 @pytest.mark.parametrize("today", [(2027, 7, 15), (2028, 1, 1)], ids=["template-half-past", "template-past"])
-def test_savings_rule_convert_projection_is_the_same_in_both_modes(client, today):
-    """Review of #216: after the conversion, the app's projection after the end of the Sumário must not repeat the
-    kept transfers as if they were reforços. With the accounts sheet they are movements (marked), without it frozen
-    amounts in the formula: both are the template's transfers, not its own savings, so the extrapolated months match
-    (before the fix, the accounts mode grew by the transfers every projected year)."""
-    from datetime import date
-    from app import formula
-    formula.TODAY_OVERRIDE = date(*today)
-    try:
-        out = {}
-        for mode in ("accounts", "formula"):
-            wid = _ws(client, mode)
-            if mode == "accounts":
-                client.post(f"/api/w/{wid}/accounts/enable")
-            r = client.post(f"/api/w/{wid}/savings-rule/convert", json={"account": "Poupança" if mode == "accounts" else None})
-            assert r.status_code == 200, r.text
-            assert client.put(f"/api/w/{wid}/projection", json={"until": 2030, "income_growth": 0, "expense_growth": 0,
-                                                                  "return_savings": 0, "return_investments": 0}).status_code == 200
-            rows = client.get(f"/api/w/{wid}/timeline").json()["rows"]
-            out[mode] = [(x["year"], x["month"], x["savings"], x["available"]) for x in rows if x.get("extrapolated")]
-        assert out["accounts"] and out["accounts"] == out["formula"]
-    finally:
-        formula.TODAY_OVERRIDE = None
+def test_migrated_transfers_are_not_projected_as_reforcos(client, tmp_path, today):
+    """Review of #216, now through the migration: the old transfers it keeps are reforços marked with the note, and
+    the app's projection after the end of the Sumário must not repeat them as the template year's own savings. The
+    synthetic template year (2027) has no reforço or juros of its own, so the projected savings stay flat (before
+    the fix of #216 they grew by the transfers every projected year)."""
+    wid = _ws_from(client, _migrated(tmp_path, today), "P")
+    assert client.put(f"/api/w/{wid}/projection", json={"until": 2030, "income_growth": 0, "expense_growth": 0,
+                                                          "return_savings": 0, "return_investments": 0}).status_code == 200
+    rows = client.get(f"/api/w/{wid}/timeline").json()["rows"]
+    last = next(x for x in rows if (x["year"], x["month"]) == (2027, 12))
+    extra = [x for x in rows if x.get("extrapolated")]
+    assert extra and {x["savings"] for x in extra} == {last["savings"]}
 
 
-def _savings_gap(client, wid, until):
-    """Per month up to `until`: the Sumário's savings minus every savings account's balance (/accounts)."""
+def _savings_gap(client, wid):
+    """Per month: the Sumário's savings minus every savings account's balance (/accounts)."""
     data = client.get(f"/api/w/{wid}/accounts").json()
     names = [a["name"] for a in data["accounts"] if a["bucket"] == "Poupança"]
     by = {}
     for n in names:
         for p in data["balances"][n]:
             by[(p["year"], p["month"])] = by.get((p["year"], p["month"]), 0) + p["saldo"]
-    return {(y, m): round(s - by[(y, m)], 2) for y, m, _, s, _, _ in _totals(client, wid) if (y, m) <= until and s is not None}
+    return {(y, m): round(s - by[(y, m)], 2) for y, m, _, s, _, _ in _totals(client, wid) if s is not None}
 
 
 @pytest.mark.parametrize("today", [(2026, 12, 18), (2026, 12, 31), (2027, 1, 1)])
-def test_savings_accounts_vs_summary(client, today):
-    """#209: with the accounts on, the savings accounts fall short of the Sumário's «Poupança» by exactly the
-    automatic transfers of the savings rule (Configurações A5/B5), which the Sumário's formula adds and no
-    movement records. Nothing else differs (initial balances, reforços, juros): the reader and enable_accounts
-    agree with the Sumário. After the conversion (#216, savings_rule.convert) they add up at every month up to today; the
-    frontend's reserve shows any remaining difference as «Outras poupanças» (autonomy.ts reserveParts)."""
-    from datetime import date
-    from app import formula
-    formula.TODAY_OVERRIDE = date(*today)
-    try:
-        wid = _ws(client, "G")
-        client.post(f"/api/w/{wid}/accounts/enable")
-        ym = today[:2]
-        rule = client.get(f"/api/w/{wid}/savings-rule").json()
-        past = rule["past_transfers"]
-        assert past and all(t["amount"] == 300 for t in past)
-        # the months before the current one (#216: the conversion keeps those; the current month's transfer is dropped)
-        gap = {k: g for k, g in _savings_gap(client, wid, ym).items() if k < ym}
-        # the gap of each month is the sum of the automatic transfers up to that month, and only that
-        for k, g in gap.items():
-            assert g == round(sum(t["amount"] for t in past if (t["year"], t["month"]) <= k), 2), k
-        assert gap[max(gap)] == 300 * len(past) > 0
-        r = client.post(f"/api/w/{wid}/savings-rule/convert", json={"account": "Poupança"})
-        assert r.status_code == 200, r.text
-        assert set(_savings_gap(client, wid, ym).values()) == {0}
-    finally:
-        formula.TODAY_OVERRIDE = None
+def test_savings_accounts_add_up_to_the_summary(client, tmp_path, today):
+    """#209/#212: after the migration the savings accounts hold every euro of the Sumário's «Poupança», at every
+    month: the kept transfers are reforços of the savings account, the dropped ones are in no column. So the
+    frontend's «Outras poupanças» (autonomy.ts reserveParts) only shows what someone typed into the Sumário by hand."""
+    wid = _ws_from(client, _migrated(tmp_path, today), "G")
+    assert set(_savings_gap(client, wid).values()) == {0}
 
 
 def _backups(tmp_path, wid):
@@ -524,7 +483,7 @@ def test_analytics(client):
 
 def test_liquidations(client):
     wid = _ws(client, "L")
-    client.post(f"/api/w/{wid}/accounts/enable")
+    assert client.post(f"/api/w/{wid}/accounts", json={"name": "XTB", "type": "Investimento", "initial": 0}).status_code == 200
     assert client.post(f"/api/w/{wid}/accounts", json={"name": "CGD", "type": "Conta à ordem", "initial": 0}).status_code == 200
     client.post(f"/api/w/{wid}/accounts/movements", json={"year": 2026, "month": 10, "account": "CGD", "reforco": 500})
 
@@ -630,16 +589,15 @@ def test_renaming_an_account_keeps_transfer_pairs(client):
     """Regression: renaming an account left the other half's '← Old' link behind, so deleting the
     transfer removed only one row and the balance kept 100 that no longer existed."""
     wid = _ws(client, "R")
-    client.post(f"/api/w/{wid}/accounts/enable")
     assert client.post(f"/api/w/{wid}/accounts", json={"name": "CGD", "type": "Conta à ordem", "initial": 0}).status_code == 200
     client.post(f"/api/w/{wid}/accounts/movements", json={"year": 2026, "month": 10, "account": "CGD", "reforco": 500})
     r = client.post(f"/api/w/{wid}/accounts/liquidations",
-                    json={"year": 2026, "month": 11, "account": "CGD", "amount": 100, "kind": "transferencia", "target": "XTB"})
+                    json={"year": 2026, "month": 11, "account": "CGD", "amount": 100, "kind": "transferencia", "target": "Investimentos"})
     assert r.status_code == 200, r.text
-    assert client.put(f"/api/w/{wid}/accounts", json={"old": "XTB", "name": "XTB Invest"}).status_code == 200
+    assert client.put(f"/api/w/{wid}/accounts", json={"old": "Investimentos", "name": "Corretora"}).status_code == 200
     acc = client.get(f"/api/w/{wid}/accounts").json()
     pair = [m for m in acc["movements"] if m["kind"] == "transferencia"]
-    assert sorted(m["link"] for m in pair) == ["← CGD", "→ XTB Invest"]
+    assert sorted(m["link"] for m in pair) == ["← CGD", "→ Corretora"]
     src = next(m for m in pair if m["account"] == "CGD")
     assert client.delete(f"/api/w/{wid}/accounts/liquidations/{src['row']}").status_code == 200
     acc = client.get(f"/api/w/{wid}/accounts").json()
@@ -655,28 +613,6 @@ def test_undo_redo_endpoints(client):
     assert client.post(f"{base}/undo").status_code == 200
     r = client.post(f"{base}/redo")
     assert r.status_code == 200 and r.json()["restored"].endswith(".xlsx")
-
-
-def test_settings_move_from_registry_into_the_workbook(client, tmp_path):
-    import json
-
-    wid = _ws(client, "M")
-    reg = tmp_path / "ws" / "workspaces.json"
-    items = json.loads(reg.read_text())["workspaces"]
-    legacy = {"colors": {"people": {"Ana": "#2563eb"}}, "income_rules": {"cashback": "Cashback"}, "obsolete": 1}
-    for w in items:
-        if w["id"] == wid:
-            w["settings"] = legacy
-    reg.write_text(json.dumps({"workspaces": items}))
-    s = client.get(f"/api/w/{wid}/meta").json()["workspace"]["settings"]
-    assert s == {"colors": {"people": {"Ana": "#2563eb"}}, "income_rules": {"cashback": "Cashback"}}
-    # from now on the workbook wins: a change there is what the app reads
-    client.put(f"/api/w/{wid}/colors", json={"kind": "people", "name": "Ana", "color": "#000000"})
-    s = client.get(f"/api/w/{wid}/meta").json()["workspace"]["settings"]
-    assert s["colors"]["people"]["Ana"] == "#000000"
-    with (tmp_path / "ws" / wid / "data.xlsx").open("rb") as fh:
-        import zipfile
-        assert '"_app"' in zipfile.ZipFile(fh).read("xl/workbook.xml").decode()
 
 
 def test_statement_apply_with_rules_is_one_save(client, tmp_path):
@@ -863,13 +799,12 @@ def test_emergency_fund_flow(client):
                  {"target": {"kind": "weeks", "value": 3}, "source": {"kind": "savings"}}):
         r = client.put(url, json=body)
         assert r.status_code == 422 and r.json()["code"] == "validation" and "9876" not in r.text
-    r = client.put(url, json={"target": {"kind": "amount", "value": 100}, "source": {"kind": "account", "name": "Poupança"}})
-    assert r.status_code == 400 and r.json()["code"] == "not_found"  # accounts sheet not active
+    r = client.put(url, json={"target": {"kind": "amount", "value": 100}, "source": {"kind": "account", "name": "Conta que não existe"}})
+    assert r.status_code == 400 and r.json()["code"] == "not_found"
     # an account source, renamed and then deleted
-    client.post(f"/api/w/{wid}/accounts/enable")
-    r = client.put(url, json={"target": {"kind": "amount", "value": 9000}, "source": {"kind": "account", "name": "XTB"}})
+    r = client.put(url, json={"target": {"kind": "amount", "value": 9000}, "source": {"kind": "account", "name": "Investimentos"}})
     assert r.status_code == 200, r.text
-    assert client.put(f"/api/w/{wid}/accounts", json={"old": "XTB", "name": "Corretora"}).status_code == 200
+    assert client.put(f"/api/w/{wid}/accounts", json={"old": "Investimentos", "name": "Corretora"}).status_code == 200
     assert client.get(url).json() == {"fund": {"target": {"kind": "amount", "value": 9000.0}, "source": {"kind": "account", "name": "Corretora"}}, "missing": False}
     assert client.post(f"/api/w/{wid}/accounts/delete", json={"name": "Corretora"}).status_code == 200
     assert client.get(url).json()["missing"] is True
@@ -881,3 +816,74 @@ def test_emergency_fund_flow(client):
     assert client.delete(url).json()["code"] == "not_found"
     client.post(f"/api/w/{wid}/undo")
     assert client.get(url).json()["fund"]["source"] == {"kind": "account", "name": "Corretora"}
+
+
+# ------------------------------------------------------------------ one workbook format (ADR-0007, #212)
+
+def _with_version(tmp_path, value, name="v.xlsx"):
+    """A copy of the synthetic workbook whose '_app' says template_version = value."""
+    import json
+    from app import app_settings
+    from app import workbook_ops as ops
+
+    path = tmp_path / name
+    import shutil
+    shutil.copy2(XLSX, path)
+
+    def edit(doc, ctx):
+        r = next(r for r in range(2, ctx.max_row(app_settings.SHEET) + 1)
+                 if ctx.label(app_settings.SHEET, r) == app_settings.VERSION_KEY)
+        doc.set_value(app_settings.SHEET, f"B{r}", json.dumps(value))
+        return {}
+    ops._commit(path, edit, make_backup=False)
+    return path
+
+
+def test_an_old_or_newer_workbook_is_refused_on_upload(client, tmp_path):
+    from tests.fixture_workbook import shared_old_path
+
+    cases = [(shared_old_path(), "file_old_format"), (_with_version(tmp_path, 2), "file_newer_format"),
+             (_with_version(tmp_path, "x", "x.xlsx"), "file_old_format"), (_with_version(tmp_path, 0, "z.xlsx"), "file_old_format")]
+    for path, code in cases:
+        with path.open("rb") as fh:
+            r = client.post("/api/workspaces", data={"name": code + path.name}, files={"file": ("data.xlsx", fh)})
+        assert r.status_code == 400 and r.json()["code"] == code, (path.name, r.text)
+    assert "formato antigo" in r.json()["detail"]
+    assert client.get("/api/workspaces").json()["workspaces"] == []
+
+
+def test_a_workbook_already_in_the_app_in_an_old_format_is_refused(client, tmp_path):
+    """The owner's workbook already in the app has no version: it is not grandfathered. Every read and write answers
+    file_old_format (the app never converts); only the download of the file still works."""
+    import shutil
+    from tests.fixture_workbook import shared_old_path
+
+    wid = _ws(client, "Antigo")
+    path = tmp_path / "ws" / wid / "data.xlsx"
+    shutil.copy2(shared_old_path(), path)
+    raw = path.read_bytes()
+    for method, url, body in (("get", "meta", None), ("get", "timeline", None), ("get", "accounts", None),
+                              ("get", "savings-rule", None),
+                              ("post", "expenses", {"year": 2026, "month": 12, "category": "Farmácia", "amount": 1})):
+        r = getattr(client, method)(f"/api/w/{wid}/{url}", **({"json": body} if body else {}))
+        assert r.status_code == 400 and r.json()["code"] == "file_old_format", (url, r.text)
+        assert r.json()["detail"].startswith("Este ficheiro está num formato antigo")
+    assert client.get(f"/api/workspaces/{wid}/file").status_code == 200
+    assert path.read_bytes() == raw and not (path.parent / "backups").exists()
+
+
+def test_undo_never_restores_an_old_format_copy(client, tmp_path):
+    """After the conversion, the backups/ of the folder may still hold copies of the old file: Desfazer refuses to
+    swap one in (the app could not open it afterwards) and changes nothing."""
+    import shutil
+    from tests.fixture_workbook import shared_old_path
+
+    wid = _ws(client, "B")
+    assert client.post(f"/api/w/{wid}/events", json={"year": 2026, "month": 12, "text": "Natal"}).status_code == 200
+    backups = sorted((tmp_path / "ws" / wid / "backups").glob("data-*.xlsx"))
+    shutil.copy2(shared_old_path(), backups[-1])  # the newest copy is from before the conversion
+    path = tmp_path / "ws" / wid / "data.xlsx"
+    raw = path.read_bytes()
+    r = client.post(f"/api/w/{wid}/undo")
+    assert r.status_code == 400 and r.json()["code"] == "file_old_format"
+    assert path.read_bytes() == raw and backups[-1].exists()

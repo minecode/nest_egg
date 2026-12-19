@@ -40,6 +40,8 @@ ERROR_CODES = frozenset({
     "unknown",
     # not in the catalogue yet (proposed): boot() found no data.xlsx in the folder
     "folder_empty",
+    # ADR-0007 (mensagens.md §3, 2026-12-19): a workbook in an old format, or one written by a newer app
+    "file_old_format", "file_newer_format",
 })
 
 _STATUS_CODES = {400: "validation", 404: "not_found", 409: "conflict", 413: "too_large",

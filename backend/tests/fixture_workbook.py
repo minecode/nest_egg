@@ -1,7 +1,9 @@
 """Synthetic "Balanço financeiro" workbook for tests (and the start of a blank template).
 
 Generated from code only — never derived from a real workbook — so it can live in the repo and
-run in CI. It follows the template the app understands:
+run in CI. `build_old()` writes the OLD format (before ADR-0007: no '_app', no accounts tabs, the
+automatic savings rule in the Sumário's «Poupança»); `build()` converts it with the migration
+(app/migration.py, as scripts/migrate_workbook.py does) into the one format the app opens:
 
   Configurações       initial capital (A2 total, B2 savings, C2 investments), savings rule (A5/B5)
   Template despesas   category labels (year tabs reference them, so a rename hits every year)
@@ -10,6 +12,8 @@ run in CI. It follows the template the app understands:
                       IRS withholding table at 'a partir'
   Despesas AA         groups + categories (=SUM(items) per month), Total, Despesas temporárias
   Sumário             one row per month (baseline Dec 2024, then Jan 2025 .. Dec 2027)
+  (current format)    + 'Tipos de conta', 'Contas' (ACCOUNTS: one savings, one investment account),
+                      'Movimentos contas', '_app' with the template version; converted as of MIGRATED_ON
 
 openpyxl writes formulas without cached values, so `build()` finishes with the app's own full
 recalculation (workbook_ops._commit), which also exercises the formula engine.
@@ -18,13 +22,15 @@ Values are deterministic: tests may assert on them.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 PEOPLE = ["Ana", "Bruno"]
 BIRTH = {"Ana": (1990, 5, 14), "Bruno": (1988, 10, 2)}
 YEARS = [2025, 2026, 2027]
 LAST_ACTUAL = (2026, 12)  # months after this are projection (no expenses, salaries not received)
+MIGRATED_ON = date(2026, 12, 3)  # build(): the automatic transfers before Dec 2026 become reforços, the rest go
+ACCOUNTS = {"savings": "Poupanças", "investments": "Investimentos"}  # the two accounts the migration creates
 MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
           "outubro", "novembro", "dezembro"]
 
@@ -196,9 +202,20 @@ def _temporary(year: int, month: int, cat: str):
     return 0
 
 
-def _sumario(wb, total_rows: dict[int, int]):
+# the old automatic savings rule, as old workbooks spell it ({V}/{O} previous row, {P}/{Q} this row)
+RULES = {
+    "classic": "=IF({V}{p}>={conf}!$A$5,{O}{p}+{conf}!$B$5,{O}{p})+{P}{r}+{Q}{r}",
+    "spaces": "=IF( {V}{p} >= {conf}!$A$5 , {O}{p} + {conf}!$B$5 , {O}{p} ) + {P}{r} + {Q}{r}",
+    "unquoted": "=IF({V}{p}>=Configurações!$A$5,{O}{p}+Configurações!B5,{O}{p})+{P}{r}+{Q}{r}",
+}
+# columns a user added after the template's (an old workbook may have any): header, formula of row r
+EXTRA_COLUMNS = [("Notas do mês", None), ("Poupança + investimento", "={O}{r}+{R}{r}")]
+EXTRA_SHEETS = {"Rascunho": [["Ideias", "Estado"], ["Mudar de tarifário", "por ver"]], "Lista de compras": [["Item"], ["Cadeira"]]}
+
+
+def _sumario(wb, total_rows: dict[int, int], rule: str = "classic", extra_columns: bool = False):
     ws = wb.create_sheet("Sumário")
-    ws.append(SUMMARY_COLS)
+    ws.append(SUMMARY_COLS + ([h for h, _ in EXTRA_COLUMNS] if extra_columns else []))
     col = {name: i for i, name in enumerate(SUMMARY_COLS, 1)}
     L = {name: _letter(i) for name, i in col.items()}
     E, G, H, I, J, K, M, O, P, Q, R, S, V, W, X, Y = (L[n] for n in [
@@ -241,7 +258,7 @@ def _sumario(wb, total_rows: dict[int, int]):
             ws.cell(r, col["Delta despesa (mensal)"], f"={H}{r}-{K}{r}")
             ws.cell(r, col["Balanço (mensal)"], f"=IF(AND({I}{r}=0,{J}{r}=0),{G}{r}-{H}{r},{G}{r}-{K}{r})")
             ws.cell(r, col["Delta total"], f"={Y}{r}-{W}{r}")
-            ws.cell(r, col["Poupança"], f"=IF({V}{p}>={conf}!$A$5,{O}{p}+{conf}!$B$5,{O}{p})+{P}{r}+{Q}{r}")
+            ws.cell(r, col["Poupança"], RULES[rule].format(V=V, O=O, P=P, Q=Q, p=p, r=r, conf=conf))
             actual = _actual(year, m)
             ws.cell(r, col["Reforço Poupança (mensal)"], 200 if actual and m % 4 == 0 else 0)
             ws.cell(r, col["Juros Poupança"], round(10 + m * 0.5, 2) if actual and m in (6, 12) else 0)
@@ -255,6 +272,11 @@ def _sumario(wb, total_rows: dict[int, int]):
             ws.cell(r, col["Total"], f"={O}{r}+{R}{r}+{V}{r}")
             ws.cell(r, col["Lucro (mensal)"], f"={Y}{r}-{Y}{p}")
             ws.cell(r, col["Lucro (total)"], f"={Y}{r}-{conf}!$A$2")
+            for i, (_, f) in enumerate(EXTRA_COLUMNS if extra_columns else [], len(SUMMARY_COLS) + 1):
+                if f:
+                    ws.cell(r, i, f.format(O=O, R=R, r=r))
+                elif m == 6:
+                    ws.cell(r, i, "rever seguros")
 
 
 CHARTS = 2  # surgical writes must keep every chart (tests count them)
@@ -277,8 +299,10 @@ def _charts(wb, totals: dict[int, int]):
     d.add_chart(bar, "P2")
 
 
-def build(path: Path) -> Path:
-    """Write the synthetic workbook to `path`, with every formula's cached value computed."""
+def build_old(path: Path, *, rule: str = "classic", extra_columns: bool = False, extra_sheets: bool = False) -> Path:
+    """Write the synthetic workbook in the OLD format (no '_app', no accounts tabs, the automatic savings rule)
+    to `path`, with every formula's cached value computed. Variants: `rule` (RULES), the user's extra Sumário
+    columns (EXTRA_COLUMNS) and extra sheets (EXTRA_SHEETS)."""
     import openpyxl
 
     from app import workbook_ops as ops
@@ -293,13 +317,34 @@ def build(path: Path) -> Path:
     for y in YEARS:
         _receitas(wb, y)
     totals = {y: _despesas(wb, y, n_rows) for y in YEARS}
-    _sumario(wb, totals)
+    _sumario(wb, totals, rule, extra_columns)
     _charts(wb, totals)
     for name in ("Configurações", "Template despesas", "Template receitas"):
         wb[name].sheet_state = "hidden"
+    if extra_sheets:
+        for name, rows in EXTRA_SHEETS.items():
+            ws = wb.create_sheet(name)
+            for row in rows:
+                ws.append(row)
     wb.save(path)
     forget(path)
     ops._commit(path, lambda doc, ctx: {}, make_backup=False)  # cache every formula's value
+    forget(path)
+    return path
+
+
+def build(path: Path) -> Path:
+    """Write the synthetic workbook in the current format (ADR-0007) to `path`: the old one, converted by the
+    migration as of MIGRATED_ON (no backup next to `path`)."""
+    from app import formula, migration
+    from app.workbook_cache import forget
+
+    path = build_old(path)
+    before, formula.TODAY_OVERRIDE = formula.TODAY_OVERRIDE, MIGRATED_ON
+    try:
+        migration.migrate(path, make_backup=False, **ACCOUNTS)
+    finally:
+        formula.TODAY_OVERRIDE = before
     forget(path)
     return path
 
@@ -322,3 +367,17 @@ def shared_path() -> Path:
 
         _shared = build(Path(tempfile.mkdtemp(prefix="pdm-fixture-")) / "data.xlsx")
     return _shared
+
+
+_shared_old: Path | None = None
+
+
+def shared_old_path() -> Path:
+    """The synthetic workbook in the OLD format (build_old, classic rule), built once per test session. Copy it
+    before writing."""
+    global _shared_old
+    if _shared_old is None:
+        import tempfile
+
+        _shared_old = build_old(Path(tempfile.mkdtemp(prefix="pdm-fixture-old-")) / "data.xlsx")
+    return _shared_old

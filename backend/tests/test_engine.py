@@ -81,14 +81,6 @@ def test_irs_period_crud(wb):
     assert pid not in wb.custom_periods()
 
 
-def test_legacy_settings_are_copied_in_once(wb):
-    legacy = Workbook(wb.path, legacy_settings={"colors": {"people": {"Ana": "#123456"}}, "unknown": 1})
-    assert legacy.settings() == {"colors": {"people": {"Ana": "#123456"}}}
-    n = backups(wb)
-    assert legacy.settings() == {"colors": {"people": {"Ana": "#123456"}}}
-    assert backups(wb) == n  # the second read writes nothing
-
-
 def test_timeline_and_goals(wb):
     tl = wb.timeline()
     assert tl["rows"] and not any(r["extrapolated"] for r in tl["rows"])

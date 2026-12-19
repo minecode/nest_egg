@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, type SavingsRule, type WriteResult } from './api'
@@ -44,62 +44,34 @@ describe('PeopleSettings: removing a person', () => {
   })
 })
 
-// #216: the Disponível's limit, and the one-time conversion of the old automatic transfer (invented values)
-const savingsRule = (over: Partial<SavingsRule> = {}): SavingsRule => ({
-  configurable: true, limit: 6000, legacy: true, from: { year: 2026, month: 12 },
-  past_transfers: [{ year: 2026, month: 10, amount: 300, previous_available: 6100 }, { year: 2026, month: 11, amount: 300, previous_available: 6200 }],
-  dropped_count: 4, accounts_enabled: true, savings_accounts: ['Conta Teste', 'Poupança Teste'], ...over,
-})
+// #216/#212: the Disponível's limit (invented values). The current format has no automatic transfer: no conversion here.
+const savingsRule = (over: Partial<SavingsRule> = {}): SavingsRule => ({ configurable: true, limit: 6000, ...over })
 
 function setupLimit(rule: SavingsRule) {
   vi.spyOn(api, 'savingsRule').mockResolvedValue(rule)
-  const convert = vi.spyOn(api, 'convertSavingsRule').mockResolvedValue({ recalculated: 0, kept: [], account: null, mode: 'accounts' } as unknown as Awaited<ReturnType<typeof api.convertSavingsRule>>)
   const save = vi.spyOn(api, 'setAvailableLimit').mockResolvedValue({ recalculated: 0 } as WriteResult)
   const onDone = vi.fn()
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(<QueryClientProvider client={qc}><ConfirmProvider><AvailableLimitSettings ws="ws-teste" onDone={onDone} /></ConfirmProvider></QueryClientProvider>)
-  return { convert, save, onDone }
+  return { save, onDone }
 }
 
 describe('AvailableLimitSettings: the limit of the Disponível (#216)', () => {
-  it('an old workbook: the limit is fixed until the conversion, which asks first with what it keeps; «Cancelar» writes nothing', async () => {
-    const { convert, save } = setupLimit(savingsRule())
-    const input = await screen.findByRole('textbox', { name: 'Limite' })
-    expect(input).toHaveProperty('disabled', true)
-    expect(input.getAttribute('aria-describedby')).toBe('available-limit-why')
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Registar em' }), 'Conta Teste')
-    await userEvent.click(screen.getByRole('button', { name: 'Desligar passagem automática' }))
-    const dialog = screen.getByRole('alertdialog', { name: 'Desligar a passagem automática?' })
-    const text = dialog.textContent!.replace(/ /g, ' ')
-    expect(text).toContain('As 2 transferências até novembro de 2026, no total de 600,00 €, ficam na poupança, registadas em «Conta Teste».')
-    expect(text).toContain('A partir de dezembro de 2026 o dinheiro deixa de passar sozinho para a poupança, e a previsão da poupança desce.')
-    expect(text).toContain('Podes desfazer logo a seguir.')
-    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
-    expect(convert).not.toHaveBeenCalled()
-    expect(save).not.toHaveBeenCalled()
+  it('no old-workbook conversion in the app (#212): only the limit', async () => {
+    setupLimit(savingsRule())
+    expect(await screen.findByRole('textbox', { name: 'Limite' })).toHaveProperty('disabled', false)
+    expect(screen.queryByRole('button', { name: /passagem automática/ })).toBeNull()
+    expect(screen.queryByText(/passa dinheiro para a poupança sozinho/)).toBeNull()
   })
 
-  it('confirming converts once, into the chosen account', async () => {
-    const { convert, onDone } = setupLimit(savingsRule())
-    await userEvent.click(await screen.findByRole('button', { name: 'Desligar passagem automática' }))
-    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Desligar passagem automática' }))
-    await waitFor(() => expect(convert).toHaveBeenCalledWith('ws-teste', 'Poupança Teste'))
-    expect(convert).toHaveBeenCalledTimes(1)
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith('Passagem automática desligada.'))
+  it('a workbook without the place for the limit shows nothing', async () => {
+    setupLimit(savingsRule({ configurable: false }))
+    await waitFor(() => expect(api.savingsRule).toHaveBeenCalled())
+    expect(screen.queryByRole('heading', { name: 'Limite do Disponível' })).toBeNull()
   })
 
-  it('without the accounts sheet: no account to pick, the transfers stay in the totals', async () => {
-    const { convert } = setupLimit(savingsRule({ accounts_enabled: false, savings_accounts: [] }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Desligar passagem automática' }))
-    expect(screen.queryByRole('combobox', { name: 'Registar em' })).toBeNull()
-    expect(screen.getByRole('alertdialog').textContent!.replace(/ /g, ' ')).toContain('no total de 600,00 €, ficam na poupança.')
-    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Desligar passagem automática' }))
-    await waitFor(() => expect(convert).toHaveBeenCalledWith('ws-teste', null))
-  })
-
-  it('after the conversion: the limit is editable, and empty means no alert', async () => {
-    const { save, onDone } = setupLimit(savingsRule({ legacy: false, past_transfers: [], dropped_count: 0 }))
-    expect(screen.queryByRole('button', { name: 'Desligar passagem automática' })).toBeNull()
+  it('the limit is editable, and empty means no alert', async () => {
+    const { save, onDone } = setupLimit(savingsRule())
     const input = await screen.findByRole('textbox', { name: 'Limite' })
     // pt-PT, grouped, two decimals (review of #216)
     expect(input).toHaveProperty('value', '6\u00a0000,00')

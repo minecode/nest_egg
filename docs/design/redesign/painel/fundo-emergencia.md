@@ -67,7 +67,7 @@ A 1280 × 650 cada cartão de 2 linhas tem 148 px (corpo com cerca de 72 px). O 
 **Ícone:** proponho um ícone novo, `umbrella` (guarda-chuva, «para imprevistos»), em `icons.ts`, com a mesma grelha de 24 px e o traço de 2. É uma mudança ao design system; a alternativa sem ícone novo é o `contas`.
 
 ## 3. Diálogo «Definir / Editar fundo de emergência»
-`Dialog` dos primitivos, tamanho `md` (35em), com **altura fixa de 528 px**: cabe a 650 px de altura e nada salta ao trocar de tipo de meta.
+`Dialog` dos primitivos, tamanho `md` (40em; a maqueta usa 35em, o que só dá mais folga), com **altura fixa de 528 px**: cabe a 650 px de altura e nada salta ao trocar de tipo de meta.
 - **Título e descrição:** «Definir fundo de emergência» ou «Editar fundo de emergência». Descrição: «Uma reserva para imprevistos. O dinheiro fica onde está: a app só acompanha a meta.»
 - **Meta:** `Segmented`, com «Meses de despesa» (por omissão) e «Valor».
 - **Valor:**

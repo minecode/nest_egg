@@ -214,6 +214,11 @@ def _restore(path: Path, snapshot: Path, save_current) -> str:
     swap succeeded."""
     if not zipfile.is_zipfile(snapshot):
         raise OpError(f"A cópia {snapshot.name} está danificada; o ficheiro atual não foi alterado", "file_damaged")
+    from . import workbook_format as fmt
+
+    kind = fmt.file_status(snapshot)  # never swap in a file the app would then refuse to open (ADR-0007)
+    if kind != fmt.CURRENT:
+        raise OpError(fmt.RESTORE_TEXTS[kind], fmt.CODES[kind])
     save_current(path)
     storage.atomic_copy(snapshot, path)
     forget(path)

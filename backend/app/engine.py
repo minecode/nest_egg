@@ -3,8 +3,8 @@ callable without HTTP. FastAPI (app/main.py) only maps requests to these methods
 browser runtime (Pyodide in a Web Worker, ADR-002) will call the same ones.
 
 A Workbook is one data file (and its backups next to it). It knows nothing about the
-workspace registry: settings that belong to the data live in the file ('_app' sheet), and
-a caller that still has pre-P0-5 settings hands them in as legacy_settings once.
+workspace registry: settings that belong to the data live in the file ('_app' sheet), which every
+workbook of the current format has (ADR-0007).
 
 Actions that touch the workbook more than once (e.g. a payslip and the IRS profile it
 teaches) run in one transaction: one save, one backup, one Desfazer.
@@ -32,9 +32,8 @@ OpError = ops.OpError
 
 
 class Workbook:
-    def __init__(self, path: Path, legacy_settings: dict | None = None, today: date | None = None):
+    def __init__(self, path: Path, today: date | None = None):
         self.path = Path(path)
-        self._legacy = legacy_settings or {}
         self._today = today
 
     # ------------------------------------------------------------ reading
@@ -52,15 +51,7 @@ class Workbook:
         return ops.transaction(self.path)
 
     def settings(self) -> dict:
-        """Settings from the '_app' sheet. A workbook without one gets the legacy settings
-        copied in on first use (idempotent: Desfazer back to before it just copies again)."""
-        values = self.values()
-        if app_settings.present(values):
-            return app_settings.read(values)
-        legacy = {k: v for k, v in self._legacy.items() if k in app_settings.KEYS and v}
-        if not legacy:
-            return {}
-        app_settings.write(self.path, **legacy)
+        """Settings from the '_app' sheet."""
         return app_settings.read(self.values())
 
     def save_settings(self, **changes) -> dict:
@@ -95,8 +86,7 @@ class Workbook:
         sheet_end = {"year": tl["rows"][-1]["year"], "month": tl["rows"][-1]["month"]} if tl["rows"] else None
         extra = []
         if cfg["until"] and tl["rows"]:
-            values, formulas = workbook_grids(self.path)
-            extra = projection.extend(tl["rows"], cfg, srule.projection_rule(ops.Context(values, formulas)))
+            extra = projection.extend(tl["rows"], cfg, srule.projection_transfers(self.values()))
         tl["rows"] += extra
         tl["sheet_end"] = sheet_end
         tl["projection"] = cfg

@@ -328,14 +328,9 @@ export type Projection = { until: number | null; income_growth: number; expense_
 export type Timeline = { today: string; rows: TimelineRow[]; sheet_end: { year: number; month: number } | null; projection: Projection }
 export type ReconRow = { year: number; month: number; is_future: boolean; sheet: number | null; real: number | null; diff: number | null; note: string | null; diff_change: number | null }
 export type Reconciliation = { accounts: string[]; main: string; rows: Record<string, ReconRow[]>; today: string }
-/** The Disponível's limit (Configurações A5; #216) and, while an old workbook still moves money to savings on its
- *  own (`legacy`), what the one-time conversion keeps: the transfers of the months before `from` (the current month). */
-export type SavingsRule = {
-  configurable: boolean; limit: number | null; legacy: boolean
-  from: { year: number; month: number }
-  past_transfers: { year: number; month: number; amount: number; previous_available: number }[]
-  dropped_count: number; accounts_enabled: boolean; savings_accounts: string[]
-}
+/** The Disponível's limit (Configurações A5; #216). The current format has no automatic savings transfer (ADR-0007):
+ *  an old workbook is converted once by the migration script, never by the app. */
+export type SavingsRule = { configurable: boolean; limit: number | null }
 export type Bucket = 'Investimento' | 'Poupança' | 'Outras contas'
 export type AccountType = { row: number; name: string; bucket: Bucket | ''; note: string | null }
 export type Account = { row: number; name: string; type: string; bucket: Bucket | ''; initial: number; active: boolean; note: string | null }
@@ -346,7 +341,7 @@ export type Movement = {
 }
 export type AccountPoint = { year: number; month: number; reforco: number; rendimento: number; liquidacao: number; saldo: number }
 export type Accounts = {
-  enabled: boolean; types: AccountType[]; accounts: Account[]; movements: Movement[]; buckets: Bucket[]
+  types: AccountType[]; accounts: Account[]; movements: Movement[]; buckets: Bucket[]
   balances: Record<string, AccountPoint[]>
   main: { year: number; month: number; saldo: number | null; is_future: boolean }[]
   today: string
@@ -454,8 +449,6 @@ export const api = {
   setProjection: (ws: string, p: Projection) => send<Projection>('PUT', `/api/w/${ws}/projection`, p),
   savingsRule: (ws: string, opts?: RequestOptions) => get<SavingsRule>(`/api/w/${ws}/savings-rule`, opts),
   setAvailableLimit: (ws: string, limit: number | null) => send<WriteResult>('PUT', `/api/w/${ws}/savings-rule`, { limit }),
-  convertSavingsRule: (ws: string, account: string | null) =>
-    send<WriteResult & { kept: unknown[]; account: string | null; mode: 'accounts' | 'formula' }>('POST', `/api/w/${ws}/savings-rule/convert`, { account }),
   reconciliation: (ws: string, opts?: RequestOptions) => get<Reconciliation>(`/api/w/${ws}/reconciliation`, opts),
   setRealBalances: (ws: string, items: { year: number; month: number; account: string; real: number | null; note?: string }[]) =>
     send<WriteResult>('POST', `/api/w/${ws}/reconciliation`, { items }),
@@ -472,7 +465,6 @@ export const api = {
   renamePerson: (ws: string, old: string, name: string) => send<WriteResult>('POST', `/api/w/${ws}/people/rename`, { old, new: name }),
   removePerson: (ws: string, name: string) => send<WriteResult>('POST', `/api/w/${ws}/people/remove`, { name }),
   accounts: (ws: string, opts?: RequestOptions) => get<Accounts>(`/api/w/${ws}/accounts`, opts),
-  enableAccounts: (ws: string) => send<WriteResult>('POST', `/api/w/${ws}/accounts/enable`),
   addAccountType: (ws: string, body: { name: string; bucket: Bucket; note?: string }) => send<WriteResult>('POST', `/api/w/${ws}/accounts/types`, body),
   updateAccountType: (ws: string, body: { old: string; name?: string; bucket?: Bucket; note?: string }) => send<WriteResult>('PUT', `/api/w/${ws}/accounts/types`, body),
   deleteAccountType: (ws: string, name: string) => send<WriteResult>('POST', `/api/w/${ws}/accounts/types/delete`, { name }),

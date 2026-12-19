@@ -7,6 +7,8 @@ export const ENGINE_ERROR_CODES = [
   'locked_elsewhere', 'read_only', 'writes_paused', 'write_failed', 'write_refused', 'file_invalid', 'file_damaged',
   'cell_not_editable', 'too_large', 'pdf_protected', 'pdf_no_text', 'pdf_unreadable', 'pdf_unrecognized',
   'irs_table_missing', 'nothing_to_undo', 'folder_empty', 'offline', 'session_expired', 'unsupported_browser', 'engine_crash', 'unknown',
+  // ADR-0007: a workbook in an old format, or one written by a newer app (the app never converts)
+  'file_old_format', 'file_newer_format',
 ] as const
 
 export type EngineErrorCode = (typeof ENGINE_ERROR_CODES)[number]

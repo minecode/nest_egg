@@ -12,15 +12,12 @@ interest columns become SUMIFS over 'Movimentos contas', so a reinforcement writ
 app or directly in the sheet lands in the same place. The main current account is the
 Sumário's "Disponível" and is not listed in 'Contas'.
 
-`enable_accounts` migrates a workbook: every value that was typed into the Sumário
-(Reforço/Juros Poupança, Reforço Investimento and the gains added by hand to Investimento)
-becomes a row of 'Movimentos contas' — investments in one account (Trade Republic by
-default), savings in one savings account — and the Sumário's numbers stay the same.
+Every workbook of the current format has the three tabs (ADR-0007): an old workbook gets them from
+the migration script (app/migration.py, scripts/migrate_workbook.py), never from the app.
 """
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from .parsing import normalize, parse_number
@@ -31,7 +28,6 @@ ACCOUNTS = "Contas"
 MOVES = "Movimentos contas"
 SUMMARY = "Sumário"
 BUCKETS = ["Investimento", "Poupança", "Outras contas"]
-DEFAULT_TYPES = [("Investimento", "Investimento"), ("Conta poupança", "Poupança"), ("Conta à ordem", "Outras contas")]
 MAX_ROWS = 5000
 
 _Q = lambda s: f"'{s}'"  # noqa: E731
@@ -66,6 +62,7 @@ def _err(msg, code="validation"):
 
 
 def enabled(values) -> bool:
+    """The three tabs are there (always, in the current format, unless deleted by hand)."""
     return ACCOUNTS in values and MOVES in values and TYPES in values
 
 
@@ -81,8 +78,8 @@ def _cell(row, i):
 
 
 def read_accounts(values) -> dict:
-    if not enabled(values):
-        return {"enabled": False, "types": [], "accounts": [], "movements": [], "buckets": BUCKETS}
+    if not enabled(values):  # only when the tabs were deleted by hand: nothing to show
+        return {"types": [], "accounts": [], "movements": [], "buckets": BUCKETS}
     types = [{"row": r, "name": str(_cell(row, 0)).strip(), "bucket": str(_cell(row, 1) or "").strip(), "note": _cell(row, 2)}
              for r, row in _rows(values, TYPES) if _cell(row, 0) not in (None, "")]
     bucket_of = {normalize(t["name"]): t["bucket"] for t in types}
@@ -108,7 +105,7 @@ def read_accounts(values) -> dict:
             "reforco": parse_number(_cell(row, 4)) or 0.0, "rendimento": parse_number(_cell(row, 5)) or 0.0,
             "note": _cell(row, 6), "kind": _liq_kind(_cell(row, 7)), "link": _cell(row, 8) or None,
         })
-    return {"enabled": True, "types": types, "accounts": accounts, "movements": movements, "buckets": BUCKETS}
+    return {"types": types, "accounts": accounts, "movements": movements, "buckets": BUCKETS}
 
 
 def balances(data: dict, months: list[tuple[int, int]]) -> dict[str, list[dict]]:
@@ -164,50 +161,6 @@ def _letter(c: int) -> str:
     return cell_ref(1, c)[:-1]
 
 
-def _summary_rows(ctx, mes_col) -> list[int]:
-    from datetime import date, datetime
-    rows = []
-    for r in range(2, ctx.max_row(SUMMARY) + 1):
-        v = ctx.cell(SUMMARY, r, mes_col)
-        if isinstance(v, (date, datetime)):
-            rows.append(r)
-    return rows
-
-
-def _expr(ctx, sheet, r, c):
-    """('formula', text) | ('value', number) | None for a cell holding a non-zero amount."""
-    f = ctx.cell(sheet, r, c, formulas=True)
-    v = ctx.cell(sheet, r, c)
-    num = parse_number(v) if not isinstance(v, (int, float)) else float(v)
-    if not num:
-        return None
-    if isinstance(f, str) and f.startswith("="):
-        return ("formula", f)
-    return ("value", num)
-
-
-def _write(doc, sheet, r, c, what):
-    if what is None:
-        doc.set_value(sheet, cell_ref(r, c), None)
-    elif what[0] == "formula":
-        doc.set_formula(sheet, cell_ref(r, c), what[1])
-    else:
-        doc.set_value(sheet, cell_ref(r, c), what[1])
-
-
-def _copy_style(doc, sheet, src_ref: str, dst_ref: str) -> None:
-    src = doc.get_cell_xml(sheet, src_ref) or ""
-    m = re.search(r'\ss="(\d+)"', src.split(">", 1)[0])
-    part = doc.sheet_part(sheet)
-    xml = doc.text(part)
-    cm = re.search(r'<c r="%s"(\s[^>]*?)?(/?>)' % dst_ref, xml)
-    if not cm:
-        return
-    head = re.sub(r'\ss="\d+"', "", cm.group(0)[:-len(cm.group(2))])
-    new = head + (f' s="{m.group(1)}"' if m else "") + cm.group(2)
-    doc.set_text(part, xml[: cm.start()] + new + xml[cm.end():])
-
-
 def _set_widths(doc, sheet, widths: list[float]) -> None:
     part = doc.sheet_part(sheet)
     xml = doc.text(part)
@@ -225,146 +178,11 @@ def _move_bucket_formula(r: int) -> str:
     return f'=IFERROR(VLOOKUP(C{r},{ACCOUNTS}!$A$2:$F$500,6,FALSE),"")'
 
 
-# ------------------------------------------------------------------ migration
-
-def enable_accounts(path: Path, *, investment_accounts=("Trade Republic", "Scrambleup", "Revolut", "XTB"),
-                    savings_account: str = "Poupança") -> dict:
-    ops = _ops()
-
-    def edit(doc, ctx):
-        if enabled(ctx.values):
-            raise _err("As contas já estão ativas neste ficheiro")
-        if SUMMARY not in ctx.values:
-            raise _err("O ficheiro não tem Sumário", "file_damaged")
-        cols = _header_cols(ctx, SUMMARY)
-        mes = _col(cols, "mes")
-        c_O = _col(cols, "poupanca")
-        c_P = _col(cols, "reforco poupanca")
-        c_Q = _col(cols, "juros poupanca")
-        c_R = _col(cols, "investimento")
-        c_S = _col(cols, "reforco investimento")
-        c_V = _col(cols, "disponivel")
-        c_X = _col(cols, "total (sem investimentos)")
-        c_Y = _col(cols, "total")
-        last = max(c for c, v in enumerate(ctx.values[SUMMARY][0], 1) if v not in (None, ""))
-        c_AI, c_AJ = last + 1, last + 2
-        rows = _summary_rows(ctx, mes)
-        if len(rows) < 2:
-            raise _err("O Sumário não tem meses", "file_damaged")
-        first = rows[0]
-        main_inv = investment_accounts[0]
-
-        # 1. collect what was typed into the Sumário
-        moves = []  # (year, month, account, reforco, rendimento, note)
-        for r in rows[1:]:
-            d = ctx.cell(SUMMARY, r, mes)
-            s_inv = _expr(ctx, SUMMARY, r, c_S)
-            rf = ctx.cell(SUMMARY, r, c_R, formulas=True)
-            ren_inv = None
-            if isinstance(rf, str) and rf.startswith("="):
-                body = rf[1:].replace(" ", "")
-                body = re.sub(r"^\$?%s\$?%d" % (_letter(c_R), r - 1), "", body)
-                body = re.sub(r"\+\$?%s\$?%d(?![0-9])" % (_letter(c_S), r), "", body)
-                body = body.lstrip("+")
-                if body and not re.search(r"[A-Z]+\$?\d", body):
-                    ren_inv = ("formula", "=" + body)
-            if ren_inv is None:
-                diff = (parse_number(ctx.cell(SUMMARY, r, c_R)) or 0) - (parse_number(ctx.cell(SUMMARY, r - 1, c_R)) or 0) \
-                    - (parse_number(ctx.cell(SUMMARY, r, c_S)) or 0)
-                ren_inv = ("value", round(diff, 2)) if abs(diff) > 0.004 else None
-            if s_inv or ren_inv:
-                moves.append((d.year, d.month, main_inv, s_inv, ren_inv, None))
-            p_sav, q_sav = _expr(ctx, SUMMARY, r, c_P), _expr(ctx, SUMMARY, r, c_Q)
-            if p_sav or q_sav:
-                moves.append((d.year, d.month, savings_account, p_sav, q_sav, None))
-
-        # 2. the three tabs
-        doc.add_sheet(TYPES)
-        for c, h in enumerate(["Tipo", "Agrega em (Sumário)", "Nota"], 1):
-            doc.set_value(TYPES, cell_ref(1, c), h)
-        for i, (t, b) in enumerate(DEFAULT_TYPES, 2):
-            doc.set_value(TYPES, cell_ref(i, 1), t)
-            doc.set_value(TYPES, cell_ref(i, 2), b)
-        doc.set_value(TYPES, "E1", "Valores possíveis em “Agrega em”: " + ", ".join(BUCKETS))
-        _set_widths(doc, TYPES, [22, 22, 40])
-
-        doc.add_sheet(ACCOUNTS)
-        for c, h in enumerate(["Conta", "Tipo", "Saldo inicial", "Ativa (s/n)", "Nota", "Agrega em"], 1):
-            doc.set_value(ACCOUNTS, cell_ref(1, c), h)
-        conf = "Configurações"
-        init_inv = _expr(ctx, conf, 2, 3) if conf in ctx.values else None
-        init_sav = _expr(ctx, conf, 2, 2) if conf in ctx.values else None
-        acc_rows = [(a, "Investimento", init_inv if a == main_inv else None) for a in investment_accounts]
-        acc_rows.append((savings_account, "Conta poupança", init_sav))
-        for i, (name, t, init) in enumerate(acc_rows, 2):
-            doc.set_value(ACCOUNTS, cell_ref(i, 1), name)
-            doc.set_value(ACCOUNTS, cell_ref(i, 2), t)
-            _write(doc, ACCOUNTS, i, 3, init or ("value", 0))
-            doc.set_value(ACCOUNTS, cell_ref(i, 4), "s")
-            doc.set_formula(ACCOUNTS, cell_ref(i, 6), _bucket_formula(i))
-        _set_widths(doc, ACCOUNTS, [22, 18, 14, 12, 40, 16])
-
-        doc.add_sheet(MOVES)
-        for c, h in enumerate(["Ano", "Mês", "Conta", "Agrega em", "Reforço", "Rendimento (juros/valorização)", "Nota"], 1):
-            doc.set_value(MOVES, cell_ref(1, c), h)
-        for i, (y, m, acc, ref, ren, note) in enumerate(moves, 2):
-            doc.set_value(MOVES, cell_ref(i, 1), y)
-            doc.set_value(MOVES, cell_ref(i, 2), m)
-            doc.set_value(MOVES, cell_ref(i, 3), acc)
-            doc.set_formula(MOVES, cell_ref(i, 4), _move_bucket_formula(i))
-            _write(doc, MOVES, i, 5, ref)
-            _write(doc, MOVES, i, 6, ren)
-            if note:
-                doc.set_value(MOVES, cell_ref(i, 7), note)
-        _set_widths(doc, MOVES, [8, 6, 22, 16, 14, 18, 40])
-
-        # 3. Sumário: monthly columns read the movements
-        if conf in ctx.values:
-            doc.set_formula(conf, "B2", f'=SUMIFS({AC("C")},{AC("F")},"Poupança")')
-            doc.set_formula(conf, "C2", f'=SUMIFS({AC("C")},{AC("F")},"Investimento")')
-        L = {k: _letter(v) for k, v in dict(O=c_O, P=c_P, Q=c_Q, R=c_R, S=c_S, V=c_V, X=c_X, Y=c_Y, E=mes, AI=c_AI, AJ=c_AJ).items()}
-
-        def sumifs(col, bucket, r):
-            return f'SUMIFS({MV(col)},{MV("A")},YEAR(${L["E"]}{r}),{MV("B")},MONTH(${L["E"]}{r}),{MV("D")},"{bucket}")'
-
-        doc.set_value(SUMMARY, cell_ref(1, c_AI), "Outras contas")
-        doc.set_value(SUMMARY, cell_ref(1, c_AJ), "Reforço outras contas")
-        doc.set_formula(SUMMARY, cell_ref(first, c_AI), f'=SUMIFS({AC("C")},{AC("F")},"Outras contas")')
-        doc.set_value(SUMMARY, cell_ref(first, c_AJ), 0)
-        for c in (c_AI, c_AJ):
-            _copy_style(doc, SUMMARY, cell_ref(1, c_Y), cell_ref(1, c))
-            _copy_style(doc, SUMMARY, cell_ref(first, c_Y), cell_ref(first, c))
-
-        def append(r, c, extra):
-            f = ctx.cell(SUMMARY, r, c, formulas=True)
-            if isinstance(f, str) and f.startswith("="):
-                doc.set_formula(SUMMARY, cell_ref(r, c), f + extra)
-
-        append(first, c_V, f"-{L['AI']}{first}")
-        append(first, c_Y, f"+{L['AI']}{first}")
-        append(first, c_X, f"+{L['AI']}{first}")
-        for r in rows[1:]:
-            p = r - 1
-            doc.set_formula(SUMMARY, cell_ref(r, c_P), "=" + sumifs("E", "Poupança", r))
-            doc.set_formula(SUMMARY, cell_ref(r, c_Q), "=" + sumifs("F", "Poupança", r))
-            doc.set_formula(SUMMARY, cell_ref(r, c_S), "=" + sumifs("E", "Investimento", r))
-            doc.set_formula(SUMMARY, cell_ref(r, c_R), f"={L['R']}{p}+{L['S']}{r}+" + sumifs("F", "Investimento", r))
-            doc.set_formula(SUMMARY, cell_ref(r, c_AJ), "=" + sumifs("E", "Outras contas", r))
-            doc.set_formula(SUMMARY, cell_ref(r, c_AI), f"={L['AI']}{p}+{L['AJ']}{r}+" + sumifs("F", "Outras contas", r))
-            for c in (c_AI, c_AJ):
-                _copy_style(doc, SUMMARY, cell_ref(r, c_Y), cell_ref(r, c))
-            append(r, c_V, f"-{L['AJ']}{r}")
-            append(r, c_Y, f"+{L['AI']}{r}")
-            append(r, c_X, f"+{L['AI']}{r}")
-        return {"movements": len(moves), "accounts": len(acc_rows)}
-    return ops._commit_structural(path, edit)
-
-
 # ------------------------------------------------------------------ editing
 
 def _need(ctx):
     if not enabled(ctx.values):
-        raise _err("As contas ainda não estão ativas — ativa-as nas Definições", "precondition")
+        raise _err("O ficheiro de dados não tem as folhas das contas.", "file_damaged")
     return read_accounts(ctx.values)
 
 

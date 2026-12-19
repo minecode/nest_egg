@@ -513,7 +513,7 @@ describe('Autonomia: where the months come from, by account type (owner, 2026-12
   it('with the accounts sheet: savings and investment accounts by type, balance at today, inactive and other buckets out', () => {
     const pt = (year: number, month: number, saldo: number) => ({ year, month, reforco: 0, rendimento: 0, liquidacao: 0, saldo })
     const acc = {
-      enabled: true, types: [], movements: [], buckets: [], main: [], today: '2026-12-18',
+      types: [], movements: [], buckets: [], main: [], today: '2026-12-18',
       accounts: [
         { row: 1, name: 'DP 1', type: 'Depósito a prazo', bucket: 'Poupança', initial: 0, active: true, note: null },
         { row: 2, name: 'DP 2', type: 'Depósito a prazo', bucket: 'Poupança', initial: 0, active: true, note: null },

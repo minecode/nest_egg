@@ -26,7 +26,8 @@ def settings(path, fresh=False):
 
 
 def test_round_trip_survives_reopen_and_sheet_is_hidden(book):
-    assert not app_settings.present(workbook_grids(book)[0])
+    # every workbook of the current format has '_app' (its version, ADR-0007), which is not a setting
+    assert app_settings.present(workbook_grids(book)[0]) and settings(book) == {}
     app_settings.write(book, colors={"people": {"Ana": "#2563eb"}}, import_rules={"pingo doce": {"category": "Supermercados"}})
     expected = {"colors": {"people": {"Ana": "#2563eb"}}, "import_rules": {"pingo doce": {"category": "Supermercados"}}}
     assert settings(book) == expected
@@ -55,9 +56,10 @@ def test_long_values_span_cells_and_shrink(book):
 
 def test_values_from_the_file_are_checked(book):
     app_settings.write(book, colors={"people": {"Ana": "#2563eb", "Bruno": "red;background:url(x)"}, "bad": "x"})
+    r = len(workbook_grids(book)[0][app_settings.SHEET]) + 1
     with ops.transaction(book) as tx:  # a hand-edited cell with broken JSON
-        tx.doc.set_value(app_settings.SHEET, "A3", "projection")
-        tx.doc.set_value(app_settings.SHEET, "B3", "{not json")
+        tx.doc.set_value(app_settings.SHEET, f"A{r}", "projection")
+        tx.doc.set_value(app_settings.SHEET, f"B{r}", "{not json")
     s = settings(book, fresh=True)
     assert s == {"colors": {"people": {"Ana": "#2563eb"}}}
 
@@ -75,6 +77,17 @@ def test_settings_join_the_action_and_undo_with_it(book):
         app_settings.write(book, income_rules={"cashback": "Reembolsos"})  # same key twice: one row
     assert len(storage.list_backups(book)) == n + 1
     assert settings(book, fresh=True) == {"income_rules": {"cashback": "Reembolsos"}}
-    assert len(workbook_grids(book)[0][app_settings.SHEET]) == 2
+    assert len(workbook_grids(book)[0][app_settings.SHEET]) == 3  # header, template_version, income_rules
     ops.undo(book)
     assert settings(book) == {}
+
+
+def test_the_template_version_is_not_a_setting(book):
+    """ADR-0007: `template_version` marks the format. The settings never show it and the app cannot write it."""
+    values = workbook_grids(book)[0]
+    assert app_settings.version(values) == app_settings.TEMPLATE_VERSION
+    assert app_settings.VERSION_KEY not in app_settings.read(values)
+    with pytest.raises(ops.OpError):
+        app_settings.write(book, template_version=2)
+    app_settings.write(book, colors={"people": {"Ana": "#2563eb"}})
+    assert app_settings.version(workbook_grids(book)[0]) == app_settings.TEMPLATE_VERSION

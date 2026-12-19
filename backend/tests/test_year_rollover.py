@@ -21,7 +21,7 @@ from app.repository import LegacyRepository, build_summary, goals_status, income
 from app.sources import XlsxSource
 from app.workbook_cache import forget, workbook_grids
 
-from tests.fixture_workbook import PEOPLE, shared_path
+from tests.fixture_workbook import PEOPLE, shared_old_path, shared_path
 
 XLSX = shared_path()  # synthetic workbook, never the real one
 
@@ -213,81 +213,72 @@ def _poupanca(path, today):
     return {(d.year, d.month): ctx.cell("Sumário", r, c["poupanca"]) for r, d, _ in rows}, [x for _, _, x in rows]
 
 
+@pytest.fixture
+def old_book(tmp_path):
+    """The synthetic workbook in the OLD format (before ADR-0007), as the migration script receives it."""
+    path = tmp_path / "old.xlsx"
+    shutil.copy2(shared_old_path(), path)
+    yield path
+    forget(path)
+
+
 @pytest.mark.parametrize("today, last_kept", [(DEC_31_2026, (2026, 11)), (JAN_01_2027, (2026, 12))],
                          ids=["31dec", "1jan"])
-@pytest.mark.parametrize("with_accounts", [True, False], ids=["accounts", "no-accounts"])
-def test_savings_rule_conversion_at_the_turn_of_the_year(book, today, last_kept, with_accounts):
-    """#216: the current month counts as future (it is not closed). On 31 Dec 2026 the transfers up to November are
-    kept and December's is dropped; on 1 Jan 2027 December is kept and January's is dropped. Months before the
-    boundary keep their recalculated totals, and no transfer is left from the boundary on, whatever today becomes
-    later: the gate is a fixed date, never TODAY()."""
-    from app import accounts
+def test_migration_at_the_turn_of_the_year(old_book, today, last_kept):
+    """#216/#212: the current month counts as future (it is not closed). On 31 Dec 2026 the transfers up to November
+    become reforços and December's is dropped; on 1 Jan 2027 December is kept and January's is dropped. Months
+    before the boundary keep their recalculated savings, every month its totals, and no transfer is left from the
+    boundary on, whatever today becomes later: the gate is a fixed date, never TODAY()."""
+    from app import accounts, migration
+    from tests.fixture_workbook import ACCOUNTS
+
+    book = old_book
     with today_is(today):
-        if with_accounts:
-            accounts.enable_accounts(book)
         v, f = workbook_grids(book)
-        info = savings_rule.read(ops.Context(v, f))
-        assert info["legacy"]
-        assert (info["past_transfers"][-1]["year"], info["past_transfers"][-1]["month"]) == last_kept
+        ctx = ops.Context(v, f)
+        assert savings_rule.legacy(ctx)
+        past = savings_rule.past_transfers(ctx)
+        assert (past[-1]["year"], past[-1]["month"]) == last_kept
         before, _ = _poupanca(book, today)
-        out = savings_rule.convert(book, account="Poupança" if with_accounts else None)
-        assert out["mode"] == ("accounts" if with_accounts else "formula")
-        assert [(x["year"], x["month"]) for x in out["kept"]][-1] == last_kept
+        sumario = [list(r) for r in v["Sumário"]]
+        plan = migration.transfer_plan(ctx)
+        migration.migrate(book, make_backup=False, **ACCOUNTS)
     after, formulas = _poupanca(book, today)
     cut = (today.year, today.month)
     assert {k: x for k, x in after.items() if k < cut} == {k: x for k, x in before.items() if k < cut}
-    assert all("TODAY" not in (x or "").upper() for x in formulas)
+    forget(book)
+    check = migration.check({"Sumário": sumario}, workbook_grids(book)[0], cut, *plan)
+    assert check["ok"] and check["totals_equal"] == check["flows_equal"] == check["balances_equal"] == len(before)
+    assert all("TODAY" not in (x or "").upper() and "$B$5" not in (x or "") for x in formulas)
+    kept = [m for m in accounts.read_accounts(workbook_grids(book)[0])["movements"] if m["note"] == savings_rule.NOTE]
+    assert [(m["year"], m["month"]) for m in kept][-1] == last_kept
+    assert {m["account"] for m in kept} == {ACCOUNTS["savings"]}
     for later in (today, date(2027, 6, 15), DEC_31_2027):
         with today_is(later):
             forget(book)
             v, f = workbook_grids(book)
             ctx = ops.Context(v, f)
-            assert not savings_rule.legacy(ctx)
-            assert [x for x in savings_rule.transfers(ctx) if (x["year"], x["month"]) >= cut] == []
-            if not with_accounts:  # the frozen past still adds them, exactly as before
-                kept = savings_rule.transfers(ctx)
-                assert kept and (kept[-1]["year"], kept[-1]["month"]) == last_kept
+            assert not savings_rule.legacy(ctx) and savings_rule.transfers(ctx) == []
 
 
-def test_savings_rule_frozen_past_for_the_accounts_later(book):
-    """#216 → #212: after a conversion without the accounts sheet, `frozen_transfers` lists exactly the past
-    transfers the conversion kept, and `drop_frozen` (inside one commit, with them recorded elsewhere) removes them
-    from the formula; nothing else in the Sumário formulas changes."""
+def test_an_old_workbook_is_refused_and_untouched(old_book):
+    """ADR-0007: the app opens only the current format and never converts. Opening an old workbook (the store's
+    check, the folder's boot) answers with its code and writes nothing."""
+    from app import workbook_format
+    from app.folder import FolderError, FolderStore
+
+    before = old_book.read_bytes()
     with today_is(DEC_31_2026):
-        v, f = workbook_grids(book)
-        kept = savings_rule.read(ops.Context(v, f))["past_transfers"]
-        savings_rule.convert(book, account=None)
-        forget(book)
-        v, f = workbook_grids(book)
-        ctx = ops.Context(v, f)
-        assert [(x["year"], x["month"], x["amount"]) for x in savings_rule.frozen_transfers(ctx)] == \
-            [(x["year"], x["month"], x["amount"]) for x in kept]
-        before, _ = _poupanca(book, DEC_31_2026)
-        ops._commit(book, lambda doc, c: {"n": savings_rule.drop_frozen(doc, c)})
-        after, formulas = _poupanca(book, DEC_31_2026)
-        forget(book)
-        v, f = workbook_grids(book)
-        assert savings_rule.frozen_transfers(ops.Context(v, f)) == []
-    assert all("DATE(" not in (x or "") for x in formulas)
-    # without anything recording them, each month's savings drop by the transfers up to it (so callers must record them)
-    first = kept[0]["year"], kept[0]["month"]
-    for ym, value in after.items():
-        if ym >= first:
-            dropped = sum(x["amount"] for x in kept if (x["year"], x["month"]) <= ym)
-            assert round(before[ym] - value, 2) == round(dropped, 2), ym
-
-
-def test_savings_rule_old_workbook_untouched_until_the_conversion(book):
-    """#216: reading an old workbook (the overview, Definições, the projection) writes nothing."""
-    from app import engine
-    before = book.read_bytes()
-    with today_is(DEC_31_2026):
-        v, f = workbook_grids(book)
-        ctx = ops.Context(v, f)
-        assert savings_rule.legacy(ctx) and savings_rule.read(ctx)["past_transfers"]
-        savings_rule.projection_rule(ctx)
-        engine.Workbook(book).timeline()
-    assert book.read_bytes() == before
+        with pytest.raises(Exception) as e:
+            workbook_format.require_current(old_book)
+        assert e.value.code == "file_old_format"
+        folder = old_book.parent / "pasta"
+        folder.mkdir()
+        shutil.copy2(old_book, folder / "data.xlsx")
+        with pytest.raises(FolderError) as e:
+            FolderStore(folder).check()
+        assert e.value.code == "file_old_format"
+    assert old_book.read_bytes() == before
 
 
 def test_writing_the_last_day_of_the_last_year_still_works(book):

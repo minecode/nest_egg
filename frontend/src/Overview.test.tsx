@@ -60,9 +60,7 @@ function figure(card: HTMLElement, label: string): string {
 }
 
 /** The Disponível's limit (#216), invented. */
-const rule = (limit: number | null): SavingsRule => ({
-  configurable: true, limit, legacy: false, from: { year: 2026, month: 12 }, past_transfers: [], dropped_count: 0, accounts_enabled: false, savings_accounts: [],
-})
+const rule = (limit: number | null): SavingsRule => ({ configurable: true, limit })
 
 function renderPage(node = <OverviewGeneral ws="w1" meta={meta} go={vi.fn()} />) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -78,8 +76,8 @@ describe('Visão geral › Geral (#197)', () => {
     vi.spyOn(api, 'summary').mockResolvedValue(summary)
     vi.spyOn(api, 'goals').mockResolvedValue({ goals: [goal(1, 'Carro', 30000, '2030-06-01'), goal(2, 'Viagem', 200000, '2027-03-01')] })
     vi.spyOn(api, 'expenses').mockResolvedValue(expenses)
-    // no accounts sheet: Autonomia splits by the Sumário's totals
-    vi.spyOn(api, 'accounts').mockResolvedValue({ enabled: false, types: [], accounts: [], movements: [], buckets: [], balances: {}, main: [], today: '2026-12-15' })
+    // no account at all: Autonomia splits by the Sumário's totals
+    vi.spyOn(api, 'accounts').mockResolvedValue({ types: [], accounts: [], movements: [], buckets: [], balances: {}, main: [], today: '2026-12-15' })
     vi.spyOn(api, 'savingsRule').mockResolvedValue(rule(null))
   })
   afterEach(() => { vi.restoreAllMocks() })
@@ -128,15 +126,6 @@ describe('Visão geral › Geral (#197)', () => {
     const alert = await within(disp).findByText(sp(`Tens 300,00${NB}€ acima do limite de 4${NB}000,00${NB}€ no Disponível. Podes passar para a poupança.`))
     expect(alert.closest('.dash-limit')!.querySelector('.ui-icon')).toBeTruthy()
     expect(within(disp).queryByText(sp(`+100,00${NB}€ desde o início do mês`))).toBeNull()
-  })
-
-  it('the old automatic transfer still on (#216 review): no alert, even above the limit', async () => {
-    vi.mocked(api.savingsRule).mockResolvedValue({ ...rule(4000), legacy: true })
-    renderPage()
-    const disp = await screen.findByRole('region', { name: 'Disponível agora' })
-    expect(await within(disp).findByText(sp(`+100,00${NB}€ desde o início do mês`))).toBeTruthy()
-    await waitFor(() => expect(api.savingsRule).toHaveBeenCalled())
-    expect(within(disp).queryByText(/acima do limite/)).toBeNull()
   })
 
   it('the Disponível at its limit (#216): no alert, the change since the start of the month', async () => {

@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="pt-PT" data-theme="light" data-size="1280">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contas: acompanhar cada conta em separado (#212)</title>
+<!-- Source of ativar-contas.html. Build: python3 ../painel/src/build_cartao.py (inlines tokens.css and the font). Synthetic values only. -->
+<style>
+@font-face { font-family: "Plus Jakarta Sans"; font-weight: 400 800; font-display: block; src: url(data:font/woff2;base64,/*FONT*/) format("woff2"); }
+/*TOKENS*/
+
+/* ── mockup page (not product) ── */
+* { box-sizing: border-box; }
+body { margin: 0; padding: var(--space-6) var(--space-7) var(--space-9); background: var(--color-bg); color: var(--color-text); font: 400 var(--text-body-size)/1.45 var(--font-body); }
+.doc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-block-end: var(--space-6); }
+.doc-bar h1 { margin: 0 var(--space-4) 0 0; font-size: var(--text-h2-size); font-weight: 800; }
+.doc-bar button { min-block-size: var(--size-control-sm); padding: 0 var(--space-4); border: 1px solid var(--color-border-strong); border-radius: var(--radius-pill); background: var(--color-surface); color: var(--color-text); font: 700 var(--text-sm-size) var(--font-body); cursor: pointer; }
+.doc-bar button[aria-pressed=true] { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); }
+:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
+.doc-note { color: var(--color-text-muted); font-size: var(--text-sm-size); margin: 0; }
+.group { margin-block-end: var(--space-8); }
+.group > h2 { margin: 0 0 var(--space-1); font-size: var(--text-h2-size); font-weight: 800; }
+.group > p { margin: 0 0 var(--space-4); max-inline-size: 110ch; color: var(--color-text-muted); font-size: var(--text-sm-size); }
+
+/* ── a browser window of the real size, with a simplified page behind ── */
+:root { --win-w: 1280px; --win-h: 650px; --dlg-h: 600px; --list-h: 300px; }
+[data-size="1920"] { --win-w: 1920px; --win-h: 960px; --dlg-h: 760px; --list-h: 456px; }
+.win { position: relative; inline-size: var(--win-w); block-size: var(--win-h); overflow: hidden; border-radius: var(--radius-control); outline: 1px solid var(--color-border-strong); background: var(--color-bg); }
+.win__top { block-size: 68px; display: flex; align-items: center; justify-content: center; gap: var(--space-6); font-weight: 700; font-size: var(--text-sm-size); color: var(--color-text-muted); }
+.win__top b { padding: var(--space-2) var(--space-4); border-radius: var(--radius-pill); background: var(--color-primary); color: var(--color-on-primary); }
+.win__bar { block-size: 52px; display: flex; align-items: center; gap: var(--space-6); padding-inline: 32px; }
+.win__bar h3 { margin: 0; font-size: clamp(20px, 2.6vh, 28px); font-weight: 800; }
+.win__bar span { font-size: var(--text-sm-size); font-weight: 700; color: var(--color-text-muted); }
+.win__bar span.on { color: var(--color-text); border-block-end: 3px solid var(--color-primary); padding-block-end: 4px; }
+.win__body { position: absolute; inset: 120px 32px 16px; display: grid; }
+.scrim { position: absolute; inset: 0; display: grid; place-items: center; background: var(--color-scrim); }
+
+/* entry point: one card over the content area (Contas › Saldos without accounts) */
+.entry { display: grid; place-content: center; justify-items: center; gap: var(--space-3); padding: var(--space-7); border-radius: var(--radius-card); background: var(--color-surface); box-shadow: var(--shadow-1); text-align: center; }
+.entry__ico { display: grid; place-items: center; inline-size: 64px; block-size: 64px; border-radius: 50%; background: var(--color-primary-soft); color: var(--color-primary); }
+.entry__ico .ico { inline-size: 30px; block-size: 30px; }
+.entry h4 { margin: 0; font-size: var(--text-h2-size); font-weight: 800; }
+.entry p { margin: 0; max-inline-size: 46ch; color: var(--color-text-muted); font-size: var(--text-sm-size); }
+.entry__facts { display: flex; gap: var(--space-6); margin-block: var(--space-2); font-size: var(--text-sm-size); font-variant-numeric: tabular-nums; }
+.entry__facts span { color: var(--color-text-muted); }
+
+.ico { flex: none; inline-size: 18px; block-size: 18px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: var(--icon-cap); stroke-linejoin: var(--icon-join); }
+.ico--16 { inline-size: 16px; block-size: 16px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-block-size: var(--size-control); padding: 0 var(--space-5); border: 1px solid transparent; border-radius: var(--radius-pill); font: 700 var(--text-sm-size) var(--font-body); white-space: nowrap; cursor: pointer; }
+.btn--primary { background: var(--color-primary); color: var(--color-on-primary); }
+.btn--secondary { background: var(--color-surface); color: var(--color-text); border-color: var(--color-border-strong); }
+.btn--ghost { background: none; color: var(--color-link); padding: 0 var(--space-2); min-block-size: var(--size-control-sm); }
+.btn[aria-disabled=true] { opacity: .55; }
+.icon-btn { display: grid; place-items: center; inline-size: var(--size-control-sm); block-size: var(--size-control-sm); padding: 0; border: 0; border-radius: var(--radius-pill); background: none; color: var(--color-text-muted); }
+
+/* ── the dialog (lg = 45em), fixed height ── */
+.dlg { inline-size: 45em; max-inline-size: calc(100% - 32px); block-size: var(--dlg-h); display: flex; flex-direction: column; border-radius: var(--radius-dialog); background: var(--color-surface-raised); box-shadow: var(--shadow-3); color: var(--color-text); }
+.dlg__head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-6) var(--space-6) var(--space-2); }
+.dlg__head h4 { margin: 0; font-size: var(--text-h2-size); font-weight: 800; }
+.dlg__head p { margin: var(--space-1) 0 0; color: var(--color-text-muted); font-size: var(--text-sm-size); max-inline-size: 60ch; }
+.step { color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; margin: 0 0 var(--space-1) !important; }
+.dlg__body { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-2) var(--space-6); }
+.dlg__foot { flex: none; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-6) var(--space-6); border-block-start: 1px solid var(--color-border); }
+.dlg__foot .spacer { flex: 1; }
+.dlg__foot .note { color: var(--color-text-muted); font-size: var(--text-sm-size); }
+
+.today { margin: 0; display: flex; flex-wrap: wrap; gap: 0 var(--space-5); font-size: var(--text-sm-size); font-variant-numeric: tabular-nums; }
+.today span { color: var(--color-text-muted); }
+.alert { margin: 0; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-cell); background: var(--color-negative-soft); color: var(--color-text); font-size: var(--text-sm-size); font-weight: 700; }
+.alert .ico { color: var(--color-negative); }
+.info { margin: 0; display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-cell); background: var(--color-surface-sunken); font-size: var(--text-sm-size); }
+.info .ico { color: var(--color-text-muted); margin-block-start: 2px; }
+
+/* the list of accounts: a region of its own that scrolls when the rows do not fit (never the dialog) */
+.cols, .row { display: grid; grid-template-columns: minmax(0, 1fr) 15.5em 11em var(--size-control-sm); gap: var(--space-3); align-items: center; }
+.cols { color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 700; padding-inline-end: var(--space-2); }
+.list { block-size: var(--list-h); overflow: auto; display: flex; flex-direction: column; gap: var(--space-2); padding-inline-end: var(--space-2); scrollbar-gutter: stable; }
+.list__end { flex: none; }
+.acc { flex: none; display: flex; flex-direction: column; gap: 2px; }
+.msg { margin: 0; min-block-size: 18px; font-size: var(--text-xs-size); line-height: 18px; color: var(--color-text-muted); display: flex; gap: var(--space-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msg .e { display: inline-flex; align-items: center; gap: 4px; color: var(--color-negative); font-weight: 700; white-space: nowrap; }
+.input { display: flex; align-items: center; gap: var(--space-2); block-size: var(--size-control); padding: 0 var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); background: var(--color-surface); font-size: var(--text-sm-size); font-variant-numeric: tabular-nums; min-inline-size: 0; white-space: nowrap; overflow: hidden; }
+.input--num { justify-content: space-between; }
+.input .ph { color: var(--color-text-muted); }
+.input .sfx { color: var(--color-text-muted); }
+.input--err { border: 2px solid var(--color-negative); }
+.input--focus { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
+.input--ro { border-style: dashed; background: none; color: var(--color-text-muted); }
+.seg { display: inline-flex; padding: 3px; border-radius: var(--radius-pill); background: var(--color-surface-sunken); gap: 2px; }
+.seg span { padding: var(--space-2) var(--space-3); border-radius: var(--radius-pill); font-size: var(--text-sm-size); font-weight: 700; color: var(--color-text-muted); white-space: nowrap; }
+.seg span[aria-checked=true] { background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-1); }
+
+/* step 2 */
+.rule { display: flex; flex-direction: column; gap: var(--space-4); }
+.check { display: flex; align-items: flex-start; gap: var(--space-3); font-size: var(--text-sm-size); }
+.check .box { flex: none; display: grid; place-items: center; inline-size: 22px; block-size: 22px; border-radius: 6px; border: 2px solid var(--color-border-strong); }
+.check .box--on { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); }
+.check b { display: block; }
+.check .d { color: var(--color-text-muted); }
+.field { display: flex; flex-direction: column; gap: var(--space-2); padding-inline-start: 34px; }
+.field label { font-size: var(--text-sm-size); font-weight: 700; }
+.field .input { max-inline-size: 22em; }
+.field .input .chev { margin-inline-start: auto; color: var(--color-text-muted); }
+.sum { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-cell); background: var(--color-surface-sunken); font-size: var(--text-sm-size); }
+.sum ul { margin: var(--space-1) 0 0; padding-inline-start: var(--space-5); }
+
+/* toast */
+.toast-region { position: absolute; inset-inline: 0; inset-block-end: var(--space-6); display: grid; justify-items: center; }
+.toast { display: flex; align-items: center; gap: var(--space-3); inline-size: min(35em, 100%); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-radius: var(--radius-toast); background: var(--color-toast-bg); color: var(--color-toast-text); box-shadow: var(--shadow-3); font-size: var(--text-sm-size); }
+.toast .ico { color: var(--color-toast-icon); }
+.toast span { flex: 1; }
+.toast button { border: 0; background: none; color: var(--color-toast-action); font: 800 var(--text-sm-size) var(--font-body); padding: var(--space-2) var(--space-3); }
+.spin { inline-size: 16px; block-size: 16px; border-radius: 50%; border: 2px solid currentColor; border-inline-end-color: transparent; }
+
+/* ── stepped flow (owner, 2026-12-19): 1 accounts, 2 balances, 3 confirm ── */
+.progress { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2) !important; }
+.progress ol { display: flex; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.progress li { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs-size); font-weight: 700; color: var(--color-text-muted); }
+.progress li .n { display: grid; place-items: center; inline-size: 20px; block-size: 20px; border-radius: 50%; border: 2px solid var(--color-border-strong); font-size: 11px; }
+.progress li[aria-current=step] { color: var(--color-text); }
+.progress li[aria-current=step] .n { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); }
+.progress li.done .n { background: var(--color-primary-soft); border-color: var(--color-primary); color: var(--color-primary); }
+.progress li + li::before { content: ""; inline-size: 16px; block-size: 2px; background: var(--color-border-strong); margin-inline-end: var(--space-1); }
+.cols1, .row1 { display: grid; grid-template-columns: minmax(0, 1fr) 12em 11em var(--size-control-sm); gap: var(--space-3); align-items: center; }
+.cols1 { color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 700; padding-inline-end: var(--space-2); }
+.as { font-size: var(--text-xs-size); color: var(--color-text-muted); white-space: nowrap; }
+.as b { font-weight: 400; }
+.sel { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); block-size: var(--size-control); padding: 0 var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); background: var(--color-surface); font-size: var(--text-sm-size); white-space: nowrap; overflow: hidden; }
+.sel .chev { color: var(--color-text-muted); display: inline-flex; }
+.sec { flex: none; display: flex; flex-direction: column; gap: var(--space-1); }
+.sec__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-1); border-block-end: 1px solid var(--color-border-strong); font-size: var(--text-sm-size); font-variant-numeric: tabular-nums; }
+.sec__head b { font-weight: 800; }
+.sec__head span { color: var(--color-text-muted); }
+.gap { margin: 0; display: flex; align-items: center; gap: var(--space-2); min-block-size: 22px; font-size: var(--text-sm-size); font-variant-numeric: tabular-nums; }
+.gap .ico { color: var(--color-text-muted); }
+.gap--ok .ico { color: var(--color-positive); }
+.gap--err { color: var(--color-negative); font-weight: 700; }
+.gap--err .ico { color: var(--color-negative); }
+.row2 { display: grid; grid-template-columns: 10em minmax(0, 1fr) 11em; gap: var(--space-3); align-items: center; min-block-size: var(--size-control); }
+.radio { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-xs-size); color: var(--color-text-muted); white-space: nowrap; }
+.radio .dot { flex: none; inline-size: 18px; block-size: 18px; border-radius: 50%; border: 2px solid var(--color-border-strong); display: grid; place-items: center; }
+.radio[aria-checked=true] { color: var(--color-text); font-weight: 700; }
+.radio[aria-checked=true] .dot { border-color: var(--color-primary); }
+.radio[aria-checked=true] .dot::after { content: ""; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--color-primary); }
+.name2 { font-size: var(--text-sm-size); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.confirm { display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-sm-size); }
+.confirm table { inline-size: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.confirm th, .confirm td { padding: 2px var(--space-2); text-align: start; border-block-end: 1px solid var(--color-border); white-space: nowrap; }
+.confirm td.num, .confirm th.num { text-align: end; }
+.confirm thead th { color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 700; }
+.confirm ul { margin: 0; padding-inline-start: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); }
+.warnline { display: flex; gap: var(--space-2); align-items: flex-start; }
+.warnline .ico { color: var(--color-warning); margin-block-start: 2px; }
+.optlist { margin: 0; padding: var(--space-2) 0; border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); background: var(--color-surface-raised); box-shadow: var(--shadow-2); font-size: var(--text-sm-size); list-style: none; inline-size: 24em; }
+.optlist .grp { padding: var(--space-2) var(--space-4) 2px; color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.optlist .opt { padding: var(--space-1) var(--space-4) var(--space-1) var(--space-6); }
+.optlist .opt[aria-selected=true] { background: var(--color-primary-soft); font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="doc-bar" role="toolbar" aria-label="Opções da maqueta">
+  <h1>Contas: acompanhar cada conta em separado (#212)</h1>
+  <button type="button" data-set="theme" data-val="light">Claro</button>
+  <button type="button" data-set="theme" data-val="dark">Escuro</button>
+  <button type="button" data-set="size" data-val="1280">Janela 1280 × 650</button>
+  <button type="button" data-set="size" data-val="1920">Janela 1920 × 960</button>
+  <p class="doc-note">Valores e nomes sintéticos. Cada moldura é a janela do browser com o tamanho real. Especificação: ativar-contas.md.</p>
+</div>
+<main id="out"></main>
+<script>
+const ICON = { contas: 'M3 10h18M5 10V18m4.67-8v8m4.66-8v8M19 10v8M3 21h18M12 3l9 5H3z', plus: 'M12 5v14M5 12h14', close: 'M18 6 6 18M6 6l12 12',
+  trash: 'M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3', check: 'm5 12 5 5L20 7', warning: 'M12 4 2.5 20h19zm0 6v4m0 3h.01',
+  error: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13v5m0 3h.01', info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-5v-5m0-3h.01', chevronDown: 'm6 9 6 6 6-6' };
+const icon = (n, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${ICON[n]}"/></svg>`;
+const eur = (v) => { const s = Math.abs(v).toFixed(2).split('.'); return (v < 0 ? '−' : '') + s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ',' + s[1] + ' €'; };
+const num = (v) => eur(v).replace(' €', '');
+
+// ── synthetic household: what the file has today, before accounts are tracked separately ──
+const TODAY = { 'Poupança': 18300.00, 'Investimento': 24900.00 };
+const AUTO = { n: 4, total: 800.00 }; // past automatic savings transfers, in the Sumário's savings but in no account
+// the types the flow offers: the ones enable_accounts creates (DEFAULT_TYPES), each with its «conta como»
+const TYPES = [['Conta poupança', 'Poupança'], ['Investimento', 'Investimento'], ['Conta à ordem', 'Outras contas']];
+const AS = { 'Poupança': 'Poupança', 'Investimento': 'Investimento', 'Outras contas': 'Outra' };
+const bucketOf = (t) => (TYPES.find(([n]) => n === t) || [, ''])[1];
+
+function win(inner, overlay = '') {
+  return `<div class="win"><div class="win__top" aria-hidden="true"><span>Visão geral</span><span>Despesas</span><span>Receitas</span><b>Contas</b><span>Planear</span></div>
+    <div class="win__bar" aria-hidden="true"><h3>Contas</h3><span class="on">Saldos</span><span>Movimentos</span><span>Saídas</span></div>
+    <div class="win__body">${inner}</div>${overlay}</div>`;
+}
+const entry = () => `<section class="entry" aria-labelledby="e-t"><span class="entry__ico" aria-hidden="true">${icon('contas')}</span>
+  <h4 id="e-t">Acompanhar cada conta em separado?</h4>
+  <p>Hoje vês um total para Poupança e outro para Investimento. Se quiseres, passas a ver o saldo de cada conta. Primeiro diz-nos que contas tens; os totais não mudam e podes desfazer.</p>
+  <p class="entry__facts"><span>Poupanças hoje</span><b>${eur(TODAY['Poupança'])}</b><span>Investimentos hoje</span><b>${eur(TODAY['Investimento'])}</b></p>
+  <button type="button" class="btn btn--primary">Escolher as minhas contas</button></section>`;
+
+const STEPS = ['Contas', 'Saldos de hoje', 'Confirmar'];
+function shell(step, body, { alert = '', foot = '', pending = false } = {}) {
+  const prog = `<div class="progress"><span class="step" style="margin:0">Passo ${step} de 3</span><ol aria-label="Passos">${STEPS.map((t, i) =>
+    `<li ${i + 1 === step ? 'aria-current="step"' : ''} class="${i + 1 < step ? 'done' : ''}"><span class="n" aria-hidden="true">${i + 1 < step ? '✓' : i + 1}</span>${t}</li>`).join('')}</ol></div>`;
+  const desc = ['Escreve as contas que tens e escolhe o tipo de cada uma.', 'Escolhe a conta que fica com o resto e escreve quanto tens hoje nas outras.', 'Revê o que vai mudar no ficheiro.'][step - 1];
+  return `<div class="dlg" role="dialog" aria-label="Acompanhar cada conta em separado"><div class="dlg__head"><div>${prog}<h4>Acompanhar cada conta em separado</h4><p>${desc}</p></div>
+    <button type="button" class="icon-btn" aria-label="Fechar">${icon('close', 'ico--16')}</button></div>
+    <div class="dlg__body">${alert}${body}</div>
+    <div class="dlg__foot">${step > 1 ? '<button type="button" class="btn btn--secondary">Voltar</button>' : ''}<span class="note">${foot}</span><span class="spacer"></span>
+      <button type="button" class="btn btn--secondary">Cancelar</button>
+      <button type="button" class="btn btn--primary" ${pending ? 'aria-disabled="true"' : ''}>${pending ? '<span class="spin" aria-hidden="true"></span>A preparar…' : step < 3 ? 'Continuar' : 'Acompanhar em separado'}</button></div></div>`;
+}
+const alertBox = (t) => `<p class="alert" role="alert">${icon('error', 'ico--16')}${t}</p>`;
+const err = (t) => `<span class="e">${icon('error', 'ico--16')}${t}</span>`;
+
+// step 1: name + type (from the account types; the «conta como» of the type is shown next to it)
+function step1(accs, opts = {}) {
+  const list = accs.map((a, i) => {
+    const b = bucketOf(a.type);
+    const hint = a.nameErr ? err(a.nameErr) : b === 'Outras contas' ? 'Não conta nas poupanças nem nos investimentos.' : '';
+    return `<div class="acc" role="listitem" aria-label="Conta ${i + 1}"><div class="row1">
+      <span class="input ${a.nameErr ? 'input--err' : ''} ${a.focus ? 'input--focus' : ''}">${a.name ? a.name : '<span class="ph">Nome da conta</span>'}</span>
+      <span class="sel" role="combobox" aria-label="Tipo">${a.type}<span class="chev">${icon('chevronDown', 'ico--16')}</span></span>
+      <span class="as">conta como ${AS[b]}</span>
+      ${accs.length > 1 ? `<button type="button" class="icon-btn" aria-label="Remover da lista a conta ${a.name || i + 1}">${icon('trash', 'ico--16')}</button>` : '<span></span>'}</div>
+      <p class="msg">${hint}</p></div>`;
+  }).join('');
+  return shell(1, `<p class="today"><span>Hoje:</span><b>${eur(TODAY['Poupança'])}</b><span>em poupanças ·</span><b>${eur(TODAY['Investimento'])}</b><span>em investimentos</span></p>
+    <div class="cols1" aria-hidden="true"><span>Nome</span><span>Tipo</span><span></span><span></span></div>
+    <div class="list" role="list" aria-label="Contas">${list}<div class="list__end"><button type="button" class="btn btn--ghost">${icon('plus', 'ico--16')}Adicionar outra conta</button></div></div>`,
+    { ...opts, foot: `${accs.length === 1 ? '1 conta' : accs.length + ' contas'}` });
+}
+
+// step 2 (owner, 2026-12-19, option i): in Poupança and Investimento one account gets the history and «fica com o
+// resto» (a radio, the first by default); the others take a written balance, moved in as a passagem this month.
+// Accounts that count as «Outra» start at 0 (no field).
+const KIND = { 'Poupança': 'poupanças', 'Investimento': 'investimentos' };
+const keeperOf = (accs, b) => { const xs = accs.filter((a) => bucketOf(a.type) === b); return xs.find((a) => a.keeper) || xs[0]; };
+const restOf = (accs, b) => TODAY[b] - accs.filter((a) => bucketOf(a.type) === b && a !== keeperOf(accs, b)).reduce((t, a) => t + (typeof a.bal === 'number' ? a.bal : 0), 0);
+function step2(accs, opts = {}) {
+  const secs = ['Poupança', 'Investimento', 'Outras contas'].map((b) => {
+    const xs = accs.filter((a) => bucketOf(a.type) === b);
+    if (!xs.length) return '';
+    const shared = b !== 'Outras contas';
+    const head = shared ? `<div class="sec__head"><b>${b === 'Poupança' ? 'Poupanças' : 'Investimentos'}</b><span>hoje ${eur(TODAY[b])}</span></div>`
+      : `<div class="sec__head"><b>Outras contas</b><span>começam a 0; não contam nas poupanças nem nos investimentos</span></div>`;
+    const k = shared ? keeperOf(accs, b) : null; const rest = shared ? restOf(accs, b) : 0;
+    const rows = xs.map((a) => {
+      const isK = a === k;
+      const radio = shared ? `<span class="radio" role="radio" aria-checked="${isK}"><span class="dot" aria-hidden="true"></span>fica com o resto</span>` : '<span></span>';
+      const field = !shared ? `<span class="as" style="text-align:end">começa a 0,00&nbsp;€</span>`
+        : isK ? `<span class="input input--num input--ro ${rest < -0.004 ? 'input--err' : ''}" aria-label="Fica com o resto: ${eur(rest)}"><span>${eur(rest)}</span><span class="sfx">o resto</span></span>`
+        : `<span class="input input--num ${a.balErr ? 'input--err' : ''}">${a.balText ? `<span>${a.balText}</span>` : typeof a.bal === 'number' ? `<span>${num(a.bal)}</span>` : '<span class="ph">opcional</span>'}<span class="sfx">€</span></span>`;
+      const msg = a.balErr ? err(a.balErr) : isK ? (rest < -0.004 ? err(`Os saldos das outras contas passam do total de ${KIND[b]} (${eur(TODAY[b])}).`) : `Recebe o que já registaste em ${KIND[b]}${b === 'Poupança' ? ' e a poupança automática' : ''}.`) : '';
+      return `<div class="acc" role="listitem" aria-label="${a.name}"><div class="row2">${radio}<span class="name2">${a.name}</span>${field}</div><p class="msg">${msg}</p></div>`;
+    }).join('');
+    return `<div class="sec" role="group" aria-label="${b}">${head}<div role="${shared ? 'radiogroup' : 'list'}" aria-label="${shared ? 'Que conta fica com o resto' : 'Outras contas'}">${rows}</div></div>`;
+  }).join('');
+  return shell(2, `<div class="list" style="--list-h: calc(var(--dlg-h) - 236px)">${secs}</div>`, { ...opts, foot: 'os totais não mudam' });
+}
+
+// step 3: confirm. Says who gets the history (with the old automatic transfers), the passagens of this month and
+// that the accounts counting as «Outra» start at 0.
+function step3(accs, opts = {}) {
+  const balOf = (a) => { const b = bucketOf(a.type); if (b === 'Outras contas') return 0; return a === keeperOf(accs, b) ? restOf(accs, b) : (a.bal || 0); };
+  const kp = keeperOf(accs, 'Poupança'), ki = keeperOf(accs, 'Investimento');
+  const moved = accs.filter((a) => { const b = bucketOf(a.type); return b !== 'Outras contas' && a !== keeperOf(accs, b) && a.bal > 0; });
+  const outras = accs.filter((a) => bucketOf(a.type) === 'Outras contas');
+  return shell(3, `<div class="confirm">
+    <table><thead><tr><th>Conta</th><th>Tipo</th><th class="num">Saldo hoje</th></tr></thead><tbody>
+      ${accs.map((a) => `<tr><td>${a.name}</td><td>${a.type}</td><td class="num">${eur(balOf(a))}</td></tr>`).join('')}</tbody></table>
+    <ul>
+      ${kp ? `<li>O que já registaste em poupanças fica em «${kp.name}», com as ${AUTO.n} passagens da poupança automática (${eur(AUTO.total)}) como reforços.${ki ? ` O que já registaste em investimentos fica em «${ki.name}».` : ''}</li>` : ki ? `<li>O que já registaste em investimentos fica em «${ki.name}».</li>` : ''}
+      ${moved.length ? `<li>Este mês, ${moved.map((a) => `${eur(a.bal)} passam de «${keeperOf(accs, bucketOf(a.type)).name}» para «${a.name}»`).join('; ')}.</li>` : ''}
+      ${outras.length ? `<li>${outras.map((a) => `«${a.name}»`).join(', ')} ${outras.length > 1 ? 'começam' : 'começa'} a 0,00 €: o saldo escreve-se depois, em Contas.</li>` : ''}
+      <li>Os totais de cada mês não mudam. Podes desfazer logo a seguir.</li>
+    </ul>
+  </div>`, opts);
+}
+
+const toast = () => `<div class="toast-region"><div class="toast" role="status">${icon('check', 'ico--16')}<span>Já acompanhas 4 contas em separado.</span><button type="button">Desfazer</button>
+  <button type="button" aria-label="Fechar" style="padding:var(--space-2)">${icon('close', 'ico--16')}</button></div></div>`;
+const afterPage = () => `<section class="entry" style="place-content:start;justify-items:start;text-align:start"><h4>Saldos</h4><p>A página Saldos, já com as 4 contas (fora do âmbito desta maqueta).</p></section>`;
+const optList = () => `<ul class="optlist" role="listbox" aria-label="Tipo">${['Poupança', 'Investimento', 'Outras contas'].map((b) =>
+  `<li class="grp" role="presentation">Conta como ${AS[b]}</li>${TYPES.filter(([, x]) => x === b).map(([n]) => `<li class="opt" role="option" aria-selected="${n === 'Conta poupança'}">${n}</li>`).join('')}`).join('')}</ul>`;
+
+const ONE = [{ name: 'Conta Poupança', type: 'Conta poupança', focus: true }];
+const FOUR0 = [{ name: 'Conta Poupança', type: 'Conta poupança' }, { name: 'Depósito a prazo', type: 'Conta poupança' }, { name: 'Corretora', type: 'Investimento' }, { name: 'Conta conjunta', type: 'Conta à ordem' }];
+const FOUR = [{ name: 'Conta Poupança', type: 'Conta poupança' }, { name: 'Depósito a prazo', type: 'Conta poupança', bal: 14100 }, { name: 'Corretora', type: 'Investimento' }, { name: 'Conta conjunta', type: 'Conta à ordem' }];
+const FOUR_K = [{ name: 'Conta Poupança', type: 'Conta poupança', bal: 4200 }, { name: 'Depósito a prazo', type: 'Conta poupança', keeper: true }, { name: 'Corretora', type: 'Investimento' }, { name: 'Conta conjunta', type: 'Conta à ordem' }];
+const ERR1 = [{ name: '', type: 'Conta poupança', nameErr: 'Escreve o nome da conta.' }, { name: 'Depósito a prazo', type: 'Conta poupança' }, { name: 'depósito a prazo', type: 'Conta poupança', nameErr: 'Já tens uma conta com este nome.' }];
+const ERR2 = [{ name: 'Conta Poupança', type: 'Conta poupança' }, { name: 'Depósito a prazo', type: 'Conta poupança', balText: '−300,00', balErr: 'O saldo não pode ser negativo.' }, { name: 'Corretora', type: 'Investimento' }, { name: 'Cripto', type: 'Investimento', balText: '12,3,4', balErr: 'Escreve um valor, por exemplo 1 234,56.' }];
+const ERR2B = [{ name: 'Conta Poupança', type: 'Conta poupança' }, { name: 'Depósito a prazo', type: 'Conta poupança', bal: 19000, balErr: 'Passa do total de poupanças de hoje.' }, { name: 'Corretora', type: 'Investimento' }];
+const MANY = FOUR0.concat([{ name: 'Certificados de aforro', type: 'Conta poupança' }, { name: 'PPR', type: 'Investimento' }, { name: 'Conta de investimento B', type: 'Investimento', focus: true }]);
+
+const W = (dlg) => win(entry(), `<div class="scrim">${dlg}</div>`);
+const GROUPS = [
+  { id: 'entrada', name: '1 · Ponto de entrada (Contas › Saldos sem contas)', note: 'O texto e o botão são os já aprovados em mensagens.md. Os totais de hoje ajudam a lembrar em que contas está o dinheiro.', html: () => win(entry()) },
+  { id: 'p1-uma', name: '2 · Passo 1 de 3: uma conta', note: 'Começa com uma conta, com o nome em foco. O tipo vem dos tipos de conta (os que a ativação cria: Conta poupança, Investimento, Conta à ordem); ao lado, «conta como» diz em que total entra.', html: () => W(step1(ONE)) },
+  { id: 'p1-quatro', name: '3 · Passo 1 de 3: quatro contas', note: 'Escolhe-se só o tipo; o «conta como» aparece como dica pequena ao lado. Uma Conta à ordem conta como «Outra»: a linha diz que não entra nas poupanças nem nos investimentos.', html: () => W(step1(FOUR0)) },
+  { id: 'p1-tipos', name: '3b · As opções do tipo', note: 'Agrupadas por «conta como». Não se criam tipos aqui (decisão do dono): criam-se depois em Contas › Tipos e aparecem ao adicionar contas.', html: () => optList() },
+  { id: 'p1-validacao', name: '4 · Passo 1: validação', note: 'Nome vazio ou repetido, e um tipo com dinheiro sem nenhuma conta (alguém tem de ficar com o histórico e o resto). Os erros aparecem ao sair do campo e todos ao carregar em «Continuar», com o foco no primeiro.',
+    html: () => W(step1(ERR1, { alert: alertBox(`Corrige 2 campos para continuar. Tens ${eur(TODAY['Investimento'])} em investimentos: junta pelo menos uma conta de investimento.`) })) },
+  { id: 'p1-muitas', name: '5 · Passo 1: muitas contas', note: 'A 1280 × 650 cabem 4 contas e a 1920 × 960 cabem 6; a partir daí só a lista desliza. A conta nova entra no fim, com o nome em foco.', html: () => W(step1(MANY)) },
+  { id: 'p2', name: '6 · Passo 2 de 3: saldos de hoje', note: 'Decisão do dono (i): em Poupanças e em Investimentos, uma conta «fica com o resto» e com o histórico (por omissão a primeira). As outras têm saldo opcional, que entra como passagem este mês. As contas que contam como «Outra» começam a 0.', html: () => W(step2(FOUR)) },
+  { id: 'p2-outra', name: '7 · Passo 2: outra conta fica com o resto', note: 'Ao escolher o Depósito a prazo, o campo dele passa a «o resto» e a Conta Poupança ganha campo de saldo.', html: () => W(step2(FOUR_K)) },
+  { id: 'p2-validacao', name: '8 · Passo 2: validação dos campos', note: 'Saldo negativo ou inválido.', html: () => W(step2(ERR2, { alert: alertBox('Corrige 2 campos para continuar.') })) },
+  { id: 'p2-soma', name: '8b · Passo 2: os saldos passam do total', note: 'Os saldos escritos não podem passar do total de hoje: o resto ficaria negativo.', html: () => W(step2(ERR2B, { alert: alertBox(`As contas de poupança somam mais do que tens hoje em poupanças (${eur(TODAY['Poupança'])}).`) })) },
+  { id: 'p3', name: '9 · Passo 3 de 3: confirmar', note: 'O resumo é a confirmação: quem recebe o histórico (com a poupança automática antiga), as passagens deste mês, e que as contas «Outra» começam a 0.', html: () => W(step3(FOUR)) },
+  { id: 'a-preparar', name: '10 · A preparar', note: 'Um só pedido, um só commit, um só backup. O diálogo não fecha até acabar; um erro aparece no topo, sem perder nada.', html: () => W(step3(FOUR, { pending: true })) },
+  { id: 'toast', name: '11 · Feito: toast com Desfazer', note: 'O diálogo fecha, a página Saldos mostra as contas e o toast oferece Desfazer.', html: () => win(afterPage(), toast()) },
+];
+
+function render() {
+  const only = new URLSearchParams(location.search).get('g');
+  document.getElementById('out').innerHTML = GROUPS.filter((g) => !only || g.id === only).map((g) => `<section class="group" id="g-${g.id}"><h2>${g.name}</h2><p>${g.note}</p>${g.html()}</section>`).join('');
+}
+function setFrom(q) {
+  const root = document.documentElement;
+  root.dataset.theme = q.get('theme') || root.dataset.theme;
+  root.dataset.size = q.get('size') || root.dataset.size;
+  document.querySelectorAll('[data-set]').forEach((b) => b.setAttribute('aria-pressed', String(root.dataset[b.dataset.set] === b.dataset.val)));
+}
+document.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => {
+  const q = new URLSearchParams(location.search); q.set(b.dataset.set, b.dataset.val); history.replaceState(null, '', '?' + q); setFrom(q);
+}));
+setFrom(new URLSearchParams(location.search));
+render();
+</script>
+</body>
+</html>

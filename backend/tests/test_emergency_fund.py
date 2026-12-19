@@ -24,7 +24,7 @@ def wb(tmp_path):
 
 @pytest.fixture
 def wb_accounts(wb):
-    acc.enable_accounts(wb.path)
+    """The accounts are always there (ADR-0007): the synthetic workbook has one savings and one investment account."""
     return wb
 
 
@@ -82,10 +82,11 @@ def test_clean_refuses_anything_else(value):
 
 # ------------------------------------------------------------------ set, edit, remove, Desfazer
 
-def test_old_workbook_without_the_key_has_no_fund(wb):
-    assert not app_settings.present(wb.values())  # the synthetic workbook has no '_app' at all
+def test_workbook_without_the_key_has_no_fund(wb):
+    assert "emergency_fund" not in app_settings.read(wb.values())  # the synthetic workbook has no fund yet
+    n = backups(wb)
     assert wb.emergency_fund() == {"fund": None, "missing": False}
-    assert not app_settings.present(wb.values())  # reading never writes
+    assert "emergency_fund" not in raw(wb) and backups(wb) == n  # reading never writes
 
 
 def test_set_edit_remove_each_one_commit_and_undo(wb):
@@ -165,12 +166,6 @@ def test_account_source_must_exist(wb, wb_accounts):
     assert e.value.code == "not_found" and backups(wb) == n
 
 
-def test_account_source_needs_the_accounts_sheet(wb):
-    with pytest.raises(OpError) as e:
-        wb.set_emergency_fund({"target": {"kind": "amount", "value": 5000}, "source": {"kind": "account", "name": "Poupança"}})
-    assert e.value.code == "not_found"
-
-
 def test_account_in_other_accounts_is_not_a_source(wb_accounts):
     wb = wb_accounts
     wb_add = acc.add_account(wb.path, name="Conta corrente", type="Conta à ordem")
@@ -197,7 +192,7 @@ def test_renaming_the_account_follows_in_the_same_commit(wb_accounts):
 def test_renaming_another_account_leaves_the_fund_alone(wb_accounts):
     wb = wb_accounts
     wb.set_emergency_fund(MONTHS6_SAVINGS)
-    wb.update_account(old="XTB", name="Corretora")
+    wb.update_account(old="Investimentos", name="Corretora")
     assert raw(wb)["emergency_fund"] == MONTHS6_SAVINGS
 
 

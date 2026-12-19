@@ -20,9 +20,9 @@ import { NavLink } from './TopBar'
 /** The assumptions the numbers rest on, said on the page (#181). */
 export const ALONE_NOTE = 'Cada origem conta sozinha, como se fosse o único dinheiro.'
 export const SELL_NOTE = 'Conta com a venda dos investimentos pelo valor de hoje.'
-export const NO_ACCOUNTS_NOTE = 'Para ver cada conta à parte, ativa as contas em Contas.'
+export const NO_ACCOUNTS_NOTE = 'Para ver cada conta à parte, acrescenta as tuas contas em Contas.'
 /** Under the sources when a bucket has money in no account («Outras poupanças», #209). */
-export const OTHER_NOTE = '«Outras poupanças» e «Outros investimentos» são dinheiro que não está em nenhuma conta, como a antiga passagem automática para a poupança.'
+export const OTHER_NOTE = '«Outras poupanças» e «Outros investimentos» são dinheiro que o ficheiro conta mas que não está em nenhuma conta, como um valor escrito à mão.'
 export const HISTORY_NOTE = 'Com o dinheiro de cada mês, ao ritmo de hoje.'
 
 function Wait({ error, retry }: { error: unknown; retry: () => void }) {
@@ -83,7 +83,7 @@ export function AutonomyPage({ ws, meta, go, notify }: { ws: string; meta: Meta;
   const reserve = ready && disp ? reserveParts(disp, acc, today).reduce((s, p) => s + p.value, 0) : null
   const range = ready && basis && reserve != null ? runwayRange(a.months, today, reserve, basis.value) : null
   const history = ready ? runwayHistory(t, acc, basis?.value ?? null) : []
-  const byAccounts = !!acc?.enabled && acc.accounts.length > 0
+  const byAccounts = !!acc && acc.accounts.length > 0
   const fundKey = fund.data?.fund && !fund.data.missing ? fundSourceKey(fund.data.fund.source) : null
 
   return (

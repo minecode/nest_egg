@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api, fmt, SERIES, type SavingsRule } from './api'
-import { MONTHS_LONG } from './overviewData'
+import { api, SERIES } from './api'
 import { qk } from './queryKeys'
 import { ColorPick } from './colors'
 import { usePalette } from './colorsContext'
@@ -110,51 +109,31 @@ export function ColorsSettings({ ws, years, defaultYear }: { ws: string; years: 
         </div>
         <div>
           <h3>Tipos de conta</h3>
-          {acc.data?.enabled ? <ul className="color-chips">{acc.data.types.map((t, i) => chip('types', t.name, SERIES[i % SERIES.length]))}</ul>
-            : <p className="hint">Ativa as contas para configurar.</p>}
+          <ul className="color-chips">{(acc.data?.types ?? []).map((t, i) => chip('types', t.name, SERIES[i % SERIES.length]))}</ul>
         </div>
         <div>
           <h3>Contas</h3>
-          {acc.data?.enabled ? <ul className="color-chips">{acc.data.accounts.map((a, i) => chip('accounts', a.name, SERIES[i % SERIES.length]))}</ul>
-            : <p className="hint">Ativa as contas para configurar.</p>}
+          <ul className="color-chips">{(acc.data?.accounts ?? []).map((a, i) => chip('accounts', a.name, SERIES[i % SERIES.length]))}</ul>
         </div>
       </div>
     </section>
   )
 }
 
-/** «novembro de 2026». */
-const monthName = (t: { year: number; month: number }) => `${MONTHS_LONG[t.month - 1]} de ${t.year}`
-
-/** What the one-time conversion keeps (#216), for its confirmation: «As 8 transferências até novembro de 2026, no
- *  total de 2 400,00 €, ficam na poupança, registadas em «Poupança».» Empty without past transfers. */
-function keptText(past: SavingsRule['past_transfers'], account: string | null): string {
-  if (!past.length) return ''
-  const total = past.reduce((s, t) => s + t.amount, 0)
-  const where = account ? `, registadas em «${account}»` : ''
-  return past.length === 1
-    ? `A transferência de ${monthName(past[0])}, de ${fmt.eur(total)}, fica na poupança${account ? `, registada em «${account}»` : ''}.`
-    : `As ${past.length} transferências até ${monthName(past.at(-1)!)}, no total de ${fmt.eur(total)}, ficam na poupança${where}.`
-}
-
 /** Definições › Contas: the Disponível's limit (#216; Configurações A5). Above it, the overview's «Disponível agora»
- *  warns that the money can go to savings; the app never moves it. While an old workbook still moves money to
- *  savings on its own, the limit is fixed (it decides those transfers) and the one-time conversion comes first:
- *  one confirmed action, with Desfazer. */
+ *  warns that the money can go to savings; the app never moves it. The current format has no automatic transfer
+ *  (ADR-0007): an old workbook is converted once by the migration script, never here. */
 export function AvailableLimitSettings({ ws, onDone }: { ws: string; onDone: (msg: string) => void }) {
   const qc = useQueryClient()
-  const ask = useConfirm()
   const q = useQuery({ queryKey: qk.savingsRule(ws), queryFn: () => api.savingsRule(ws) })
   const [text, setText] = useState<string | null>(null)
-  const [account, setAccount] = useState<string | null>(null)
-  const after = async (msg: string) => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); setText(null); onDone(msg) }
   const save = useMutation({
     mutationFn: (limit: number | null) => api.setAvailableLimit(ws, limit),
-    onSuccess: (_, limit) => after(limit == null ? 'Limite do Disponível retirado.' : 'Limite do Disponível guardado.'),
-  })
-  const convert = useMutation({
-    mutationFn: (a: string | null) => api.convertSavingsRule(ws, a),
-    onSuccess: () => after('Passagem automática desligada.'),
+    onSuccess: async (_, limit) => {
+      await qc.invalidateQueries({ queryKey: qk.ws(ws) })
+      setText(null)
+      onDone(limit == null ? 'Limite do Disponível retirado.' : 'Limite do Disponível guardado.')
+    },
   })
   if (q.isLoading) return <section className="card span-12"><div className="empty">A carregar…</div></section>
   const d = q.data
@@ -165,56 +144,18 @@ export function AvailableLimitSettings({ ws, onDone }: { ws: string; onDone: (ms
   const read = parseDecimal(value, { allowNegative: false })
   const parsed = read.ok ? read.value : null
   const valid = read.ok && (parsed == null || parsed > 0)
-  const needsAccount = d.accounts_enabled && d.past_transfers.length > 0
-  const target = needsAccount ? account ?? d.savings_accounts.find((a) => /poupan/i.test(a)) ?? d.savings_accounts[0] ?? '' : null
-  const start = async () => {
-    const kept = keptText(d.past_transfers, target)
-    const ok = await ask({
-      title: 'Desligar a passagem automática?',
-      body: <>
-        {kept && <p>{kept}</p>}
-        <p>A partir de {monthName(d.from)} o dinheiro deixa de passar sozinho para a poupança{d.dropped_count > 0 ? ', e a previsão da poupança desce' : ''}.
-          Quando o Disponível passar do limite, avisamos-te na Visão geral. Podes desfazer logo a seguir.</p>
-      </>,
-      confirmLabel: 'Desligar passagem automática',
-    })
-    if (ok) convert.mutate(target)
-  }
   return (
     <section className="card span-12" aria-labelledby="available-limit-title">
       <h2 id="available-limit-title">Limite do Disponível</h2>
       <p className="hint">Quando o Disponível passar deste valor, a Visão geral avisa-te de que podes passar o resto para a poupança. Sem limite, não há aviso.</p>
       <form className="inline-edit rule-form" onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(parsed) }}>
         <label className="check-inline">Limite
-          <input inputMode="decimal" value={value} disabled={d.legacy} aria-describedby={d.legacy ? 'available-limit-why' : undefined}
-            onChange={(e) => setText(e.target.value)} /> <span aria-hidden>€</span>
+          <input inputMode="decimal" value={value} onChange={(e) => setText(e.target.value)} /> <span aria-hidden>€</span>
         </label>
-        <button type="submit" className="primary" disabled={d.legacy || text == null || !valid || save.isPending}>{save.isPending ? 'A guardar…' : 'Guardar limite'}</button>
+        <button type="submit" className="primary" disabled={text == null || !valid || save.isPending}>{save.isPending ? 'A guardar…' : 'Guardar limite'}</button>
       </form>
       {!valid && <p className="hint" role="alert">Escreve um valor acima de 0, ou deixa vazio para não teres aviso.</p>}
-      {d.legacy && (
-        <div className="notice">
-          <h3>Passagem automática para a poupança</h3>
-          <p id="available-limit-why">
-            O teu ficheiro ainda passa dinheiro para a poupança sozinho sempre que o Disponível chega ao limite. Para mudares o limite,
-            desliga primeiro esta passagem automática: a partir daí, o Pé-de-meia só te avisa e és tu que decides quando passar o dinheiro.
-          </p>
-          {d.past_transfers.length > 0 && <p>{keptText(d.past_transfers, null)}</p>}
-          <div className="inline">
-            {needsAccount && (d.savings_accounts.length
-              ? <label className="check-inline">Registar em
-                <select value={target ?? ''} onChange={(e) => setAccount(e.target.value)}>
-                  {d.savings_accounts.map((a) => <option key={a} value={a}>{a}</option>)}
-                </select>
-              </label>
-              : <span>Primeiro cria uma conta que conte para a Poupança.</span>)}
-            <button type="button" className="primary" disabled={(needsAccount && !target) || convert.isPending} onClick={start}>
-              {convert.isPending ? 'A desligar…' : 'Desligar passagem automática'}
-            </button>
-          </div>
-        </div>
-      )}
-      <ErrorText error={save.error || convert.error} />
+      <ErrorText error={save.error} />
     </section>
   )
 }

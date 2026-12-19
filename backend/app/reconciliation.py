@@ -59,9 +59,7 @@ def _sheet_formula(ctx, r: int, account: str) -> str:
 def set_balances(path: Path, items: list[dict]) -> dict:
     """items: {year, month, account, real (None = clear), note?}. One commit."""
     def edit(doc, ctx):
-        names = {normalize(MAIN): MAIN}
-        if acc.enabled(ctx.values):
-            names |= {normalize(a["name"]): a["name"] for a in acc.read_accounts(ctx.values)["accounts"]}
+        names = {normalize(MAIN): MAIN} | {normalize(a["name"]): a["name"] for a in acc.read_accounts(ctx.values)["accounts"]}
         new_sheet = SHEET not in doc.sheet_names()
         if new_sheet:
             doc.add_sheet(SHEET)
@@ -105,7 +103,7 @@ def report(values, timeline_rows: list[dict]) -> dict:
     difference vs the previous checked month (where a mismatch started)."""
     data = acc.read_accounts(values)
     months = [(r["year"], r["month"]) for r in timeline_rows]
-    bal = acc.balances(data, months) if data["enabled"] else {}
+    bal = acc.balances(data, months)
     real = {(b["year"], b["month"], normalize(b["account"])): b for b in read(values)}
     series = {MAIN: {(r["year"], r["month"]): r["available"] for r in timeline_rows}}
     for name, pts in bal.items():
