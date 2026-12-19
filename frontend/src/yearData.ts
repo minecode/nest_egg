@@ -144,6 +144,14 @@ export type Changes = {
 /** How many categories each sentence names (painel.md §4.2: «as 2 categorias que mais subiram»). */
 export const CHANGES = 2
 
+/** The months of `year` that are closed (every month of a past year; up to the month before today in the current year;
+ *  none in a year still to come) and that the file has in both `year` and the year before. */
+export function closedMonths(a: Analytics, year: number, todayIso: string): number[] {
+  const today = dayOf(todayIso)
+  const last = year < today.year ? 12 : year === today.year ? today.month - 1 : 0
+  return Array.from({ length: last }, (_, i) => i + 1).filter((m) => monthOf(a, year, m) && monthOf(a, year - 1, m))
+}
+
 /**
  * The regular categories that changed most against the year before, over the months both years have and that are
  * closed: every month of a past year; up to the month before today in the current year (a month still running would
@@ -151,10 +159,7 @@ export const CHANGES = 2
  * category's value the year before).
  */
 export function categoryChanges(a: Analytics, year: number, todayIso: string): Changes {
-  const today = dayOf(todayIso)
-  const last = year < today.year ? 12 : year === today.year ? today.month - 1 : 0
-  const months = Array.from({ length: last }, (_, i) => i + 1)
-    .filter((m) => monthOf(a, year, m) && monthOf(a, year - 1, m))
+  const months = closedMonths(a, year, todayIso)
   const known = new Map(a.categories.map((c) => [c.key, c]))
   const nameOf = (key: string) => known.get(key)?.category ?? key.slice(key.indexOf('|') + 1)
   const isExtra = (key: string) => (known.get(key)?.section ?? key.split('|')[0]) === 'temporaria'

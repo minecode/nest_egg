@@ -5,6 +5,10 @@
 > Base: [investigacao.md](investigacao.md) (UX research, mesma data), `barra-topo.md`, `direcoes.md` (B, Aurora), `tokens-proposta.md`, `movimento.md`, `ligar-pasta.md`, `glossario.md`, `voz.md`, `mensagens.md`. Código lido: `Dashboard.tsx`, `Analysis.tsx`, `Expenses.tsx`, `Income.tsx`, `Accounts*.tsx`, `Goals.tsx`, `Statement.tsx`, `Settings.tsx`, `Payslips.tsx`, `styles/tokens.css`.
 > **Sem dados reais.** Todos os números da maqueta são sintéticos, com a forma da `fixture_workbook.py` e do `make_demo` (pessoas «Ana» e «Bruno», pasta «Casa Silva»).
 
+> **Decisões do dono (2026-12-19, Despesas, #221)**: prevalecem sobre a §4.3 e sobre a decisão 6 onde houver conflito.
+> 43. **Despesas compara com a despesa prevista, não com «o habitual».** Em «Um mês» e em «Este mês», cada categoria compara-se com a sua despesa prevista no mês, pela regra do Sumário (ADR-0006, decisão 13; o mês habitual saiu na #211). Em «Ano até hoje», compara-se com o mesmo período do ano anterior.
+> 44. **Sem botão «Importar extrato» no cabeçalho de Despesas.** O «Importar extrato» está na barra de topo (decisão 27), em todas as páginas.
+
 > **Decisão do dono (2026-12-18, painel lateral, #206)**: substitui a decisão 36 e prevalece sobre o resto do documento.
 > 42. **O painel lateral comporta-se sempre da mesma forma, em todas as páginas.** Ocupa toda a altura da zona de conteúdo, por baixo da barra do topo, à direita. A página por trás fica desfocada (`--color-scrim-panel` com `--blur-panel`) e inerte, e nunca se reajusta. A barra do topo continua utilizável. É uma janela modal (`role="dialog"`, `aria-modal`): o Tab fica dentro do painel, e fecha com «Fechar», Esc ou um clique no fundo desfocado, com o foco a voltar a quem o abriu. Um painel de cada vez. A largura acompanha o conteúdo, a partir de 440 px e até 60 % da janela, para nunca haver scroll lateral.
 

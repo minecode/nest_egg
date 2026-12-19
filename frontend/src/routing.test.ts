@@ -27,6 +27,17 @@ describe('parseHash', () => {
     expect(detailParent('patrimonio')).toBeUndefined()
   })
 
+  it('«Todas as categorias» is a detail page of Despesas › Por categoria (#221): back to Por categoria, no main action', () => {
+    expect(parseHash('#despesas/analise/categorias')).toEqual({ page: 'despesas', sub: 'analise/categorias' })
+    expect(routeHash({ page: 'despesas', sub: 'analise/categorias' })).toBe('#despesas/analise/categorias')
+    expect(canonicalHash('#despesas/analise/categorias')).toBeNull()
+    expect(detailTitle('despesas', 'analise/categorias')).toBe('Todas as categorias')
+    expect(detailParent('analise/categorias')).toBe('analise')
+    expect(addActionFor('despesas', 'analise/categorias')).toBeUndefined()
+    // an unknown third part is not a detail page
+    expect(parseHash('#despesas/analise/xpto')).toEqual({ page: 'despesas', sub: 'analise' })
+  })
+
   it('«Comparar períodos» is a detail page of Visão geral › Ano (#198): back to Ano, no year, no main action', () => {
     expect(parseHash('#dashboard/ano/comparar')).toEqual({ page: 'dashboard', sub: 'ano/comparar' })
     expect(routeHash({ page: 'dashboard', sub: 'ano/comparar' })).toBe('#dashboard/ano/comparar')

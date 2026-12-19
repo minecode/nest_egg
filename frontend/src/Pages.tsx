@@ -21,9 +21,10 @@ const AutonomyPage = lazyNamed(load.autonomy, 'AutonomyPage')
 const OverviewGeneral = lazyNamed(load.overview, 'OverviewGeneral')
 const NetWorthDetail = lazyNamed(load.overview, 'NetWorthDetail')
 const OverviewYear = lazyNamed(load.year, 'OverviewYear')
-const ExpenseAnalysis = lazyNamed(load.dashboard, 'ExpenseAnalysis')
 const IncomeSummary = lazyNamed(load.dashboard, 'IncomeSummary')
-const ExpensesMatrix = lazyNamed(load.expenses, 'ExpensesMatrix')
+const ExpensesMonthPage = lazyNamed(load.expenses, 'ExpensesMonthPage')
+const ExpenseCategoriesPage = lazyNamed(load.expenseCategories, 'ExpenseCategoriesPage')
+const AllCategoriesPage = lazyNamed(load.expenseCategories, 'AllCategoriesPage')
 const GoalsPanel = lazyNamed(load.goals, 'GoalsPanel')
 const IncomeHistoryCards = lazyNamed(load.income, 'IncomeHistoryCards')
 const IrsPage = lazyNamed(load.income, 'IrsPage')
@@ -46,7 +47,7 @@ export function PageBody({ ws, meta, year, route, focus, go, notify, onEditSalar
   const on = year != null
   const summary = useQuery({ queryKey: qk.summary(ws, year), queryFn: () => api.summary(ws, year!), enabled: on })
   const income = useQuery({ queryKey: qk.income(ws, year), queryFn: () => api.income(ws, year!), enabled: on && page === 'receitas' && sub === 'vencimentos' })
-  const expenses = useQuery({ queryKey: qk.expenses(ws, year), queryFn: () => api.expenses(ws, year!), enabled: on && page === 'despesas' && sub === 'tabela' })
+  const expenses = useQuery({ queryKey: qk.expenses(ws, year), queryFn: () => api.expenses(ws, year!), enabled: on && page === 'despesas' })
   const wide = page === 'planear' && sub === 'objetivos'
   const timeline = useQuery({ queryKey: qk.timeline(ws), queryFn: () => api.timeline(ws), enabled: wide })
   const goals = useQuery({ queryKey: qk.goals(ws), queryFn: () => api.goals(ws), enabled: wide })
@@ -91,9 +92,15 @@ export function PageBody({ ws, meta, year, route, focus, go, notify, onEditSalar
         )
       break
     case 'despesas':
-      body = sub === 'analise'
-        ? <div className="grid"><QueryState query={summary}>{(s) => <ExpenseAnalysis s={s} />}</QueryState></div>
-        : <QueryState query={expenses}>{(d) => <ExpensesMatrix key={focus ?? ''} d={d} ws={ws} onDone={notify} highlight={focus === 'despesas_sem_nota'} />}</QueryState>
+      body = (
+        <QueryState query={expenses}>
+          {(d) => sub === 'analise/categorias'
+            ? <AllCategoriesPage key={d.year} d={d} ws={ws} />
+            : sub === 'analise'
+              ? <ExpenseCategoriesPage key={d.year} d={d} ws={ws} todayIso={meta.today} go={go} />
+              : <ExpensesMonthPage key={`${focus ?? ''}|${d.year}`} d={d} ws={ws} todayIso={meta.today} onDone={notify} highlight={focus === 'despesas_sem_nota'} />}
+        </QueryState>
+      )
       break
     case 'extrato':
       body = <StatementImport ws={ws} onDone={notify} />

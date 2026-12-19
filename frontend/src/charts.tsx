@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { fmt, MONTH_SHORT, SERIES, type Goal, type IncomeHistory, type Summary, type TimelineRow } from './api'
 import { AXIS, CHART, hatch, type ChartTable, type RechartsModule } from './chartKit'
 import { ChartFrame } from './ChartFrame'
-import { useColor, usePalette } from './colorsContext'
+import { useColor } from './colorsContext'
 import { goalPlan, mix } from './goalPlan'
 import { Segmented } from './ui'
 
@@ -118,35 +118,6 @@ export function IncomeBySourceChart({ s, title }: { s: Summary; title: string })
         </R.ResponsiveContainer>
       )}
     </ChartFrame>
-  )
-}
-
-/** Horizontal bars for expense categories (HTML, ranked). Single series: one colour. The amount and
- *  share are written next to each bar, so the bars are their own table. */
-export function CategoryBars({ s, section, limit = 12 }: {
-  s: Summary; section: 'regular' | 'temporaria'; limit?: number
-}) {
-  const palette = usePalette()
-  const cats = s.expenses_by_category.filter((c) => c.section === section && c.amount > 0)
-  if (!cats.length) return <div className="empty">Sem despesas nesta secção.</div>
-  const max = Math.max(...cats.map((c) => c.amount))
-  const total = cats.reduce((a, c) => a + c.amount, 0)
-  return (
-    <div className="bars">
-      {cats.slice(0, limit).map((c) => (
-        <div className="bar-row" key={c.category} title={`${c.group ?? ''} › ${c.category}: ${fmt.eur(c.amount)} (${fmt.pct(c.amount / total)})`}>
-          <span className="bar-label">
-            {c.category}
-            {section === 'regular' && c.group && <small>{c.group}</small>}
-          </span>
-          <div className="bar-track"><div className="bar-fill" style={{ width: `${(c.amount / max) * 100}%`, background: section === 'temporaria' ? palette.temporary(s.year, c.category) : palette.category(c.category, c.group) }} /></div>
-          <span className="v">{fmt.eur(c.amount)} <small>{fmt.pct(c.amount / total)}</small></span>
-        </div>
-      ))}
-      {cats.length > limit && (
-        <div className="hint">+ {cats.length - limit} categorias ({fmt.eur(cats.slice(limit).reduce((a, c) => a + c.amount, 0))})</div>
-      )}
-    </div>
   )
 }
 

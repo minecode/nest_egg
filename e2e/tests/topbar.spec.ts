@@ -479,8 +479,9 @@ test('dev harness: the folder popover has the people and «Mudar de pasta» (fol
 
 test('#175: the indicator stays in view after scrolling a long page (dev harness)', async ({ page, workspace }) => {
   await page.setViewportSize({ width: 1024, height: 600 })
-  await page.goto(`/?ws=${workspace.id}#despesas`)
-  await expect(page.getByRole('main').getByRole('button', { name: /, jan:/ }).first()).toBeVisible()
+  // a detail page scrolls (the main pages do not: #197, #221)
+  await page.goto(`/?ws=${workspace.id}#despesas/analise/categorias`)
+  await expect(page.getByRole('table', { name: /^Despesas de \d{4} por categoria$/ })).toBeVisible()
   const pill = bar(page).getByRole('button', { name: /: Guardado$/ })
   await expect(pill).toBeInViewport()
   await expect(bar(page)).not.toHaveAttribute('data-scrolled', /.*/)
@@ -497,16 +498,16 @@ test.describe('worker mode (engine in the browser, demo data)', () => {
   test('#175: demo strip above the bar scrolls away; the indicator stays; no «Mudar de pasta» in the demo', async ({ page }) => {
     test.setTimeout(90_000)
     await page.setViewportSize({ width: 1024, height: 500 })
-    await page.goto('/?engine=worker#despesas')
+    await page.goto('/?engine=worker#despesas/analise/categorias')
     await page.getByRole('button', { name: 'Experimentar com dados de exemplo' }).click({ timeout: 60_000 })
-    await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByRole('heading', { level: 1, name: 'Todas as categorias' })).toBeVisible({ timeout: 60_000 })
     const pill = bar(page).getByRole('button', { name: /Dados de exemplo/ })
     await expect(pill).toBeInViewport()
     const strip = page.getByText('Estás a ver dados de exemplo. Nada é guardado.')
     await expect(strip).toBeInViewport()
     const stripBox = (await strip.boundingBox())!
     expect(stripBox.y).toBeLessThan((await bar(page).boundingBox())!.y) // above the bar
-    await expect(page.getByRole('main').getByRole('button', { name: /, jan:/ }).first()).toBeVisible()
+    await expect(page.getByRole('table', { name: /^Despesas de \d{4} por categoria$/ })).toBeVisible()
     await page.mouse.wheel(0, 1500)
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(300)
     await expect(pill).toBeInViewport()

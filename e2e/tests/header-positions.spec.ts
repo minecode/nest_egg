@@ -94,7 +94,11 @@ function routes(page: Page) {
   add('Evolução do património', () => page.getByRole('main').getByRole('link', { name: 'Ver evolução' }).click())
   add('‹ Visão geral', () => page.locator('.page-back').click())
   add('Despesas', () => nav('Despesas').click())
-  for (const s of ['Por categoria', 'Mês a mês']) add(`Despesas › ${s}`, () => sections('Despesas', s).click())
+  add('Despesas › Por categoria', () => sections('Despesas', 'Por categoria').click())
+  // the detail page «Todas as categorias» (#221); «‹ Despesas» goes back to Por categoria
+  add('Todas as categorias', () => page.getByRole('main').getByRole('link', { name: 'Ver todas' }).click())
+  add('‹ Despesas', () => page.locator('.page-back').click())
+  add('Despesas › Mês a mês', () => sections('Despesas', 'Mês a mês').click())
   add('Receitas', () => nav('Receitas').click())
   for (const s of ['Vencimentos', 'Outras receitas', 'IRS', 'Resumo']) add(`Receitas › ${s}`, () => sections('Receitas', s).click())
   add('Contas', () => nav('Contas').click())

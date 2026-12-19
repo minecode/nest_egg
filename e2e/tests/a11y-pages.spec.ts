@@ -9,6 +9,8 @@ import { expect, test } from '../fixtures/test'
 const PAGES: [hash: string, heading: RegExp][] = [
   ['#dashboard', /Visão geral/],
   ['#despesas', /Despesas/],
+  ['#despesas/analise', /Despesas/],
+  ['#despesas/analise/categorias', /Todas as categorias/],
   ['#receitas', /Receitas/],
   ['#contas', /Contas/],
   ['#planear', /Planear/],
@@ -20,7 +22,7 @@ const PAGES: [hash: string, heading: RegExp][] = [
 
 for (const theme of ['light', 'dark'] as const) {
   for (const [hash, heading] of PAGES) {
-    const label = (theme === 'light' ? hash.slice(1) : `${hash.slice(1)}-dark`).replace('/', '-')
+    const label = (theme === 'light' ? hash.slice(1) : `${hash.slice(1)}-dark`).replaceAll('/', '-')
     test(`page ${hash} (${theme}) renders and passes the axe smoke check`, async ({ page, workspace, axeCheck }) => {
       await page.addInitScript((t) => localStorage.setItem('financial-tool:theme', t), theme)
       await page.goto(`/?ws=${workspace.id}${hash}`)

@@ -25,7 +25,7 @@ describe('App shell (smoke)', () => {
     vi.spyOn(api, 'workspaces').mockResolvedValue({ workspaces: [ws] } as Awaited<ReturnType<typeof api.workspaces>>)
     vi.spyOn(api, 'meta').mockResolvedValue(meta)
     vi.spyOn(api, 'expenses').mockResolvedValue(expenses)
-    for (const k of ['summary', 'incomeHistory', 'income', 'categories'] as const) vi.spyOn(api, k).mockReturnValue(pending())
+    for (const k of ['summary', 'incomeHistory', 'income', 'categories', 'analytics', 'timeline'] as const) vi.spyOn(api, k).mockReturnValue(pending())
   })
   afterEach(() => { vi.restoreAllMocks() })
 
@@ -42,12 +42,14 @@ describe('App shell (smoke)', () => {
     expect(await within(year).findByText('2025')).toBeTruthy()
   })
 
-  it('expense matrix cells are buttons that open the cell panel', async () => {
+  it('Despesas (#221): a past year opens on December; «Ano inteiro» cells are buttons that open the cell panel', async () => {
     renderApp()
+    expect(await screen.findByRole('heading', { name: 'Despesas de dezembro' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: 'Ano inteiro' }))
     const cell = await screen.findByRole('button', { name: /^Renda, jan: 100/ })
     expect(screen.getAllByRole('button', { name: /^Renda, / })).toHaveLength(12)
     fireEvent.click(cell)
-    expect(cell.getAttribute('aria-pressed')).toBe('true')
-    expect(await screen.findByText(/Renda · jan 2026/)).toBeTruthy()
+    expect(cell.getAttribute('aria-expanded')).toBe('true')
+    expect(await screen.findByRole('dialog', { name: 'Renda · Janeiro de 2026' })).toBeTruthy()
   })
 })
