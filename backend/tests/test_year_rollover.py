@@ -204,17 +204,90 @@ def test_add_person_marks_only_future_months_as_pending(book, today, january_fla
     assert _recebido(book, 2026, today)[("Carla", 12)] is True
 
 
-@pytest.mark.parametrize("today, last_past, first_next", [
-    (DEC_31_2026, (2026, 12), (2027, 1)),
-    (JAN_01_2027, (2027, 1), (2027, 2)),
-], ids=lambda v: v.isoformat() if isinstance(v, date) else None)
-def test_savings_rule_splits_past_and_next_transfers_at_the_current_month(book, today, last_past, first_next):
-    v, f = workbook_grids(book)
+def _poupanca(path, today):
+    """{(year, month): Sumário «Poupança»} from the recalculated values, and the Poupança formulas by row."""
+    forget(path)
+    v, f = workbook_grids(path)
+    ctx = ops.Context(v, f)
+    c, rows = savings_rule._rows(ctx)
+    return {(d.year, d.month): ctx.cell("Sumário", r, c["poupanca"]) for r, d, _ in rows}, [x for _, _, x in rows]
+
+
+@pytest.mark.parametrize("today, last_kept", [(DEC_31_2026, (2026, 11)), (JAN_01_2027, (2026, 12))],
+                         ids=["31dec", "1jan"])
+@pytest.mark.parametrize("with_accounts", [True, False], ids=["accounts", "no-accounts"])
+def test_savings_rule_conversion_at_the_turn_of_the_year(book, today, last_kept, with_accounts):
+    """#216: the current month counts as future (it is not closed). On 31 Dec 2026 the transfers up to November are
+    kept and December's is dropped; on 1 Jan 2027 December is kept and January's is dropped. Months before the
+    boundary keep their recalculated totals, and no transfer is left from the boundary on, whatever today becomes
+    later: the gate is a fixed date, never TODAY()."""
+    from app import accounts
     with today_is(today):
+        if with_accounts:
+            accounts.enable_accounts(book)
+        v, f = workbook_grids(book)
         info = savings_rule.read(ops.Context(v, f))
-    assert info["present"]
-    assert (info["past_transfers"][-1]["year"], info["past_transfers"][-1]["month"]) == last_past
-    assert (info["next_transfers"][0]["year"], info["next_transfers"][0]["month"]) == first_next
+        assert info["legacy"]
+        assert (info["past_transfers"][-1]["year"], info["past_transfers"][-1]["month"]) == last_kept
+        before, _ = _poupanca(book, today)
+        out = savings_rule.convert(book, account="Poupança" if with_accounts else None)
+        assert out["mode"] == ("accounts" if with_accounts else "formula")
+        assert [(x["year"], x["month"]) for x in out["kept"]][-1] == last_kept
+    after, formulas = _poupanca(book, today)
+    cut = (today.year, today.month)
+    assert {k: x for k, x in after.items() if k < cut} == {k: x for k, x in before.items() if k < cut}
+    assert all("TODAY" not in (x or "").upper() for x in formulas)
+    for later in (today, date(2027, 6, 15), DEC_31_2027):
+        with today_is(later):
+            forget(book)
+            v, f = workbook_grids(book)
+            ctx = ops.Context(v, f)
+            assert not savings_rule.legacy(ctx)
+            assert [x for x in savings_rule.transfers(ctx) if (x["year"], x["month"]) >= cut] == []
+            if not with_accounts:  # the frozen past still adds them, exactly as before
+                kept = savings_rule.transfers(ctx)
+                assert kept and (kept[-1]["year"], kept[-1]["month"]) == last_kept
+
+
+def test_savings_rule_frozen_past_for_the_accounts_later(book):
+    """#216 → #212: after a conversion without the accounts sheet, `frozen_transfers` lists exactly the past
+    transfers the conversion kept, and `drop_frozen` (inside one commit, with them recorded elsewhere) removes them
+    from the formula; nothing else in the Sumário formulas changes."""
+    with today_is(DEC_31_2026):
+        v, f = workbook_grids(book)
+        kept = savings_rule.read(ops.Context(v, f))["past_transfers"]
+        savings_rule.convert(book, account=None)
+        forget(book)
+        v, f = workbook_grids(book)
+        ctx = ops.Context(v, f)
+        assert [(x["year"], x["month"], x["amount"]) for x in savings_rule.frozen_transfers(ctx)] == \
+            [(x["year"], x["month"], x["amount"]) for x in kept]
+        before, _ = _poupanca(book, DEC_31_2026)
+        ops._commit(book, lambda doc, c: {"n": savings_rule.drop_frozen(doc, c)})
+        after, formulas = _poupanca(book, DEC_31_2026)
+        forget(book)
+        v, f = workbook_grids(book)
+        assert savings_rule.frozen_transfers(ops.Context(v, f)) == []
+    assert all("DATE(" not in (x or "") for x in formulas)
+    # without anything recording them, each month's savings drop by the transfers up to it (so callers must record them)
+    first = kept[0]["year"], kept[0]["month"]
+    for ym, value in after.items():
+        if ym >= first:
+            dropped = sum(x["amount"] for x in kept if (x["year"], x["month"]) <= ym)
+            assert round(before[ym] - value, 2) == round(dropped, 2), ym
+
+
+def test_savings_rule_old_workbook_untouched_until_the_conversion(book):
+    """#216: reading an old workbook (the overview, Definições, the projection) writes nothing."""
+    from app import engine
+    before = book.read_bytes()
+    with today_is(DEC_31_2026):
+        v, f = workbook_grids(book)
+        ctx = ops.Context(v, f)
+        assert savings_rule.legacy(ctx) and savings_rule.read(ctx)["past_transfers"]
+        savings_rule.projection_rule(ctx)
+        engine.Workbook(book).timeline()
+    assert book.read_bytes() == before
 
 
 def test_writing_the_last_day_of_the_last_year_still_works(book):

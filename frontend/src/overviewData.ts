@@ -61,6 +61,21 @@ export const availableOf = (year: number, month: number) => `Valor de ${MONTHS_L
 
 export const sinceMonthStart = (delta: number) => `${fmt.eurSigned(delta)} desde o início do mês`
 
+/** How much of this month's Disponível is above the limit the person set in Definições (#216; the old automatic
+ *  savings threshold), or null: no limit, not above it, or a value of an earlier month (only «agora» counts). */
+export function overLimit(disp: AvailableNow | null, limit: number | null | undefined): number | null {
+  if (!disp || !disp.current || limit == null || !(limit > 0)) return null
+  const over = Math.round((disp.value - limit) * 100) / 100
+  return over > 0 ? over : null
+}
+
+/** The alert in «Disponível agora» (owner, 2026-12-19): words and an icon, never the colour alone. `short`: the compact
+ *  density's form (windows up to 759 px high), without the limit's value (it is in Definições), as «… do mês» does
+ *  for the month-end forecast. */
+export const overLimitText = (over: number, limit: number, short = false) => short
+  ? `Tens ${fmt.eur(over)} acima do limite. Podes passar para a poupança.`
+  : `Tens ${fmt.eur(over)} acima do limite de ${fmt.eur(limit)} no Disponível. Podes passar para a poupança.`
+
 // ── Património ──
 
 /** The four totals of the Sumário (Património, cartoes-geral.md §1); `series` is the chart slot (CHART.series). */

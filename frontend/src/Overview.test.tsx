@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, type Analytics, type AnalyticsMonth, type ExpensesDetail, type Goal, type Meta, type Summary, type Timeline, type TimelineRow } from './api'
+import { api, type Analytics, type AnalyticsMonth, type ExpensesDetail, type Goal, type Meta, type SavingsRule, type Summary, type Timeline, type TimelineRow } from './api'
 import { setMotionPref } from './motion'
 import { NetWorthDetail, OverviewGeneral } from './Overview'
 
@@ -59,6 +59,11 @@ function figure(card: HTMLElement, label: string): string {
   return sp(block.querySelector('.ui-money .sr-only')?.textContent ?? '')
 }
 
+/** The Disponível's limit (#216), invented. */
+const rule = (limit: number | null): SavingsRule => ({
+  configurable: true, limit, legacy: false, from: { year: 2026, month: 12 }, past_transfers: [], dropped_count: 0, accounts_enabled: false, savings_accounts: [],
+})
+
 function renderPage(node = <OverviewGeneral ws="w1" meta={meta} go={vi.fn()} />) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(<QueryClientProvider client={qc}>{node}</QueryClientProvider>)
@@ -75,6 +80,7 @@ describe('Visão geral › Geral (#197)', () => {
     vi.spyOn(api, 'expenses').mockResolvedValue(expenses)
     // no accounts sheet: Autonomia splits by the Sumário's totals
     vi.spyOn(api, 'accounts').mockResolvedValue({ enabled: false, types: [], accounts: [], movements: [], buckets: [], balances: {}, main: [], today: '2026-12-15' })
+    vi.spyOn(api, 'savingsRule').mockResolvedValue(rule(null))
   })
   afterEach(() => { vi.restoreAllMocks() })
 
@@ -113,6 +119,33 @@ describe('Visão geral › Geral (#197)', () => {
     expect(within(month).getAllByRole('listitem').length).toBeGreaterThan(0)
     // above the forecast: no «o mês ainda não acabou» on the card (always in the panel)
     expect(within(month).queryByText(/O mês ainda não acabou/)).toBeNull()
+  })
+
+  it('the Disponível above its limit (#216): the alert with an icon takes the change\'s place; at or below it, no alert', async () => {
+    vi.mocked(api.savingsRule).mockResolvedValue(rule(4000))
+    renderPage()
+    const disp = await screen.findByRole('region', { name: 'Disponível agora' })
+    const alert = await within(disp).findByText(sp(`Tens 300,00${NB}€ acima do limite de 4${NB}000,00${NB}€ no Disponível. Podes passar para a poupança.`))
+    expect(alert.closest('.dash-limit')!.querySelector('.ui-icon')).toBeTruthy()
+    expect(within(disp).queryByText(sp(`+100,00${NB}€ desde o início do mês`))).toBeNull()
+  })
+
+  it('the old automatic transfer still on (#216 review): no alert, even above the limit', async () => {
+    vi.mocked(api.savingsRule).mockResolvedValue({ ...rule(4000), legacy: true })
+    renderPage()
+    const disp = await screen.findByRole('region', { name: 'Disponível agora' })
+    expect(await within(disp).findByText(sp(`+100,00${NB}€ desde o início do mês`))).toBeTruthy()
+    await waitFor(() => expect(api.savingsRule).toHaveBeenCalled())
+    expect(within(disp).queryByText(/acima do limite/)).toBeNull()
+  })
+
+  it('the Disponível at its limit (#216): no alert, the change since the start of the month', async () => {
+    vi.mocked(api.savingsRule).mockResolvedValue(rule(4300))
+    renderPage()
+    const disp = await screen.findByRole('region', { name: 'Disponível agora' })
+    expect(await within(disp).findByText(sp(`+100,00${NB}€ desde o início do mês`))).toBeTruthy()
+    await waitFor(() => expect(api.savingsRule).toHaveBeenCalled())
+    expect(within(disp).queryByText(/acima do limite/)).toBeNull()
   })
 
   it('bottom row: income per source with its state, every goal (late first), autonomy', async () => {

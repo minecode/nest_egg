@@ -22,7 +22,7 @@ export const ALONE_NOTE = 'Cada origem conta sozinha, como se fosse o único din
 export const SELL_NOTE = 'Conta com a venda dos investimentos pelo valor de hoje.'
 export const NO_ACCOUNTS_NOTE = 'Para ver cada conta à parte, ativa as contas em Contas.'
 /** Under the sources when a bucket has money in no account («Outras poupanças», #209). */
-export const OTHER_NOTE = '«Outras poupanças» e «Outros investimentos» são dinheiro que não está em nenhuma conta, como a poupança automática.'
+export const OTHER_NOTE = '«Outras poupanças» e «Outros investimentos» são dinheiro que não está em nenhuma conta, como a antiga passagem automática para a poupança.'
 export const HISTORY_NOTE = 'Com o dinheiro de cada mês, ao ritmo de hoje.'
 
 function Wait({ error, retry }: { error: unknown; retry: () => void }) {

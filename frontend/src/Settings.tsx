@@ -5,7 +5,7 @@ import { api } from './api'
 import { qk } from './queryKeys'
 import { ColorPick } from './colors'
 import { usePalette } from './colorsContext'
-import { ColorsSettings, SavingsRuleSettings } from './SettingsMore'
+import { ColorsSettings, AvailableLimitSettings } from './SettingsMore'
 import { ProjectionSettings } from './Projection'
 import { PeopleSettings } from './SettingsMore'
 import { IrsTablesSettings } from './IrsTables'
@@ -46,7 +46,7 @@ export function SettingsPage({ ws, years, defaultYear, onDone, section = 'catego
   })
   const busy = rename.isPending || add.isPending
 
-  if (section === 'contas') return <div className="grid"><AccountsSettings ws={ws} onDone={onDone} /><SavingsRuleSettings ws={ws} onDone={onDone} /></div>
+  if (section === 'contas') return <div className="grid"><AccountsSettings ws={ws} onDone={onDone} /><AvailableLimitSettings ws={ws} onDone={onDone} /></div>
   if (section === 'pessoas') return <div className="grid"><PeopleSettings ws={ws} onDone={onDone} /></div>
   if (section === 'vencimento') return <div className="grid"><SalaryModeSettings ws={ws} onDone={onDone} /></div>
   if (section === 'irs') return <div className="grid"><IrsTablesSettings ws={ws} onDone={onDone} /></div>
