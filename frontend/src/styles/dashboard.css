@@ -313,6 +313,49 @@
     .dash-geral__auto { grid-column: 10 / span 3; grid-row: 4 / span 3; }
   }
 
+  /* ── Visão geral › Ano (#198; §3.4): the 3 numbers 4×2 each / O que mudou 4×4 · the chart 8×4 ── */
+  @media (min-width: 1024px) and (min-height: 600px) {
+    .dash-ano__income { grid-column: 1 / span 4; grid-row: 1 / span 2; }
+    .dash-ano__expenses { grid-column: 5 / span 4; grid-row: 1 / span 2; }
+    .dash-ano__balance { grid-column: 9 / span 4; grid-row: 1 / span 2; }
+    .dash-ano__changes { grid-column: 1 / span 4; grid-row: 3 / span 4; }
+    .dash-ano__chart { grid-column: 5 / span 8; grid-row: 3 / span 4; }
+  }
+  /* the 2-row cards: number, comparison, foot; the lines never shrink, the gaps do */
+  :is(.dash-ano__income, .dash-ano__expenses, .dash-ano__balance) .dash-card__body { gap: var(--space-1); }
+  :is(.dash-ano__income, .dash-ano__expenses, .dash-ano__balance) .dash-card__body > * { flex: none; }
+  :is(.dash-ano__income, .dash-ano__expenses, .dash-ano__balance) .dash-foot { margin-block-start: auto; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dash-line { display: flex; align-items: center; gap: var(--space-1); min-inline-size: 0; font-size: var(--text-sm-size); }
+  .dash-ano__nocmp .ui-icon { flex: none; }
+  /* «O que mudou»: one sentence per line with its icon (never colour alone), the months compared at the bottom */
+  .dash-ano__sentences { flex: 1; min-block-size: 0; overflow: hidden; display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: 0; list-style: none; font-size: var(--text-sm-size); line-height: 1.45; }
+  .dash-ano__sentences li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--space-2); }
+  .dash-ano__sentences .ui-icon { margin-block-start: 2px; color: var(--color-text-muted); }
+  .dash-ano__sentences b { font-variant-numeric: tabular-nums; }
+  .dash-ano__cat[aria-expanded='true'] { text-decoration-thickness: 2px; }
+  .dash-ano__diff { color: var(--color-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dash-ano__changes .dash-foot { flex: none; }
+  /* the chart fills the card; the legend above, the month buttons under the plot (aligned with its bars: the left
+     padding is the y axis's width, Y_AXIS in Year.tsx, and the right one the plot's margin, PLOT_RIGHT) */
+  .dash-ano__view { flex: none; }
+  .dash-ano__plot { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+  .dash-ano__frame { flex: 1; min-block-size: 0; display: flex; flex-direction: column; }
+  .dash-ano__frame .chart-frame__table { flex: 1; min-block-size: 0; margin: 0; display: flex; flex-direction: column; }
+  .dash-ano__frame .chart-frame__table[hidden] { display: none; }
+  .dash-ano__frame .chart-frame__scroll { flex: 1; min-block-size: 0; max-block-size: none; }
+  .dash-ano__months {
+    flex: none; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); margin: 0;
+    padding: 0 var(--space-2) 0 var(--space-10); list-style: none;
+  }
+  .dash-ano__month {
+    inline-size: 100%; min-block-size: var(--space-6); padding: 0; border: 0; border-radius: var(--radius-cell); background: none; box-shadow: none;
+    color: var(--color-text-muted); font: inherit; font-size: var(--text-xs-size); font-weight: 700; cursor: pointer;
+  }
+  .dash-ano__month:hover:not(:disabled) { background: var(--color-row-hover); color: var(--color-text); }
+  .dash-ano__month[aria-expanded='true'] { box-shadow: inset 0 0 0 2px var(--color-primary); color: var(--color-text); }
+  .dash-ano__month:disabled { cursor: default; opacity: .5; }
+  .dash-ano__month:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
+
   /* ── Planear › Autonomia (#181; painel.md §4.7; #182, fundo-emergencia.md §1): on the left the total, the emergency
      fund and the 12 months, 6×2 each; on the right each source, 6×6 ── */
   @media (min-width: 1024px) and (min-height: 600px) {

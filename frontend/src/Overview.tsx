@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { api, fmt, MONTH_SHORT, type Goal, type Meta, type Timeline } from './api'
 import { NetWorthChart, YearsChart, type YearPoint } from './charts'
-import { DashCard, DashGrid, Donut, Meter, NoForecast, PagedList } from './DashGrid'
+import { CardWait, DashCard, DashGrid, Donut, Meter, MoreLink, NoForecast, PagedList, PanelButton } from './DashGrid'
 import { goalPlan } from './goalPlan'
 import { dayMonth, splitByDate } from './itemDates'
 import { GOAL_STATE_BADGE, goalDateLabel, verdict } from './goalText'
@@ -16,35 +16,15 @@ import {
   receivedOf, sinceMonthStart, type CategoryPace, type GoalRow, type MonthPace, type NetWorth, type PaceState,
 } from './overviewData'
 import { ProjectionPicker } from './Projection'
-import { Button } from './primitives/Button'
 import { Card, CardHeader } from './primitives/Card'
-import { Badge, Skeleton } from './primitives/Feedback'
+import { Badge } from './primitives/Feedback'
 import { Icon, type IconName } from './primitives/Icon'
 import { MoneyDisplay } from './primitives/MoneyDisplay'
 import { SidePanel } from './primitives/SidePanel'
 import { qk } from './queryKeys'
 import { NEW_GOAL_HASH, type Go } from './routing'
-import { NavLink } from './TopBar'
 
 type Panel = { kind: 'disp' } | { kind: 'month' } | { kind: 'cat'; key: string } | { kind: 'goal'; row: number }
-
-/** «Ver …» that opens a side panel: a button with a name and the panel icon (painel.md §5.1). */
-function PanelButton({ label, onClick, expanded }: { label: string; onClick: () => void; expanded: boolean }) {
-  return (
-    <button type="button" className="dash-more" aria-expanded={expanded} onClick={onClick}>
-      {label}<Icon name="panel" size={16} />
-    </button>
-  )
-}
-
-/** «Ver …» that goes to another page or a detail page: a real link with the arrow. */
-function MoreLink({ go, page, sub, children }: { go: Go; page: Parameters<Go>[0]; sub?: string; children: ReactNode }) {
-  return (
-    <NavLink page={page} sub={sub} current={false} go={go} className="dash-more" focusHeading>
-      {children}<Icon name="chevronRight" size={16} />
-    </NavLink>
-  )
-}
 
 /** A delta in words with its sign and an arrow (never colour alone). */
 function Delta({ value, text }: { value: number; text: string }) {
@@ -53,18 +33,6 @@ function Delta({ value, text }: { value: number; text: string }) {
     <Badge tone={r > 0 ? 'positive' : r < 0 ? 'negative' : 'neutral'} icon={r > 0 ? 'arrowUp' : r < 0 ? 'arrowDown' : 'equal'}>
       {text}
     </Badge>
-  )
-}
-
-/** A card whose data is on its way or failed: the skeleton, or a short message with «Tentar novamente»
- *  (never the error's text: it may carry values). */
-function CardWait({ error, retry }: { error: unknown; retry: () => void }) {
-  if (!error) return <div className="dash-wait" aria-busy="true"><Skeleton lines={2} /></div>
-  return (
-    <div className="dash-wait" role="alert">
-      <p>Não foi possível carregar estes dados.</p>
-      <Button size="sm" onClick={retry}>Tentar novamente</Button>
-    </div>
   )
 }
 

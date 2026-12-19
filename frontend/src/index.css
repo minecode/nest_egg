@@ -65,9 +65,6 @@ button:disabled { opacity: 0.5; cursor: default; }
 .up { color: var(--good); font-weight: 600; }
 .down { color: var(--critical); font-weight: 600; }
 
-.events { display: flex; gap: 8px; flex-wrap: wrap; }
-.event-chip { font-size: 12.5px; padding: 4px 10px; border-radius: 99px; background: var(--surface-1); border: 1px solid var(--border); }
-.event-chip small { color: var(--text-secondary); margin-left: 4px; }
 
 .person-title { display: inline-flex; align-items: center; gap: 8px; }
 .person-title .swatch { width: 12px; height: 12px; }

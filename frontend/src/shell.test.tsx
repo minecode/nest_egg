@@ -243,7 +243,7 @@ describe('top bar (#173)', () => {
     expect(within(sections).getByRole('link', { name: 'Autonomia' })).toBeTruthy()
     expect(within(sections).queryByRole('link', { name: 'Autonomia, em preparação' })).toBeNull()
     expect(await screen.findByRole('heading', { level: 2, name: 'Simular uma despesa' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Ver a Análise' }).getAttribute('href')).toBe('#dashboard/analise')
+    expect(screen.getByRole('link', { name: 'Ver a projeção atual' }).getAttribute('href')).toBe('#dashboard/patrimonio')
     expect(screen.queryByLabelText('Ano')).toBeNull()
   })
 

@@ -16,7 +16,7 @@ import { PageBody } from './Pages'
 import { ymOf } from './period'
 import { Skeleton } from './primitives/Feedback'
 import { qk } from './queryKeys'
-import { addActionFor, BACK_LABEL, BACK_NAME, detailTitle, isYearly, subsFor, TITLES, useRoute, type Route } from './routing'
+import { addActionFor, BACK_LABEL, BACK_NAME, detailParent, detailTitle, isYearly, subsFor, TITLES, useRoute, type Route } from './routing'
 import { useFolder } from './storage/folderContext'
 import { StorageNotices } from './storage/StorageNotices'
 import { useTheme } from './themePref'
@@ -142,7 +142,7 @@ export default function App() {
               <span aria-hidden="true">‹ </span>{BACK_LABEL[backTo?.page ?? 'dashboard']}
             </NavLink>
           ) : detail && (
-            <NavLink page={page} current={false} go={go} className="page-back" focusHeading aria-label={BACK_NAME[page]}>
+            <NavLink page={page} sub={detailParent(sub)} current={false} go={go} className="page-back" focusHeading aria-label={BACK_NAME[page]}>
               <span aria-hidden="true">‹ </span>{BACK_LABEL[page]}
             </NavLink>
           )}

@@ -1,7 +1,10 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { NO_FORECAST } from './autonomy'
-import { IconButton } from './primitives/Button'
+import { Button, IconButton } from './primitives/Button'
+import { Skeleton } from './primitives/Feedback'
 import { Icon } from './primitives/Icon'
+import type { Go } from './routing'
+import { NavLink } from './TopBar'
 
 /**
  * The no-scroll dashboard (painel.md §3, D5; #197): a fixed grid of 12 columns × 6 rows that takes the
@@ -160,6 +163,37 @@ export function NoForecast({ why }: { why: string }) {
     <div className="dash-noforecast">
       <p className="dash-state dash-state--none"><Icon name="info" size={18} />{NO_FORECAST}</p>
       <p className="dash-empty">{why}</p>
+    </div>
+  )
+}
+
+/** «Ver …» that opens a side panel: a button with a name and the panel icon (painel.md §5.1). */
+export function PanelButton({ label, onClick, expanded }: { label: string; onClick: () => void; expanded: boolean }) {
+  return (
+    <button type="button" className="dash-more" aria-expanded={expanded} onClick={onClick}>
+      {label}<Icon name="panel" size={16} />
+    </button>
+  )
+}
+
+/** «Ver …» that goes to another page or a detail page: a real link with the arrow. */
+export function MoreLink({ go, page, sub, children }: { go: Go; page: Parameters<Go>[0]; sub?: string; children: ReactNode }) {
+  return (
+    <NavLink page={page} sub={sub} current={false} go={go} className="dash-more" focusHeading>
+      {children}<Icon name="chevronRight" size={16} />
+    </NavLink>
+  )
+}
+
+
+/** A card whose data is on its way or failed: the skeleton, or a short message with «Tentar novamente»
+ *  (never the error's text: it may carry values). */
+export function CardWait({ error, retry }: { error: unknown; retry: () => void }) {
+  if (!error) return <div className="dash-wait" aria-busy="true"><Skeleton lines={2} /></div>
+  return (
+    <div className="dash-wait" role="alert">
+      <p>Não foi possível carregar estes dados.</p>
+      <Button size="sm" onClick={retry}>Tentar novamente</Button>
     </div>
   )
 }

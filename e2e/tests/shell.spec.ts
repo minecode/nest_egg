@@ -162,12 +162,12 @@ test('built app: boot JS under budget, Recharts only with a chart', async ({ pag
   expect(total).toBeLessThan(BUDGET)
   expect([...served.keys()].filter((p) => /\/recharts-/.test(p))).toEqual([])
 
-  // Visão geral › Geral draws its rings in plain SVG (#201): no Recharts there; Análise has Recharts charts, and
+  // Visão geral › Geral draws its rings in plain SVG (#201): no Recharts there; Ano has Recharts charts (#198), and
   // Recharts comes with them, in its own chunk, after the boot
   await page.getByRole('navigation', { name: 'Páginas' }).getByRole('link', { name: 'Visão geral' }).click()
   await expect(page.getByRole('region', { name: 'Património' }).locator('.dash-donut')).toBeVisible()
   expect([...served.keys()].filter((p) => /\/recharts-/.test(p))).toEqual([])
-  await page.getByRole('link', { name: 'Análise' }).click()
+  await page.getByRole('navigation', { name: 'Secções de Visão geral' }).getByRole('link', { name: 'Ano' }).click()
   await expect(page.locator('main .recharts-surface').first()).toBeVisible()
   expect([...served.keys()].some((p) => /recharts-/.test(p))).toBe(true)
   for (const f of boot) expect(/recharts-/.test(f), f).toBe(false)

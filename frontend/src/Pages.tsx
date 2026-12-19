@@ -20,7 +20,7 @@ const AnalysisPage = lazyNamed(load.analysis, 'AnalysisPage')
 const AutonomyPage = lazyNamed(load.autonomy, 'AutonomyPage')
 const OverviewGeneral = lazyNamed(load.overview, 'OverviewGeneral')
 const NetWorthDetail = lazyNamed(load.overview, 'NetWorthDetail')
-const DashboardYear = lazyNamed(load.dashboard, 'DashboardYear')
+const OverviewYear = lazyNamed(load.year, 'OverviewYear')
 const ExpenseAnalysis = lazyNamed(load.dashboard, 'ExpenseAnalysis')
 const IncomeSummary = lazyNamed(load.dashboard, 'IncomeSummary')
 const ExpensesMatrix = lazyNamed(load.expenses, 'ExpensesMatrix')
@@ -56,10 +56,10 @@ export function PageBody({ ws, meta, year, route, focus, go, notify, onEditSalar
   let body: ReactNode = null
   switch (page) {
     case 'dashboard':
-      body = sub === 'analise'
+      body = sub === 'ano/comparar'
         ? <div className="grid"><AnalysisPage ws={ws} year={currentYear} /></div>
         : sub === 'ano'
-          ? <QueryState query={summary}>{(s) => <DashboardYear s={s} />}</QueryState>
+          ? year != null && <OverviewYear ws={ws} year={year} todayIso={meta.today} go={go} />
           : sub === 'patrimonio'
             ? <NetWorthDetail ws={ws} go={go} />
             : <OverviewGeneral ws={ws} meta={meta} go={go} />
@@ -143,7 +143,8 @@ const NOT_YET: Record<string, { title: string; text: string; link: [string, Page
   simular: {
     title: 'Simular uma despesa',
     text: 'Aqui vais poder experimentar uma despesa, de uma vez ou todos os meses, e ver o efeito no património, na previsão e nos objetivos antes de decidir. Nada do que simulares fica guardado.',
-    link: ['Ver a Análise', 'dashboard', 'analise'],
+    // IA-4 (painel.md): the projection lives in «Evolução do património»
+    link: ['Ver a projeção atual', 'dashboard', 'patrimonio'],
   },
 }
 

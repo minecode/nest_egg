@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { fmt, MONTH_SHORT, SERIES, type Summary } from './api'
+import { fmt, SERIES, type Summary } from './api'
 import { useColor, usePalette } from './colorsContext'
-import { CategoryBars, CumulativeChart, Donut, IncomeBySourceChart, IncomeVsExpensesChart, type Slice } from './charts'
+import { CategoryBars, Donut, IncomeBySourceChart, type Slice } from './charts'
 
 export function Kpi({ label, value, foot, tone, accent = false }: { label: string; value: string; foot?: ReactNode; tone?: 'good' | 'bad'; accent?: boolean }) {
   return (
@@ -29,55 +29,19 @@ export function Section({ title, hint, children, action }: { title: string; hint
   )
 }
 
-/** Visão geral › Ano: the chosen year month by month. */
-export function DashboardYear({ s }: { s: Summary }) {
-  const tot = s.totals
-  const pastMonths = s.months.filter((m) => !m.is_future).length
-  const events = s.months.filter((m) => m.event)
-  const withExp = s.months.filter((m) => m.expenses).length || 1
-  return (
-    <div className="grid">
-      <div className="span-12 kpis">
-        <Kpi accent label={incomeLabel(s)} value={fmt.eur(tot.income)} foot={incomeFoot(s, pastMonths)} />
-        <Kpi label={`Despesas ${s.year}`} value={s.has_expenses ? fmt.eur(tot.expenses) : '—'}
-          foot={s.has_expenses ? `Regulares ${fmt.eurShort(tot.expenses_regular)} · extraordinárias ${fmt.eurShort(tot.expenses_temporary)}` : 'Separador de despesas não encontrado'} />
-        <Kpi label={tot.income_forecast ? `Poupança prevista ${s.year}` : `Poupado em ${s.year}`} value={s.has_expenses ? fmt.eur(tot.balance) : '—'} tone={s.has_expenses ? (tot.balance >= 0 ? 'good' : 'bad') : undefined}
-          foot={s.has_expenses ? `Taxa de poupança ${fmt.pct(tot.savings_rate)}` : 'Requer despesas'} />
-        <Kpi label="Despesa média / mês" value={s.has_expenses ? fmt.eur(tot.expenses / withExp) : '—'}
-          foot={s.has_expenses ? `Regular: ${fmt.eurShort(tot.expenses_regular / withExp)} · ${withExp} mês(es) com despesas` : undefined} />
-      </div>
-      {events.length > 0 && (
-        <div className="span-12 events">
-          {events.map((m) => <span key={m.month} className="event-chip">★ {m.event} <small>{MONTH_SHORT[m.month - 1]}</small></span>)}
-        </div>
-      )}
-      <section className="card span-7">
-        <h3>Receitas e despesas</h3>
-        <p className="hint">Até ao mês atual conta a receita marcada como recebida; nos meses futuros, a prevista. Despesas extraordinárias empilhadas sobre as regulares.</p>
-        {s.has_expenses ? <IncomeVsExpensesChart s={s} title="Receitas e despesas" /> : <NoExpenses />}
-      </section>
-      <section className="card span-5">
-        <h3>Saldo acumulado</h3>
-        <p className="hint">Receitas menos despesas, acumulado ao longo do ano.</p>
-        {s.has_expenses ? <CumulativeChart s={s} title="Saldo acumulado" /> : <NoExpenses />}
-      </section>
-    </div>
-  )
-}
-
 /** Receita do ano: recebida até ao mês atual; nos meses futuros conta o que se espera receber. */
 function incomeLabel(s: Summary) {
   const t = s.totals
   return t.income_forecast && t.income_forecast >= t.income - 0.005 ? `Receita prevista ${s.year}`
     : t.income_forecast ? `Receita ${s.year}` : `Receita recebida ${s.year}`
 }
-function incomeFoot(s: Summary, pastMonths?: number) {
+function incomeFoot(s: Summary) {
   const t = s.totals
   const parts = []
   if (t.income_forecast && t.income_forecast < t.income - 0.005) parts.push(`Recebida ${fmt.eurShort(t.income - t.income_forecast)} · prevista ${fmt.eurShort(t.income_forecast)}`)
   else if (t.income_forecast) parts.push('O que esperas receber (meses futuros)')
   if (t.pending) parts.push(`por receber ${fmt.eurShort(t.pending)}`)
-  return parts.length ? parts.join(' · ') : pastMonths != null ? `${pastMonths} meses decorridos` : undefined
+  return parts.length ? parts.join(' · ') : undefined
 }
 
 export function NoExpenses() {

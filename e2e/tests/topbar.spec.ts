@@ -412,7 +412,7 @@ test('Simular: reachable, «em preparação», an empty state without figures, y
   const sections = page.getByRole('navigation', { name: 'Secções de Planear' })
   await sections.getByRole('link', { name: 'Simular, em preparação' }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'Simular uma despesa' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Ver a Análise' })).toHaveAttribute('href', '#dashboard/analise')
+  await expect(page.getByRole('link', { name: 'Ver a projeção atual' })).toHaveAttribute('href', '#dashboard/patrimonio')
   await expect(page.getByRole('group', { name: 'Ano' })).toHaveCount(0)
   await expect(page.getByRole('main').getByRole('button', { name: /^Adicionar/ })).toHaveCount(0)
   await expect(sections.getByRole('link', { name: 'Autonomia, em preparação' })).toHaveCount(0)
