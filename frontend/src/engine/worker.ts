@@ -112,7 +112,7 @@ def _pdm_validate(path):
         validate_template(Path(path))
         return None
     except WorkspaceError as exc:
-        return str(exc)
+        return {"code": exc.code, "detail": str(exc)}
 `
 
 const engineReady: Promise<Pyodide> = load().catch((e: unknown) => {
@@ -151,10 +151,17 @@ const pyCall = (py: Pyodide, fn: string, ...args: unknown[]) => {
   }
 }
 
+/** A workbook of another format (ADR-0007): the engine's own code and text, never converted. */
+const FORMAT_CODES = ['file_old_format', 'file_newer_format'] as const
+const formatCode = (code: unknown): (typeof FORMAT_CODES)[number] | null =>
+  FORMAT_CODES.find((c) => c === code) ?? null
+
 function bootEngine(py: Pyodide, name: string): Omit<WorkerResponseMessage, 'id'> {
   const r = pyCall(py, '_pdm_boot', ENGINE_DIR, name) as { ws_id?: string; name?: string; code?: string; detail?: string }
   if (!r?.ws_id) {
     served = null
+    const format = formatCode(r?.code)
+    if (format) return fail(400, format, r?.detail ?? '')
     return r?.code === 'folder_empty'
       ? fail(409, 'folder_empty', r.detail ?? '', { other_files: false })
       : fail(400, 'file_invalid', 'Este ficheiro não é um ficheiro de dados do Pé-de-meia nem do Excel.')
@@ -189,8 +196,10 @@ async function boot(py: Pyodide, source: BootSource): Promise<Omit<WorkerRespons
   if (source.seed) {
     if (contents.hasData) return fail(409, 'conflict', 'Esta pasta já tem um ficheiro de dados.')
     writeMem(py, '/tmp/seed.xlsx', source.seed.bytes)
-    const problem = pyCall(py, '_pdm_validate', '/tmp/seed.xlsx') as unknown as string | null
+    const problem = pyCall(py, '_pdm_validate', '/tmp/seed.xlsx') as { code?: string; detail?: string } | null
     py.FS.unlink('/tmp/seed.xlsx')
+    const format = formatCode(problem?.code)
+    if (format) return fail(400, format, problem?.detail ?? '')
     if (problem) return fail(400, 'file_invalid', 'Este ficheiro não é um ficheiro de dados do Pé-de-meia nem do Excel.', { reason: 'not_template' })
     writeMem(py, `${ENGINE_DIR}/${DATA_FILE}`, source.seed.bytes)
     try {

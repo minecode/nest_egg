@@ -129,8 +129,16 @@ function EntryScreen({ state, store, engine }: { state: FolderState; store: Fold
     case 'unreadable':
       body = (
         <>
-          <h1 ref={heading} tabIndex={-1}>Não conseguimos ler o ficheiro de dados desta pasta</h1>
-          <p>O ficheiro pode estar danificado ou ter sido criado por outro programa. Não alterámos nada.</p>
+          {state.format === 'old' ? <>
+            <h1 ref={heading} tabIndex={-1}>O ficheiro de dados desta pasta está num formato antigo</h1>
+            <p>O Pé-de-meia já não abre este formato. Converte o ficheiro para o formato atual e volta a escolher a pasta. Não alterámos nada.</p>
+          </> : state.format === 'newer' ? <>
+            <h1 ref={heading} tabIndex={-1}>Este ficheiro precisa de uma versão mais recente da app</h1>
+            <p>Recarrega a página para atualizar a app. Não alterámos nada.</p>
+          </> : <>
+            <h1 ref={heading} tabIndex={-1}>Não conseguimos ler o ficheiro de dados desta pasta</h1>
+            <p>O ficheiro pode estar danificado ou ter sido criado por outro programa. Não alterámos nada.</p>
+          </>}
           <div className="entry-actions">
             <button type="button" className="primary" onClick={() => void store.choose()}>Escolher outra pasta</button>
           </div>

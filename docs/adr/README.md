@@ -10,5 +10,6 @@ Registo versionado das decisões que limitam o desenho do Pé-de-meia. O plano c
 | [0004](0004-gratis-primeiro.md) | Lançar primeiro grátis e sem contas; monetizar no fim | Decidido 2026-12-15 |
 | [0005](0005-porta-de-armazenamento.md) | Porta de armazenamento: o motor usa caminhos; o adaptador sincroniza com a pasta | Decidido 2026-12-15 |
 | [0006](0006-datas-nos-itens-e-fundo-de-emergencia.md) | Datas na nota «dd/mm» dos itens; fundo de emergência em `_app`; vista de crise no frontend | Aceite 2026-12-18 |
+| [0007](0007-um-formato-de-livro.md) | Um só formato de livro (versão em `_app`); os livros antigos passam pelo script de migração; a app nunca converte | Aceite 2026-12-19 |
 
 Nova decisão: copia o formato de uma existente (Contexto · Decisão · Consequências), numera a seguir e acrescenta-a a esta tabela. Uma decisão substituída não se apaga: marca-se «Substituída por NNNN».

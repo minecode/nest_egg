@@ -27,8 +27,8 @@ export type FolderState =
   | { status: 'opening'; name: string }
   /** the folder has no data.xlsx (§3a empty, §3c other files) */
   | { status: 'empty'; name: string; otherFiles: boolean; error?: string }
-  /** data.xlsx is not a workbook we can read (§3d) */
-  | { status: 'unreadable'; name: string }
+  /** data.xlsx is not a workbook we can read (§3d); `format`: it is one, of another format (ADR-0007) */
+  | { status: 'unreadable'; name: string; format?: 'old' | 'newer' }
   | { status: 'ready'; name: string; ws: string; save: SaveState; backups: number }
   | { status: 'lost'; name: string; ws: string }
   | { status: 'locked-elsewhere'; name: string; ws: string }
@@ -161,6 +161,9 @@ export class FolderStore {
     } catch (e) {
       const code = isEngineError(e) ? e.code : 'unknown'
       if (code === 'permission_lost') return this.set({ status: 'needs-permission', name: saved.name })
+      if (code === 'file_old_format' || code === 'file_newer_format') {
+        return this.set({ status: 'unreadable', name: saved.name, format: code === 'file_old_format' ? 'old' : 'newer' })
+      }
       this.set({ status: 'unreadable', name: saved.name })
     }
   }

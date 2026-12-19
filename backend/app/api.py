@@ -65,6 +65,8 @@ def repo(ws_id: str) -> LegacyRepository:
     try:
         path = store().file(ws_id)
     except WorkspaceError as exc:
+        if exc.code != "not_found":  # e.g. a workbook in an old format (ADR-0007): its own code
+            raise
         raise ApiError(404, str(exc))
     return LegacyRepository(XlsxSource(path))
 
@@ -118,7 +120,7 @@ def download_workspace_file(ws_id: str):
     return FileResult(
         filename=f"{ws['name']}.xlsx",
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        path=store().file(ws_id),
+        path=store().file(ws_id, checked=False),  # the user's own file, whatever its format
     )
 
 
@@ -218,13 +220,14 @@ def refresh(ws_id: str):
 # ------------------------------------------------------------------ writing
 
 def wb(ws_id: str) -> Workbook:
-    """The engine for a workspace's file. Settings still in workspaces.json (before P0-5) are
-    handed over so the first use copies them into the workbook."""
+    """The engine for a workspace's file (refused unless it is the current format, ADR-0007)."""
     try:
         path = store().file(ws_id)
     except WorkspaceError as exc:
+        if exc.code != "not_found":  # e.g. a workbook in an old format (ADR-0007): its own code
+            raise
         raise ApiError(404, str(exc))
-    return Workbook(path, legacy_settings=store().get(ws_id).get("settings"))
+    return Workbook(path)
 
 
 def _done(ws_id: str, result: dict) -> dict:
@@ -646,15 +649,10 @@ def accounts(ws_id: str):
     sheet = r.summary_sheet()
     rows = timeline(sheet, r.today)["rows"] if sheet else []
     months = [(x["year"], x["month"]) for x in rows]
-    data["balances"] = acc.balances(data, months) if data["enabled"] else {}
+    data["balances"] = acc.balances(data, months)
     data["main"] = [{"year": x["year"], "month": x["month"], "saldo": x["available"], "is_future": x["is_future"]} for x in rows]
     data["today"] = r.today.isoformat()
     return data
-
-
-@router.post("/api/w/{ws_id}/accounts/enable")
-def enable_accounts(ws_id: str):
-    return _done(ws_id, acc.enable_accounts(store().file(ws_id)))
 
 
 class TypeIn(BaseModel):
@@ -771,34 +769,20 @@ def delete_liquidation(ws_id: str, row: int):
 
 @router.get("/api/w/{ws_id}/savings-rule")
 def savings_rule(ws_id: str):
-    """The Disponível's limit (the overview's alert) and, for an old workbook that still moves money to savings on
-    its own, what the one-time conversion keeps (savings_rule.read)."""
+    """The Disponível's limit (the overview's alert; savings_rule.read)."""
     from .workbook_cache import workbook_grids
 
     values, formulas = workbook_grids(store().file(ws_id))
-    out = srule.read(ops.Context(values, formulas))
-    data = acc.read_accounts(values)
-    out["accounts_enabled"] = data["enabled"]
-    out["savings_accounts"] = [a["name"] for a in data["accounts"] if a["bucket"] == "Poupança"]
-    return out
+    return srule.read(ops.Context(values, formulas))
 
 
 class AvailableLimitIn(BaseModel):
     limit: float | None = Field(default=None, gt=0)
 
 
-class SavingsRuleConvertIn(BaseModel):
-    account: str | None = Field(default=None, max_length=200)
-
-
 @router.put("/api/w/{ws_id}/savings-rule")
 def update_savings_rule(ws_id: str, body: AvailableLimitIn):
     return _done(ws_id, srule.set_limit(store().file(ws_id), value=body.limit))
-
-
-@router.post("/api/w/{ws_id}/savings-rule/convert")
-def savings_rule_convert(ws_id: str, body: SavingsRuleConvertIn):
-    return _done(ws_id, srule.convert(store().file(ws_id), account=body.account))
 
 
 # ------------------------------------------------------------------ monthly reconciliation

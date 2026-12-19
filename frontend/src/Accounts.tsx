@@ -22,34 +22,12 @@ function parse(text: string): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-/** Activate accounts: explains what changes in the file, then migrates. */
-export function EnableAccounts({ ws, onDone }: { ws: string; onDone: (msg: string) => void }) {
-  const qc = useQueryClient()
-  const m = useMutation({
-    mutationFn: () => api.enableAccounts(ws),
-    onSuccess: async (r) => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); onDone(`Contas ativadas · ${r.recalculated} fórmulas recalculadas`) },
-  })
-  return (
-    <div className="notice" style={{ display: 'flex', gap: 16, alignItems: 'center', justifyContent: 'space-between' }}>
-      <span>
-        Hoje tudo o que está fora da conta principal entra no Sumário como “Investimento” e “Poupança”. Ativar as contas cria os separadores
-        “Tipos de conta”, “Contas” e “Movimentos contas”, passa os reforços/juros já escritos para movimentos (investimento → Trade Republic,
-        poupança → conta “Poupança”) e põe o Sumário a somá-los. Os valores do Sumário não mudam. Dá para desfazer.
-      </span>
-      <button className="primary" onClick={() => m.mutate()} disabled={m.isPending}>{m.isPending ? 'A migrar…' : 'Ativar contas'}</button>
-      <ErrorText error={m.error} />
-    </div>
-  )
-}
-
 type Edit = { reforco?: string; rendimento?: string }
 
 export function AccountsPage({ ws, year, onDone }: { ws: string; year: number; onDone: (msg: string) => void }) {
   const qc = useQueryClient()
   const color = useColor()
   const q = useQuery({ queryKey: qk.accounts(ws), queryFn: () => api.accounts(ws) })
-  // the note on the old automatic transfer only while it is still on (#216 review)
-  const rule = useQuery({ queryKey: qk.savingsRule(ws), queryFn: () => api.savingsRule(ws) })
   const [edits, setEdits] = useState<Record<string, Edit>>({})  // `${account}|${month}`
   const [showInactive, setShowInactive] = useState(false)
   const save = useMutation({
@@ -69,11 +47,6 @@ export function AccountsPage({ ws, year, onDone }: { ws: string; year: number; o
   }, [d, year])
   if (q.isLoading) return <div className="empty">A carregar…</div>
   if (q.error) return <div className="notice">{String((q.error as Error).message)}</div>
-  if (!d!.enabled) return (
-    <div className="grid">
-      <div className="span-12"><EnableAccounts ws={ws} onDone={onDone} /></div>
-    </div>
-  )
   const acc = d as Accounts
   const today = new Date(acc.today)
   const isFuture = (m: number) => year > today.getFullYear() || (year === today.getFullYear() && m > today.getMonth() + 1)
@@ -181,7 +154,6 @@ export function AccountsPage({ ws, year, onDone }: { ws: string; year: number; o
         </div>
         <p className="hint" style={{ marginTop: 10 }}>
           O saldo de cada conta = saldo inicial + reforços + rendimentos − liquidações, acumulados.
-          {rule.data?.legacy && <> Enquanto a passagem automática para a poupança estiver ligada (Definições › Contas), o que ela passa conta para a Poupança mas não aparece aqui.</>}
         </p>
       </section>
     </div>
@@ -203,7 +175,6 @@ export function AccountsSettings({ ws, onDone }: { ws: string; onDone: (msg: str
   if (q.isLoading) return <section className="card span-12"><div className="empty">A carregar…</div></section>
   const d = q.data
   if (!d) return <section className="card span-12"><ErrorText error={q.error} /></section>
-  if (!d.enabled) return <section className="card span-12"><h2>Contas</h2><EnableAccounts ws={ws} onDone={onDone} /></section>
   return (
     <>
       <section className="card span-5">

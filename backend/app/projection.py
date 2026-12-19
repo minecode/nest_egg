@@ -6,11 +6,8 @@ year the user picks, with the sheet's own assumptions:
 * the last 12 months of the sheet are the template year: income and expenses of each calendar
   month repeat (optionally growing by a yearly %);
 * the reforços of each account repeat as in the template (the change of Investimento / Outras
-  contas, and of Poupança apart from the automatic transfer);
-* the automatic savings rule ('Configurações' A5/B5) keeps running while the workbook still has it (an old
-  workbook not converted yet, savings_rule.convert): when the previous month's Disponível reached the threshold,
-  the amount moves to Poupança. The template months' own transfers come from the sheet (`Rule.fired`), so the
-  frozen past of a converted workbook is not repeated as a reforço;
+  contas, and of Poupança apart from the old automatic transfers: the migration recorded them as reforços of
+  their own, `fired`, savings_rule.projection_transfers, and they are not repeated);
 * optional yearly returns on Poupança and Investimento (on top of what the template already has).
 
 Nothing is written to the file: the extra months exist only in the app (`extrapolated: true`).
@@ -18,21 +15,10 @@ Nothing is written to the file: the extra months exist only in the app (`extrapo
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 MAX_YEAR = 2100
 
 DEFAULTS = {"until": None, "income_growth": 0.0, "expense_growth": 0.0,
             "return_savings": 0.0, "return_investments": 0.0}
-
-
-@dataclass
-class Rule:
-    active: bool
-    threshold: float
-    amount: float
-    # {(year, month): amount} the sheet really transferred; None: decide by the threshold (as the future months)
-    fired: dict | None = None
 
 
 def settings(raw: dict | None) -> dict:
@@ -47,8 +33,9 @@ def _r(x: float) -> float:
     return round(x, 2)
 
 
-def extend(rows: list[dict], cfg: dict, rule: Rule | None) -> list[dict]:
-    """`rows` are the timeline rows (sheet). Returns the new months after the last one."""
+def extend(rows: list[dict], cfg: dict, fired: dict | None = None) -> list[dict]:
+    """`rows` are the timeline rows (sheet); `fired` {(year, month): amount} the old automatic transfers recorded as
+    reforços. Returns the new months after the last one."""
     until = cfg.get("until")
     if not until or len(rows) < 13:
         return []
@@ -62,17 +49,13 @@ def extend(rows: list[dict], cfg: dict, rule: Rule | None) -> list[dict]:
 
     tpl = rows[-12:]
     prev_of = rows[-13:-1]
-    on = bool(rule and rule.active and rule.amount)
     by_month: dict[int, dict] = {}
     for prev, r in zip(prev_of, tpl):
-        if rule and rule.fired is not None:
-            transfer = rule.fired.get((r["year"], r["month"]), 0.0)
-        else:
-            transfer = rule.amount if on and num(prev, "available") >= rule.threshold else 0.0
+        transfer = (fired or {}).get((r["year"], r["month"]), 0.0)
         d = {k: num(r, k) - num(prev, k) for k in ("savings", "investments", "available", "other_accounts")}
-        own_sav = d["savings"] - transfer  # reforços / interest of the savings, without the rule
+        own_sav = d["savings"] - transfer  # reforços / interest of the savings, without the old transfers
         inc, exp = num(r, "income"), num(r, "expenses")
-        # whatever moves the Disponível besides income − expenses, reforços and the rule (kept as is)
+        # whatever moves the Disponível besides income − expenses and reforços (kept as is)
         rest = d["available"] - (inc - exp) + own_sav + d["investments"] + d["other_accounts"] + transfer
         by_month[r["month"]] = {"year": r["year"], "income": inc, "expenses": exp, "own_sav": own_sav,
                                 "inv": d["investments"], "other": d["other_accounts"], "rest": rest}
@@ -91,10 +74,9 @@ def extend(rows: list[dict], cfg: dict, rule: Rule | None) -> list[dict]:
         years = y - t["year"]  # 1 in the first year after the template
         inc = t["income"] * (1 + gi) ** years
         exp = t["expenses"] * (1 + ge) ** years
-        transfer = rule.amount if on and avail >= rule.threshold else 0.0
         sav_ret, inv_ret = sav * rs, inv * ri
-        avail = avail + inc - exp - t["own_sav"] - t["inv"] - t["other"] + t["rest"] - transfer
-        sav = sav + t["own_sav"] + transfer + sav_ret
+        avail = avail + inc - exp - t["own_sav"] - t["inv"] - t["other"] + t["rest"]
+        sav = sav + t["own_sav"] + sav_ret
         inv = inv + t["inv"] + inv_ret
         other = other + t["other"]
         total = sav + inv + avail + other

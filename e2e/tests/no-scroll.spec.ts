@@ -244,8 +244,7 @@ test.describe('Visão geral › Geral: no scroll on the viewport matrix (painel.
   for (const theme of ['light', 'dark'] as const) {
     test(`${theme}: the Disponível above its limit (#216): the alert fits every window, in the change's place`, async ({ page, request, workspace }) => {
       test.setTimeout(120_000)
-      // the old automatic transfer off (the synthetic workbook has it), then a limit far below the Disponível
-      expect((await request.post(`${API_URL}/api/w/${workspace.id}/savings-rule/convert`, { data: { account: null } })).ok()).toBeTruthy()
+      // a limit far below the Disponível (the current format has no automatic transfer, #212)
       expect((await request.put(`${API_URL}/api/w/${workspace.id}/savings-rule`, { data: { limit: 1 } })).ok()).toBeTruthy()
       await page.addInitScript((t) => localStorage.setItem('financial-tool:theme', t), theme)
       for (const [w, h] of SIZES) {
@@ -375,25 +374,23 @@ test.describe('Visão geral › Geral: no scroll on the viewport matrix (painel.
   })
 })
 
-/** Planear › Autonomia (#181): the crisis view on the same grid. Both themes, the whole matrix, with and without the
- *  accounts sheet (with it, each account is a row: the list paginates if it must, never cut). With the emergency fund
- *  (#182): without the accounts sheet no fund (the empty card), with it a fund in one account (the card and the tag);
- *  in the compact density (under 760 px of height) the 12 months are a plain line with its two ends in words. */
+/** Planear › Autonomia (#181): the crisis view on the same grid. Both themes, the whole matrix; each account is a row
+ *  (the accounts are always there, ADR-0007: the list paginates if it must, never cut). With the emergency fund
+ *  (#182): without a fund the empty card, with a fund in one account the card and the tag; in the compact density
+ *  (under 760 px of height) the 12 months are a plain line with its two ends in words. */
 test.describe('Planear › Autonomia (#181): no scroll on the viewport matrix', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('financial-tool:motion', 'reduced'))
   })
 
   for (const theme of ['light', 'dark'] as const) {
-    for (const accounts of [false, true]) {
-      test(`${theme}, ${accounts ? 'with' : 'without'} the accounts sheet: fits every window, nothing cut, the total on screen`, async ({ page, request, workspace, axeCheck }) => {
+    for (const withFund of [false, true]) {
+      test(`${theme}, ${withFund ? 'with a fund in an account' : 'without a fund'}: fits every window, nothing cut, the total on screen`, async ({ page, request, workspace, axeCheck }) => {
         test.setTimeout(120_000)
-        if (accounts) {
-          const res = await request.post(`${API_URL}/api/w/${workspace.id}/accounts/enable`)
-          expect(res.ok(), `enable accounts: HTTP ${res.status()}`).toBeTruthy()
+        if (withFund) {
           const fund = await request.put(`${API_URL}/api/w/${workspace.id}/emergency-fund`, {
-            // the savings account: it stays on the list's first page (#209 adds «Outras poupanças» after it)
-            data: { target: { kind: 'amount', value: 987654.32 }, source: { kind: 'account', name: 'Poupança' } },
+            // the savings account the migration created (fixture_workbook.ACCOUNTS): on the list's first page
+            data: { target: { kind: 'amount', value: 987654.32 }, source: { kind: 'account', name: 'Poupanças' } },
           })
           expect(fund.ok(), `set the emergency fund: HTTP ${fund.status()}`).toBeTruthy()
         }
@@ -412,15 +409,16 @@ test.describe('Planear › Autonomia (#181): no scroll on the viewport matrix', 
           await expect(total.getByText(/^Ao ritmo de [\d\s]+,\d\d\s€ por mês \(despesa prevista\)/)).toBeVisible()
           const list = page.getByRole('list', { name: 'Quanto dura cada origem' })
           await expect(list.getByRole('listitem').first()).toContainText('Disponível')
-          if (accounts) await expect(page.getByText(/Para ver cada conta à parte/)).toHaveCount(0)
+          await expect(page.getByText(/Para ver cada conta à parte/)).toHaveCount(0)
+          await expect(list.getByRole('listitem').filter({ hasText: 'Poupanças' }).first()).toBeVisible()
+          // #212: the migration turned the old automatic transfers into reforços, so no money is outside the accounts
+          await expect(list.getByRole('listitem').filter({ hasText: 'Outras poupanças' })).toHaveCount(0)
           const fund = page.getByRole('region', { name: 'Fundo de emergência' })
-          if (accounts) {
+          if (withFund) {
             await expect(fund.getByText(/\d\s%\sda meta|Meta atingida/)).toBeVisible()
             await expect(fund.getByRole('img', { name: /de uma meta de/ })).toBeVisible()
             await expect(fund.getByRole('button', { name: 'Editar fundo' })).toBeInViewport({ ratio: 1 })
             await expect(list.locator('.dash-autonomia__tag')).toHaveText('fundo')
-            // #209: the Sumário's automatic savings transfers are in no account: their own row, so the totals agree
-            await expect(list.getByRole('listitem').filter({ hasText: 'Outras poupanças' })).toBeVisible()
           } else {
             await expect(fund.getByRole('button', { name: 'Definir fundo de emergência' })).toBeInViewport({ ratio: 1 })
           }
@@ -436,7 +434,7 @@ test.describe('Planear › Autonomia (#181): no scroll on the viewport matrix', 
             await card.getByRole('button', { name: 'Ver como tabela' }).click()
             await expect(card.getByRole('table')).toBeVisible()
             expect((await overflow(page)).cut, `${label}: with the table`).toEqual([])
-            await axeCheck(page, `planear-autonomia-${theme}-${accounts ? 'contas' : 'sumario'}-${label}`)
+            await axeCheck(page, `planear-autonomia-${theme}-${withFund ? 'fundo' : 'sem-fundo'}-${label}`)
           }
         }
       })
@@ -476,7 +474,6 @@ test.describe('Planear › Autonomia (#181): no scroll on the viewport matrix', 
   test('the emergency fund whose account is gone, and its dialog: fit, nothing cut, the dialog of a fixed height, axe', async ({ page, request, workspace, axeCheck }) => {
     test.setTimeout(120_000)
     const api = `${API_URL}/api/w/${workspace.id}`
-    expect((await request.post(`${api}/accounts/enable`)).ok()).toBeTruthy()
     expect((await request.post(`${api}/accounts`, { data: { name: 'Depósito de teste', type: 'Conta poupança', initial: 1500 } })).ok()).toBeTruthy()
     expect((await request.put(`${api}/emergency-fund`, { data: { target: { kind: 'months', value: 6 }, source: { kind: 'account', name: 'Depósito de teste' } } })).ok()).toBeTruthy()
     expect((await request.post(`${api}/accounts/delete`, { data: { name: 'Depósito de teste' } })).ok()).toBeTruthy()

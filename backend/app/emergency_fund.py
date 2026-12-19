@@ -64,7 +64,7 @@ def _reserve_accounts(values) -> list[str]:
     from . import accounts as acc
 
     data = acc.read_accounts(values)
-    return [a["name"] for a in data["accounts"] if a["bucket"] in RESERVE_BUCKETS] if data["enabled"] else []
+    return [a["name"] for a in data["accounts"] if a["bucket"] in RESERVE_BUCKETS]
 
 
 def account_named(values, name: str) -> str | None:

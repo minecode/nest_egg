@@ -37,10 +37,11 @@ function an(n = 12): Analytics {
   months.push(am(2026, 12, 300))
   return { today: TODAY, people: [], other_categories: [], categories: [{ key: 'regular|Casa', section: 'regular', group: null, category: 'Casa' }], months }
 }
-const off: Accounts = { enabled: false, types: [], accounts: [], movements: [], buckets: [], balances: {}, main: [], today: TODAY }
+/** no account at all (the user deleted them all): the Sumário's totals */
+const off: Accounts = { types: [], accounts: [], movements: [], buckets: [], balances: {}, main: [], today: TODAY }
 const pt = (saldo: number) => [{ year: 2026, month: 12, reforco: 0, rendimento: 0, liquidacao: 0, saldo }]
 const on = {
-  ...off, enabled: true,
+  ...off,
   accounts: [
     { row: 1, name: 'Conta poupança', type: 'Depósito a prazo', bucket: 'Poupança', initial: 0, active: true, note: null },
     { row: 2, name: 'Fundo global', type: 'Fundos', bucket: 'Investimento', initial: 0, active: true, note: null },
@@ -116,7 +117,7 @@ describe('Planear › Autonomia (#181)', () => {
     expect(screen.queryByText(new RegExp(OTHER_NOTE))).toBeNull()
   })
 
-  it('the Sumário has savings no account holds (#209, e.g. the automatic transfer): «Outras poupanças», so the totals agree', async () => {
+  it('the Sumário has savings no account holds (#209, e.g. a value typed by hand): «Outras poupanças», so the totals agree', async () => {
     // the Sumário's savings are 5 000 €, the savings accounts hold 4 000 €
     vi.spyOn(api, 'timeline').mockResolvedValue(tl(800, { ...ON_SUMS, savings: 5000 }))
     vi.spyOn(api, 'accounts').mockResolvedValue(on)

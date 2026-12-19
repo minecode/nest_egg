@@ -42,9 +42,9 @@ class FolderStore:
         return self.folder / DATA_FILE
 
     def check(self) -> None:
-        """Raise FolderError unless the folder holds a readable xlsx. Cheap: the zip directory
-        only, so boot stays fast; a file that is an xlsx but not the template fails later on
-        its first read, like any damaged workbook."""
+        """Raise FolderError unless the folder holds a readable xlsx of the current format. Cheap:
+        the zip directory and the '_app' sheet only, so boot stays fast; a file that is an xlsx but
+        not the template fails later on its first read, like any damaged workbook."""
         if not self.path.is_file():
             raise FolderError("folder_empty", "A pasta não tem um ficheiro de dados")
         try:
@@ -54,6 +54,14 @@ class FolderStore:
             ok = False
         if not ok:
             raise FolderError("file_invalid", "O ficheiro de dados da pasta não é um .xlsx válido")
+        from . import workbook_format
+
+        try:
+            kind = workbook_format.file_status(self.path)  # ADR-0007: one format, never converted here
+        except Exception:  # noqa: BLE001 - an xlsx the reader cannot parse is not a workbook we can open
+            raise FolderError("file_invalid", "O ficheiro de dados da pasta não é um .xlsx válido") from None
+        if kind != workbook_format.CURRENT:
+            raise FolderError(workbook_format.CODES[kind], workbook_format.TEXTS[kind])
 
     def _info(self) -> dict:
         stamp = datetime.fromtimestamp(self.path.stat().st_mtime).isoformat(timespec="seconds")
@@ -69,8 +77,12 @@ class FolderStore:
             raise WorkspaceError(f"Workspace '{ws_id}' não existe", "not_found")
         return self._info()
 
-    def file(self, ws_id: str) -> Path:
+    def file(self, ws_id: str, checked: bool = True) -> Path:
+        """See WorkspaceStore.file: checked refuses a workbook that is not the current format."""
         self.get(ws_id)
+        if checked:
+            from .workbook_format import require_current
+            require_current(self.path)
         return self.path
 
     def touch(self, ws_id: str) -> None:

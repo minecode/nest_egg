@@ -130,6 +130,15 @@ describe('FolderStore: entry', () => {
     expect(store.getState()).toEqual({ status: 'unreadable', name: 'Casa Teste' })
   })
 
+  it.each([['file_old_format', 'old'], ['file_newer_format', 'newer']] as const)(
+    'a data file of another format (%s, ADR-0007): the same screen, with why; the app never converts it', async (code, format) => {
+      const { store, engine } = setup()
+      engine.bootAnswer = () => Promise.reject(new EngineError(code, 'x', { status: 400 }))
+      await store.init()
+      await store.choose()
+      expect(store.getState()).toEqual({ status: 'unreadable', name: 'Casa Teste', format })
+    })
+
   it('without File System Access: limited mode explanation', async () => {
     const { store } = setup({ pickDirectory: null })
     await store.init()

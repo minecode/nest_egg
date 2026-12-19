@@ -2,8 +2,9 @@
 
     cd backend && .venv/bin/python ../e2e/scripts/seed_workspace.py <run_dir>
 
-Creates <run_dir>/fixture.xlsx (the synthetic workbook of backend/tests/fixture_workbook.py) and
-<run_dir>/ws/ with one workspace "E2E sintético" built from it. Never reads data/ or workspaces/.
+Creates <run_dir>/fixture.xlsx (the synthetic workbook of backend/tests/fixture_workbook.py, current format),
+<run_dir>/fixture-old.xlsx (the same in the old format, ADR-0007: the app must refuse it) and <run_dir>/ws/ with
+one workspace "E2E sintético" built from the first. Never reads data/ or workspaces/.
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 
 from app.workspaces import WorkspaceStore  # noqa: E402
-from tests.fixture_workbook import build  # noqa: E402
+from tests.fixture_workbook import build, build_old  # noqa: E402
 
 
 def main(run_dir: Path) -> None:
@@ -27,6 +28,7 @@ def main(run_dir: Path) -> None:
         shutil.rmtree(run_dir)
     run_dir.mkdir(parents=True)
     fixture = build(run_dir / "fixture.xlsx")
+    build_old(run_dir / "fixture-old.xlsx")
     WorkspaceStore(run_dir / "ws").create("E2E sintético", fixture, "fixture.xlsx")
     print(f"e2e run dir ready: {run_dir}")
 

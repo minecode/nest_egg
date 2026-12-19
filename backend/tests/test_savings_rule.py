@@ -1,19 +1,20 @@
-"""The conversion of the old automatic savings transfer (#216): formula forms, text kept verbatim, frozen amounts.
+"""The old automatic savings transfer (#216), converted by the migration (#212, app/migration.py): formula forms,
+text kept verbatim, the transfers kept as reforços of the savings account, the frozen past of an in-app conversion.
 
-Synthetic workbook only (tests/fixture_workbook.py: Configurações A5 = 6000, B5 = 300; the Sumário's Poupança in
-column O, the Disponível in U, reforço P and juros Q). "Today" fixed through formula.TODAY_OVERRIDE, reset in a
-finally (today_is).
+Synthetic OLD workbook only (tests/fixture_workbook.py build_old: Configurações A5 = 6000, B5 = 300; the Sumário's
+Poupança in column O, the Disponível in U, reforço P and juros Q). "Today" fixed through formula.TODAY_OVERRIDE,
+reset in a finally (today_is).
 """
 import shutil
 from datetime import date
 
 import pytest
 
-from app import savings_rule
+from app import accounts, migration, savings_rule
 from app import workbook_ops as ops
 from app.workbook_cache import forget, workbook_grids
 
-from tests.fixture_workbook import shared_path
+from tests.fixture_workbook import ACCOUNTS, shared_old_path, shared_path
 from tests.test_year_rollover import today_is
 
 TODAY = date(2026, 12, 31)  # the boundary is December 2026: up to November is kept
@@ -23,7 +24,7 @@ CONF = "'Configurações'"
 @pytest.fixture
 def book(tmp_path):
     path = tmp_path / "data.xlsx"
-    shutil.copy2(shared_path(), path)
+    shutil.copy2(shared_old_path(), path)
     yield path
     forget(path)
 
@@ -50,6 +51,17 @@ def _set(path, formulas: dict[int, str]):
     ops._commit(path, edit)
 
 
+def _migrate(path, **names):
+    with today_is(TODAY):
+        return migration.migrate(path, make_backup=False, **(names or ACCOUNTS))
+
+
+def _kept(path) -> list[tuple]:
+    """(year, month, amount) of the transfers recorded as reforços (note savings_rule.NOTE), with their account."""
+    data = accounts.read_accounts(_ctx(path).values)
+    return [(m["year"], m["month"], m["reforco"], m["account"]) for m in data["movements"] if m["note"] == savings_rule.NOTE]
+
+
 def _fired_rows(path):
     """Two months whose transfer fired before the boundary, and one that did not."""
     ctx = _ctx(path)
@@ -65,7 +77,8 @@ def _fired_rows(path):
 
 def test_rewrite_keeps_the_rest_of_the_formula_verbatim(book):
     """Review of #216: the rewrite took the formula with its spaces removed, so a quoted sheet name or a note lost
-    them. Detection tolerates spaces and the unquoted reference; everything after the IF stays as typed."""
+    them. Detection tolerates spaces and the unquoted reference; everything after the IF stays as typed, and the
+    transfers become reforços of the savings account (so the values do not move)."""
     rows, (a, b, *_), (c, *_) = _fired_rows(book)
     ra, rb, rc = rows[a][0], rows[b][0], rows[c][0]
     tails = {
@@ -80,18 +93,13 @@ def test_rewrite_keeps_the_rest_of_the_formula_verbatim(book):
         rc: f"=IF(U{rc - 1}>={CONF}!$A$5,O{rc - 1}+{CONF}!$B$5,O{rc - 1})" + tails[rc].format(r=rc),
     })
     before = _rows(book)
-    with today_is(TODAY):
-        savings_rule.convert(book, account=None)
+    _migrate(book)
     after = _rows(book)
-    marker = '+N("transferência automática (regra da poupança)")'
-    assert after[a][1] == f"=O{ra - 1}+300" + tails[ra].format(r=ra) + marker
-    assert after[b][1] == f"=O{rb - 1}+300" + tails[rb].format(r=rb) + marker
-    assert after[c][1] == f"=O{rc - 1}" + tails[rc].format(r=rc)  # did not fire: the plain formula
-    for k in (a, b, c):
+    for k, r in ((a, ra), (b, rb), (c, rc)):
+        assert after[k][1] == f"=O{r - 1}" + tails[r].format(r=r), k
         assert after[k][2] == pytest.approx(before[k][2], abs=1e-9), k
-    with today_is(TODAY):
-        kept = savings_rule.frozen_transfers(_ctx(book))
-    assert {(x["year"], x["month"]) for x in kept} >= {a, b} and c not in {(x["year"], x["month"]) for x in kept}
+    kept = {(y, m) for y, m, _, _ in _kept(book)}
+    assert {a, b} <= kept and c not in kept
 
 
 def test_a_formula_the_user_changed_is_not_the_rule(book):
@@ -100,17 +108,15 @@ def test_a_formula_the_user_changed_is_not_the_rule(book):
     r = rows[a][0]
     mine = f"=IF(U{r - 1}>={CONF}!$A$5,O{r - 1}+{CONF}!$B$5,O{r - 1})*1+P{r}+Q{r}"
     _set(book, {r: mine})
-    with today_is(TODAY):
-        savings_rule.convert(book, account=None)
+    _migrate(book)
     assert _rows(book)[a][1] == mine
 
 
-def test_frozen_past_is_literal_and_never_reads_the_settings(book):
-    """Coordinator's decision on the review of #216: the kept transfers are fixed amounts. No IF, no reference to
-    Configurações and no TODAY() is left in any Poupança formula, and the totals before the boundary stay."""
+def test_no_formula_reads_the_settings_and_the_past_stays(book):
+    """Coordinator's decision on the review of #216: no IF, no reference to Configurações and no TODAY() is left in
+    any Poupança formula, and the values before the boundary stay (the transfers are reforços now)."""
     before = _rows(book)
-    with today_is(TODAY):
-        savings_rule.convert(book, account=None)
+    _migrate(book)
     after = _rows(book)
     for k, (_, f, v) in after.items():
         if k < (2025, 1):
@@ -120,18 +126,17 @@ def test_frozen_past_is_literal_and_never_reads_the_settings(book):
             assert v == pytest.approx(before[k][2], abs=1e-9), k
 
 
-def test_a_text_limit_freezes_what_was_computed(book):
-    """The frozen amounts come from the recalculated values, never from reading A5 again: with a text A5 («6 000 €»)
-    the past totals stay exactly as computed and no formula keeps a threshold. (The engine compares a number with
-    a text as text, where Excel and Sheets put every number below any text: a separate evaluator finding.)"""
+def test_a_text_limit_keeps_what_was_computed(book):
+    """The kept amounts come from the recalculated values, never from reading A5 again: with a text A5 («6 000 €»)
+    the past totals stay exactly as computed. (The engine compares a number with a text as text, where Excel and
+    Sheets put every number below any text: a separate evaluator finding.)"""
     ops._commit(book, lambda doc, ctx: doc.set_value("Configurações", "A5", "6 000 €") or {})
     before = _rows(book)
     with today_is(TODAY):
-        kept = savings_rule.read(_ctx(book))["past_transfers"]
-        savings_rule.convert(book, account=None)
-        frozen = savings_rule.frozen_transfers(_ctx(book))
+        kept = savings_rule.past_transfers(_ctx(book))
+    _migrate(book)
     after = _rows(book)
-    assert [(x["year"], x["month"], x["amount"]) for x in frozen] == [(x["year"], x["month"], x["amount"]) for x in kept]
+    assert [(y, m, amount) for y, m, amount, _ in _kept(book)] == [(x["year"], x["month"], x["amount"]) for x in kept]
     for k, (_, f, v) in after.items():
         if k >= (2025, 1):
             assert ">=" not in f, k
@@ -139,26 +144,20 @@ def test_a_text_limit_freezes_what_was_computed(book):
             assert v == pytest.approx(before[k][2], abs=1e-9), k
 
 
-@pytest.mark.parametrize("with_accounts", [True, False], ids=["accounts", "no-accounts"])
-def test_convert_the_today_variant(book, with_accounts):
+def test_the_today_variant(book):
     """The variant written by the old «só no futuro» (gated by TODAY() and C5) never added past months: the
-    conversion writes the plain formula everywhere, records nothing and keeps every past total."""
-    from app import accounts
-    if with_accounts:
-        accounts.enable_accounts(book)
+    migration writes the plain formula everywhere, records no transfer and keeps every past total."""
     rows = _rows(book)
     _set(book, {r: (f'=IF(AND($E{r}>TODAY(),{CONF}!$C$5<>"n",U{r - 1}>={CONF}!$A$5),O{r - 1}+{CONF}!$B$5,O{r - 1})'
                     f"+P{r}+Q{r}") for k, (r, f, _) in rows.items() if f and "$B$5" in f})
     with today_is(TODAY):
         before = _rows(book)
         ctx = _ctx(book)
-        assert savings_rule.legacy(ctx) and savings_rule.read(ctx)["past_transfers"] == []
-        moves = len(accounts.read_accounts(ctx.values)["movements"])
-        out = savings_rule.convert(book, account="Poupança" if with_accounts else None)
-        after = _rows(book)
-        ctx = _ctx(book)
-        assert not savings_rule.legacy(ctx) and out["kept"] == []
-        assert len(accounts.read_accounts(ctx.values)["movements"]) == moves
+        assert savings_rule.legacy(ctx) and savings_rule.past_transfers(ctx) == []
+        assert migration.report(ctx)["rule_today"] == len([1 for _, f, _ in before.values() if f and "$B$5" in f])
+    out = _migrate(book)
+    after = _rows(book)
+    assert not savings_rule.legacy(_ctx(book)) and out["transfers_kept"] == 0 and _kept(book) == []
     for k, (r, f, v) in after.items():
         if "$B$5" in (before[k][1] or ""):
             assert f == f"=O{r - 1}+P{r}+Q{r}", k
@@ -166,15 +165,43 @@ def test_convert_the_today_variant(book, with_accounts):
             assert v == pytest.approx(before[k][2], abs=1e-9), k
 
 
-def test_set_limit_writes_the_label_only_when_empty(book):
+def test_the_frozen_past_of_an_in_app_conversion(book):
+    """#216 → #212: a workbook the app converted before #212 without the accounts sheet kept the past transfers in
+    the formula as fixed amounts (`+300…+N("…")`). The migration finds them (`frozen_transfers`), records them as
+    reforços and takes them out of the formula (`drop_frozen`), in the same commit: the values stay."""
     with today_is(TODAY):
-        savings_rule.convert(book, account=None)
-        savings_rule.set_limit(book, value=4500)
-        ctx = _ctx(book)
-        assert ctx.cell("Configurações", 5, 1) == 4500
-        assert ctx.cell("Configurações", 4, 1) == "Alerta de reforço poupança"  # the user's label stays
-        ops._commit(book, lambda doc, c: doc.set_value("Configurações", "A4", None) or {})
-        savings_rule.set_limit(book, value=None)
-        ctx = _ctx(book)
-        assert ctx.cell("Configurações", 4, 1) == "Limite do Disponível"
-        assert ctx.cell("Configurações", 5, 1) in (None, "")
+        fired = {(x["year"], x["month"]) for x in savings_rule.transfers(_ctx(book), (2026, 11))}
+    rows = _rows(book)
+    frozen = {}
+    for k, (r, f, _) in rows.items():
+        if f and "$B$5" in f:  # what the in-app conversion wrote
+            plain = f"=O{r - 1}+P{r}+Q{r}"
+            frozen[r] = f'=O{r - 1}+300+P{r}+Q{r}+N("{savings_rule.NOTE}")' if k in fired else plain
+    _set(book, frozen)
+    before = _rows(book)
+    ctx = _ctx(book)
+    listed = [(x["year"], x["month"], x["amount"]) for x in savings_rule.frozen_transfers(ctx)]
+    assert listed and not savings_rule.legacy(ctx) and migration.report(ctx)["rule_frozen"] == len(listed)
+    out = _migrate(book)
+    after = _rows(book)
+    assert out["rule_frozen"] == len(listed) and [(y, m, a) for y, m, a, _ in _kept(book)] == listed
+    assert savings_rule.frozen_transfers(_ctx(book)) == []
+    for k, (r, f, v) in after.items():
+        if r in frozen:
+            assert f == f"=O{r - 1}+P{r}+Q{r}", k
+        assert v == pytest.approx(before[k][2], abs=1e-9), k
+
+
+def test_set_limit_writes_the_label_only_when_empty(tmp_path):
+    book = tmp_path / "data.xlsx"
+    shutil.copy2(shared_path(), book)
+    savings_rule.set_limit(book, value=4500)
+    ctx = _ctx(book)
+    assert ctx.cell("Configurações", 5, 1) == 4500
+    assert ctx.cell("Configurações", 4, 1) == "Alerta de reforço poupança"  # the user's label stays
+    ops._commit(book, lambda doc, c: doc.set_value("Configurações", "A4", None) or {})
+    savings_rule.set_limit(book, value=None)
+    ctx = _ctx(book)
+    assert ctx.cell("Configurações", 4, 1) == "Limite do Disponível"
+    assert ctx.cell("Configurações", 5, 1) in (None, "")
+    forget(book)

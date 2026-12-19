@@ -100,13 +100,14 @@ export const NO_FORECAST_MONTHS = 'Ainda não há despesa prevista para contar o
 
 /** What Autonomia counts on (owner, 2026-12-18): the Disponível, then the savings and the investment accounts
  *  split by account type (Contas › tipos: «Depósito a prazo», «PPR»…), each with its balance at today (the last
- *  month up to today). Without the accounts sheet, the Sumário's two totals «Poupanças» and «Investimentos».
+ *  month up to today). Without any account (the user deleted them all), the Sumário's two totals «Poupanças» and
+ *  «Investimentos».
  *  Only positive amounts: an account type below 0 adds nothing.
  *
  *  The Sumário's totals are the authority (#209): the accounts feed them (SUMIFS over «Movimentos contas»), but the
- *  Sumário can hold money no account has: above all the old automatic savings transfer (Configurações A5/B5) while
- *  the workbook still has it (#216: its conversion turns the past ones into reforços), or a value typed into the
- *  Sumário. That difference is a
+ *  Sumário can hold money no account has: a value typed into the Sumário by hand (the workbook is the user's and
+ *  works on its own in Excel). The old automatic savings transfer no longer makes one: the migration turns the kept
+ *  transfers into reforços of the savings account (#212, ADR-0007). That difference is a
  *  part of its own, «Outras poupanças» / «Outros investimentos» (`OTHER_PART`), so the reserve adds up to what the
  *  Património ring and the timeline show. Only when the Sumário has more than the accounts (a negative difference
  *  has no meaning as a reserve and is left out). */
@@ -121,7 +122,7 @@ function balanceAt(acc: Accounts, name: string, todayIso: string): number | null
   return at ? at.saldo : null
 }
 const isReserve = (b: string): b is ReserveBucket => b === 'Poupança' || b === 'Investimento'
-const byAccounts = (acc: Accounts | null | undefined): acc is Accounts => !!acc?.enabled && acc.accounts.length > 0
+const byAccounts = (acc: Accounts | null | undefined): acc is Accounts => !!acc && acc.accounts.length > 0
 
 export function reserveParts(disp: ReserveOf, acc: Accounts | null | undefined, todayIso: string): ReservePart[] {
   const parts: ReservePart[] = [{ key: 'available', label: 'Disponível', value: disp.value }]
@@ -220,7 +221,7 @@ const BUCKET_TOTAL: Record<ReserveBucket, [key: string, accounts: string, alone:
 /**
  * If all income stopped today, how long each source would last on its own (owner decision 7, ADR-0006 decision 3):
  * the Disponível; each savings account and their total; each investment account and their total; and the total.
- * - Balances at today: each account's from /accounts when the accounts sheet is on (only the savings and investment
+ * - Balances at today: each account's from /accounts when there is any (only the savings and investment
  *   accounts, each active one or with money; «Outras contas» are not a reserve), then what the Sumário counts in the
  *   bucket and no account holds («Outras poupanças», kind 'other', #209); otherwise the Sumário's totals.
  * - A bucket's total and the total are the reserve of the Autonomia card (`reserveParts`: by account type, only the
