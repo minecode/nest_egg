@@ -533,8 +533,9 @@ def _next_row(ctx, start: int, taken: set[int]) -> int:
     return r
 
 
-def write_movements(doc, ctx, items: list[dict], add: bool = False) -> list[int]:
-    """Write movements inside an edit. add=True adds the reforço/rendimento to what is there."""
+def write_movements(doc, ctx, items: list[dict], add: bool = False, separate: bool = False) -> list[int]:
+    """Write movements inside an edit. add=True adds the reforço/rendimento to what is there. separate=True writes
+    each item in a row of its own, never merged with the month's row (the Sumário and the balances add all rows)."""
     data = _need(ctx)
     rows_out = []
     taken: set[int] = set()
@@ -552,7 +553,7 @@ def write_movements(doc, ctx, items: list[dict], add: bool = False) -> list[int]
         if not a:
             raise _err(f"A conta '{account}' não existe", "not_found")
         key = (int(it["year"]), int(it["month"]), normalize(account))
-        existing = grid_rows.get(key) or []
+        existing = [] if separate else (grid_rows.get(key) or [])
         base = {"reforco": 0.0, "rendimento": 0.0}
         if existing:
             r = existing[0]

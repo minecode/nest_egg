@@ -6,6 +6,7 @@ import { qk } from './queryKeys'
 import { ColorPick } from './colors'
 import { usePalette } from './colorsContext'
 import { useConfirm } from './primitives/confirmContext'
+import { formatDecimal, parseDecimal } from './primitives/number'
 import { ErrorText } from './ui'
 
 /** People with income (one column per person in each 'Receitas AA' month). */
@@ -159,9 +160,11 @@ export function AvailableLimitSettings({ ws, onDone }: { ws: string; onDone: (ms
   const d = q.data
   if (!d) return <section className="card span-12"><ErrorText error={q.error} /></section>
   if (!d.configurable) return null
-  const value = text ?? (d.limit == null ? '' : String(d.limit).replace('.', ','))
-  const parsed = value.trim() === '' ? null : Number(value.replace(/\s|€/g, '').replace(',', '.'))
-  const valid = parsed == null || (Number.isFinite(parsed) && parsed > 0)
+  // shown as «6 000,00»; typed as «1 234,50», «1.234,50» or «1234,5» (the shared pt-PT parser)
+  const value = text ?? (d.limit == null ? '' : formatDecimal(d.limit))
+  const read = parseDecimal(value, { allowNegative: false })
+  const parsed = read.ok ? read.value : null
+  const valid = read.ok && (parsed == null || parsed > 0)
   const needsAccount = d.accounts_enabled && d.past_transfers.length > 0
   const target = needsAccount ? account ?? d.savings_accounts.find((a) => /poupan/i.test(a)) ?? d.savings_accounts[0] ?? '' : null
   const start = async () => {

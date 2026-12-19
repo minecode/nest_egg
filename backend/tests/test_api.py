@@ -371,6 +371,32 @@ def test_savings_rule_convert(client, tmp_path, with_accounts):
         formula.TODAY_OVERRIDE = None
 
 
+@pytest.mark.parametrize("today", [(2027, 7, 15), (2028, 1, 1)], ids=["template-half-past", "template-past"])
+def test_savings_rule_convert_projection_is_the_same_in_both_modes(client, today):
+    """Review of #216: after the conversion, the app's projection after the end of the Sumário must not repeat the
+    kept transfers as if they were reforços. With the accounts sheet they are movements (marked), without it frozen
+    amounts in the formula: both are the template's transfers, not its own savings, so the extrapolated months match
+    (before the fix, the accounts mode grew by the transfers every projected year)."""
+    from datetime import date
+    from app import formula
+    formula.TODAY_OVERRIDE = date(*today)
+    try:
+        out = {}
+        for mode in ("accounts", "formula"):
+            wid = _ws(client, mode)
+            if mode == "accounts":
+                client.post(f"/api/w/{wid}/accounts/enable")
+            r = client.post(f"/api/w/{wid}/savings-rule/convert", json={"account": "Poupança" if mode == "accounts" else None})
+            assert r.status_code == 200, r.text
+            assert client.put(f"/api/w/{wid}/projection", json={"until": 2030, "income_growth": 0, "expense_growth": 0,
+                                                                  "return_savings": 0, "return_investments": 0}).status_code == 200
+            rows = client.get(f"/api/w/{wid}/timeline").json()["rows"]
+            out[mode] = [(x["year"], x["month"], x["savings"], x["available"]) for x in rows if x.get("extrapolated")]
+        assert out["accounts"] and out["accounts"] == out["formula"]
+    finally:
+        formula.TODAY_OVERRIDE = None
+
+
 def _savings_gap(client, wid, until):
     """Per month up to `until`: the Sumário's savings minus every savings account's balance (/accounts)."""
     data = client.get(f"/api/w/{wid}/accounts").json()

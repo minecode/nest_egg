@@ -14,10 +14,11 @@ confirmed change of an old workbook (one commit, one backup, one Desfazer); noth
 * the transfers of the months **before the current one** are kept, so past totals do not move:
   - with the accounts sheet, they become reforços of the savings account the user picks (as movements),
     and the formula loses the transfer: `=<Poupança anterior> + reforço + juros`;
-  - without it, the formula keeps them, gated by a fixed date and with the limit and the amount frozen:
-    `=IF(AND($E{r}<DATE(y,m,1),<Disponível anterior>>=6000),<Poupança anterior>+300,<Poupança anterior>)+…`
-    A literal date (never TODAY(), which would turn next month's transfer on as time passes) and literal
-    numbers (A5 stays editable as the limit and must not rewrite the past). Valid in Excel and Google Sheets.
+  - without it, the formula keeps them as fixed amounts: each month whose transfer fired becomes
+    `=<Poupança anterior>+300+reforço+juros+N("transferência automática (regra da poupança)")`, and every other month
+    the plain formula. Literal amounts (never re-evaluated: correcting a past expense cannot switch a past transfer on
+    or off; A5 stays editable as the limit and must not rewrite the past); the N("…") marker is worth 0 in Excel and
+    Google Sheets and lets `frozen_transfers` find them again (#212 records them as reforços when the accounts are on).
 * **the current month counts as future**: it is not closed, so its transfer is dropped together with every
   later one. The money stays in the Disponível, which is what the alert is for. The boundary is the first day
   of the month of the conversion (31 Dec 2026 keeps up to November 2026; 1 Jan 2027 keeps up to December 2026).
@@ -37,34 +38,50 @@ from .xlsx_writer import cell_ref
 CONF = "Configurações"
 Q = f"'{CONF}'"
 NOTE = "transferência automática (regra da poupança)"
-_REF = r"\$?[A-Z]+\$?\d+"
+_REF = r"\$?[A-Za-z]+\$?\d+"
+_S = r"\s*"
+# Configurações!$A$5, quoted or not (Excel writes it unquoted), absolute or not
+_CONF = r"(?:'Configurações'|Configurações)!"
+
+
+def _cell_ref(col: str) -> str:
+    return _CONF + rf"\$?{col}\$?5"
+
+
+def _tokens(*parts: str) -> str:
+    return _S.join(parts)
+
+
+# Detection tolerates spaces between tokens; `rest` (everything after the IF's closing parenthesis, typed by the
+# user or the template) is kept verbatim, spaces and all. It must be empty or start with a binary + or −: only then
+# is `<ref><rest>` the same sum as `IF(…)<rest>` (a `*2` after the IF is the user's own formula: left alone).
+_REST = r"(?P<rest>(?:\s*[+-].*)?)$"
 # the original rule
-_RULE = re.compile(
-    rf"^=IF\((?P<prev_v>{_REF})>=" + re.escape(Q) + rf"!\$A\$5,(?P<prev_o>{_REF})\+" + re.escape(Q)
-    + rf"!\$B\$5,(?P<prev_o2>{_REF})\)(?P<rest>.*)$")
+_RULE = re.compile("^=" + _S + _tokens(
+    r"IF", r"\(", rf"(?P<prev_v>{_REF})", ">=", _cell_ref("A"), ",", rf"(?P<prev_o>{_REF})", r"\+", _cell_ref("B"),
+    ",", rf"(?P<prev_o2>{_REF})", r"\)") + _REST, re.I | re.S)
 # the variant limited to the months after TODAY() (savings rule «só no futuro», before #216)
-_RULE_FUTURE = re.compile(
-    rf"^=IF\(AND\({_REF}>TODAY\(\)," + re.escape(Q) + rf'!\$C\$5<>"n",(?P<prev_v>{_REF})>=' + re.escape(Q)
-    + rf"!\$A\$5\),(?P<prev_o>{_REF})\+" + re.escape(Q) + rf"!\$B\$5,(?P<prev_o2>{_REF})\)(?P<rest>.*)$", re.I)
-# what `convert` writes without the accounts sheet: the past transfers, frozen (not a live rule any more)
-_FROZEN = re.compile(
-    rf"^=IF\(AND\({_REF}<DATE\(\d+,\d+,1\),{_REF}>=-?[\d.]+\),{_REF}\+-?[\d.]+,(?P<prev_o2>{_REF})\)(?P<rest>.*)$", re.I)
-
-
-def _flat(f) -> str | None:
-    return f.replace(" ", "") if isinstance(f, str) else None
+_RULE_FUTURE = re.compile("^=" + _S + _tokens(
+    r"IF", r"\(", r"AND", r"\(", _REF, ">", r"TODAY", r"\(", r"\)", ",", _cell_ref("C"), "<>", '"n"', ",",
+    rf"(?P<prev_v>{_REF})", ">=", _cell_ref("A"), r"\)", ",", rf"(?P<prev_o>{_REF})", r"\+", _cell_ref("B"), ",",
+    rf"(?P<prev_o2>{_REF})", r"\)") + _REST, re.I | re.S)
+# what `convert` writes without the accounts sheet for a month whose transfer fired: a literal amount and a marker
+_FROZEN = re.compile("^=" + _S + rf"(?P<base>{_REF}){_S}\+{_S}(?P<amount>\d+(?:\.\d+)?)(?P<rest>.*)"
+                     + _tokens(r"\+", "N", r"\(", '"' + re.escape(NOTE) + '"', r"\)") + _S + "$", re.S)
 
 
 def _live(f) -> re.Match | None:
     """The match of a live rule (it reads A5/B5 and still moves money), else None."""
-    f = _flat(f)
-    return (_RULE.match(f) or _RULE_FUTURE.match(f)) if f else None
+    return (_RULE.match(f) or _RULE_FUTURE.match(f)) if isinstance(f, str) else None
+
+
+def _frozen(f) -> re.Match | None:
+    return _FROZEN.match(f) if isinstance(f, str) else None
 
 
 def _is_rule(f) -> bool:
     """Any formula that adds an automatic transfer: a live rule, or the frozen past of a converted one."""
-    f = _flat(f)
-    return bool(f and (_live(f) or _FROZEN.match(f)))
+    return bool(_live(f) or _frozen(f))
 
 
 def _ops():
@@ -136,23 +153,28 @@ def transfers(ctx, until: tuple[int, int] | None = None) -> list[dict]:
 
 
 def frozen_transfers(ctx) -> list[dict]:
-    """The past transfers a conversion without the accounts sheet kept in the formula (same shape as `transfers`).
-    For turning the accounts on later (#212): record these as reforços, then `drop_frozen`, in one transaction."""
+    """The past transfers a conversion without the accounts sheet kept in the formula, with their fixed amounts:
+    [{year, month, amount}]. For turning the accounts on later (#212): record these as reforços, then
+    `drop_frozen`, in one transaction."""
     _, rows = _rows(ctx)
-    frozen = {(d.year, d.month) for _, d, f in rows if _FROZEN.match(_flat(f) or "")}
-    return [x for x in transfers(ctx) if (x["year"], x["month"]) in frozen]
+    out = []
+    for _, d, f in rows:
+        m = _frozen(f)
+        if m:
+            out.append({"year": d.year, "month": d.month, "amount": round(float(m["amount"]), 2)})
+    return out
 
 
 def drop_frozen(doc, ctx) -> int:
-    """Inside an edit: rewrite the frozen formulas without the transfer (`=<Poupança anterior> + reforço + juros`).
-    Only safe together with recording `frozen_transfers` elsewhere (e.g. as movements), or the past totals drop.
-    Returns how many formulas changed."""
+    """Inside an edit: rewrite the frozen formulas without the transfer (`=<Poupança anterior>` + the rest, as it
+    was). Only safe together with recording `frozen_transfers` elsewhere (e.g. as movements), or the past totals
+    drop. Returns how many formulas changed."""
     c, rows = _rows(ctx)
     n = 0
     for r, _, f in rows:
-        m = _FROZEN.match(_flat(f) or "")
+        m = _frozen(f)
         if m:
-            doc.set_formula(acc.SUMMARY, cell_ref(r, c["poupanca"]), f"={m['prev_o2']}{m['rest']}")
+            doc.set_formula(acc.SUMMARY, cell_ref(r, c["poupanca"]), f"={m['base']}{m['rest']}")
             n += 1
     return n
 
@@ -197,7 +219,16 @@ def projection_rule(ctx):
     from .projection import Rule
 
     active = legacy(ctx) and str(ctx.cell(CONF, 5, 3) or "s").strip().lower() not in ("n", "nao", "não", "no")
-    fired = {(x["year"], x["month"]): x["amount"] for x in transfers(ctx)}
+    fired: dict[tuple[int, int], float] = {}
+    for x in transfers(ctx):
+        fired[(x["year"], x["month"])] = fired.get((x["year"], x["month"]), 0.0) + x["amount"]
+    # with the accounts sheet, the conversion recorded them as reforços of their own rows, marked with NOTE
+    data = acc.read_accounts(ctx.values)
+    savings = {normalize(a["name"]) for a in data["accounts"] if a["bucket"] == "Poupança"}
+    for mv in data["movements"]:
+        if not mv.get("kind") and str(mv.get("note") or "").strip() == NOTE and normalize(mv["account"]) in savings:
+            k = (mv["year"], mv["month"])
+            fired[k] = fired.get(k, 0.0) + mv["reforco"]
     return Rule(active, _num(ctx.cell(CONF, 5, 1)) if CONF in ctx.values else 0.0,
                 _num(ctx.cell(CONF, 5, 2)) if CONF in ctx.values else 0.0, fired)
 
@@ -224,11 +255,14 @@ def convert(path: Path, *, account: str | None) -> dict:
     """The one-time conversion of an old workbook (module docstring). One commit."""
     def edit(doc, ctx):
         c, rows = _rows(ctx)
-        live = [(r, _live(f), _RULE_FUTURE.match(_flat(f) or "")) for r, _, f in rows if _live(f)]
+        live = [(r, d, _live(f), bool(_RULE_FUTURE.match(f))) for r, d, f in rows if _live(f)]
         if not live:
             raise _err("O ficheiro já não passa dinheiro para a poupança sozinho.", "conflict")
         cut = _cutoff()
         past = transfers(ctx, _before(cut))
+        b5 = _num(ctx.cell(CONF, 5, 2)) if CONF in ctx.values else 0.0
+        # the amount as the formula added it (B5), unless the values say otherwise
+        fired = {(x["year"], x["month"]): (b5 if abs(x["amount"] - b5) < 0.005 else x["amount"]) for x in past}
         with_accounts = acc.enabled(ctx.values)
         target = None
         if with_accounts and past:
@@ -236,18 +270,18 @@ def convert(path: Path, *, account: str | None) -> dict:
             target = next((a for a in data["accounts"] if account and normalize(a["name"]) == normalize(account)), None)
             if not target or target["bucket"] != "Poupança":
                 raise _err("Escolhe uma conta que conte para a Poupança.")
+            # rows of their own (never added to a reforço already there), so the projection can tell them apart
             acc.write_movements(doc, ctx, [{"year": x["year"], "month": x["month"], "account": target["name"],
-                                            "reforco": x["amount"], "note": NOTE} for x in past], add=True)
-        E = acc._letter(c["mes"])
-        thr, amt = _lit(_num(ctx.cell(CONF, 5, 1))), _lit(_num(ctx.cell(CONF, 5, 2)))
-        for r, m, future in live:
-            plain = f"={m['prev_o2']}{m['rest']}"
-            if with_accounts or future:
-                # with the accounts the past is in the movements; the TODAY() variant never added past months
-                f = plain
+                                            "reforco": fired[(x["year"], x["month"])], "note": NOTE} for x in past],
+                                separate=True)
+        for r, d, m, future in live:
+            amount = None if (with_accounts or future) else fired.get((d.year, d.month))
+            if amount is None:
+                # with the accounts the past is in the movements; the TODAY() variant never added past months;
+                # a month whose transfer did not fire, or from the current month on, adds nothing
+                f = f"={m['prev_o2']}{m['rest']}"
             else:
-                f = (f"=IF(AND(${E}{r}<DATE({cut[0]},{cut[1]},1),{m['prev_v']}>={thr}),{m['prev_o']}+{amt},"
-                     f"{m['prev_o2']}){m['rest']}")
+                f = f'={m["prev_o"]}+{_lit(amount)}{m["rest"]}+N("{NOTE}")'
             doc.set_formula(acc.SUMMARY, cell_ref(r, c["poupanca"]), f)
         return {"kept": past, "account": target["name"] if target else None,
                 "mode": "accounts" if with_accounts else "formula", "formulas": len(live)}
