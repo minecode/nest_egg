@@ -43,7 +43,7 @@ separadores por baixo do título, e cada um tem endereço próprio (ex.: `#recei
 | **Visão geral** | **Geral** · **Ano** | **Geral** não depende do ano: património, **Disponível**, variação em 12 meses, desde o início, evolução do património (componentes ou empilhada), onde está, **por conta** (inclui a conta principal / Disponível), objetivos e histórico por ano. **Ano** é o ano escolhido contra o anterior, em três perguntas: como vai o ano (receitas, despesas e saldo do ano inteiro, com a previsão nos meses que faltam), o que mudou (o saldo, as categorias regulares que mais subiram e desceram nos meses fechados dos dois anos, as extraordinárias à parte) e como vamos acabar (cada mês, ou o saldo acumulado contra o ano anterior). Um mês ou uma categoria abrem um painel lateral; a comparação avançada é a página de detalhe **Comparar períodos** (`#dashboard/ano/comparar`; o antigo `#dashboard/analise` abre o Ano). O seletor de ano só aparece nas páginas que dependem do ano (Visão geral › Ano, Receitas exceto IRS, Despesas, Contas) |
 | **Objetivos** | — | Objetivos (criar, editar, apagar) e, para o objetivo aberto, o plano até ao prazo |
 | **Receitas** | Resumo · Vencimentos · Outras receitas · IRS | Receitas por fonte e por ano; recibos por pessoa; outras receitas com categoria; situação IRS e verificação |
-| **Despesas** | Mês a mês · Análise | A matriz da folha; despesas por grupo e por categoria |
+| **Despesas** | **Mês a mês** · **Por categoria** | Sem scroll, como a Visão geral. **Mês a mês**: «Um mês» mostra cada categoria contra a despesa prevista do mês (a regra do Sumário), o total e as maiores despesas; «Ano inteiro» é a grelha categorias × meses (os meses que cabem, ‹ › para os outros). Uma linha ou uma célula abrem um painel lateral com as despesas (editar, copiar, apagar, adicionar). **Por categoria**: as categorias regulares que mais mudaram (este mês contra o previsto, ou o ano até hoje contra o mesmo período do ano anterior), as regulares do ano e as extraordinárias; **Ver todas** abre a página de detalhe **Todas as categorias** (`#despesas/analise/categorias`), com pesquisa, ordenação, peso, o ano anterior e a linha mês a mês. O «Importar extrato» fica na barra de topo |
 | **Contas** | — | Saldos, evolução de cada conta, liquidações, reforços e rendimentos |
 | **Importar extrato** | — | Ler o PDF do banco e lançar o que falta (antes era um diálogo) |
 | **Definições** | Categorias · Contas e poupança · Pessoas · Tabelas de IRS · Projeção · Aparência | Em Projeção: até que ano projetar e os pressupostos depois da folha. Em Aparência: tema e cores |
@@ -137,7 +137,7 @@ Por baixo do título da página (exceto em Definições e Importar extrato) apar
 no ano selecionado, só nos meses já passados:
 despesas sem descrição, outras receitas sem categoria ou sem descrição, e valores extra de vencimento sem descrição.
 Cada alerta leva ao sítio onde se corrige:
-- **Despesas**: as células com compras sem nota ficam assinaladas (há uma caixa para desligar).
+- **Despesas**: as categorias com compras sem nota levam um ícone de lápis (e o nome acessível diz quantas faltam), e, vindo de «Por completar», a página abre no último mês com alguma por nomear.
 - **Outras receitas**: a lista abre já filtrada por "Sem categoria" ou "Sem descrição".
 - **Extras**: abre Receitas → Vencimentos e assinala os extras sem descrição.
 
@@ -222,7 +222,7 @@ parte da previsão sem categoria aparece numa linha própria. Dados: `GET /api/w
 
 ### Importar extrato (PDF)
 
-Em **Despesas → + Adicionar → Importar extrato**: carrega o PDF (com palavra-passe se tiver) e indica o período.
+Em **Importar extrato** (na barra de topo): carrega o PDF (com palavra-passe se tiver) e indica o período.
 O período é sempre o do utilizador, nunca lido do documento (decisão de 2026-12-16): num extrato **mensal**
 (ano + mês) só entram os movimentos com data nesse mês (o mês pode ser mudado linha a linha na revisão);
 num extrato **anual** (só o ano) só entram os desse ano, cada um no mês da sua data. Os restantes não são

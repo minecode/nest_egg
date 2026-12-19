@@ -3,6 +3,7 @@ import { NO_FORECAST } from './autonomy'
 import { Button, IconButton } from './primitives/Button'
 import { Skeleton } from './primitives/Feedback'
 import { Icon } from './primitives/Icon'
+import { pageRange, paginate, type Grouping } from './paging'
 import type { Go } from './routing'
 import { NavLink } from './TopBar'
 
@@ -76,52 +77,77 @@ function usePageSize(root: React.RefObject<HTMLElement | null>, rows: React.RefO
   return size
 }
 
+/** The pager under a paginated list or table: dots (shape), «Linhas 1–3 de 5» (announced) and ‹ › on the right,
+ *  which keep their place (aria-disabled at either end, decision 22). */
+export function Pager({ page, pages, from, to, total, onPage }: {
+  page: number; pages: number; from: number; to: number; total: number; onPage: (p: number) => void
+}) {
+  return (
+    <div className="dash-pager">
+      <span className="dash-pager__dots" aria-hidden>
+        {Array.from({ length: pages }, (_, i) => <i key={i} data-on={i === page || undefined} />)}
+      </span>
+      <span className="dash-pager__range" aria-live="polite">Linhas {from}–{to} de {total}</span>
+      <IconButton icon="chevronLeft" label="Página anterior" size="sm" className="dash-pager__step"
+        aria-disabled={page === 0 || undefined} onClick={() => onPage(Math.max(0, page - 1))} />
+      <IconButton icon="chevronRight" label="Página seguinte" size="sm" className="dash-pager__step"
+        aria-disabled={page === pages - 1 || undefined} onClick={() => onPage(Math.min(pages - 1, page + 1))} />
+    </div>
+  )
+}
+
 /**
  * A list paginated inside its card (painel.md §5.2): as many rows as fit, and a pager only when there is
- * more than one page: dots (shape), «Linhas 1–3 de 5» (announced) and ‹ › on the right, which keep their
- * place (aria-disabled at either end, decision 22). The current page stays when the size changes, if it
- * still exists.
+ * more than one page. The current page stays when the size changes, if it still exists. With `groups`, the
+ * groups' names are rows too, repeated with «(cont.)» at the top of a page (paginate).
  */
-export function PagedList<T>({ items, keyOf, render, label, className }: {
+export function PagedList<T>({ items, keyOf, render, label, className, groups, resetKey }: {
   items: T[]
   keyOf: (item: T) => string
   render: (item: T) => ReactNode
   /** accessible name of the list */
   label: string
   className?: string
+  groups?: Grouping<T>
+  /** back to the first page when this changes (another month, another view) */
+  resetKey?: string
 }) {
   const root = useRef<HTMLDivElement>(null)
   const rows = useRef<HTMLUListElement>(null)
   const [page, setPage] = useState(0)
   const [paged, setPaged] = useState(false)
+  const [reset, setReset] = useState(resetKey)
+  if (reset !== resetKey) { setReset(resetKey); setPage(0) }
   const size = usePageSize(root, rows, items.length, paged)
-  const per = size ?? items.length
-  const pages = per > 0 ? Math.ceil(items.length / per) : 1
-  const needs = pages > 1
+  const pages = paginate(items, size ?? items.length, groups)
+  const needs = pages.length > 1
   if (needs !== paged) setPaged(needs)
-  const current = Math.min(page, pages - 1)
-  const start = current * per
-  const shown = items.slice(start, start + per)
+  const current = Math.min(page, pages.length - 1)
+  const shown = pages[current] ?? []
+  const range = pageRange(pages, current, groups?.isHead)
   return (
     <div ref={root} className={`dash-list${className ? ` ${className}` : ''}`}>
       <ul ref={rows} className="dash-list__rows" aria-label={label}>
-        {shown.map((it) => <li key={keyOf(it)} className="dash-list__row">{render(it)}</li>)}
+        {shown.map((it, i) => (
+          <li key={`${keyOf(it)}${i === 0 && groups?.isHead(it) ? '|top' : ''}`}
+            className={`dash-list__row${groups?.isHead(it) ? ' dash-list__row--head' : ''}`}>{render(it)}</li>
+        ))}
       </ul>
-      {needs && (
-        <div className="dash-pager">
-          <span className="dash-pager__dots" aria-hidden>
-            {Array.from({ length: pages }, (_, i) => <i key={i} data-on={i === current || undefined} />)}
-          </span>
-          <span className="dash-pager__range" aria-live="polite">
-            Linhas {start + 1}–{start + shown.length} de {items.length}
-          </span>
-          <IconButton icon="chevronLeft" label="Página anterior" size="sm" className="dash-pager__step"
-            aria-disabled={current === 0 || undefined} onClick={() => setPage(Math.max(0, current - 1))} />
-          <IconButton icon="chevronRight" label="Página seguinte" size="sm" className="dash-pager__step"
-            aria-disabled={current === pages - 1 || undefined} onClick={() => setPage(Math.min(pages - 1, current + 1))} />
-        </div>
-      )}
+      {needs && <Pager page={current} pages={pages.length} {...range} onPage={setPage} />}
     </div>
+  )
+}
+
+/** A line of values (12 months, say) drawn in plain SVG. Decorative: the caller gives the values in text. */
+export function Sparkline({ values, className }: { values: (number | null)[]; className?: string }) {
+  const nums = values.map((v) => v ?? 0)
+  const max = Math.max(...nums, 0), min = Math.min(...nums, 0)
+  const span = max - min || 1
+  const pts = nums.map((v, i) => `${(i / Math.max(1, nums.length - 1)) * 100},${30 - ((v - min) / span) * 28 - 1}`).join(' ')
+  return (
+    <svg className={`dash-spark${className ? ` ${className}` : ''}`} viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden focusable="false">
+      <polyline points={pts} vectorEffect="non-scaling-stroke" />
+    </svg>
   )
 }
 

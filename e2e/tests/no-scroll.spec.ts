@@ -596,3 +596,93 @@ test.describe('Visão geral › Ano (#198): no scroll on the viewport matrix', (
     await expect(page.getByRole('navigation', { name: 'Secções de Visão geral' }).getByRole('link', { name: 'Análise' })).toHaveCount(0)
   })
 })
+
+/** Despesas (#221; painel.md §3.4 and §4.3, decisions 43 and 44): «Mês a mês» in its two views and «Por categoria» fit
+ *  every window of the matrix in both themes, nothing cut; the lists and the year grid paginate instead of scrolling;
+ *  a row opens the cell's side panel; «Todas as categorias» is the detail page (it scrolls) and goes back to Por
+ *  categoria. */
+test.describe('Despesas (#221): no scroll on the viewport matrix', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('financial-tool:motion', 'reduced'))
+  })
+
+  async function fits(page: Page, label: string) {
+    await settle(page)
+    const o = await overflow(page)
+    expect(o.height, `${label}: the page scrolls vertically`).toBeLessThanOrEqual(o.inner)
+    expect(o.width, `${label}: the page scrolls sideways`).toBeLessThanOrEqual(o.innerW)
+    expect(o.cut, `${label}: content cut inside the grid`).toEqual([])
+  }
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`${theme}: Mês a mês (one month and the whole year) and Por categoria fit every window`, async ({ page, workspace, axeCheck }) => {
+      test.setTimeout(180_000)
+      await page.addInitScript((t) => localStorage.setItem('financial-tool:theme', t), theme)
+      for (const [w, h] of SIZES) {
+        const label = `${w}×${h}`
+        await page.setViewportSize({ width: w, height: h })
+        await page.goto(`/?ws=${workspace.id}#despesas`)
+        await page.reload()
+        await expect(page.getByRole('heading', { level: 1, name: 'Despesas' })).toBeVisible()
+        const month = page.getByRole('region', { name: /^Despesas de \S+$/ })
+        await expect(month.getByRole('list', { name: /^Categorias de / }).getByRole('button').first()).toBeVisible()
+        await fits(page, `${label} um mês`)
+        // in the lower windows the sheet has more categories than fit: the table paginates (never a scroll)
+        const range = month.locator('.dash-pager__range')
+        if (h <= 730) await expect(range).toHaveText(/^Linhas 1–\d+ de \d+$/)
+        if (await range.count()) {
+          await month.getByRole('button', { name: 'Página seguinte' }).click()
+          expect((await overflow(page)).cut, `${label}: second page`).toEqual([])
+        }
+        await expect(page.getByRole('region', { name: /^Total de / }).locator('.dash-num')).toBeInViewport({ ratio: 1 })
+        if (AXE_AT.has(label)) await axeCheck(page, `despesas-mes-${theme}-${label}`)
+
+        await month.getByRole('radio', { name: 'Ano inteiro' }).click()
+        const grid = page.getByRole('table', { name: /^Despesas de \d{4} por categoria e por mês$/ })
+        await expect(grid).toBeVisible()
+        await fits(page, `${label} ano inteiro`)
+        // 12 months from about 1440 px, fewer below with ‹ ›
+        const cols = await grid.locator('thead th').count()
+        if (w >= 1440) expect(cols, `${label}: months shown`).toBe(14)
+        if (w <= 1280) {
+          expect(cols, `${label}: months shown`).toBeLessThan(14)
+          // the window moves with ‹ ›, and still nothing is cut
+          await page.getByRole('button', { name: 'Meses anteriores' }).click()
+          expect((await overflow(page)).cut, `${label}: earlier months`).toEqual([])
+        }
+        if (AXE_AT.has(label)) await axeCheck(page, `despesas-ano-${theme}-${label}`)
+
+        await page.getByRole('navigation', { name: 'Secções de Despesas' }).getByRole('link', { name: 'Por categoria' }).click()
+        await expect(page.getByRole('region', { name: 'Categorias que mais mudaram' })).toBeVisible()
+        await fits(page, `${label} por categoria`)
+        await page.getByRole('radio', { name: 'Ano até hoje' }).click()
+        await fits(page, `${label} ano até hoje`)
+        if (AXE_AT.has(label)) await axeCheck(page, `despesas-categoria-${theme}-${label}`)
+      }
+    })
+  }
+
+  test('a row opens the cell panel; «Todas as categorias» is the detail page; no «Importar extrato» in the header', async ({ page, workspace }) => {
+    await page.setViewportSize({ width: 1280, height: 650 })
+    await page.goto(`/?ws=${workspace.id}#despesas`)
+    // decision 44: «Importar extrato» is in the top bar only
+    await expect(page.locator('.page-head').getByRole('link', { name: 'Importar extrato' })).toHaveCount(0)
+    const row = page.getByRole('list', { name: /^Categorias de / }).getByRole('button').first()
+    await row.click()
+    const panel = page.getByRole('dialog', { name: / · \S+ de \d{4}$/ })
+    await expect(panel).toBeVisible()
+    await expect(panel.getByRole('button', { name: /^(Adicionar|Editar)/ }).first()).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
+    await expect(row).toBeFocused()
+
+    await page.getByRole('navigation', { name: 'Secções de Despesas' }).getByRole('link', { name: 'Por categoria' }).click()
+    await page.getByRole('main').getByRole('link', { name: 'Ver todas' }).click()
+    await expect(page).toHaveURL(/#despesas\/analise\/categorias$/)
+    await expect(page.getByRole('heading', { level: 1, name: 'Todas as categorias' })).toBeVisible()
+    await page.getByLabel('Procurar').fill('zzz-nada')
+    await expect(page.getByText('Nenhuma categoria tem esse nome.')).toBeVisible()
+    await page.locator('.page-back').click()
+    await expect(page).toHaveURL(/#despesas\/analise$/)
+  })
+})

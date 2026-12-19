@@ -356,6 +356,94 @@
   .dash-ano__month:disabled { cursor: default; opacity: .5; }
   .dash-ano__month:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
 
+  /* ── Despesas (#221; §3.4): Mês a mês «Um mês»: the month 8×6 · its total 4×2 · the largest 4×4; «Ano inteiro»: the
+     grid 12×6; Por categoria: the categories that changed most 8×6 · regular 4×2 · extraordinary 4×4 ── */
+  @media (min-width: 1024px) and (min-height: 600px) {
+    :is(.dash-desp__table, .dash-desp__moves) { grid-column: 1 / span 8; grid-row: 1 / span 6; }
+    :is(.dash-desp__total, .dash-desp__regular) { grid-column: 9 / span 4; grid-row: 1 / span 2; }
+    :is(.dash-desp__largest, .dash-desp__extra) { grid-column: 9 / span 4; grid-row: 3 / span 4; }
+    .dash-desp__year { grid-column: 1 / span 12; grid-row: 1 / span 6; }
+  }
+  :is(.dash-desp__total, .dash-desp__regular) .dash-card__body { gap: var(--space-1); }
+  :is(.dash-desp__total, .dash-desp__regular) .dash-card__body > * { flex: none; }
+  :is(.dash-desp__total, .dash-desp__regular, .dash-desp__extra) .dash-foot { margin-block-start: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  .dash-desp__extra .dash-num { flex: none; }
+  .dash-desp__view, .dash-desp__period { flex: none; }
+  .dash-desp__period { font-size: var(--text-sm-size); }
+  /* ‹ month › : the name keeps one width, so the arrows never move (decision 22) */
+  .dash-desp__step { display: inline-flex; align-items: center; gap: var(--space-1); }
+  .dash-desp__step-name { min-inline-size: 9.5em; text-align: center; font-size: var(--text-sm-size); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  /* the lists: a column header, then rows of one height; a group's name is a small uppercase row */
+  .dash-desp__list { flex: 1; min-block-size: 0; display: flex; flex-direction: column; }
+  .dash-desp__cols, .dash-desp__row {
+    display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 12ch); align-items: center; gap: var(--space-3);
+  }
+  .dash-desp__cols--moves, .dash-desp__row--moves { grid-template-columns: minmax(0, 1fr) 12ch 12ch minmax(var(--space-9), 0.8fr) 13ch; }
+  .dash-desp__cols {
+    flex: none; padding: 0 var(--space-2) var(--space-1); border-block-end: 1px solid var(--color-border-strong);
+    color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 800;
+  }
+  .dash-desp__cols > :not(:first-child) { text-align: end; }
+  .dash-desp__rows { flex: 1; min-block-size: 0; }
+  .dash-desp__row, .dash-desp__item {
+    inline-size: 100%; block-size: 100%; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: none; box-shadow: none;
+    color: inherit; font: inherit; font-size: var(--text-sm-size); text-align: start; cursor: pointer;
+  }
+  .dash-desp__item { display: grid; grid-template-columns: 6ch minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+  .dash-desp__item--nodate { grid-template-columns: minmax(0, 1fr) auto; }
+  :is(.dash-desp__row, .dash-desp__item):hover { background: var(--color-row-hover); }
+  :is(.dash-desp__row, .dash-desp__item, .dash-desp__cell)[aria-expanded='true'] { box-shadow: inset 0 0 0 2px var(--color-primary); }
+  :is(.dash-desp__row, .dash-desp__item, .dash-desp__cell):focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: calc(var(--focus-width) * -1); }
+  .dash-desp__name { display: flex; align-items: center; gap: var(--space-1); min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .dash-desp__name > .dash-muted { font-weight: 400; }
+  .dash-desp__num { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: end; }
+  .dash-desp__diff { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--space-1); font-weight: 700; }
+  .dash-desp__item-date { color: var(--color-text-muted); font-size: var(--text-xs-size); font-variant-numeric: tabular-nums; }
+  .dash-desp__unnamed { flex: none; color: var(--color-warning); }
+  .dash-list__row--head { border-block-end: 0; }
+  .dash-desp__group {
+    padding: 0 var(--space-2); color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 800;
+    letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  /* the diverging bar: above the reference to the right, below to the left of the axis (the sign and the arrow say it too) */
+  .dash-desp__bar { display: block; inline-size: 100%; block-size: var(--space-4); overflow: visible; }
+  .dash-desp__bar-axis { fill: var(--color-border-strong); }
+  .dash-desp__bar-fill--up { fill: var(--color-negative); }
+  .dash-desp__bar-fill--down { fill: var(--color-positive); }
+
+  /* «Ano inteiro»: the table fills the card; fixed columns, so the months that fit are measured (Expenses.tsx) */
+  .dash-desp__grid { flex: 1; min-block-size: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .dash-desp__matrix { inline-size: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--text-sm-size); }
+  .dash-desp__matrix :is(th, td) { text-transform: none; letter-spacing: normal; block-size: var(--dash-row); padding: 0 var(--space-2); border-block-end: 1px solid var(--color-border); text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dash-desp__matrix thead th { color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 800; border-block-end-color: var(--color-border-strong); }
+  .dash-desp__matrix :is(thead th, tbody th):first-child { inline-size: calc(var(--space-10) * 2.5); }
+  .dash-desp__matrix :is(tbody, tfoot) th { color: var(--color-text); font-size: var(--text-sm-size); }
+  .dash-desp__matrix tbody th { font-weight: 600; }
+  .dash-desp__matrix .num { text-align: end; font-variant-numeric: tabular-nums; }
+  .dash-desp__matrix td.num { padding: 0; }
+  .dash-desp__matrix tfoot :is(th, td) { font-weight: 800; border-block-start: 1px solid var(--color-border-strong); border-block-end: 0; }
+  .dash-desp__matrix :is(tfoot td.num, td.dash-desp__rowtotal) { padding-inline-end: var(--space-2); font-weight: 700; }
+  .dash-desp__grouprow td { color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; border-block-end: 0; }
+  .dash-desp__cell {
+    display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--space-1); inline-size: 100%; block-size: 100%;
+    padding: 0 var(--space-2); border: 0; border-radius: var(--radius-cell); background: none; box-shadow: none;
+    color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: pointer;
+  }
+  .dash-desp__cell:hover { background: var(--color-row-hover); }
+  .dash-desp__grid .dash-pager { margin-block-start: auto; }
+
+  /* «Todas as categorias» (detail page, it scrolls) */
+  .desp-all__tools { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-4); }
+  .desp-all__search { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm-size); font-weight: 700; }
+  .desp-all__search input { min-inline-size: calc(var(--space-10) * 3); }
+  .desp-all__count { margin: var(--space-3) 0; color: var(--color-text-muted); font-size: var(--text-sm-size); }
+  .desp-all__spark { inline-size: calc(var(--space-10) * 1.5); block-size: var(--space-6); }
+  .dash-spark polyline { fill: none; stroke: var(--color-primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+
+  /* the cell's side panel */
+  .desp-panel__amount { color: var(--color-text); font-variant-numeric: tabular-nums; }
+
   /* ── Planear › Autonomia (#181; painel.md §4.7; #182, fundo-emergencia.md §1): on the left the total, the emergency
      fund and the 12 months, 6×2 each; on the right each source, 6×6 ── */
   @media (min-width: 1024px) and (min-height: 600px) {

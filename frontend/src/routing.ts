@@ -48,6 +48,7 @@ export const TITLES: Record<Page, [string, string]> = {
  *  before the h1, no sections, no main action; they scroll (the main pages do not). */
 export const DETAILS: Partial<Record<Page, Record<string, string>>> = {
   dashboard: { patrimonio: 'Evolução do património', 'ano/comparar': 'Comparar períodos' },
+  despesas: { 'analise/categorias': 'Todas as categorias' },
 }
 /** The title of a detail page, or undefined for a main page or section. */
 export const detailTitle = (page: Page, sub: string): string | undefined => DETAILS[page]?.[sub]
@@ -107,13 +108,14 @@ export function parseHash(hash: string): Route {
   if (p === 'dashboard' && s === 'resumo') return { page: 'dashboard', sub: 'geral' }
   // #198: the old Análise is Visão geral › Ano; its controls are the detail page «Comparar períodos»
   if (p === 'dashboard' && s === 'analise') return { page: 'dashboard', sub: 'ano' }
-  if (p === 'dashboard' && s === 'ano' && extra === 'comparar') return { page: 'dashboard', sub: 'ano/comparar' }
   if (p === 'vencimentos') return { page: 'receitas', sub: 'vencimentos' }
   // #173: the goals live in Planear; the statement import was briefly a Despesas section
   if (p === 'despesas' && s === 'extrato') return { page: 'extrato', sub: '' }
   if (p === 'objetivos') return { page: 'planear', sub: 'objetivos' }
   const page = PAGES.includes(p as Page) ? p as Page : 'dashboard'
   const subs = SUBS[page]
+  // a detail page under a section (#198, #221): `#dashboard/ano/comparar`, `#despesas/analise/categorias`
+  if (s && extra && detailTitle(page, `${s}/${extra}`)) return { page, sub: `${s}/${extra}` }
   if (s && detailTitle(page, s)) return { page, sub: s }
   return { page, sub: subs ? (subs.some(([k]) => k === s) ? s : subs[0][0]) : '' }
 }

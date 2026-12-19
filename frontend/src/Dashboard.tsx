@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { fmt, SERIES, type Summary } from './api'
-import { useColor, usePalette } from './colorsContext'
-import { CategoryBars, Donut, IncomeBySourceChart, type Slice } from './charts'
+import { useColor } from './colorsContext'
+import { Donut, IncomeBySourceChart, type Slice } from './charts'
 
 export function Kpi({ label, value, foot, tone, accent = false }: { label: string; value: string; foot?: ReactNode; tone?: 'good' | 'bad'; accent?: boolean }) {
   return (
@@ -116,46 +116,5 @@ function PeopleBreakdown({ s }: { s: Summary }) {
         O líquido inclui duodécimos e subsídios, por isso não é simplesmente bruto − IRS − SS.
       </p>
     </div>
-  )
-}
-
-/** Despesas › Análise: the year by group and by category. */
-export function ExpenseAnalysis({ s }: { s: Summary }) {
-  const palette = usePalette()
-  const tot = s.totals
-  if (!s.has_expenses) return <section className="card span-12"><NoExpenses /></section>
-  const groups = new Map<string, number>()
-  for (const c of s.expenses_by_category) {
-    const k = c.section === 'temporaria' ? 'Extraordinárias' : c.group ?? 'Sem grupo'
-    groups.set(k, (groups.get(k) ?? 0) + c.amount)
-  }
-  const slices: Slice[] = [...groups.entries()].map(([k, v]) => ({
-    key: k, label: k, value: v, color: k === 'Extraordinárias' ? 'var(--text-secondary)' : palette.group(k),
-  }))
-  const past = s.months.filter((m) => !m.is_future).length || 1
-  return (
-    <>
-      <div className="span-12 kpis">
-        <Kpi accent label={`Despesas ${s.year}`} value={fmt.eur(tot.expenses)} foot={`${fmt.eur(tot.expenses / past)} por mês em média`} />
-        <Kpi label="Regulares" value={fmt.eur(tot.expenses_regular)} />
-        <Kpi label="Extraordinárias" value={fmt.eur(tot.expenses_temporary)} foot="Não contam no total das despesas regulares" />
-        <Kpi label="Taxa de poupança" value={fmt.pct(tot.savings_rate)} tone={tot.balance >= 0 ? 'good' : 'bad'} foot={`Poupado ${fmt.eur(tot.balance)}`} />
-      </div>
-      <section className="card span-5">
-        <h3>Por grupo</h3>
-        <p className="hint">Despesas regulares por grupo; as extraordinárias num só bloco.</p>
-        <Donut slices={slices} center="despesas" title="Despesas por grupo" />
-      </section>
-      <section className="card span-7">
-        <h3>Regulares por categoria</h3>
-        <p className="hint">Total do ano: {fmt.eur(tot.expenses_regular)}.</p>
-        <CategoryBars s={s} section="regular" />
-      </section>
-      <section className="card span-12">
-        <h3>Extraordinárias</h3>
-        <p className="hint">Não contam no total das despesas regulares; total do ano: {fmt.eur(tot.expenses_temporary)}.</p>
-        <CategoryBars s={s} section="temporaria" />
-      </section>
-    </>
   )
 }

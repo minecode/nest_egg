@@ -1,15 +1,31 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
-import { api, fmt, MONTH_SHORT, type ExpenseItem, type ExpensesDetail, type WriteResult } from './api'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { api, fmt, MONTH_SHORT, type Analytics, type ExpenseItem, type ExpensesDetail } from './api'
+import { DashCard, DashGrid, PagedList, Pager } from './DashGrid'
+import { pageRange, paginate } from './paging'
+import {
+  defaultMonth, forecastLine, largest, largestTitle, monthForecast, monthName, monthRowGroups, monthRows, monthTableTitle,
+  monthTotal, monthTotalTitle, monthWindow, NO_LARGEST, rowName, totalFoot, yearRowGroups, yearRows, yearTotals,
+  type Forecast, type LargeItem, type MonthRow,
+} from './expensesData'
 import { ItemDateInput } from './ItemDateInput'
 import { dateClearedNote, dayMonth, inMonth, splitByDate } from './itemDates'
-import { qk } from './queryKeys'
+import { dayOf, MONTHS_LONG, paceText, type PaceState } from './overviewData'
+import { Button, IconButton } from './primitives/Button'
 import { useConfirm } from './primitives/confirmContext'
+import { Badge } from './primitives/Feedback'
+import { Icon, type IconName } from './primitives/Icon'
+import { MoneyDisplay } from './primitives/MoneyDisplay'
+import { Segmented } from './primitives/Segmented'
+import { SidePanel } from './primitives/SidePanel'
+import { qk } from './queryKeys'
+import { spaces } from './styles/tokens'
 import { ErrorText } from './ui'
 
 type Section = 'regular' | 'temporaria'
 type Sel = { cat: string; section: Section; month: number }
 type Item = ExpenseItem
+type View = 'mes' | 'ano'
 
 function num(text: string): number | null {
   if (!text.trim()) return null
@@ -17,96 +33,248 @@ function num(text: string): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-const MARK_KEY = 'financial-tool:mark-unnamed'
-
-export function ExpensesMatrix({ d, ws, onDone, highlight = false }: { d: ExpensesDetail; ws: string; onDone: (msg: string) => void; highlight?: boolean }) {
+/**
+ * Despesas › Mês a mês (#221; painel.md §3.4, §4.3, §5.3; owner decisions 43 and 44), on the 12 × 6 no-scroll grid:
+ * - «Um mês» (by default; the current month): the month's categories by group, each with its value, its forecast and
+ *   the difference (decision 43: never «o habitual»), paginated by height with the group's name repeated; the month's
+ *   total against its forecast; the month's largest expenses;
+ * - «Ano inteiro»: the categories × months grid, with the months that fit and its rows paginated.
+ * A category in a month (a row, a cell, an expense) opens the cell's side panel: its expenses with date and
+ * description, add, edit, move, copy and delete. The weekly work stays on the main page (§5.3). Writes go through the
+ * same calls as before (one action = one commit).
+ */
+export function ExpensesMonthPage({ d, ws, todayIso, onDone, highlight = false }: {
+  d: ExpensesDetail; ws: string; todayIso: string; onDone: (msg: string) => void
+  /** coming from «Por completar»: open the latest month with expenses without a description */
+  highlight?: boolean
+}) {
+  const analytics = useQuery({ queryKey: qk.analytics(ws), queryFn: () => api.analytics(ws) })
+  const timeline = useQuery({ queryKey: qk.timeline(ws), queryFn: () => api.timeline(ws) })
+  const [view, setView] = useState<View>('mes')
+  const [month, setMonth] = useState(() => defaultMonth(d, todayIso, highlight))
   const [sel, setSel] = useState<Sel | null>(null)
-  // cells with values that have no note/reference: marked by default (the choice is remembered)
-  const [mark, setMarkState] = useState(() => highlight || localStorage.getItem(MARK_KEY) !== '0')
-  const setMark = (on: boolean) => { localStorage.setItem(MARK_KEY, on ? '1' : '0'); setMarkState(on) }
-  const unnamed = (c?: { items: Item[] | null } | null) => (c?.items ?? []).filter((i) => !i.note && i.amount).length
-  const unnamedTotal = d.rows.reduce((a, r) => a + Object.values(r.months).reduce((b, c) => b + unnamed(c), 0), 0)
-  const unnamedCells = d.rows.reduce((a, r) => a + Object.values(r.months).filter((c) => unnamed(c)).length, 0)
-  const months = Array.from({ length: 12 }, (_, i) => i + 1)
+  const open = (next: Sel) => setSel((cur) => (cur && cur.cat === next.cat && cur.section === next.section && cur.month === next.month ? null : next))
+  const a = analytics.data
+  const f: Forecast = a ? monthForecast(a, timeline.data?.rows, todayIso, d.year, month) : { byCategory: {}, total: null }
+  const viewSwitch = (
+    <Segmented value={view} onChange={setView} label="Vista" className="dash-desp__view"
+      options={[['mes', 'Um mês'], ['ano', 'Ano inteiro']]} />
+  )
   const selRow = sel && d.rows.find((r) => r.category === sel.cat && r.section === sel.section)
   const selCell = sel && selRow ? selRow.months[String(sel.month)] : null
-  const sum = (section: string, m?: number) =>
-    d.rows.filter((r) => r.section === section)
-      .reduce((a, r) => a + (m ? r.months[String(m)]?.amount ?? 0 : r.total), 0)
-
-  const body: ReactNode[] = []
-  let lastGroup: string | null | undefined
-  for (const section of ['regular', 'temporaria'] as const) {
-    for (const r of d.rows.filter((x) => x.section === section)) {
-      if (r.group !== lastGroup) {
-        body.push(<tr className="group" key={`g-${section}-${r.group}`}><td colSpan={14}>{r.group}</td></tr>)
-        lastGroup = r.group
-      }
-      body.push(
-        <tr key={`${section}-${r.category}`}>
-          <td>{r.category}</td>
-          {months.map((m) => {
-            const c = r.months[String(m)]
-            const isSel = sel?.cat === r.category && sel.section === section && sel.month === m
-            return (
-              <td key={m} className={`cell${!c ? ' zero' : ''}${c && c.amount < 0 ? ' neg' : ''}${isSel ? ' sel' : ''}${mark && unnamed(c) ? ` unnamed${unnamed(c) === c!.items!.length ? ' all' : ''}` : ''}`}>
-                <button type="button" className="cell-btn" onClick={() => setSel({ cat: r.category, section, month: m })} aria-pressed={isSel}
-                  aria-label={`${r.category}, ${MONTH_SHORT[m - 1]}: ${c ? fmt.num(c.amount) : 'sem valor'}`}
-                  title={c?.items ? `${c.items.length} movimento(s)${unnamed(c) ? ` · ${unnamed(c)} sem nota/referência — clica para a juntar` : ''}` : 'Clica para adicionar'}>
-                  {c ? fmt.num(c.amount) : '—'}
-                </button>
-              </td>
-            )
-          })}
-          <td><b>{fmt.num(r.total)}</b></td>
-        </tr>,
-      )
-    }
-    body.push(
-      <tr className="subtotal" key={`t-${section}`}>
-        <td>{section === 'regular' ? 'Total regulares' : 'Total temporárias'}</td>
-        {months.map((m) => <td key={m}>{fmt.num(sum(section, m))}</td>)}
-        <td>{fmt.num(sum(section))}</td>
-      </tr>,
-    )
-  }
 
   return (
     <>
-      <section className="card detail">
-        {sel && selRow ? (
-          <CellPanel key={`${sel.section}|${sel.cat}|${sel.month}`} ws={ws} d={d} sel={sel} group={selRow.group}
-            amount={selCell?.amount ?? 0} items={selCell ? selCell.items : []} onDone={onDone} onClose={() => setSel(null)} />
-        ) : (
-          <p className="hint" style={{ margin: 0 }}>Clica num valor para ver, editar, mover ou remover as compras que o compõem (os argumentos de <code>=SUM(…)</code> na folha), ou numa célula vazia para adicionar. Valores a verde são reembolsos.</p>
-        )}
-      </section>
-      <section className="card">
-        <div className="card-head">
-          <div>
-            <h2>Despesas {d.year}</h2>
-            <p className="hint">Espelho do separador “{d.tab}”, valores em €.</p>
-          </div>
-          {unnamedTotal > 0 && (
-            <label className="check-inline unnamed-toggle">
-              <input type="checkbox" checked={mark} onChange={(e) => setMark(e.target.checked)} />
-              <i className="unnamed-dot" aria-hidden /> Assinalar valores sem nota: {unnamedTotal} em {unnamedCells} célula(s)
-            </label>
-          )}
-        </div>
-        <div className="table-wrap">
-          <table className="matrix">
-            <thead>
-              <tr><th>Categoria</th>{months.map((m) => <th key={m}>{MONTH_SHORT[m - 1]}</th>)}<th>Total</th></tr>
-            </thead>
-            <tbody>{body}</tbody>
-          </table>
-        </div>
-      </section>
+      {view === 'mes' ? (
+        <DashGrid className="dash--desp-mes">
+          <DashCard className="dash-desp__table" title={monthTableTitle(month)} open={!!sel && sel.month === month}
+            actions={<>
+              <span className="dash-desp__step" role="group" aria-label="Mês">
+                <IconButton icon="chevronLeft" size="sm" label="Mês anterior" aria-disabled={month === 1 || undefined}
+                  onClick={() => setMonth((m) => Math.max(1, m - 1))} />
+                <span className="dash-desp__step-name" aria-live="polite">{monthName(month, d.year)}</span>
+                <IconButton icon="chevronRight" size="sm" label="Mês seguinte" aria-disabled={month === 12 || undefined}
+                  onClick={() => setMonth((m) => Math.min(12, m + 1))} />
+              </span>
+              {viewSwitch}
+            </>}>
+            <MonthTable rows={monthRows(d, month, f)} month={month} sel={sel} waiting={!a} onOpen={open} />
+          </DashCard>
+          <MonthTotalCard d={d} month={month} f={f} a={a} todayIso={todayIso} />
+          <DashCard className="dash-desp__largest" title={largestTitle(month)}>
+            <LargestList items={largest(d, month)} month={month} sel={sel} onOpen={open} />
+          </DashCard>
+        </DashGrid>
+      ) : (
+        <DashGrid className="dash--desp-ano">
+          <YearGrid d={d} month={month} sel={sel} onOpen={open} viewSwitch={viewSwitch} />
+        </DashGrid>
+      )}
+      {sel && selRow && (
+        <CellPanel key={`${sel.section}|${sel.cat}|${sel.month}`} ws={ws} d={d} sel={sel} group={selRow.group}
+          amount={selCell?.amount ?? 0} items={selCell ? selCell.items : []} onDone={onDone} onClose={() => setSel(null)} />
+      )}
     </>
   )
 }
 
+const isOn = (sel: Sel | null, section: Section, cat: string, month: number) => !!sel && sel.cat === cat && sel.section === section && sel.month === month
+
+/** The month's categories: a column header, then the rows paginated by height (the group's name repeated). Each row
+ *  is a button that opens the cell's panel. */
+function MonthTable({ rows, month, sel, waiting, onOpen }: {
+  rows: MonthRow[]; month: number; sel: Sel | null; waiting: boolean; onOpen: (s: Sel) => void
+}) {
+  return (
+    <div className="dash-desp__list">
+      <div className="dash-desp__cols" aria-hidden>
+        <span>Categoria</span><span>Valor</span><span>Previsto</span><span>Diferença</span>
+      </div>
+      <PagedList items={rows} keyOf={(r) => r.key} label={`Categorias de ${MONTHS_LONG[month - 1]}`} groups={monthRowGroups}
+        resetKey={String(month)} className="dash-desp__rows"
+        render={(r) => r.kind === 'group'
+          ? <span className="dash-desp__group">{r.name}</span>
+          : (
+            <button type="button" className="dash-desp__row" aria-label={rowName(r, month)}
+              aria-expanded={isOn(sel, r.section, r.category, month)}
+              onClick={() => onOpen({ cat: r.category, section: r.section, month })}>
+              <span className="dash-desp__name">
+                {r.category}{r.unnamed > 0 && <Icon name="edit" size={16} className="dash-desp__unnamed" />}
+              </span>
+              <span className={`dash-desp__num${r.value ? '' : ' dash-muted'}`}>{fmt.eur(r.value)}</span>
+              <span className="dash-desp__num dash-muted">{waiting ? '…' : r.forecast == null ? '—' : fmt.eur(r.forecast)}</span>
+              <span className="dash-desp__num">{r.diff == null || Math.abs(r.diff) < 0.005 ? '—' : fmt.eurSigned(r.diff)}</span>
+            </button>
+          )} />
+    </div>
+  )
+}
+
+const STATE_ICON: Record<PaceState, IconName> = { dentro: 'check', acima: 'arrowUp', abaixo: 'arrowDown' }
+
+/** «Total de {mês}»: the month's total (regular + extraordinary) and its state against the forecast, in words with an
+ *  icon (never colour alone). A month still running is not «good news» below its forecast: neutral. */
+function MonthTotalCard({ d, month, f, a, todayIso }: { d: ExpensesDetail; month: number; f: Forecast; a: Analytics | undefined; todayIso: string }) {
+  const t = monthTotal(d, month, f)
+  const now = dayOf(todayIso)
+  const running = d.year === now.year && month === now.month
+  const tone = t.state === 'acima' ? 'negative' : t.state === 'abaixo' && !running ? 'positive' : 'neutral'
+  return (
+    <DashCard className="dash-desp__total" label title={monthTotalTitle(month)}>
+      <MoneyDisplay value={t.total} animate countChanges={false} resetKey={`${d.year}|${month}`} className="dash-num dash-num--kpi" />
+      {!a ? <p className="dash-line dash-muted">A carregar a previsão…</p>
+        : t.state ? <p className="dash-line"><Badge tone={tone} icon={STATE_ICON[t.state]}>{paceText(t.state, t.diff)}</Badge></p>
+          : <p className="dash-line dash-muted"><Icon name="info" size={16} />{forecastLine(t)}</p>}
+      <p className="dash-foot dash-y1">{t.state ? `${forecastLine(t)} · ${totalFoot(t)}` : totalFoot(t)}</p>
+    </DashCard>
+  )
+}
+
+/** «Maiores de {mês}»: the month's expenses, the largest first; each opens its cell's panel. */
+function LargestList({ items, month, sel, onOpen }: { items: LargeItem[]; month: number; sel: Sel | null; onOpen: (s: Sel) => void }) {
+  if (!items.length) return <p className="dash-empty">{NO_LARGEST}</p>
+  const dated = items.some((i) => i.date)
+  return (
+    <PagedList items={items} keyOf={(i) => i.key} label={`Maiores despesas de ${MONTHS_LONG[month - 1]}`} resetKey={String(month)}
+      render={(i) => (
+        <button type="button" className={dated ? 'dash-desp__item' : 'dash-desp__item dash-desp__item--nodate'} aria-expanded={isOn(sel, i.section, i.category, month)}
+          aria-label={`${i.note ?? i.category}${i.note ? `, ${i.category}` : ''}: ${fmt.eur(i.amount)}${i.date ? `, ${dayMonth(i.date)}` : ''}`}
+          onClick={() => onOpen({ cat: i.category, section: i.section, month })}>
+          {dated && <span className="dash-desp__item-date">{i.date ? dayMonth(i.date) : ''}</span>}
+          <span className="dash-desp__name">{i.note ?? i.category}{i.note && <span className="dash-muted"> · {i.category}</span>}</span>
+          <span className="dash-row__value">{fmt.eur(i.amount)}</span>
+        </button>
+      )} />
+  )
+}
+
+/** The width of a month column (a token): the window shows as many months as fit beside the names and the total. */
+const MONTH_COL = parseInt(spaces['space-10'], 10)
+const NAME_COL = MONTH_COL * 2.5
+
+/**
+ * «Ano inteiro» (painel.md §4.3): the categories × months grid on the whole page. It shows the months that fit (12 from
+ * about 1440 px, fewer below, ‹ › to move the window) and pages its rows by the measured height, the group's name
+ * repeated. The months' totals stay in the table's foot. Each cell opens its panel.
+ */
+function YearGrid({ d, month, sel, onOpen, viewSwitch }: { d: ExpensesDetail; month: number; sel: Sel | null; onOpen: (s: Sel) => void; viewSwitch: ReactNode }) {
+  const wrap = useRef<HTMLDivElement>(null)
+  const [fit, setFit] = useState<{ months: number; rows: number } | null>(null)
+  const [start, setStart] = useState<number | null>(null)
+  const [page, setPage] = useState(0)
+  const rows = yearRows(d)
+  const totals = yearTotals(d)
+  const count = rows.length
+  useLayoutEffect(() => {
+    const el = wrap.current
+    if (!el) return
+    const measure = () => {
+      const w = el.clientWidth, h = el.clientHeight
+      const row = el.querySelector('tbody tr')?.getBoundingClientRect().height ?? 0
+      const head = el.querySelector('thead tr')?.getBoundingClientRect().height ?? 0
+      const foot = el.querySelector('tfoot tr')?.getBoundingClientRect().height ?? 0
+      if (!w || !h || !row) { setFit(null); return }
+      const months = Math.max(1, Math.min(12, Math.floor((w - NAME_COL - MONTH_COL) / MONTH_COL)))
+      const room = h - head - foot
+      // everything fits, or as many rows as fit above the pager (one row high)
+      const rowsFit = Math.floor((room + 0.5) / row) >= count ? count : Math.max(1, Math.floor((room - row + 0.5) / row))
+      setFit((cur) => (cur && cur.months === months && cur.rows === rowsFit ? cur : { months, rows: rowsFit }))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [count])
+  const size = fit?.months ?? 12
+  // by default the window ends with the chosen month (the months before it are the ones to look back at)
+  const shown = monthWindow(start ?? month - size + 1, size)
+  const pages = paginate(rows, fit?.rows ?? count, yearRowGroups)
+  const current = Math.min(page, pages.length - 1)
+  const range = pageRange(pages, current, yearRowGroups.isHead)
+  const step = (dir: -1 | 1) => setStart(Math.max(1, Math.min(13 - size, shown[0] + dir * size)))
+  return (
+    <DashCard className="dash-desp__year" title={`Despesas de ${d.year}`} open={!!sel}
+      actions={<>
+        <span className="dash-desp__step" role="group" aria-label="Meses">
+          <IconButton icon="chevronLeft" size="sm" label="Meses anteriores" aria-disabled={shown[0] === 1 || undefined} onClick={() => step(-1)} />
+          <span className="dash-desp__step-name" aria-live="polite">
+            {shown.length === 12 ? 'Os 12 meses' : `${MONTH_SHORT[shown[0] - 1]} a ${MONTH_SHORT[shown.at(-1)! - 1]}`}
+          </span>
+          <IconButton icon="chevronRight" size="sm" label="Meses seguintes" aria-disabled={shown.at(-1) === 12 || undefined} onClick={() => step(1)} />
+        </span>
+        {viewSwitch}
+      </>}>
+      <div ref={wrap} className="dash-desp__grid">
+        <table className="dash-desp__matrix">
+          <caption className="sr-only">{`Despesas de ${d.year} por categoria e por mês`}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Categoria</th>
+              {shown.map((m) => <th key={m} scope="col" className="num">{MONTH_SHORT[m - 1]}</th>)}
+              <th scope="col" className="num">Ano</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(pages[current] ?? []).map((r, i) => r.kind === 'group' ? (
+              <tr key={`${r.key}|${i}`} className="dash-desp__grouprow"><td colSpan={shown.length + 2}>{r.name}</td></tr>
+            ) : (
+              <tr key={r.key}>
+                <th scope="row">{r.category}</th>
+                {shown.map((m) => {
+                  const v = r.months[m - 1]
+                  const unnamed = r.unnamed[m - 1]
+                  return (
+                    <td key={m} className="num">
+                      <button type="button" className={`dash-desp__cell${v == null ? ' dash-muted' : ''}`} aria-expanded={isOn(sel, r.section, r.category, m)}
+                        aria-label={`${r.category}, ${MONTH_SHORT[m - 1]}: ${v == null ? 'sem valor' : fmt.eur(v)}${unnamed ? `, ${unnamed} sem descrição` : ''}`}
+                        onClick={() => onOpen({ cat: r.category, section: r.section, month: m })}>
+                        {unnamed > 0 && <Icon name="edit" size={16} className="dash-desp__unnamed" />}
+                        {v == null ? '—' : fmt.num(v)}
+                      </button>
+                    </td>
+                  )
+                })}
+                <td className="num dash-desp__rowtotal">{fmt.num(r.total)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">Total</th>
+              {shown.map((m) => <td key={m} className="num">{fmt.num(totals.months[m - 1])}</td>)}
+              <td className="num">{fmt.num(totals.total)}</td>
+            </tr>
+          </tfoot>
+        </table>
+        {pages.length > 1 && <Pager page={current} pages={pages.length} {...range} onPage={setPage} />}
+      </div>
+    </DashCard>
+  )
+}
+
+/** The cell's side panel (category × month; painel.md §4.3 P2): its expenses with date and description, then add, edit,
+ *  move, copy and delete. The page behind is blurred and inert (SidePanel). */
 function CellPanel({ ws, d, sel, group, amount, items, onDone, onClose }: {
   ws: string; d: ExpensesDetail; sel: Sel; group: string | null; amount: number; items: Item[] | null
   onDone: (msg: string) => void; onClose: () => void
@@ -117,69 +285,66 @@ function CellPanel({ ws, d, sel, group, amount, items, onDone, onClose }: {
   const [copying, setCopying] = useState<number | null>(null)
   const [adding, setAdding] = useState(!items?.length)
   const where = `${sel.cat} · ${MONTH_SHORT[sel.month - 1]} ${d.year}`
-  const finish = async (msg: string, r: WriteResult) => {
+  const finish = async (msg: string) => {
     await qc.invalidateQueries({ queryKey: qk.ws(ws) })
     setEditing(null)
     setCopying(null)
-    onDone(`${msg} · ${r.recalculated} fórmulas recalculadas`)
+    onDone(msg)
   }
   const del = useMutation({
     mutationFn: (i: number) => api.editExpenseItem(ws, {
       year: d.year, month: sel.month, section: sel.section, category: sel.cat, index: i, expected: items![i].amount, delete: true,
     }),
-    onSuccess: (r, i) => finish(`Compra de ${fmt.eur(items![i].amount)} apagada em ${where}`, r),
+    onSuccess: (_r, i) => finish(`Despesa de ${fmt.eur(items![i].amount)} apagada em ${where}`),
   })
-
+  const count = items == null ? null : items.length
+  const what = sel.section === 'temporaria' ? 'Extraordinária' : group
   return (
-    <>
-      <div className="card-head">
-        <div>
-          <h2>{where} — {fmt.eur(amount)}</h2>
-          <p className="hint">{group ?? (sel.section === 'temporaria' ? 'Despesas temporárias' : '')} · {items == null
-            ? 'a célula tem uma fórmula que não é =SUM(valores) — edita-a na folha'
-            : items.length ? `${items.length} movimento(s) lidos da fórmula da célula` : 'sem despesas neste mês'}</p>
-        </div>
-        <button className="icon" onClick={onClose} aria-label="Fechar detalhe">✕</button>
-      </div>
+    <SidePanel title={`${sel.cat} · ${monthName(sel.month, d.year)}`} onClose={onClose} className="desp-panel"
+      description={<>
+        <b className="desp-panel__amount">{fmt.eur(amount)}</b>
+        {what && <> · {what}</>}
+        {' · '}{count == null ? 'valor sem despesas separadas' : count === 0 ? 'sem despesas' : `${count} ${count === 1 ? 'despesa' : 'despesas'}`}
+      </>}>
+      {items == null && <p className="dash-foot">Este valor não está dividido em despesas que a app consiga ler. Para o mudar, abre o ficheiro no Excel ou no Google Sheets.</p>}
       {items && items.length > 0 && <ItemList items={items} render={(it, i) => (
-            <li key={`${i}-${it.expr}-${it.note}-${it.date}`} className={it.amount < 0 ? 'refund' : ''}>
-              {editing === i ? (
-                <ItemEditor ws={ws} d={d} sel={sel} index={i} item={it} onCancel={() => setEditing(null)} onSaved={finish} />
-              ) : copying === i ? (
-                <CopyItem ws={ws} d={d} sel={sel} item={it} onCancel={() => setCopying(null)} onSaved={finish} />
-              ) : (
-                <>
-                  {it.date && <span className="item-date">{dayMonth(it.date)}</span>}
-                  <span className="amt">{fmt.eur(it.amount)}</span>
-                  {/[-+*/]/.test(it.expr.slice(1)) && <code className="expr">{it.expr}</code>}
-                  <span className="note">{it.note ?? <span className="no-note"><i className="unnamed-dot" aria-hidden /> sem nota — usa Editar para juntar a referência</span>}</span>
-                  <span className="actions">
-                    <button className="link" onClick={() => { setCopying(null); setEditing(i) }}>Editar</button>
-                    <button className="link" onClick={() => { setEditing(null); setCopying(i) }} title="Copiar esta despesa para outro mês">Copiar</button>
-                    <button className="link danger" disabled={del.isPending}
-                      onClick={async () => {
-                        if (await ask({
-                          title: 'Apagar esta compra?',
-                          body: `${fmt.eur(it.amount)}${it.note ? ` («${it.note}»)` : ''} em ${where}.`,
-                          confirmLabel: 'Apagar compra', tone: 'danger',
-                        })) del.mutate(i)
-                      }}>Apagar</button>
-                  </span>
-                </>
-              )}
-            </li>
-          )} />}
+        <li key={`${i}-${it.expr}-${it.note}-${it.date}`} className={it.amount < 0 ? 'refund' : ''}>
+          {editing === i ? (
+            <ItemEditor ws={ws} d={d} sel={sel} index={i} item={it} onCancel={() => setEditing(null)} onSaved={finish} />
+          ) : copying === i ? (
+            <CopyItem ws={ws} d={d} sel={sel} item={it} onCancel={() => setCopying(null)} onSaved={finish} />
+          ) : (
+            <>
+              {it.date && <span className="item-date">{dayMonth(it.date)}</span>}
+              <span className="amt">{fmt.eur(it.amount)}</span>
+              <span className="note">{it.note ?? <span className="no-note"><Icon name="edit" size={16} /> sem descrição: usa «Editar» para a juntar</span>}</span>
+              <span className="actions">
+                <button className="link" onClick={() => { setCopying(null); setEditing(i) }}>Editar</button>
+                <button className="link" onClick={() => { setEditing(null); setCopying(i) }} title="Copiar esta despesa para outro mês">Copiar</button>
+                <button className="link danger" disabled={del.isPending}
+                  onClick={async () => {
+                    if (await ask({
+                      title: 'Apagar esta despesa?',
+                      body: `${fmt.eur(it.amount)}${it.note ? ` («${it.note}»)` : ''} em ${where}.`,
+                      confirmLabel: 'Apagar despesa', tone: 'danger',
+                    })) del.mutate(i)
+                  }}>Apagar</button>
+              </span>
+            </>
+          )}
+        </li>
+      )} />}
       <ErrorText error={del.error} />
       {items != null && (adding
         ? <QuickAdd ws={ws} d={d} sel={sel} onSaved={finish} onCancel={items.length ? () => setAdding(false) : undefined} />
-        : <button onClick={() => setAdding(true)}>+ Adicionar a {sel.cat}</button>)}
-    </>
+        : <Button variant="secondary" icon="plus" onClick={() => setAdding(true)}>Adicionar despesa</Button>)}
+    </SidePanel>
   )
 }
 
 function ItemEditor({ ws, d, sel, index, item, onCancel, onSaved }: {
   ws: string; d: ExpensesDetail; sel: Sel; index: number; item: Item
-  onCancel: () => void; onSaved: (msg: string, r: WriteResult) => void
+  onCancel: () => void; onSaved: (msg: string) => void
 }) {
   const [amount, setAmount] = useState(String(item.amount).replace('.', ','))
   const [note, setNote] = useState(item.note ?? '')
@@ -200,7 +365,7 @@ function ItemEditor({ ws, d, sel, index, item, onCancel, onSaved }: {
     }),
     onSuccess: (r) => onSaved((moving
       ? `Movido para ${toCategory} · ${MONTH_SHORT[month - 1]} ${d.year}`
-      : `Atualizado em ${sel.cat} · ${MONTH_SHORT[sel.month - 1]}`) + dateClearedNote(r), r),
+      : `Atualizado em ${sel.cat} · ${MONTH_SHORT[sel.month - 1]}`) + dateClearedNote(r)),
   })
   return (
     // noValidate: an untouched date may sit outside the new month's bounds; the engine decides (and says so)
@@ -213,7 +378,7 @@ function ItemEditor({ ws, d, sel, index, item, onCancel, onSaved }: {
       </select>
       <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Categoria">
         {(['regular', 'temporaria'] as const).map((s) => (
-          <optgroup key={s} label={s === 'regular' ? 'Regulares' : 'Temporárias'}>
+          <optgroup key={s} label={s === 'regular' ? 'Regulares' : 'Extraordinárias'}>
             {d.rows.filter((r) => r.section === s).map((r) => <option key={r.category} value={`${s}|${r.category}`}>{r.category}</option>)}
           </optgroup>
         ))}
@@ -227,7 +392,7 @@ function ItemEditor({ ws, d, sel, index, item, onCancel, onSaved }: {
 
 /** Copy one item to another month (same category), with or without its description. */
 function CopyItem({ ws, d, sel, item, onCancel, onSaved }: {
-  ws: string; d: ExpensesDetail; sel: Sel; item: Item; onCancel: () => void; onSaved: (msg: string, r: WriteResult) => void
+  ws: string; d: ExpensesDetail; sel: Sel; item: Item; onCancel: () => void; onSaved: (msg: string) => void
 }) {
   const [month, setMonth] = useState(sel.month === 12 ? 12 : sel.month + 1)
   const [year, setYear] = useState(sel.month === 12 ? d.year + 1 : d.year)
@@ -237,7 +402,7 @@ function CopyItem({ ws, d, sel, item, onCancel, onSaved }: {
     mutationFn: () => api.addExpense(ws, {
       year, month, category: sel.cat, section: sel.section, amount: item.amount, note: withNote && item.note ? item.note : undefined,
     }),
-    onSuccess: (r) => onSaved(`Copiado ${fmt.eur(item.amount)}${withNote && item.note ? ` (${item.note})` : ''} para ${sel.cat} · ${MONTH_SHORT[month - 1]} ${year}`, r),
+    onSuccess: () => onSaved(`Copiado ${fmt.eur(item.amount)}${withNote && item.note ? ` (${item.note})` : ''} para ${sel.cat} · ${MONTH_SHORT[month - 1]} ${year}`),
   })
   return (
     <form className="item-edit" onSubmit={(e) => { e.preventDefault(); m.mutate() }}>
@@ -261,14 +426,14 @@ function CopyItem({ ws, d, sel, item, onCancel, onSaved }: {
 }
 
 function QuickAdd({ ws, d, sel, onSaved, onCancel }: {
-  ws: string; d: ExpensesDetail; sel: Sel; onSaved: (msg: string, r: WriteResult) => void; onCancel?: () => void
+  ws: string; d: ExpensesDetail; sel: Sel; onSaved: (msg: string) => void; onCancel?: () => void
 }) {
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
   const [date, setDate] = useState('')  // always empty to start with (owner decision 4, ADR-0006)
   const m = useMutation({
     mutationFn: () => api.addExpense(ws, { year: d.year, month: sel.month, category: sel.cat, section: sel.section, amount: num(amount)!, note: note || undefined, date: date || undefined }),
-    onSuccess: (r) => { onSaved(`Adicionado ${fmt.eur(num(amount))} a ${sel.cat} · ${MONTH_SHORT[sel.month - 1]} ${d.year}`, r); setAmount(''); setNote(''); setDate('') },
+    onSuccess: () => { onSaved(`Adicionado ${fmt.eur(num(amount))} a ${sel.cat} · ${MONTH_SHORT[sel.month - 1]} ${d.year}`); setAmount(''); setNote(''); setDate('') },
   })
   return (
     <form className="item-edit add" onSubmit={(e) => { e.preventDefault(); m.mutate() }}>

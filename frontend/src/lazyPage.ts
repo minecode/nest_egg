@@ -49,6 +49,7 @@ export const PAGE_MODULES = {
   autonomy: () => import('./AutonomyPage'),
   dashboard: () => import('./Dashboard'),
   expenses: () => import('./Expenses'),
+  expenseCategories: () => import('./ExpenseCategories'),
   goals: () => import('./Goals'),
   overview: () => import('./Overview'),
   income: () => import('./Income'),

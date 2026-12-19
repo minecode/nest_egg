@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, type ExpensesDetail } from './api'
-import { ExpensesMatrix } from './Expenses'
+import { api, type Analytics, type ExpensesDetail, type Timeline } from './api'
+import { ExpensesMonthPage } from './Expenses'
 
 // invented data only
 const detail = { year: 2026, tab: 'Despesas 26', sheet_totals: {}, rows: [
@@ -13,10 +13,17 @@ const detail = { year: 2026, tab: 'Despesas 26', sheet_totals: {}, rows: [
   ] } } },
 ] } as unknown as ExpensesDetail
 
+const analytics = { today: '2026-12-17', people: [], other_categories: [], categories: [], months: [] } as Analytics
+const timeline = { today: '2026-12-17', rows: [] } as unknown as Timeline
+
+/** The page on December (the current month), with the cell «Super · dezembro» open in its side panel. */
 function renderMatrix() {
+  vi.spyOn(api, 'analytics').mockResolvedValue(analytics)
+  vi.spyOn(api, 'timeline').mockResolvedValue(timeline)
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<QueryClientProvider client={qc}><ExpensesMatrix d={detail} ws="w1" onDone={() => {}} /></QueryClientProvider>)
-  fireEvent.click(screen.getByRole('button', { name: /^Super, dez/ }))
+  render(<QueryClientProvider client={qc}><ExpensesMonthPage d={detail} ws="w1" todayIso="2026-12-17" onDone={() => {}} /></QueryClientProvider>)
+  fireEvent.click(screen.getByRole('button', { name: /^Super, dezembro: 60,00/ }))
+  expect(screen.getByRole('dialog', { name: 'Super · Dezembro de 2026' })).toBeTruthy()
 }
 
 describe('Despesas: dates in the cell panel (#189)', () => {
@@ -36,7 +43,7 @@ describe('Despesas: dates in the cell panel (#189)', () => {
     const edit = vi.spyOn(api, 'editExpenseItem').mockResolvedValue({ recalculated: 1, backup: 'b' })
     renderMatrix()
     // «Feira» is shown second but is the sheet's item 1
-    const feira = screen.getByText('Feira').closest('li')!
+    const feira = within(screen.getByRole('dialog')).getByText('Feira').closest('li')!
     fireEvent.click(within(feira).getByRole('button', { name: 'Editar' }))
     const date = screen.getByLabelText('Data (opcional)') as HTMLInputElement
     expect(date.value).toBe('2026-12-09')
@@ -50,7 +57,7 @@ describe('Despesas: dates in the cell panel (#189)', () => {
   it('clearing the date sends null; adding starts with an empty date', async () => {
     const edit = vi.spyOn(api, 'editExpenseItem').mockResolvedValue({ recalculated: 1, backup: 'b' })
     renderMatrix()
-    const mercado = screen.getByText('Mercado').closest('li')!
+    const mercado = within(screen.getByRole('dialog')).getByText('Mercado').closest('li')!
     fireEvent.click(within(mercado).getByRole('button', { name: 'Editar' }))
     fireEvent.change(screen.getByLabelText('Data (opcional)'), { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
@@ -60,9 +67,36 @@ describe('Despesas: dates in the cell panel (#189)', () => {
 
   it('quick add: an empty date limited to the cell\'s month', () => {
     renderMatrix()
-    fireEvent.click(screen.getByRole('button', { name: '+ Adicionar a Super' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar despesa' }))
     const date = screen.getByLabelText('Data (opcional)') as HTMLInputElement
     expect(date.value).toBe('')
     expect([date.min, date.max]).toEqual(['2026-12-01', '2026-12-31'])
+  })
+})
+
+describe('Despesas › Mês a mês on the grid (#221)', () => {
+  afterEach(() => { vi.restoreAllMocks(); localStorage.clear() })
+
+  it('«Um mês»: the current month by default, ‹ › change the month, and «Ano inteiro» shows the grid', () => {
+    vi.spyOn(api, 'analytics').mockResolvedValue(analytics)
+    vi.spyOn(api, 'timeline').mockResolvedValue(timeline)
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={qc}><ExpensesMonthPage d={detail} ws="w1" todayIso="2026-12-17" onDone={() => {}} /></QueryClientProvider>)
+    expect(screen.getByRole('heading', { name: 'Despesas de dezembro' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Total de dezembro' })).toBeTruthy()
+    // the largest first, each with its description
+    const largestList = screen.getByRole('list', { name: 'Maiores despesas de dezembro' })
+    expect(within(largestList).getAllByRole('button').map((b) => b.getAttribute('aria-label')?.replace(/\u00a0/g, ' ')))
+      .toEqual(['Mercado, Super: 30,00 €, 2 dez', 'Feira, Super: 20,00 €, 9 dez', 'Sem dia, Super: 10,00 €'])
+    expect(screen.getByRole('button', { name: 'Mês seguinte' }).getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Mês anterior' }))
+    expect(screen.getByRole('heading', { name: 'Despesas de novembro' })).toBeTruthy()
+    expect(screen.getByText('Ainda não há despesas registadas neste mês.')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Ano inteiro' }))
+    const grid = screen.getByRole('table', { name: 'Despesas de 2026 por categoria e por mês' })
+    expect(within(grid).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Categoria', ...'jan fev mar abr mai jun jul ago set out nov dez'.split(' '), 'Ano'])
+    fireEvent.click(within(grid).getByRole('button', { name: /^Super, dez: 60,00/ }))
+    expect(screen.getByRole('dialog', { name: 'Super · Dezembro de 2026' })).toBeTruthy()
   })
 })
