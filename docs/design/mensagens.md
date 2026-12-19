@@ -60,7 +60,7 @@ Regra geral: **retirar sempre** `· {n} fórmulas recalculadas` e `→ {cell}`. 
 | IrsTables.tsx:146 | `Escalões de “{nome}” gravados … — usa “Aplicar aos vencimentos” para os escrever na folha` | `Escalões de «{nome}» guardados. Para os usar, escolhe Aplicar aos vencimentos.` | idem | P1 |
 | IrsTables.tsx:173 | `“{nome}” aplicada a {n} vencimento(s) · {k} com retenção e líquido diferentes` / `· valores da folha iguais` | `Tabela aplicada a {n} vencimentos. {k} mudaram de valor líquido.` / `…Nenhum valor mudou.` | idem | P1 |
 | SettingsMore.tsx:29 | `“{nome}” adicionada aos separadores de receitas` | `{nome} faz agora parte do agregado.` | Separadores; evita género | P1 |
-| SettingsMore.tsx:123 | `Regra da poupança atualizada (Configurações A5/B5/C5) — a projeção foi recalculada` | `Poupança automática atualizada.` | Referências de célula | P1 |
+| SettingsMore.tsx:123 | `Regra da poupança atualizada (Configurações A5/B5/C5) — a projeção foi recalculada` | **Feito (#216):** `Limite do Disponível guardado.` · `Limite do Disponível retirado.` · `Passagem automática desligada.` | Referências de célula | P1 |
 | Reconciliation.tsx:24 / :89 | `Saldo do banco gravado para {n} mês(es)` / `Saldo final de {n} mês(es) gravado como saldo real da conta principal` | `Saldo do banco guardado para {n} meses.` | Plural, glossário | P2 |
 | App.tsx:127 | `Última alteração desfeita.` | `Desfeito: {descrição da ação}.` (quando FE-7 tiver undo por ação) | Nomeia a ação (DW-7) | P2 |
 
@@ -155,8 +155,8 @@ O diálogo é substituído pelo fluxo de pastas (DW-3). Textos de referência:
 | SettingsMore.tsx:24 | `Titulares de vencimento. Adicionar insere uma coluna em cada mês de todos os separadores “Receitas AA” …` | `Pessoas do agregado que recebem salário ou pensão.` | Titulares, separadores | P1 |
 | SettingsMore.tsx:50 | confirm `Remover “X”? A coluna de X é apagada em todos os separadores de receitas (dá para desfazer).` | **Apagar {X}?** "Os vencimentos de {X} em todos os anos deixam de contar. Podes desfazer logo a seguir." [Apagar {X}] [Cancelar] | Coluna/separador | P1 |
 | SettingsMore.tsx:57 | `A reorganizar as colunas e a recalcular a folha…` | `A atualizar…` | Interno | P1 |
-| SettingsMore.tsx:143-144 | `Na projeção do Sumário … Fica no separador “Configurações” (A5, B5 e C5 = ativa).` | `Quando a conta principal passa de {limite}, {valor} vão para a poupança nesse mês (só na previsão).` | Células | P1 |
-| SettingsMore.tsx:158 / :165-166 | `… (n até ao fim do Sumário)` · `Essas transferências estão na Poupança do Sumário mas em nenhuma conta …` | `… até onde vão os teus dados` · `Estas transferências contam para a Poupança mas não estão em nenhuma conta. [Associar a uma conta]` | Sumário | P1 |
+| SettingsMore.tsx:143-144 | `Na projeção do Sumário … Fica no separador “Configurações” (A5, B5 e C5 = ativa).` | **Feito (#216):** a secção passou a «Limite do Disponível» (ver glossário, 2026-12-19); sem células nem «Sumário» | Células | P1 |
+| SettingsMore.tsx:158 / :165-166 | `… (n até ao fim do Sumário)` · `Essas transferências estão na Poupança do Sumário mas em nenhuma conta …` | **Feito (#216):** a secção passou a «Limite do Disponível» (ver glossário, 2026-12-19); sem células nem «Sumário» | Sumário | P1 |
 | IrsTables.tsx:58-63 | `… As oficiais vêm dos despachos. … Ficam guardadas no workspace, não no ficheiro; na folha fica o resultado (“tabela + acerto”).` | (Avançado) `As tabelas oficiais vêm dos despachos publicados. Se alterares uma, guardamos uma cópia tua; podes voltar à oficial.` | workspace, folha | P1 |
 | IrsTables.tsx:124 | `Repor a tabela oficial “X”? As tuas alterações perdem-se.` | Manter (bom) com diálogo próprio: **Voltar à tabela oficial?** [Voltar à oficial] | Já segue a voz; trocar o `confirm()` | P2 |
 | IrsTables.tsx:193 / :207 | `Manter os valores da folha …` · `Nenhum valor da folha muda.` | `Manter os valores dos recibos …` · `Nenhum valor muda.` | folha | P1 |

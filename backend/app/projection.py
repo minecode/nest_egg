@@ -7,8 +7,10 @@ year the user picks, with the sheet's own assumptions:
   month repeat (optionally growing by a yearly %);
 * the reforços of each account repeat as in the template (the change of Investimento / Outras
   contas, and of Poupança apart from the automatic transfer);
-* the automatic savings rule ('Configurações' A5/B5) keeps running: when the previous month's
-  Disponível reached the threshold, the amount moves to Poupança;
+* the automatic savings rule ('Configurações' A5/B5) keeps running while the workbook still has it (an old
+  workbook not converted yet, savings_rule.convert): when the previous month's Disponível reached the threshold,
+  the amount moves to Poupança. The template months' own transfers come from the sheet (`Rule.fired`), so the
+  frozen past of a converted workbook is not repeated as a reforço;
 * optional yearly returns on Poupança and Investimento (on top of what the template already has).
 
 Nothing is written to the file: the extra months exist only in the app (`extrapolated: true`).
@@ -29,6 +31,8 @@ class Rule:
     active: bool
     threshold: float
     amount: float
+    # {(year, month): amount} the sheet really transferred; None: decide by the threshold (as the future months)
+    fired: dict | None = None
 
 
 def settings(raw: dict | None) -> dict:
@@ -61,8 +65,10 @@ def extend(rows: list[dict], cfg: dict, rule: Rule | None) -> list[dict]:
     on = bool(rule and rule.active and rule.amount)
     by_month: dict[int, dict] = {}
     for prev, r in zip(prev_of, tpl):
-        fired = on and num(prev, "available") >= rule.threshold
-        transfer = rule.amount if fired else 0.0
+        if rule and rule.fired is not None:
+            transfer = rule.fired.get((r["year"], r["month"]), 0.0)
+        else:
+            transfer = rule.amount if on and num(prev, "available") >= rule.threshold else 0.0
         d = {k: num(r, k) - num(prev, k) for k in ("savings", "investments", "available", "other_accounts")}
         own_sav = d["savings"] - transfer  # reforços / interest of the savings, without the rule
         inc, exp = num(r, "income"), num(r, "expenses")

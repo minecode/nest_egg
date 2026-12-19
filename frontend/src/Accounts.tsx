@@ -178,8 +178,8 @@ export function AccountsPage({ ws, year, onDone }: { ws: string; year: number; o
           </table>
         </div>
         <p className="hint" style={{ marginTop: 10 }}>
-          O saldo de cada conta = saldo inicial + reforços + rendimentos − liquidações, acumulados. Na Poupança o Sumário soma ainda a transferência automática
-          configurada em “Configurações” (A5/B5), que não aparece aqui.
+          O saldo de cada conta = saldo inicial + reforços + rendimentos − liquidações, acumulados. Enquanto a passagem automática para a
+          poupança estiver ligada (Definições › Contas), o que ela passa conta para a Poupança mas não aparece aqui.
         </p>
       </section>
     </div>

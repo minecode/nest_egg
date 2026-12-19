@@ -96,9 +96,7 @@ class Workbook:
         extra = []
         if cfg["until"] and tl["rows"]:
             values, formulas = workbook_grids(self.path)
-            sr = srule.read(ops.Context(values, formulas))
-            rule = projection.Rule(sr["present"] and sr["active"], sr["threshold"], sr["amount"])
-            extra = projection.extend(tl["rows"], cfg, rule)
+            extra = projection.extend(tl["rows"], cfg, srule.projection_rule(ops.Context(values, formulas)))
         tl["rows"] += extra
         tl["sheet_end"] = sheet_end
         tl["projection"] = cfg

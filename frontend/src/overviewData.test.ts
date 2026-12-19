@@ -5,7 +5,7 @@ import { goalPlan } from './goalPlan'
 import { goalState } from './goalText'
 import {
   availableNow, availableOf, dayOf, goalRows, in12Months, incomeTitle, monthIncome, monthPace, monthTitle,
-  compareTitle, explanation, extraLine, MOVERS, MONTH_END_HOW, MONTH_END_HOW_NONE, MONTH_END_NEGATIVE, MONTH_END_NO_FORECAST, MOVERS_LABEL, monthEndChange, monthEndForecast, monthEndLine, monthEndReading, monthTotal, reserveParts, netWorth, partShares, NO_FORECAST_COMPARE, paceReading, paceText, receivedOf, riseThreshold, sinceMonthStart, untilDay,
+  compareTitle, explanation, extraLine, MOVERS, MONTH_END_HOW, MONTH_END_HOW_NONE, MONTH_END_NEGATIVE, MONTH_END_NO_FORECAST, MOVERS_LABEL, monthEndChange, monthEndForecast, monthEndLine, monthEndReading, monthTotal, overLimit, overLimitText, reserveParts, netWorth, partShares, NO_FORECAST_COMPARE, paceReading, paceText, receivedOf, riseThreshold, sinceMonthStart, untilDay,
 } from './overviewData'
 
 // invented numbers only
@@ -101,6 +101,24 @@ describe('Disponível agora', () => {
     const t = timeline('2026-12-17', [2026, 1], 12)
     t.rows = t.rows.map((r) => ({ ...r, available: null }))
     expect(availableNow(t)).toBeNull()
+  })
+})
+
+describe('Disponível agora: the limit (#216)', () => {
+  const now = availableNow(timeline('2026-12-17', [2025, 1], 30))! // 2 400 € this month
+  it('above the limit: how much, in words', () => {
+    expect(overLimit(now, 2000)).toBe(400)
+    expect(overLimitText(400, 2000)).toBe(`Tens 400,00${NB}€ acima do limite de 2${NB}000,00${NB}€ no Disponível. Podes passar para a poupança.`)
+    // the compact density's form (up to 759 px high)
+    expect(overLimitText(400, 2000, true)).toBe(`Tens 400,00${NB}€ acima do limite. Podes passar para a poupança.`)
+  })
+  it('at or below the limit, no limit, or a value of an earlier month: no alert', () => {
+    expect(overLimit(now, 2400)).toBeNull()
+    expect(overLimit(now, 5000)).toBeNull()
+    expect(overLimit(now, null)).toBeNull()
+    expect(overLimit(now, 0)).toBeNull()
+    expect(overLimit(null, 100)).toBeNull()
+    expect(overLimit({ ...now, current: false }, 100)).toBeNull()
   })
 })
 

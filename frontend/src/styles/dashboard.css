@@ -184,6 +184,19 @@
   .dash-end--up .ui-icon { color: var(--color-positive); }
   .dash-end--down .ui-icon, .dash-end--none .ui-icon { color: var(--color-on-hero-muted); }
   .dash-end--negative .ui-icon { color: var(--color-warning); }
+  /* the Disponível's limit (#216): in the change's place, the icon and the words (never the colour alone) */
+  .dash-limit {
+    display: flex; align-items: flex-start; gap: var(--space-2); margin: 0;
+    font-size: var(--text-sm-size); line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums;
+  }
+  .dash-limit .ui-icon { flex: none; margin-block-start: 1px; color: var(--color-warning); }
+  .dash-limit__short { display: none; }
+  @media (max-height: 759px) {
+    .dash-limit__long { display: none; }
+    .dash-limit__short { display: inline; }
+    /* the alert takes room the compact card does not have: the forecast keeps its line, the change yields */
+    .dash-geral__disp:has(.dash-limit) .dash-end__change { display: none; }
+  }
   .dash-end__spark { flex: none; inline-size: calc(var(--space-9)); block-size: calc(var(--space-4) + 2px); overflow: visible; }
   .dash-end__spark line { stroke: var(--color-hero-meter); stroke-width: 2; stroke-linecap: round; }
   .dash-end__dot { fill: var(--color-hero-meter); }

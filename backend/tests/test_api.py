@@ -307,31 +307,66 @@ def test_reconciliation(client):
     assert next(x for x in rep["rows"]["Conta principal"] if (x["year"], x["month"]) == (2026, 11))["real"] is None
 
 
-def test_savings_rule(client):
+def _past(rows, cut):
+    return [x for x in rows if (x[0], x[1]) < cut]
+
+
+@pytest.mark.parametrize("with_accounts", [True, False], ids=["accounts", "no-accounts"])
+def test_savings_rule_convert(client, tmp_path, with_accounts):
+    """#216: the old automatic transfer becomes the Disponível's limit. One confirmed action keeps the transfers of the
+    months before the current one (as movements of the chosen savings account, or frozen in the formula without the
+    accounts sheet), drops the current month's and every later one, and is one backup and one Desfazer."""
     from datetime import date
     from app import formula
     formula.TODAY_OVERRIDE = date(2026, 12, 3)
     try:
         wid = _ws(client, "S")
-        client.post(f"/api/w/{wid}/accounts/enable")
+        if with_accounts:
+            client.post(f"/api/w/{wid}/accounts/enable")
         before = _totals(client, wid)
         rule = client.get(f"/api/w/{wid}/savings-rule").json()
-        # synthetic workbook: Configurações A5 = 6000 (threshold), B5 = 300 (amount)
-        assert rule["threshold"] == 6000 and rule["amount"] == 300 and not rule["future_only"]
+        # synthetic workbook: Configurações A5 = 6000 (the limit), B5 = 300 (the old transfer)
+        assert rule["legacy"] and rule["limit"] == 6000 and rule["configurable"]
+        assert rule["from"] == {"year": 2026, "month": 12}
         past = [(t["year"], t["month"]) for t in rule["past_transfers"]]
-        assert past and all(ym <= (2026, 12) for ym in past)
-        acc_before = client.get(f"/api/w/{wid}/accounts").json()["balances"]["Poupança"]
-        r = client.post(f"/api/w/{wid}/savings-rule/future-only", json={"account": "Poupança"})
-        assert r.status_code == 200, r.text
+        assert past and all(ym < (2026, 12) for ym in past) and rule["dropped_count"] > 0
+        # the limit cannot change while the old rule reads it: it would rewrite past transfers
+        r = client.put(f"/api/w/{wid}/savings-rule", json={"limit": 5000})
+        assert r.status_code == 400 and r.json()["code"] == "conflict"
         assert _totals(client, wid) == before
-        acc_after = client.get(f"/api/w/{wid}/accounts").json()["balances"]["Poupança"]
-        assert round(acc_after[-1]["saldo"] - acc_before[-1]["saldo"], 2) == 300 * len(past)
-        rule = client.get(f"/api/w/{wid}/savings-rule").json()
-        assert rule["future_only"] and not rule["past_transfers"] and rule["future_count"] > 0
-        client.put(f"/api/w/{wid}/savings-rule", json={"threshold": 6000, "amount": 300, "active": False})
-        off = _totals(client, wid)
-        assert [x for x in off if (x[0], x[1]) <= (2026, 12)] == [x for x in before if (x[0], x[1]) <= (2026, 12)]
-        assert off[-1][3] < before[-1][3]  # future savings drop without the rule
+        n = _backups(tmp_path, wid)
+        if with_accounts:
+            bad = client.post(f"/api/w/{wid}/savings-rule/convert", json={"account": None})
+            assert bad.status_code == 400 and bad.json()["code"] == "validation"
+            acc_before = client.get(f"/api/w/{wid}/accounts").json()["balances"]["Poupança"]
+        r = client.post(f"/api/w/{wid}/savings-rule/convert", json={"account": "Poupança" if with_accounts else None})
+        assert r.status_code == 200, r.text
+        assert _backups(tmp_path, wid) == n + 1  # one action, one save, one Desfazer
+        after = _totals(client, wid)
+        # past months unchanged (recalculated values), the current month and later without any transfer
+        assert _past(after, (2026, 12)) == _past(before, (2026, 12))
+        assert next(x for x in after if x[:2] == (2026, 12))[3] < next(x for x in before if x[:2] == (2026, 12))[3]
+        rule2 = client.get(f"/api/w/{wid}/savings-rule").json()
+        assert not rule2["legacy"] and not rule2["past_transfers"] and rule2["dropped_count"] == 0
+        if with_accounts:
+            acc_after = client.get(f"/api/w/{wid}/accounts").json()["balances"]["Poupança"]
+            assert round(acc_after[-1]["saldo"] - acc_before[-1]["saldo"], 2) == 300 * len(past)
+        # a second conversion has nothing to do
+        again = client.post(f"/api/w/{wid}/savings-rule/convert", json={"account": "Poupança"})
+        assert again.status_code == 400 and again.json()["code"] == "conflict"
+        # now the limit is the alert's only: changing it moves no total, past or future
+        assert client.put(f"/api/w/{wid}/savings-rule", json={"limit": 1}).status_code == 200
+        assert client.get(f"/api/w/{wid}/savings-rule").json()["limit"] == 1
+        assert _totals(client, wid) == after
+        assert client.put(f"/api/w/{wid}/savings-rule", json={"limit": None}).status_code == 200
+        assert client.get(f"/api/w/{wid}/savings-rule").json()["limit"] is None
+        bad = client.put(f"/api/w/{wid}/savings-rule", json={"limit": 0})
+        assert bad.status_code == 422
+        # Desfazer: back to before each write, the conversion's included
+        for _ in range(3):
+            assert client.post(f"/api/w/{wid}/undo").status_code == 200
+        assert client.get(f"/api/w/{wid}/savings-rule").json()["legacy"]
+        assert _totals(client, wid) == before
     finally:
         formula.TODAY_OVERRIDE = None
 
@@ -352,7 +387,7 @@ def test_savings_accounts_vs_summary(client, today):
     """#209: with the accounts on, the savings accounts fall short of the Sumário's «Poupança» by exactly the
     automatic transfers of the savings rule (Configurações A5/B5), which the Sumário's formula adds and no
     movement records. Nothing else differs (initial balances, reforços, juros): the reader and enable_accounts
-    agree with the Sumário. After «só no futuro» (make_future_only) they add up at every month up to today; the
+    agree with the Sumário. After the conversion (#216, savings_rule.convert) they add up at every month up to today; the
     frontend's reserve shows any remaining difference as «Outras poupanças» (autonomy.ts reserveParts)."""
     from datetime import date
     from app import formula
@@ -364,12 +399,13 @@ def test_savings_accounts_vs_summary(client, today):
         rule = client.get(f"/api/w/{wid}/savings-rule").json()
         past = rule["past_transfers"]
         assert past and all(t["amount"] == 300 for t in past)
-        gap = _savings_gap(client, wid, ym)
+        # the months before the current one (#216: the conversion keeps those; the current month's transfer is dropped)
+        gap = {k: g for k, g in _savings_gap(client, wid, ym).items() if k < ym}
         # the gap of each month is the sum of the automatic transfers up to that month, and only that
         for k, g in gap.items():
             assert g == round(sum(t["amount"] for t in past if (t["year"], t["month"]) <= k), 2), k
         assert gap[max(gap)] == 300 * len(past) > 0
-        r = client.post(f"/api/w/{wid}/savings-rule/future-only", json={"account": "Poupança"})
+        r = client.post(f"/api/w/{wid}/savings-rule/convert", json={"account": "Poupança"})
         assert r.status_code == 200, r.text
         assert set(_savings_gap(client, wid, ym).values()) == {0}
     finally:

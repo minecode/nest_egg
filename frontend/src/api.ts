@@ -328,11 +328,13 @@ export type Projection = { until: number | null; income_growth: number; expense_
 export type Timeline = { today: string; rows: TimelineRow[]; sheet_end: { year: number; month: number } | null; projection: Projection }
 export type ReconRow = { year: number; month: number; is_future: boolean; sheet: number | null; real: number | null; diff: number | null; note: string | null; diff_change: number | null }
 export type Reconciliation = { accounts: string[]; main: string; rows: Record<string, ReconRow[]>; today: string }
+/** The Disponível's limit (Configurações A5; #216) and, while an old workbook still moves money to savings on its
+ *  own (`legacy`), what the one-time conversion keeps: the transfers of the months before `from` (the current month). */
 export type SavingsRule = {
-  present: boolean; future_only: boolean; active: boolean; threshold: number; amount: number
+  configurable: boolean; limit: number | null; legacy: boolean
+  from: { year: number; month: number }
   past_transfers: { year: number; month: number; amount: number; previous_available: number }[]
-  next_transfers: { year: number; month: number; amount: number; previous_available: number }[]
-  future_count: number; accounts_enabled: boolean; savings_accounts: string[]
+  dropped_count: number; accounts_enabled: boolean; savings_accounts: string[]
 }
 export type Bucket = 'Investimento' | 'Poupança' | 'Outras contas'
 export type AccountType = { row: number; name: string; bucket: Bucket | ''; note: string | null }
@@ -451,8 +453,9 @@ export const api = {
   projection: (ws: string, opts?: RequestOptions) => get<Projection>(`/api/w/${ws}/projection`, opts),
   setProjection: (ws: string, p: Projection) => send<Projection>('PUT', `/api/w/${ws}/projection`, p),
   savingsRule: (ws: string, opts?: RequestOptions) => get<SavingsRule>(`/api/w/${ws}/savings-rule`, opts),
-  updateSavingsRule: (ws: string, body: { threshold: number; amount: number; active: boolean }) => send<WriteResult>('PUT', `/api/w/${ws}/savings-rule`, body),
-  savingsRuleFutureOnly: (ws: string, account: string) => send<WriteResult & { moved: unknown[] }>('POST', `/api/w/${ws}/savings-rule/future-only`, { account }),
+  setAvailableLimit: (ws: string, limit: number | null) => send<WriteResult>('PUT', `/api/w/${ws}/savings-rule`, { limit }),
+  convertSavingsRule: (ws: string, account: string | null) =>
+    send<WriteResult & { kept: unknown[]; account: string | null; mode: 'accounts' | 'formula' }>('POST', `/api/w/${ws}/savings-rule/convert`, { account }),
   reconciliation: (ws: string, opts?: RequestOptions) => get<Reconciliation>(`/api/w/${ws}/reconciliation`, opts),
   setRealBalances: (ws: string, items: { year: number; month: number; account: string; real: number | null; note?: string }[]) =>
     send<WriteResult>('POST', `/api/w/${ws}/reconciliation`, { items }),

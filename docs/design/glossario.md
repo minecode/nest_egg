@@ -12,6 +12,9 @@
 ---
 
 
+> **Decisões do dono do produto (2026-12-19)**: prevalecem sobre as propostas abaixo:
+> - **«poupança automática» deixa de existir** (#216): a app já não passa dinheiro para a poupança sozinha. O valor que a disparava chama-se **«limite do Disponível»** (Definições › Contas): acima dele, a Visão geral avisa «Tens X € acima do limite de Y € no Disponível. Podes passar para a poupança.» Nos livros antigos, a ação única chama-se **«Desligar passagem automática»** e o que ela desliga, **«passagem automática para a poupança»**.
+
 > **Decisões do dono do produto (2026-12-18)**: prevalecem sobre as propostas abaixo:
 > - **«fundo de emergência»** passa a ter entrada própria (#182, `redesign/painel/fundo-emergencia.md` §7): a reserva para imprevistos que escolhes acompanhar, com uma meta em valor ou em meses de despesa. Continua a não ser o nome da secção Autonomia.
 > - **«meta»** fica para a meta do fundo de emergência, para não se confundir com os Objetivos.
@@ -107,7 +110,7 @@ Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o
 | Destino: "Conta principal" | **Voltou para a conta principal** | Conta principal (sozinho) | — | — |
 | Ativar contas (migração) | **Acompanhar cada conta em separado** | Ativar contas, migrar, criar separadores | — | — |
 | Saldo real / reconciliação | **saldo no banco** / **Confirmar com o banco** | reconciliação, saldo real, bate certo na folha | — | — |
-| Regra automática da poupança | **poupança automática** | Configurações A5/B5/C5, limiar | Quando a conta principal passa de um valor, uma parte vai para a poupança. | Dica |
+| Limite do Disponível (antiga regra automática da poupança) | **limite do Disponível** | Configurações A5, limiar, poupança automática (2026-12-19) | Acima deste valor, avisamos-te de que podes passar o resto para a poupança. | Dica |
 
 ## 5. Vencimentos e IRS
 

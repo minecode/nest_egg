@@ -767,10 +767,12 @@ def delete_liquidation(ws_id: str, row: int):
     return _done(ws_id, acc.delete_liquidation(store().file(ws_id), row=row))
 
 
-# ------------------------------------------------------------------ savings rule (Configurações A5/B5)
+# ------------------------------------------------------------------ the Disponível's limit (Configurações A5; #216)
 
 @router.get("/api/w/{ws_id}/savings-rule")
 def savings_rule(ws_id: str):
+    """The Disponível's limit (the overview's alert) and, for an old workbook that still moves money to savings on
+    its own, what the one-time conversion keeps (savings_rule.read)."""
     from .workbook_cache import workbook_grids
 
     values, formulas = workbook_grids(store().file(ws_id))
@@ -781,24 +783,22 @@ def savings_rule(ws_id: str):
     return out
 
 
-class SavingsRuleIn(BaseModel):
-    threshold: float = Field(ge=0)
-    amount: float = Field(ge=0)
-    active: bool = True
+class AvailableLimitIn(BaseModel):
+    limit: float | None = Field(default=None, gt=0)
 
 
-class FutureOnlyIn(BaseModel):
-    account: str
+class SavingsRuleConvertIn(BaseModel):
+    account: str | None = Field(default=None, max_length=200)
 
 
 @router.put("/api/w/{ws_id}/savings-rule")
-def update_savings_rule(ws_id: str, body: SavingsRuleIn):
-    return _done(ws_id, srule.update(store().file(ws_id), **body.model_dump()))
+def update_savings_rule(ws_id: str, body: AvailableLimitIn):
+    return _done(ws_id, srule.set_limit(store().file(ws_id), value=body.limit))
 
 
-@router.post("/api/w/{ws_id}/savings-rule/future-only")
-def savings_rule_future_only(ws_id: str, body: FutureOnlyIn):
-    return _done(ws_id, srule.make_future_only(store().file(ws_id), account=body.account))
+@router.post("/api/w/{ws_id}/savings-rule/convert")
+def savings_rule_convert(ws_id: str, body: SavingsRuleConvertIn):
+    return _done(ws_id, srule.convert(store().file(ws_id), account=body.account))
 
 
 # ------------------------------------------------------------------ monthly reconciliation

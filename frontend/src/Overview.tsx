@@ -12,7 +12,7 @@ import {
   availableNow, availableOf, compareTitle, dayOf, explanation, extraLine, goalRows, in12Months, incomeTitle, MONTH_INCOMPLETE,
   MONTHS_LONG, monthIncome, MOVERS_LABEL, NO_FORECAST_COMPARE, paceReading, reserveParts,
   MONTH_END_HOW, MONTH_END_HOW_NONE, MONTH_END_NEGATIVE, MONTH_END_NO_FORECAST, monthEndChange, monthEndForecast, monthEndLine, monthEndReading,
-  monthPace, monthTitle, netWorth, partShares, type MonthEnd, untilDay, monthTotal, paceText, realRows,
+  monthPace, monthTitle, netWorth, overLimit, overLimitText, partShares, type MonthEnd, untilDay, monthTotal, paceText, realRows,
   receivedOf, sinceMonthStart, type CategoryPace, type GoalRow, type MonthPace, type NetWorth, type PaceState,
 } from './overviewData'
 import { ProjectionPicker } from './Projection'
@@ -88,12 +88,16 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
   const summary = useQuery({ queryKey: qk.summary(ws, today.year), queryFn: () => api.summary(ws, today.year), enabled: hasYear })
   // Autonomia's parts by account type (owner, 2026-12-18); without the accounts sheet, the Sumário's totals
   const accounts = useQuery({ queryKey: qk.accounts(ws), queryFn: () => api.accounts(ws) })
+  // the Disponível's limit (#216): above it, the card says so; without it (or if it fails), no alert
+  const rule = useQuery({ queryKey: qk.savingsRule(ws), queryFn: () => api.savingsRule(ws) })
   const [panel, setPanel] = useState<Panel | null>(null)
   const toggle = (p: Panel) => setPanel((cur) => (cur && JSON.stringify(cur) === JSON.stringify(p) ? null : p))
   const is = (k: Panel['kind']) => panel?.kind === k
 
   const t = timeline.data
   const disp = t ? availableNow(t) : null
+  const limit = rule.data?.limit ?? null
+  const over = overLimit(disp, limit)
   const nw = t ? netWorth(t) : null
   // the monthly expense of every count of months (ADR-0006, owner decision 13): the Sumário's forecast only; the
   // month card needs the analytics too, so the cards that use the basis wait for both
@@ -124,9 +128,16 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
             : !disp ? <p className="dash-empty">O ficheiro não tem o Disponível deste mês.</p>
               : <>
                 <MoneyDisplay value={disp.value} {...money} className="dash-num dash-num--hero" />
-                {disp.current
-                  ? disp.delta != null && <p className="dash-line"><Delta value={disp.delta} text={sinceMonthStart(disp.delta)} /></p>
-                  : <p className="dash-line">{availableOf(disp.year, disp.month)}</p>}
+                {/* the alert takes the place of the change since the start of the month (secondary; it is in «Ver últimos
+                    meses»). In the compact density (up to 759 px high, e.g. 1280×650) it takes its short form and the
+                    forecast's «mais/menos … do que hoje» yields (dashboard.css), so the card keeps its height */}
+                {over != null && limit != null
+                  ? <p className="dash-line dash-limit"><Icon name="warning" size={16} />
+                    <span className="dash-limit__long">{overLimitText(over, limit)}</span>
+                    <span className="dash-limit__short">{overLimitText(over, limit, true)}</span></p>
+                  : disp.current
+                    ? disp.delta != null && <p className="dash-line"><Delta value={disp.delta} text={sinceMonthStart(disp.delta)} /></p>
+                    : <p className="dash-line">{availableOf(disp.year, disp.month)}</p>}
                 {disp.current && endReady && <MonthEndBlock month={today.month} f={monthEnd} />}
               </>}
         </DashCard>

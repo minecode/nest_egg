@@ -241,6 +241,39 @@ test.describe('Visão geral › Geral: no scroll on the viewport matrix (painel.
     await expect(page).toHaveURL(/#planear$/)
   })
 
+  for (const theme of ['light', 'dark'] as const) {
+    test(`${theme}: the Disponível above its limit (#216): the alert fits every window, in the change's place`, async ({ page, request, workspace }) => {
+      test.setTimeout(120_000)
+      // the old automatic transfer off (the synthetic workbook has it), then a limit far below the Disponível
+      expect((await request.post(`${API_URL}/api/w/${workspace.id}/savings-rule/convert`, { data: { account: null } })).ok()).toBeTruthy()
+      expect((await request.put(`${API_URL}/api/w/${workspace.id}/savings-rule`, { data: { limit: 1 } })).ok()).toBeTruthy()
+      await page.addInitScript((t) => localStorage.setItem('financial-tool:theme', t), theme)
+      for (const [w, h] of SIZES) {
+        const label = `${w}×${h} ${theme}`
+        await page.setViewportSize({ width: w, height: h })
+        await page.goto(`/?ws=${workspace.id}#dashboard`)
+        await page.reload()
+        await settle(page)
+        const disp = page.getByRole('region', { name: 'Disponível agora' })
+        const alert = disp.locator('.dash-limit')
+        // the full sentence; in the compact density (up to 759 px high) its short form, and the forecast's change yields
+        await expect(alert.locator('span:visible')).toHaveText(h < 760
+          ? /^Tens [\d\s]+,\d\d\s€ acima do limite\. Podes passar para a poupança\.$/
+          : /^Tens [\d\s]+,\d\d\s€ acima do limite de 1,00\s€ no Disponível\. Podes passar para a poupança\.$/)
+        await expect(disp.locator('.dash-end__change'), label).toBeVisible({ visible: h >= 760 })
+        await expect(alert.locator('.ui-icon'), `${label}: an icon, never the colour alone`).toBeVisible()
+        await expect(alert, label).toBeInViewport({ ratio: 1 })
+        await expect(disp.getByText(/desde o início do mês$/)).toHaveCount(0)
+        await expect(disp.locator('.dash-num').first(), label).toBeInViewport({ ratio: 1 })
+        await expect(disp.locator('.dash-end'), label).toBeInViewport({ ratio: 1 })
+        const o = await overflow(page)
+        expect(o.height, `${label}: the page scrolls vertically`).toBeLessThanOrEqual(o.inner)
+        expect(o.width, `${label}: the page scrolls sideways`).toBeLessThanOrEqual(o.innerW)
+        expect(o.cut, `${label}: content cut inside the grid`).toEqual([])
+      }
+    })
+  }
+
   test('the side panel (#206): full content height, the page blurred, inert and not reflowed, Tab kept inside, as wide as its content', async ({ page, workspace }) => {
     for (const [w, h] of [[1280, 650], [1920, 960]] as const) {
       await page.setViewportSize({ width: w, height: h })
