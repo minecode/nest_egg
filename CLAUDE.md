@@ -1,6 +1,6 @@
 # Pé-de-meia: instruções para agentes
 
-Web app de finanças pessoais sobre um livro `.xlsx` (o "Balanço financeiro"). O livro é a fonte de verdade e tem de continuar a funcionar sozinho no Excel e no Google Sheets.
+Web app de finanças pessoais sobre um livro `.xlsx` (o "Balanço financeiro"). O livro guarda os dados da app na pasta do utilizador. Já não tem de funcionar sozinho no Excel nem no Google Sheets (ADR-0008), mas continua a ser um `.xlsx` válido que o Excel abre para ler.
 
 **Produto alvo (decidido a 2026-12-15, ver [docs/adr/](docs/adr/README.md)):** app estática servida por um SaaS. A UI e o motor Python correm no browser (Pyodide num Web Worker). Na pasta escolhida pelo utilizador só ficam `data.xlsx` e `backups/`, e nenhum dado financeiro sobe para a rede. A primeira versão é gratuita e sem contas; a monetização vem no fim. Hoje ainda corre em local: FastAPI como harness e Vite em dev.
 
@@ -27,8 +27,9 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 ## Invariantes: não quebrar
 - **Nada de rede no motor** (`backend/app/`): nem imports de rede nem subprocessos. No frontend, só `transport/fetch.ts` (API em dev) e `engine/worker.ts` (ficheiros do motor, com verificação de mesma origem) chamam `fetch`; o teste estático de rede garante-o.
 - **O motor tem de correr em Pyodide:** só stdlib, `openpyxl`, `pydantic` e `pdfplumber`, sem extensões nativas novas. O `fastapi` só pode aparecer em `main.py` e nos testes.
-- **Escrita cirúrgica:** só mudam as células tocadas, e gráficos, estilos e fórmulas ficam intactos. Nunca gravar com openpyxl. Manter `_check_xml` e o recálculo completo depois de escrever, para que os valores em cache fiquem certos.
+- **Escrita cirúrgica:** só mudam as células tocadas, e gráficos, estilos e fórmulas ficam intactos. Nunca gravar com openpyxl. Manter `_check_xml` e o recálculo completo depois de escrever: a app lê os valores em cache (Sumário, totais das categorias), por isso o avaliador é o motor de cálculo da app e não só um serviço ao Excel (ADR-0008).
 - **Uma ação do utilizador = um commit = um save, um backup, um Desfazer.** O commit é `transaction()`/`_commit` ou, para alterações estruturais, `_commit_structural`, que não pode correr dentro de uma transação. Nada de escrever fora de `workbook_ops` nem de saltar o lock ou o backup.
+- **Formato do livro (ADR-0008):** `valor+N("nota")`, o prefixo «dd/mm», a inserção de categorias como linha e os nomes de folhas e rótulos são o formato que a app lê. Mudá-los exige `TEMPLATE_VERSION` nova e um passo no script de migração. A edição à mão do ficheiro é lida e detetada, mas não é suportada.
 - **I/O de ficheiros:** os backups, o redo e os restauros passam só por `storage.py`, e substituir é sempre atómico. Ainda há I/O legado em `xlsx_writer.save`, `workspaces.py`, `api._upload_to_temp` e nos `unlink` de `workbook_ops`: não acrescentar mais fora de `storage.py`.
 - **Um só formato de livro (ADR-0007, decisão do dono de 2026-12-19):** a app abre só livros com `template_version` atual em `_app`. Um livro antigo ou de outra versão é recusado (`file_old_format` / `file_newer_format`) e nunca é convertido pela app. Os livros antigos passam uma vez pelo script `backend/scripts/migrate_workbook.py`, que nunca escreve por cima da entrada e só grava depois de verificar os totais. A entrada fica intacta e serve de cópia de segurança. Não renomear folhas nem rótulos do utilizador e preservar chaves desconhecidas de `_app`.
 - **Frontend:** as páginas falam com o motor só pela `Transport` (`api.ts`). Texto vindo do livro é sempre texto: `dangerouslySetInnerHTML`, `eval` e scripts inline são proibidos (CSP estrita é o alvo).
@@ -98,7 +99,7 @@ Consulta o especialista quando a tarefa entra na área dele. Não chames a equip
 Se encontrares um conflito entre o código e os documentos de design, assinala-o; não o resolvas em silêncio.
 
 ## Roadmap e decisões
-- Decisões de arquitetura versionadas: [docs/adr/](docs/adr/README.md) (ADR-0001..0005). Uma decisão nova ou alterada entra lá.
+- Decisões de arquitetura versionadas: [docs/adr/](docs/adr/README.md) (ADR-0001..0008). Uma decisão nova ou alterada entra lá.
 - O plano de trabalho (fases, P0–P3, pacotes FE/DW, progresso, decisões do dono) vive fora do repositório, em `~/.claude/plans/pasted-content-id-2945-i-want-toasty-lemur.md`, com uma cópia `.pt.md` que tem de se manter sincronizada. Os IDs P0-x, FE-x e DW-x que aparecem nos commits e nos comentários vêm daí.
 - Não faças commit, push nem PR sem pedido explícito. O `main` está no remoto privado `minecode/nest_egg` (`origin`), com o quadro do plano no GitHub (Project «Pé-de-meia — plano»).
 

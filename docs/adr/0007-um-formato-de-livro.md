@@ -9,7 +9,7 @@
 > 4. O livro que já está na app também passa pelo script. Não fica com uma exceção silenciosa: sem a versão, a app recusa-o como os outros.
 
 ## Contexto
-- O livro é a fonte de verdade e tem de continuar a funcionar sozinho no Excel e no Google Sheets. Até aqui, a app aceitava vários formatos: livros sem a folha `_app`, sem as folhas das contas (`POST /accounts/enable` criava-as, com nomes de contas fixos no código) e com a antiga passagem automática para a poupança no Sumário (`Configurações` A5/B5), que a #216 convertia dentro da app, nas Definições.
+- O livro é a fonte de verdade (desde a ADR-0008, já não tem de funcionar sozinho no Excel). Até aqui, a app aceitava vários formatos: livros sem a folha `_app`, sem as folhas das contas (`POST /accounts/enable` criava-as, com nomes de contas fixos no código) e com a antiga passagem automática para a poupança no Sumário (`Configurações` A5/B5), que a #216 convertia dentro da app, nas Definições.
 - Cada um destes caminhos tinha ramos próprios no motor e no frontend (`accounts_enabled = false`, `legacy`, a caixa de conversão, o botão «Ativar contas», «Outras poupanças» para o dinheiro que nenhuma conta tinha), testes próprios e riscos de escrita próprios. Não havia versão do template (P0-8), por isso a app não sabia que formato tinha à frente.
 - Só há dois livros antigos e são ambos do dono. Manter a compatibilidade dentro da app custa mais do que converter esses dois livros uma vez.
 
@@ -41,6 +41,6 @@
 ## Consequências
 - Há um só formato para ler, escrever e testar. O livro sintético dos testes (`tests/fixture_workbook.py`) é o livro antigo (`build_old`) convertido pela própria migração (`build`). Os testes do script correm sobre variantes do livro antigo: a regra clássica, com espaços, com referência sem aspas, colunas e folhas extra do utilizador, e 31 dez / 1 jan.
 - O dono converte os seus dois livros com o script e escolhe na app o ficheiro convertido. As cópias antigas que ficarem em `backups/` não são repostas por Desfazer (a app recusa-as com o mesmo código).
-- **«Outras poupanças» fica.** Depois da migração, as transferências antigas estão numa conta. Mesmo assim, o livro continua editável no Excel e um valor escrito à mão no Sumário pode não estar em nenhuma conta. O frontend continua a mostrar essa diferença, com um texto que já não fala da passagem automática.
+- **«Outras poupanças» fica.** Depois da migração, as transferências antigas estão numa conta. Um valor escrito à mão no Sumário antes da migração pode não estar em nenhuma conta. Com a ADR-0008, a edição à mão deixa de ser suportada e esta parte passa a candidata a sair (S6). O frontend continua a mostrar essa diferença, com um texto que já não fala da passagem automática.
 - As contas sempre ativas tornam cada escrita mais pesada: o recálculo inclui os `SUMIFS` sobre «Movimentos contas». No livro sintético, uma escrita passa de cerca de 25 ms para 75 ms em CPython. Em Pyodide é preciso medir.
 - Uma versão futura do formato (`TEMPLATE_VERSION = 2`) vai precisar de um passo de migração no script e de uma nova decisão: converter dentro da app ou manter o script.
