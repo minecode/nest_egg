@@ -380,10 +380,13 @@
     display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 12ch); align-items: center; gap: var(--space-3);
   }
   .dash-desp__cols--moves, .dash-desp__row--moves { grid-template-columns: minmax(0, 1fr) 12ch 12ch minmax(var(--space-9), 0.8fr) 13ch; }
+  /* the columns are sized in ch, so the header has the rows' font (size and weight) and only its labels are smaller and
+     bolder: the columns line up with the rows' */
   .dash-desp__cols {
     flex: none; padding: 0 var(--space-2) var(--space-1); border-block-end: 1px solid var(--color-border-strong);
-    color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 800;
+    color: var(--color-text-muted); font-size: var(--text-sm-size); font-weight: 400;
   }
+  .dash-desp__cols > * { font-size: var(--text-xs-size); font-weight: 800; }
   .dash-desp__cols > :not(:first-child) { text-align: end; }
   .dash-desp__rows { flex: 1; min-block-size: 0; }
   .dash-desp__row, .dash-desp__item {
@@ -443,6 +446,59 @@
 
   /* the cell's side panel */
   .desp-panel__amount { color: var(--color-text); font-variant-numeric: tabular-nums; }
+
+  /* ── Receitas (#223; §3.4): Resumo: the 3 numbers 4×2 each / each month 12×4; Vencimentos: the table 12×6; Outras
+     receitas: the list 8×6 · by category 4×6 ── */
+  @media (min-width: 1024px) and (min-height: 600px) {
+    .dash-rec__total { grid-column: 1 / span 4; grid-row: 1 / span 2; }
+    .dash-rec__pending { grid-column: 5 / span 4; grid-row: 1 / span 2; }
+    .dash-rec__average { grid-column: 9 / span 4; grid-row: 1 / span 2; }
+    .dash-rec__months { grid-column: 1 / span 12; grid-row: 3 / span 4; }
+    .dash-rec__slips { grid-column: 1 / span 12; grid-row: 1 / span 6; }
+    .dash-rec__other { grid-column: 1 / span 8; grid-row: 1 / span 6; }
+    .dash-rec__bycat { grid-column: 9 / span 4; grid-row: 1 / span 6; }
+  }
+  :is(.dash-rec__total, .dash-rec__pending, .dash-rec__average) .dash-card__body { gap: var(--space-1); }
+  :is(.dash-rec__total, .dash-rec__pending, .dash-rec__average) .dash-card__body > * { flex: none; }
+  :is(.dash-rec__total, .dash-rec__pending, .dash-rec__average) .dash-foot { margin-block-start: auto; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dash-rec__nocmp .ui-icon { flex: none; }
+  .dash-rec__plot { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+  .dash-rec__frame { flex: 1; min-block-size: 0; display: flex; flex-direction: column; }
+  .dash-rec__frame .chart-frame__table { flex: 1; min-block-size: 0; margin: 0; display: flex; flex-direction: column; }
+  .dash-rec__frame .chart-frame__table[hidden] { display: none; }
+  .dash-rec__frame .chart-frame__scroll { flex: 1; min-block-size: 0; max-block-size: none; }
+
+  /* Vencimentos: month · gross · IRS · SS · net · state (net mode: month · net · state) */
+  .dash-desp__cols.dash-rec__cols, .dash-desp__row.dash-rec__cols { grid-template-columns: minmax(6ch, 1fr) repeat(4, 15ch) 17ch; }
+  .dash-desp__cols.dash-rec__cols--net, .dash-desp__row.dash-rec__cols--net { grid-template-columns: minmax(6ch, 1fr) 15ch 17ch; }
+  .dash-rec__netcell { font-weight: 700; }
+  .dash-rec__state { display: flex; justify-content: flex-end; }
+  .dash-rec__net { color: var(--color-text-muted); font-size: var(--text-sm-size); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dash-rec__net b { color: var(--color-text); }
+  .dash-rec__who { flex: none; }
+  .dash-rec__notice { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-block-end: var(--space-2); }
+  .dash-rec__notice .dash-line { margin: 0; }
+
+  /* Outras receitas: date · description · category · value; the categories filter the list (aria-pressed) */
+  .dash-desp__cols.dash-rec__ocols, .dash-desp__row.dash-rec__ocols { grid-template-columns: 6ch minmax(0, 1fr) minmax(0, 0.6fr) 12ch; }
+  .dash-rec__ocols > :nth-child(-n + 3) { text-align: start; }
+  .dash-rec__cat { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dash-rec__filter { color: var(--color-text-muted); font-size: var(--text-sm-size); white-space: nowrap; }
+  .dash-rec__filter b { color: var(--color-text); }
+  .dash-desp__row.dash-rec__catrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+  .dash-rec__catrow[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--color-primary); font-weight: 700; }
+  .dash-rec__catrow:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: calc(var(--focus-width) * -1); }
+  .dash-rec__bycat .dash-foot { flex: none; margin-block-start: var(--space-2); font-variant-numeric: tabular-nums; }
+
+  /* the side panels of Vencimentos and Outras receitas */
+  .rec-panel__facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-4); margin: var(--space-4) 0 0; font-size: var(--text-sm-size); }
+  .rec-panel__facts dt { color: var(--color-text-muted); }
+  .rec-panel__facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .rec-panel__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-4); }
+  .rec-panel__form { display: flex; flex-direction: column; gap: var(--space-3); }
+  .rec-panel__form label { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm-size); font-weight: 700; }
+  .rec-panel__form .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+  .rec-panel__delete { margin-inline-end: auto; }
 
   /* ── Planear › Autonomia (#181; painel.md §4.7; #182, fundo-emergencia.md §1): on the left the total, the emergency
      fund and the 12 months, 6×2 each; on the right each source, 6×6 ── */

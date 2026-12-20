@@ -21,12 +21,11 @@ const AutonomyPage = lazyNamed(load.autonomy, 'AutonomyPage')
 const OverviewGeneral = lazyNamed(load.overview, 'OverviewGeneral')
 const NetWorthDetail = lazyNamed(load.overview, 'NetWorthDetail')
 const OverviewYear = lazyNamed(load.year, 'OverviewYear')
-const IncomeSummary = lazyNamed(load.dashboard, 'IncomeSummary')
+const IncomeSummaryPage = lazyNamed(load.incomeSummary, 'IncomeSummaryPage')
 const ExpensesMonthPage = lazyNamed(load.expenses, 'ExpensesMonthPage')
 const ExpenseCategoriesPage = lazyNamed(load.expenseCategories, 'ExpenseCategoriesPage')
 const AllCategoriesPage = lazyNamed(load.expenseCategories, 'AllCategoriesPage')
 const GoalsPanel = lazyNamed(load.goals, 'GoalsPanel')
-const IncomeHistoryCards = lazyNamed(load.income, 'IncomeHistoryCards')
 const IrsPage = lazyNamed(load.income, 'IrsPage')
 const OtherIncomePage = lazyNamed(load.income, 'OtherIncomePage')
 const Payslips = lazyNamed(load.payslips, 'Payslips')
@@ -79,17 +78,17 @@ export function PageBody({ ws, meta, year, route, focus, go, notify, onEditSalar
           : <NotYet section={sub} go={go} />
       break
     case 'receitas':
-      body = sub === 'vencimentos'
-        ? income.data
-          ? <Payslips d={income.data} ws={ws} focus={focus} todayIso={meta.today} gross={meta.salary_mode === 'bruto'} onDone={notify} onEdit={onEditSalary} />
-          : <div className="grid"><QueryState query={income}>{() => null}</QueryState></div>
-        : (
-          <div className="grid">
-            {sub === 'resumo' && <><QueryState query={summary}>{(s) => <IncomeSummary s={s} />}</QueryState><IncomeHistoryCards ws={ws} /></>}
-            {sub === 'outras' && <OtherIncomePage key={focus ?? ''} ws={ws} year={year!} onDone={notify} focus={focus} />}
-            {sub === 'irs' && <IrsPage ws={ws} onDone={notify} />}
-          </div>
+      body = year == null ? null : sub === 'vencimentos'
+        ? (
+          <QueryState query={income}>
+            {(d) => <Payslips key={`${focus ?? ''}|${d.year}`} d={d} ws={ws} focus={focus} todayIso={meta.today} gross={meta.salary_mode === 'bruto'} onDone={notify} onEdit={onEditSalary} />}
+          </QueryState>
         )
+        : sub === 'outras'
+          ? <OtherIncomePage key={`${focus ?? ''}|${year}`} ws={ws} year={year} onDone={notify} focus={focus} />
+          : sub === 'irs'
+            ? <div className="grid"><IrsPage ws={ws} onDone={notify} /></div>
+            : <IncomeSummaryPage key={year} ws={ws} year={year} years={meta.years} go={go} />
       break
     case 'despesas':
       body = (
