@@ -686,3 +686,85 @@ test.describe('Despesas (#221): no scroll on the viewport matrix', () => {
     await expect(page).toHaveURL(/#despesas\/analise$/)
   })
 })
+
+test.describe('Receitas (#223): no scroll on the viewport matrix', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('financial-tool:motion', 'reduced'))
+  })
+
+  async function fits(page: Page, label: string) {
+    await settle(page)
+    const o = await overflow(page)
+    expect(o.height, `${label}: the page scrolls vertically`).toBeLessThanOrEqual(o.inner)
+    expect(o.width, `${label}: the page scrolls sideways`).toBeLessThanOrEqual(o.innerW)
+    expect(o.cut, `${label}: content cut inside the grid`).toEqual([])
+  }
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`${theme}: Resumo, Vencimentos and Outras receitas fit every window`, async ({ page, workspace, axeCheck }) => {
+      test.setTimeout(180_000)
+      await page.addInitScript((t) => localStorage.setItem('financial-tool:theme', t), theme)
+      const sections = page.getByRole('navigation', { name: 'Secções de Receitas' })
+      for (const [w, h] of SIZES) {
+        const label = `${w}×${h}`
+        await page.setViewportSize({ width: w, height: h })
+        await page.goto(`/?ws=${workspace.id}#receitas`)
+        await page.reload()
+        await expect(page.getByRole('heading', { level: 1, name: 'Receitas' })).toBeVisible()
+        await expect(page.getByRole('region', { name: 'Receitas de cada mês' }).locator('.recharts-surface')).toBeVisible()
+        await fits(page, `${label} resumo`)
+        for (const name of [/^Receitas de \d{4}$/, /^Por receber$/, /^Média por mês$/]) {
+          await expect(page.getByRole('region', { name }).locator('.dash-num')).toBeInViewport({ ratio: 1 })
+        }
+        if (AXE_AT.has(label)) await axeCheck(page, `receitas-resumo-${theme}-${label}`)
+
+        await sections.getByRole('link', { name: 'Vencimentos' }).click()
+        const slips = page.getByRole('list', { name: /^Vencimentos de .+ em \d{4}$/ })
+        await expect(slips.getByRole('button').first()).toBeVisible()
+        await fits(page, `${label} vencimentos`)
+        if (AXE_AT.has(label)) await axeCheck(page, `receitas-vencimentos-${theme}-${label}`)
+
+        await sections.getByRole('link', { name: 'Outras receitas' }).click()
+        await expect(page.getByRole('region', { name: 'Por categoria' })).toBeVisible()
+        await fits(page, `${label} outras receitas`)
+        if (AXE_AT.has(label)) await axeCheck(page, `receitas-outras-${theme}-${label}`)
+      }
+    })
+  }
+
+  // regression: the header's columns are sized in ch like the rows', so its font (size and weight) must be the rows'
+  test('the column headers line up with the rows (Vencimentos, Outras receitas, Despesas)', async ({ page, workspace }) => {
+    await page.setViewportSize({ width: 1280, height: 650 })
+    for (const hash of ['#receitas/vencimentos', '#receitas/outras', '#despesas']) {
+      await page.goto(`/?ws=${workspace.id}${hash}`)
+      await expect(page.locator('.dash-desp__rows button').first()).toBeVisible()
+      const ends = await page.evaluate(() => ({
+        head: [...document.querySelectorAll('.dash-desp__cols > span')].map((e) => Math.round(e.getBoundingClientRect().right)),
+        row: [...document.querySelector('.dash-desp__rows button')!.children].map((e) => Math.round(e.getBoundingClientRect().right)),
+      }))
+      expect(ends.row, hash).toEqual(ends.head)
+    }
+  })
+
+  test('a month opens the payslip panel; an other income opens its editor; Esc gives the focus back', async ({ page, workspace }) => {
+    await page.setViewportSize({ width: 1280, height: 650 })
+    await page.goto(`/?ws=${workspace.id}#receitas/vencimentos`)
+    const row = page.getByRole('list', { name: /^Vencimentos de / }).getByRole('button').first()
+    await row.click()
+    const panel = page.getByRole('dialog', { name: / · \S+ de \d{4}$/ })
+    await expect(panel).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Editar vencimento' })).toBeVisible()
+    expect((await overflow(page)).height).toBeLessThanOrEqual((await overflow(page)).inner)
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
+    await expect(row).toBeFocused()
+
+    await page.goto(`/?ws=${workspace.id}#receitas/outras`)
+    const other = page.getByRole('list', { name: /^Outras receitas de \d{4}$/ }).getByRole('button').first()
+    await other.click()
+    const editor = page.getByRole('dialog')
+    await expect(editor.getByRole('button', { name: 'Guardar' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(other).toBeFocused()
+  })
+})

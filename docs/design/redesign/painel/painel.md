@@ -5,6 +5,10 @@
 > Base: [investigacao.md](investigacao.md) (UX research, mesma data), `barra-topo.md`, `direcoes.md` (B, Aurora), `tokens-proposta.md`, `movimento.md`, `ligar-pasta.md`, `glossario.md`, `voz.md`, `mensagens.md`. Código lido: `Dashboard.tsx`, `Analysis.tsx`, `Expenses.tsx`, `Income.tsx`, `Accounts*.tsx`, `Goals.tsx`, `Statement.tsx`, `Settings.tsx`, `Payslips.tsx`, `styles/tokens.css`.
 > **Sem dados reais.** Todos os números da maqueta são sintéticos, com a forma da `fixture_workbook.py` e do `make_demo` (pessoas «Ana» e «Bruno», pasta «Casa Silva»).
 
+> **Decisões do dono (2026-12-19, Receitas, #223)**: prevalecem sobre a §4.5 e a §3.4 onde houver conflito.
+> 45. **IRS: um cartão por declaração.** Quem entrega a declaração em conjunto (casados ou em união de facto) tem um só cartão, com a página toda. Só quando cada pessoa entrega a sua declaração é que o ecrã se divide em duas metades.
+> 46. **A tabela de Vencimentos mostra só o essencial:** mês, bruto, IRS descontado, Segurança Social, líquido e estado. O resto passa para o painel lateral do mês: a situação de IRS, as taxas, os outros valores do recibo e os duodécimos. O acerto do recibo («diferença para a tabela») também se faz nesse painel.
+
 > **Decisões do dono (2026-12-19, Despesas, #221)**: prevalecem sobre a §4.3 e sobre a decisão 6 onde houver conflito.
 > 43. **Despesas compara com a despesa prevista, não com «o habitual».** Em «Um mês» e em «Este mês», cada categoria compara-se com a sua despesa prevista no mês, pela regra do Sumário (ADR-0006, decisão 13; o mês habitual saiu na #211). Em «Ano até hoje», compara-se com o mesmo período do ano anterior.
 > 44. **Sem botão «Importar extrato» no cabeçalho de Despesas.** O «Importar extrato» está na barra de topo (decisão 27), em todas as páginas.

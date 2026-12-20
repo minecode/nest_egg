@@ -1,52 +1,187 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
 import type { AlertTarget } from './incomplete'
 import { api, fmt, MONTH_SHORT, type IncomeHistory, type OtherIncomeItem } from './api'
 import { qk } from './queryKeys'
-import { IncomeYearsChart } from './charts'
+import { CardWait, DashCard, DashGrid, PagedList } from './DashGrid'
+import {
+  filterName, noOtherText, otherByCategory, otherName, otherRowGroups, otherRows, otherTitle, otherTotal, UNCAT,
+  withoutDescription, type OtherFilter,
+} from './incomeData'
 import { IrsCheckCard, IrsSituationCard } from './IrsSituation'
+import { Button } from './primitives/Button'
 import { useConfirm } from './primitives/confirmContext'
+import { Icon } from './primitives/Icon'
+import { SidePanel } from './primitives/SidePanel'
 import { ErrorText } from './ui'
 import { ItemDateInput } from './ItemDateInput'
-import { dateClearedNote, dayMonth, inMonth, splitByDate } from './itemDates'
-
-const UNCAT = 'Sem categoria'
-const NO_DESC = '__sem_descricao__'
+import { dateClearedNote, dayMonth, inMonth } from './itemDates'
+import { monthName } from './expensesData'
 
 const num = (s: string) => {
   const n = Number(s.replace(/\s|€/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'))
   return s.trim() && Number.isFinite(n) ? n : null
 }
 
-function useHistory(ws: string) {
-  return useQuery({ queryKey: qk.incomeHistory(ws), queryFn: () => api.incomeHistory(ws) })
-}
-const Loading = ({ error }: { error: unknown }) => (
-  <section className="card span-12">{error ? <ErrorText error={error} /> : <div className="empty">A carregar…</div>}</section>
-)
+const sameFilter = (a: OtherFilter, b: OtherFilter) => JSON.stringify(a) === JSON.stringify(b)
 
-/** Receitas › Resumo: every year and the other income by category. */
-export function IncomeHistoryCards({ ws }: { ws: string }) {
-  const q = useHistory(ws)
-  if (!q.data) return <Loading error={q.error} />
+/**
+ * Receitas › Outras receitas (#223; painel.md §3.4 and §4.5), on the no-scroll 12 × 6 grid: the year's items 8×6, the
+ * latest month first, with date, description, category and value, paginated by height with the month's name repeated;
+ * the total of each category 4×6, which filters the list (and «Sem descrição»). An item opens its side panel to edit,
+ * move or delete it (P2). Coming from «Por completar», the list opens filtered by «Sem categoria» or «Sem descrição».
+ * Writes go through the same calls as before (one action = one commit).
+ */
+export function OtherIncomePage({ ws, year, onDone, focus }: { ws: string; year: number; onDone: (msg: string) => void; focus?: AlertTarget | null }) {
+  const q = useQuery({ queryKey: qk.incomeHistory(ws), queryFn: () => api.incomeHistory(ws) })
+  const [filter, setFilter] = useState<OtherFilter>(
+    focus === 'receitas_sem_categoria' ? { kind: 'cat', name: UNCAT } : focus === 'receitas_sem_descricao' ? { kind: 'nodesc' } : { kind: 'all' })
+  const [open, setOpen] = useState<string | null>(null)
+  const h = q.data
+  const wait = !h ? <CardWait error={q.error} retry={() => q.refetch()} /> : null
+  const pick = (f: OtherFilter) => setFilter((cur) => (sameFilter(cur, f) ? { kind: 'all' } : f))
+  const rows = h ? otherRows(h, year, filter) : []
+  const item = h && open ? h.items.find((i) => i.year === year && `${i.month}-${i.index}` === open) ?? null : null
+  const active = filterName(filter)
+
   return (
     <>
-      <section className="card span-12">
-        <h3>Receitas por ano</h3>
-        <p className="hint">Vencimentos líquidos de cada pessoa e outras receitas, em todos os separadores “Receitas”. A parte às riscas é o que ainda está por receber ou é projeção.</p>
-        <IncomeYearsChart h={q.data} title="Receitas por ano" />
-      </section>
-      <OtherByCategory h={q.data} />
+      <DashGrid className="dash--rec-outras">
+        <DashCard className="dash-rec__other" title={otherTitle(year)} open={!!item}
+          actions={active && <>
+            <span className="dash-rec__filter">A mostrar: <b>{active}</b></span>
+            <Button size="sm" variant="ghost" onClick={() => setFilter({ kind: 'all' })}>Mostrar todas</Button>
+          </>}>
+          {wait ?? (!rows.length ? <p className="dash-empty">{noOtherText(year, filter)}</p> : (
+            <div className="dash-desp__list">
+              <div className="dash-desp__cols dash-rec__ocols" aria-hidden>
+                <span>Data</span><span>Descrição</span><span>Categoria</span><span>Valor</span>
+              </div>
+              <PagedList items={rows} keyOf={(r) => r.key} label={otherTitle(year)} groups={otherRowGroups}
+                resetKey={JSON.stringify(filter)} className="dash-desp__rows"
+                render={(r) => r.kind === 'month'
+                  ? <span className="dash-desp__group">{r.name}</span>
+                  : (
+                    <button type="button" className="dash-desp__row dash-rec__ocols" aria-label={otherName(r.item)}
+                      aria-expanded={open === r.key} onClick={() => setOpen((cur) => (cur === r.key ? null : r.key))}>
+                      <span className="dash-desp__item-date">{r.item.date ? dayMonth(r.item.date) : ''}</span>
+                      <span className="dash-desp__name">
+                        {r.item.description ?? <span className="dash-muted">Sem descrição</span>}
+                        {!r.item.description && <Icon name="edit" size={16} className="dash-desp__unnamed" />}
+                      </span>
+                      <span className={`dash-rec__cat${r.item.category ? '' : ' dash-muted'}`}>{r.item.category ?? UNCAT}</span>
+                      <span className="dash-desp__num">{fmt.eur(r.item.amount)}</span>
+                    </button>
+                  )} />
+            </div>
+          ))}
+        </DashCard>
+
+        <DashCard className="dash-rec__bycat" title="Por categoria">
+          {wait ?? <ByCategory h={h!} year={year} filter={filter} onPick={pick} />}
+        </DashCard>
+      </DashGrid>
+
+      {item && h && (
+        <OtherPanel key={open!} ws={ws} h={h} year={year} it={item} onDone={onDone} onClose={() => setOpen(null)} />
+      )}
     </>
   )
 }
 
-/** Receitas › Outras receitas: the items of the year, editable, with a category. */
-export function OtherIncomePage({ ws, year, onDone, focus }: { ws: string; year: number; onDone: (msg: string) => void; focus?: AlertTarget | null }) {
-  const q = useHistory(ws)
-  if (!q.data) return <Loading error={q.error} />
-  return <OtherIncomeYear ws={ws} h={q.data} year={year} onDone={onDone}
-    initialFilter={focus === 'receitas_sem_categoria' ? UNCAT : focus === 'receitas_sem_descricao' ? NO_DESC : ''} />
+/** The total of each category (the largest first, «Sem categoria» last), then «Sem descrição»: each is a toggle that
+ *  filters the list (aria-pressed, never colour alone). The year's total at the bottom. */
+function ByCategory({ h, year, filter, onPick }: { h: IncomeHistory; year: number; filter: OtherFilter; onPick: (f: OtherFilter) => void }) {
+  const cats = otherByCategory(h, year)
+  const nodesc = withoutDescription(h, year)
+  type Entry = { key: string; label: string; value: string; f: OtherFilter }
+  const entries: Entry[] = [
+    ...cats.map((c) => ({ key: `c|${c.name}`, label: c.name, value: fmt.eur(c.total), f: { kind: 'cat', name: c.name } as OtherFilter })),
+    ...(nodesc ? [{ key: 'nodesc', label: 'Sem descrição', value: nodesc === 1 ? '1 receita' : `${nodesc} receitas`, f: { kind: 'nodesc' } as OtherFilter }] : []),
+  ]
+  if (!cats.length) return <p className="dash-empty">{noOtherText(year, { kind: 'all' })}</p>
+  return (
+    <>
+      <PagedList items={entries} keyOf={(e) => e.key} label={`Outras receitas de ${year} por categoria`} className="dash-rec__cats"
+        render={(e) => (
+          <button type="button" className="dash-desp__row dash-rec__catrow" aria-pressed={sameFilter(filter, e.f)} onClick={() => onPick(e.f)}>
+            <span className={`dash-desp__name${e.f.kind === 'cat' && e.f.name !== UNCAT ? '' : ' dash-muted'}`}>{e.label}</span>
+            <span className="dash-desp__num">{e.value}</span>
+          </button>
+        )} />
+      <p className="dash-foot">Total de {year}: <b>{fmt.eur(otherTotal(h, year))}</b></p>
+    </>
+  )
+}
+
+/** An item (P2): its value, category, description, date and month, to edit, move to another month, or delete. */
+function OtherPanel({ ws, h, year, it, onDone, onClose }: {
+  ws: string; h: IncomeHistory; year: number; it: OtherIncomeItem; onDone: (msg: string) => void; onClose: () => void
+}) {
+  const qc = useQueryClient()
+  const ask = useConfirm()
+  const [amount, setAmount] = useState(String(it.amount).replace('.', ','))
+  const [category, setCategory] = useState(it.category ?? '')
+  const [note, setNote] = useState(it.description ?? '')
+  const [month, setMonth] = useState(it.month)
+  // the date goes with the request only when changed here: untouched, the engine keeps it, or takes it away when the
+  // item moves to a month whose window does not hold it (ADR-0006)
+  const [date, setDate] = useState<string | null>(null)
+  const cats = [...new Set([...h.categories, ...h.items.filter((i) => i.year === year).map((i) => i.category).filter((c): c is string => !!c)])]
+  const done = async (msg: string) => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); onDone(msg); onClose() }
+  const save = useMutation({
+    mutationFn: () => {
+      const value = num(amount)
+      if (value == null || value === 0) throw new Error('Indica um valor diferente de 0.')
+      return api.editOtherIncome(ws, {
+        year, month: it.month, index: it.index, expected: it.amount, amount: value, note, category,
+        ...(date != null ? { date: date || null } : {}),
+        ...(month !== it.month ? { to_year: year, to_month: month } : {}),
+      })
+    },
+    onSuccess: (r) => done((month !== it.month ? `Receita movida para ${MONTH_SHORT[month - 1]} ${year}` : 'Receita atualizada') + dateClearedNote(r)),
+  })
+  const del = useMutation({
+    mutationFn: () => api.editOtherIncome(ws, { year, month: it.month, index: it.index, expected: it.amount, delete: true }),
+    onSuccess: () => done(`Receita de ${fmt.eur(it.amount)} apagada (${MONTH_SHORT[it.month - 1]} ${year})`),
+  })
+  const formula = it.expr !== String(it.amount) && /[-+*/]/.test(it.expr.slice(1))
+  return (
+    <SidePanel title={it.description ?? 'Outra receita sem descrição'} onClose={onClose} className="rec-panel"
+      description={<><b className="desp-panel__amount">{fmt.eur(it.amount)}</b> · {it.category ?? UNCAT} · {it.date ? dayMonth(it.date) : monthName(it.month, year)}</>}>
+      {it.amount < 0 && <p className="dash-foot">Um valor negativo é um acerto, por exemplo a parte de uma transferência que foi para outra pessoa.</p>}
+      {formula && <p className="dash-foot">Este valor é uma conta ({it.expr.replace(/^=/, '')}). Ao guardar, fica só o resultado.</p>}
+      {/* noValidate: an untouched date may sit outside the new month's bounds; the engine decides (and says so) */}
+      <form className="rec-panel__form" noValidate onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
+        <label>Valor<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} data-autofocus /></label>
+        <label>Categoria
+          <select value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">Sem categoria</option>
+            {cats.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>
+        <label>Descrição<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Por exemplo: MB WAY do João" maxLength={120} /></label>
+        <label>Mês
+          <select value={month} onChange={(e) => {
+            const m = Number(e.target.value)
+            setMonth(m)
+            if (date && !inMonth(date, year, m)) setDate(null)
+          }}>
+            {MONTH_SHORT.map((l, i) => <option key={l} value={i + 1}>{l}</option>)}
+          </select>
+        </label>
+        <ItemDateInput year={year} month={month} value={date ?? it.date ?? ''} onChange={setDate} label="Data (opcional)" />
+        <ErrorText error={save.error || del.error} />
+        <div className="form-actions">
+          <Button variant="danger" icon="trash" className="rec-panel__delete" disabled={del.isPending} onClick={async () => {
+            if (await ask({ title: 'Apagar esta receita?', body: `${fmt.eur(it.amount)} em ${monthName(it.month, year)}.`, confirmLabel: 'Apagar receita', tone: 'danger' })) del.mutate()
+          }}>Apagar</Button>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button type="submit" variant="primary" disabled={save.isPending}>{save.isPending ? 'A guardar…' : month !== it.month ? 'Mover' : 'Guardar'}</Button>
+        </div>
+      </form>
+    </SidePanel>
+  )
 }
 
 /** Receitas › IRS: the situation over time and the check of every month. */
@@ -56,160 +191,5 @@ export function IrsPage({ ws, onDone }: { ws: string; onDone: (msg: string) => v
       <IrsSituationCard ws={ws} onDone={onDone} />
       <IrsCheckCard ws={ws} onDone={onDone} />
     </>
-  )
-}
-
-function OtherByCategory({ h }: { h: IncomeHistory }) {
-  const years = h.years.filter((y) => Object.keys(y.other_by_category).length)
-  const cats = [...new Set(years.flatMap((y) => Object.keys(y.other_by_category)))]
-    .sort((a, b) => (a === UNCAT ? 1 : b === UNCAT ? -1 : a.localeCompare(b)))
-  const uncat = h.items.filter((i) => !i.category).length
-  return (
-    <section className="card span-12">
-      <h3>Outras receitas por categoria</h3>
-      <p className="hint">
-        Histórico do que entrou além dos vencimentos. A categoria fica na nota de cada valor na folha
-        (<code>valor+N("[Categoria] descrição")</code>).{uncat ? ` ${uncat} valor(es) ainda sem categoria: categoriza-os abaixo ou em “Outras receitas” ou ao importar um extrato.` : ''}
-      </p>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Categoria</th>{years.map((y) => <th key={y.year}>{y.year}</th>)}<th>Total</th></tr></thead>
-          <tbody>
-            {cats.map((c) => (
-              <tr key={c}>
-                <td className={c === UNCAT ? 'muted' : ''}>{c}</td>
-                {years.map((y) => <td key={y.year}>{y.other_by_category[c] ? fmt.eur(y.other_by_category[c]) : <span className="muted">—</span>}</td>)}
-                <td><b>{fmt.eur(years.reduce((a, y) => a + (y.other_by_category[c] ?? 0), 0))}</b></td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr><td>Total</td>{years.map((y) => <td key={y.year}>{fmt.eur(y.other.received + y.other.projected)}</td>)}
-              <td>{fmt.eur(years.reduce((a, y) => a + y.other.received + y.other.projected, 0))}</td></tr>
-          </tfoot>
-        </table>
-      </div>
-    </section>
-  )
-}
-
-/** `date` null: untouched (an edit keeps the item's date; the engine takes it away on a move out of its window) */
-type Draft = { amount: string; category: string; note: string; month: number; date: string | null }
-
-function OtherIncomeYear({ ws, h, year, onDone, initialFilter = '' }: { ws: string; h: IncomeHistory; year: number; onDone: (msg: string) => void; initialFilter?: string }) {
-  const qc = useQueryClient()
-  const ask = useConfirm()
-  const items = h.items.filter((i) => i.year === year)
-  const [editing, setEditing] = useState<string | null>(null)  // `${month}-${index}` or `new-${month}`
-  const [draft, setDraft] = useState<Draft>({ amount: '', category: '', note: '', month: 1, date: '' })
-  const [catFilter, setCatFilter] = useState<string>(initialFilter)
-  const done = async (msg: string) => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); setEditing(null); onDone(msg) }
-  const save = useMutation({
-    mutationFn: (it: OtherIncomeItem | null) => {
-      const amount = num(draft.amount)
-      if (amount == null || amount === 0) throw new Error('Indica um valor diferente de 0')
-      return it
-        ? api.editOtherIncome(ws, { year, month: it.month, index: it.index, expected: it.amount, amount, note: draft.note, category: draft.category,
-          ...(draft.date != null ? { date: draft.date || null } : {}),
-          ...(draft.month !== it.month ? { to_year: year, to_month: draft.month } : {}) })
-        : api.addOtherIncome(ws, { year, month: draft.month, amount, note: draft.note || undefined, category: draft.category || undefined, date: draft.date || undefined })
-    },
-    onSuccess: (r, it) => done((it ? 'Receita atualizada' : `Receita de ${draft.amount} € adicionada (${MONTH_SHORT[draft.month - 1]} ${year})`) + dateClearedNote(r)),
-  })
-  const del = useMutation({
-    mutationFn: (it: OtherIncomeItem) => api.editOtherIncome(ws, { year, month: it.month, index: it.index, expected: it.amount, delete: true }),
-    onSuccess: (_r, it) => done(`Receita de ${fmt.eur(it.amount)} apagada (${MONTH_SHORT[it.month - 1]} ${year})`),
-  })
-  const open = (key: string, d: Draft) => { setEditing(key); setDraft(d) }
-  const shownItems = catFilter === NO_DESC ? items.filter((i) => !i.description) : catFilter ? items.filter((i) => (i.category ?? UNCAT) === catFilter) : items
-  const cats = [...new Set([...h.categories, ...items.map((i) => i.category).filter((c): c is string => !!c)])]
-
-  const editor = (it: OtherIncomeItem | null) => (
-    <tr className="extras-tr"><td colSpan={5}>
-      <div className="other-editor">
-        <input inputMode="decimal" value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} placeholder="valor (€)" aria-label="Valor" autoFocus />
-        <select value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} aria-label="Categoria">
-          <option value="">— sem categoria —</option>
-          {cats.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-        <input value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} placeholder="descrição (ex.: MB WAY de João)" aria-label="Descrição" maxLength={120} />
-        <ItemDateInput year={year} month={draft.month} value={draft.date ?? it?.date ?? ''} onChange={(v) => setDraft({ ...draft, date: v })} label="Data (opcional)" />
-        <select value={draft.month} onChange={(e) => {
-          const month = Number(e.target.value)
-          setDraft({ ...draft, month, date: draft.date && !inMonth(draft.date, year, month) ? (it ? null : '') : draft.date })
-        }} aria-label="Mês">
-          {MONTH_SHORT.map((l, i) => <option key={l} value={i + 1}>{l}</option>)}
-        </select>
-        <button type="button" onClick={() => setEditing(null)}>Cancelar</button>
-        <button type="button" className="primary" disabled={save.isPending} onClick={() => save.mutate(it)}>{save.isPending ? 'A gravar…' : 'Gravar'}</button>
-      </div>
-      <ErrorText error={save.error} />
-    </td></tr>
-  )
-
-  return (
-    <section className="card span-12" ref={(el) => { if (el && initialFilter) el.scrollIntoView({ behavior: 'smooth' }) }}>
-      <div className="card-head">
-        <div>
-          <h2>Outras receitas — {year}</h2>
-          <p className="hint">Cada valor da linha “Outras receitas” da folha, mês a mês. Negativos são acertos (ex.: parte de uma transferência que foi passada a outra pessoa).</p>
-        </div>
-        <div className="inline">
-          <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} aria-label="Filtrar categoria">
-            <option value="">Todas as categorias</option>
-            {[...cats, UNCAT].map((c) => <option key={c} value={c}>{c}</option>)}
-            <option value={NO_DESC}>Sem descrição</option>
-          </select>
-          <button className="primary" onClick={() => open('new', { amount: '', category: '', note: '', date: '', month: Math.min(12, new Date(h.today).getFullYear() === year ? new Date(h.today).getMonth() + 1 : 1) })}>+ Outra receita</button>
-        </div>
-      </div>
-      <ErrorText error={del.error} />
-      <div className="table-wrap">
-        <table className="other-income">
-          <thead><tr><th>Mês</th><th className="num">Valor</th><th>Categoria</th><th>Descrição</th><th aria-label="Ações" /></tr></thead>
-          <tbody>
-            {editing === 'new' && editor(null)}
-            {MONTH_SHORT.map((label, mi) => {
-              const month = mi + 1
-              // #189: by day, the undated ones after them
-              const { dated, undated } = splitByDate(shownItems.filter((i) => i.month === month))
-              const list = [...dated, ...undated]
-              if (!list.length) return null
-              const total = list.reduce((a, i) => a + i.amount, 0)
-              return (
-                <Fragment key={month}>
-                  {list.map((it, k) => {
-                    const key = `${month}-${it.index}`
-                    return (
-                      <Fragment key={key}>
-                        <tr className={it.is_future ? 'future-row' : ''}>
-                          <td>{k === 0 ? <><b>{label}</b> <small className="muted">{fmt.eur(total)}</small></> : ''}</td>
-                          <td className={`num ${it.amount < 0 ? 'neg' : ''}`}>{fmt.eur(it.amount)}{it.expr !== String(it.amount) && /[-+*/]/.test(it.expr.slice(1)) ? <small className="muted"> ({it.expr})</small> : null}</td>
-                          <td>{it.category
-                            ? <span className="badge">{it.category}</span>
-                            : <span className="muted">—</span>}</td>
-                          <td>{it.date && <span className="muted num">{dayMonth(it.date)} </span>}{it.description ?? (it.date ? null : <span className="muted">—</span>)}</td>
-                          <td className="nowrap">
-                            <button className="link" onClick={() => open(key, { amount: String(it.amount).replace('.', ','), category: it.category ?? '', note: it.description ?? '', month, date: null })}>Editar</button>{' '}
-                            <button className="link danger" disabled={del.isPending} onClick={async () => {
-                              if (await ask({ title: 'Apagar esta receita?', body: `${fmt.eur(it.amount)} em ${label}.`, confirmLabel: 'Apagar receita', tone: 'danger' })) del.mutate(it)
-                            }}>Apagar</button>
-                          </td>
-                        </tr>
-                        {editing === key && editor(it)}
-                      </Fragment>
-                    )
-                  })}
-                </Fragment>
-              )
-            })}
-            {!shownItems.length && editing !== 'new' && <tr><td colSpan={5} className="empty">Sem outras receitas em {year}{catFilter === NO_DESC ? ' sem descrição' : catFilter ? ` na categoria “${catFilter}”` : ''}.</td></tr>}
-          </tbody>
-          <tfoot>
-            <tr><td>Total</td><td className="num">{fmt.eur(shownItems.reduce((a, i) => a + i.amount, 0))}</td><td colSpan={3} /></tr>
-          </tfoot>
-        </table>
-      </div>
-    </section>
   )
 }

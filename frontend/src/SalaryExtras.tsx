@@ -37,17 +37,17 @@ export function ExtrasEditor({ ws, year, month, personIndex, person, items, onCl
     mutationFn: () => api.setSalaryExtras(ws, { year, month, person_index: personIndex, extras: fromRows(rows) }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: qk.ws(ws) })
-      onDone(`${person}: valores extra gravados (${fmt.eur(total)})`)
+      onDone(`${person}: outros valores do recibo gravados (${fmt.eur(total)})`)
       onClose()
     },
   })
   return (
     <div className="extras-editor">
-      <p className="hint">Valores líquidos somados ao vencimento (subsídios, prémios, acertos; negativo para descontos). Ficam na fórmula do “Vencimento líquido” como +SUM(valor+N("descrição")).</p>
+      <p className="hint">Valores líquidos somados ao vencimento: subsídios, prémios, acertos. Para um desconto, usa um valor negativo.</p>
       <ExtrasList rows={rows} onChange={setRows} />
       <ErrorText error={m.error} />
       <div className="form-actions">
-        <span className="muted">Total extra: <b>{fmt.eur(total)}</b></span>
+        <span className="muted">Total: <b>{fmt.eur(total)}</b></span>
         <button type="button" onClick={onClose}>Cancelar</button>
         <button type="button" className="primary" disabled={m.isPending} onClick={() => m.mutate()}>{m.isPending ? 'A gravar…' : 'Gravar'}</button>
       </div>

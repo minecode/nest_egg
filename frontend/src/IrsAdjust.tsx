@@ -23,7 +23,7 @@ export function IrsAdjustEditor({ ws, c, onClose, onDone }: { ws: string; c: Irs
     mutationFn: (acerto: number) => api.irsRecalc(ws, [{ year: c.year, month: c.month, person_index: c.person_index, person: c.person, acerto, note: note.trim() || undefined }]),
     onSuccess: async (_r, acerto) => {
       await qc.invalidateQueries({ queryKey: qk.ws(ws) })
-      onDone(acerto ? `${label}: acerto de IRS ${signed(acerto)} registado` : `${label}: acerto de IRS removido`)
+      onDone(acerto ? `${label}: diferença para a tabela de ${signed(acerto)} registada` : `${label}: diferença para a tabela removida`)
       onClose()
     },
   })
@@ -31,8 +31,8 @@ export function IrsAdjustEditor({ ws, c, onClose, onDone }: { ws: string; c: Irs
     return (
       <div className="irs-adjust">
         <p className="hint">
-          {c.status === 'sem_situacao' ? 'Sem situação IRS registada neste mês (Receitas → IRS).' : 'Não há tabela de IRS para este mês: cria uma em Definições → Tabelas de IRS.'}
-          {' '}O acerto é a diferença entre o recibo e a tabela, por isso precisa dela.
+          {c.status === 'sem_situacao' ? 'Sem situação de IRS registada neste mês (Receitas › IRS).' : 'Não há tabela de IRS para este mês: cria uma em Definições › Tabelas de IRS.'}
+          {' '}A diferença compara o recibo com a tabela, por isso precisa dela.
         </p>
         <div className="form-actions"><button onClick={onClose}>Fechar</button></div>
       </div>
@@ -49,31 +49,31 @@ export function IrsAdjustEditor({ ws, c, onClose, onDone }: { ws: string; c: Irs
         <div><span>Tabela</span><b>{fmt.eur(tabela)}</b><small>período {c.expected.period} · tabela {c.expected.table} · {fmt.pct2(c.expected.taxa)}</small></div>
         <i>+</i>
         <div>
-          <span>Acerto</span>
-          <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} aria-label="Acerto (€)" autoFocus />
-          <small>negativo = o recibo retém menos</small>
+          <span>Diferença</span>
+          <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} aria-label="Diferença (€)" autoFocus />
+          <small>negativo: o recibo desconta menos</small>
         </div>
         <i>=</i>
-        <div><span>Retenção</span><b>{result == null ? '—' : fmt.eur(result)}</b><small>na folha hoje: {fmt.eur(sheet)}</small></div>
+        <div><span>IRS descontado</span><b>{result == null ? '—' : fmt.eur(result)}</b><small>registado hoje: {fmt.eur(sheet)}</small></div>
       </div>
       <div className="irs-adjust-row">
-        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nota (opcional), ex.: recibo de janeiro" aria-label="Nota do acerto" maxLength={120} />
+        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nota (opcional), ex.: recibo de janeiro" aria-label="Nota da diferença" maxLength={120} />
         {c.suggested_acerto != null && acerto !== c.suggested_acerto && (
           <button type="button" className="link" onClick={() => setValue(String(c.suggested_acerto).replace('.', ','))}>
-            Valor da folha ({signed(c.suggested_acerto)})
+            Valor registado ({signed(c.suggested_acerto)})
           </button>
         )}
       </div>
       <p className={`hint${netDelta ? ' warn' : ''}`}>
-        {acerto == null ? 'Indica o acerto em euros.'
-          : netDelta === 0 ? 'A retenção e o líquido ficam como estão; o acerto só torna a diferença visível.'
-            : `A retenção muda ${signed(-netDelta)} e o líquido ${signed(netDelta)} (fórmula do líquido).`}
+        {acerto == null ? 'Indica a diferença em euros.'
+          : netDelta === 0 ? 'O IRS descontado e o líquido ficam como estão; a diferença fica só explicada.'
+            : `O IRS descontado muda ${signed(-netDelta)} e o líquido ${signed(netDelta)}.`}
       </p>
       <ErrorText error={save.error} />
       <div className="form-actions">
-        {c.acerto ? <button type="button" className="danger" onClick={() => save.mutate(0)} disabled={save.isPending} style={{ marginRight: 'auto' }}>Remover acerto</button> : null}
+        {c.acerto ? <button type="button" className="danger" onClick={() => save.mutate(0)} disabled={save.isPending} style={{ marginRight: 'auto' }}>Remover diferença</button> : null}
         <button type="button" onClick={onClose}>Cancelar</button>
-        <button type="button" className="primary" disabled={acerto == null || save.isPending} onClick={() => save.mutate(acerto!)}>{save.isPending ? 'A gravar…' : 'Gravar acerto'}</button>
+        <button type="button" className="primary" disabled={acerto == null || save.isPending} onClick={() => save.mutate(acerto!)}>{save.isPending ? 'A gravar…' : 'Gravar diferença'}</button>
       </div>
     </div>
   )

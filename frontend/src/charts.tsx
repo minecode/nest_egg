@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import { fmt, MONTH_SHORT, SERIES, type Goal, type IncomeHistory, type Summary, type TimelineRow } from './api'
-import { AXIS, CHART, hatch, type ChartTable, type RechartsModule } from './chartKit'
+import { fmt, MONTH_SHORT, SERIES, type Goal, type TimelineRow } from './api'
+import { AXIS, CHART, hatch, type ChartTable } from './chartKit'
 import { ChartFrame } from './ChartFrame'
-import { useColor } from './colorsContext'
 import { goalPlan, mix } from './goalPlan'
 import { Segmented } from './ui'
 
@@ -10,47 +9,6 @@ import { Segmented } from './ui'
 // lazily loaded module (`R`), so Recharts stays out of the pages' chunks (FE-3).
 
 export type TipRow = { key: string; label: string; color: string; hatched?: boolean }
-
-function ChartTooltip({ active, payload, label, rows, total }: {
-  active?: boolean
-  payload?: readonly { dataKey?: unknown; value?: unknown }[]
-  label?: string
-  rows: TipRow[]
-  total?: (p: Record<string, number>) => [string, number]
-}) {
-  if (!active || !payload?.length) return null
-  const values = Object.fromEntries(payload.map((p) => [String(p.dataKey), Number(p.value ?? 0)]))
-  const t = total?.(values)
-  return (
-    <div className="tooltip">
-      <div className="t">{label}</div>
-      {rows.filter((r) => r.key in values).map((r) => (
-        <div className="row" key={r.key}>
-          <span className="k">
-            <i className={`swatch${r.hatched ? ' hatched' : ''}`} style={{ background: r.hatched ? undefined : r.color, color: r.color }} />
-            {r.label}
-          </span>
-          <span>{fmt.eur(values[r.key])}</span>
-        </div>
-      ))}
-      {t && (
-        <div className="row" style={{ marginTop: 4, fontWeight: 600 }}>
-          <span>{t[0]}</span><span>{fmt.eur(t[1])}</span>
-        </div>
-      )}
-    </div>
-  )
-}
-
-const tooltipLabel = (props: { payload?: readonly { payload?: unknown }[] }) => (props.payload?.[0]?.payload as { name?: string } | undefined)?.name
-
-/** Vertical markers for the year's "acontecimentos" (x axis = short month). */
-function eventLines(R: RechartsModule, s: Summary) {
-  return s.months.filter((m) => m.event).map((m, i) => (
-    <R.ReferenceLine key={`ev-${m.month}`} x={MONTH_SHORT[m.month - 1]} stroke={CHART.muted} strokeDasharray="2 4"
-      label={{ value: `★ ${m.event}`, position: m.month >= 10 ? 'insideTopRight' : 'top', offset: i % 2 ? 4 : 16, fill: CHART.muted }} />
-  ))
-}
 
 export function Legend({ rows }: { rows: TipRow[] }) {
   return (
@@ -62,62 +20,6 @@ export function Legend({ rows }: { rows: TipRow[] }) {
         </span>
       ))}
     </div>
-  )
-}
-
-/** Row label of a month in a table: "jan 2026", plus what kind of value it is when not real. */
-const monthLabel = (m: { label: string; is_future?: boolean }, future = ' (previsão)') => `${m.label}${m.is_future ? future : ''}`
-
-/** Stacked monthly income by source (each person, other income) plus the still-pending part. */
-export function IncomeBySourceChart({ s, title }: { s: Summary; title: string }) {
-  const color = useColor()
-  const otherColor = SERIES[s.people.length]
-  const rows: TipRow[] = [
-    ...s.people.map((p, i) => ({ key: `p${i}`, label: p, color: color('people', p, SERIES[i]) })),
-    { key: 'other', label: 'Outras receitas', color: otherColor },
-    { key: 'pending', label: 'Por receber', color: CHART.muted, hatched: true },
-  ]
-  const data = s.months.map((m) => ({
-    name: m.label,
-    short: MONTH_SHORT[m.month - 1],
-    ...Object.fromEntries(s.people.map((p, i) => [`p${i}`, m.income_by_person[p] ?? 0])),
-    other: m.other_income,
-    pending: m.pending,
-  }))
-  const keys = rows.map((r) => r.key)
-  const table: ChartTable = {
-    columns: ['Mês', ...rows.map((r) => r.label), 'Total'],
-    rows: s.months.map((m, i) => {
-      const d = data[i] as Record<string, number | string>
-      const values = keys.map((k) => Number(d[k] ?? 0))
-      return { label: monthLabel(m), values: [...values, values.reduce((a, v) => a + v, 0)] }
-    }),
-  }
-  return (
-    <ChartFrame title={title} table={table} height={280} legend={<Legend rows={rows} />}>
-      {(R, anim) => (
-        <R.ResponsiveContainer width="100%" height={280}>
-          <R.BarChart data={data} margin={{ top: 30, right: 8, left: 0, bottom: 0 }} barCategoryGap="28%">
-            <R.CartesianGrid vertical={false} />
-            <R.XAxis dataKey="short" {...AXIS} />
-            <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={64} />
-            <R.Tooltip
-              cursor={{ fill: CHART.grid, opacity: 0.6 }}
-              content={(props) => (
-                <ChartTooltip {...props} label={tooltipLabel(props)} rows={rows}
-                  total={(v) => ['Total', keys.reduce((a, k) => a + (v[k] ?? 0), 0)]} />
-              )}
-            />
-            {rows.map((r, i) => (
-              <R.Bar key={r.key} dataKey={r.key} stackId="a" fill={r.hatched ? hatch() : r.color}
-                stroke={CHART.surface} strokeWidth={r.hatched ? 0 : 2}
-                radius={i === rows.length - 1 ? [4, 4, 0, 0] : 0} {...anim} />
-            ))}
-            {eventLines(R, s)}
-          </R.BarChart>
-        </R.ResponsiveContainer>
-      )}
-    </ChartFrame>
   )
 }
 
@@ -444,51 +346,3 @@ export function YearsChart({ data, title }: { data: YearPoint[]; title: string }
 }
 
 
-/** Net income per year by source (each person, other income); hatched = still to receive / projected. */
-export function IncomeYearsChart({ h, title }: { h: IncomeHistory; title: string }) {
-  const color = useColor()
-  const rows: TipRow[] = [
-    ...h.people.map((p, i) => ({ key: `p${i}`, label: p, color: color('people', p, SERIES[i]) })),
-    { key: 'other', label: 'Outras receitas', color: SERIES[h.people.length] },
-    { key: 'proj', label: 'Por receber ou previsto', color: CHART.muted, hatched: true },
-  ]
-  const data = h.years.map((y) => ({
-    name: String(y.year), year: y.year,
-    ...Object.fromEntries(h.people.map((p, i) => [`p${i}`, y.by_person[p]?.received ?? 0])),
-    other: y.other.received,
-    proj: h.people.reduce((a, p) => a + (y.by_person[p]?.projected ?? 0), 0) + y.other.projected,
-  }))
-  const keys = rows.map((r) => r.key)
-  const table: ChartTable = {
-    columns: ['Ano', ...rows.map((r) => r.label), 'Total'],
-    rows: data.map((d) => {
-      const values = keys.map((k) => Number((d as Record<string, number | string>)[k] ?? 0))
-      return { label: d.name, values: [...values, values.reduce((a, v) => a + v, 0)] }
-    }),
-  }
-  return (
-    <ChartFrame title={title} table={table} height={300} legend={<Legend rows={rows} />}>
-      {(R, anim) => (
-        <R.ResponsiveContainer width="100%" height={300}>
-          <R.BarChart data={data} margin={{ top: 16, right: 8, left: 0, bottom: 0 }} barCategoryGap="30%">
-            <R.CartesianGrid vertical={false} />
-            <R.XAxis dataKey="name" {...AXIS} />
-            <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={64} />
-            <R.Tooltip
-              cursor={{ fill: CHART.grid, opacity: 0.6 }}
-              content={(props) => (
-                <ChartTooltip {...props} label={tooltipLabel(props)} rows={rows}
-                  total={(v) => ['Total', keys.reduce((a, k) => a + (v[k] ?? 0), 0)]} />
-              )}
-            />
-            {rows.map((r, i) => (
-              <R.Bar key={r.key} dataKey={r.key} stackId="a" fill={r.hatched ? hatch() : r.color}
-                stroke={r.hatched ? CHART.muted : CHART.surface} strokeWidth={r.hatched ? 1 : 2}
-                radius={i === rows.length - 1 ? [4, 4, 0, 0] : 0} {...anim} />
-            ))}
-          </R.BarChart>
-        </R.ResponsiveContainer>
-      )}
-    </ChartFrame>
-  )
-}
