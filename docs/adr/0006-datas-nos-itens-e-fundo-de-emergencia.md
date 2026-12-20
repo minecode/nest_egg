@@ -2,6 +2,8 @@
 
 **Estado:** Aceite (2026-12-18). Issues #189 (IDEA-7), #182 (IDEA-3), #181 (IDEA-2).
 
+> Nota (ADR-0008, 2026-12-20): o livro deixa de ter de funcionar sozinho no Excel. A opção A mantém-se, porque a app lê a data da nota; a linha «Excel/Sheets sozinho» da tabela de opções deixa de pesar na escolha.
+
 > **Decisões do dono (2026-12-18)**: prevalecem sobre o resto deste documento.
 > 1. O prefixo «dd/mm » fica visível nas notas no Excel. Sim.
 > 2. As notas antigas que já começam por «dd/mm» passam a ser lidas como data, sem migração. Sim.

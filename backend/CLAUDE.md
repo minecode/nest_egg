@@ -20,7 +20,7 @@ O motor vive em `app/` e vai correr em Pyodide num Web Worker (ADR-002/003). O `
 - `router.py` despacha as rotas no worker. `worker_api.handle()` é a entrada do worker: recebe e devolve JSON, e os ficheiros passam como bytes.
 - O `main.py` regista sozinho todas as rotas JSON a partir de `router.routes`. Só os uploads e os downloads precisam de um wrapper manual.
 - O `xlsx_reader.py` é um leitor próprio de passagem única, e os testes comparam-no célula a célula com o openpyxl.
-- O `formula.py` e o `workbook_calc.py` formam o avaliador de fórmulas, validado contra milhares de fórmulas reais. Qualquer alteração aqui tem de ter testes.
+- O `formula.py` e o `workbook_calc.py` formam o avaliador de fórmulas, validado contra milhares de fórmulas reais. Qualquer alteração aqui tem de ter testes. A app lê os valores que ele calcula (Sumário, totais das categorias): não o tires a pensar que só serve o Excel (ADR-0008).
 - `workspaces.py` e `config.py` são o registo multi-workspace do harness. Não encaixam no modelo de pasta única do alvo (passo 2.2, adaptador FSA). Não os alargues.
 - Pasta única (alvo): `worker_api.boot(pasta)` fixa um `folder.FolderStore` em `api._folder`; o `ws_id` é sempre `"pasta"` e os backups ficam em `<pasta>/backups/`. Não escreve nada fora da pasta nem semeia. Testes: `tests/test_worker_boot.py` (repõe `api._folder` no fim).
 
