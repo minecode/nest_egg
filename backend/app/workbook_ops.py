@@ -28,7 +28,7 @@ from .legacy_reader import PAYSLIP_LABELS, find_month_header
 from .parsing import (date_in_window, formula_items, join_item_note, month_number, normalize,
                       parse_number, split_item_note, split_net_extras)
 from . import storage
-from .workbook_cache import Overlay, forget, store_grids, workbook_grids
+from .workbook_cache import Overlay, forget, store_grids, write_grids
 from .xlsx_writer import XlsxDoc, cell_ref
 
 GOALS_SHEET = "Objetivos"
@@ -122,7 +122,7 @@ def transaction(path: Path, make_backup: bool = True):
         yield outer
         return
     with _lock(path):
-        values, formulas = workbook_grids(path)
+        values, disk, formulas = write_grids(path)
         doc = XlsxDoc(path)
         tx = Transaction(path, doc, Context(values, formulas, doc))
         token = _current.set(tx)
@@ -130,14 +130,17 @@ def transaction(path: Path, make_backup: bool = True):
             yield tx
         finally:
             _current.reset(token)
-        tx.result = _save(path, values, formulas, doc, make_backup)
+        tx.result = _save(path, disk, formulas, doc, make_backup)
 
 
 def _save(path: Path, values, formulas, doc: XlsxDoc, make_backup: bool) -> dict:
-    """Recalculate after doc.edits, write the cached values, save atomically, refresh the cache."""
+    """Recalculate after doc.edits, write the cached values, save atomically, refresh the cache.
+    `values` are the cached values as they are in the file (not the ones refreshed in memory for
+    today), so a value that went stale since the last save (TODAY()) is among the changes written."""
     from .workbook_calc import WorkbookCalc
     from .xlsx_writer import split_cell
 
+    day = _today()  # the day the values below are computed for (store_grids)
     doc.request_full_recalc()
     new_values, new_formulas = Overlay(values), Overlay(formulas)
     for sheet, ref, kind, payload in doc.edits:
@@ -159,7 +162,7 @@ def _save(path: Path, values, formulas, doc: XlsxDoc, make_backup: bool) -> dict
         storage.clear_redo(path)
     else:
         doc.save(path)
-    store_grids(path, new_values.flatten(), new_formulas.flatten())
+    store_grids(path, new_values.flatten(), new_formulas.flatten(), day)
     return {"recalculated": len(changes), "backup": saved.name if saved else None}
 
 
@@ -184,12 +187,12 @@ def _commit_structural(path: Path, edit) -> dict:
     if _current.get() is not None:
         raise RuntimeError("Alterações estruturais não podem correr dentro de uma transação")
     with _lock(path):
-        values, formulas = workbook_grids(path)
+        values, disk, formulas = write_grids(path)
         doc = XlsxDoc(path)
         ctx = Context(values, formulas, None)
         result = edit(doc, ctx) or {}
         doc.request_full_recalc()
-        for grids in (values, formulas):
+        for grids in (values, disk, formulas):
             if hasattr(grids, "load_all"):
                 grids.load_all()
                 grids.close()

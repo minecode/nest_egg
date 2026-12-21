@@ -183,11 +183,11 @@ def test_mark_future_pending_with_no_future_tabs_changes_nothing(book, today):
 def test_received_rule_recalculates_with_the_overridden_today(book, today, january_counts):
     """Jan 2027 marked "n": on 31 Dec it is still a projection (counts in the Total); on 1 Jan it
     is the current month and a salary not received does not count."""
-    with today_is(today):
+    with today_is(today):  # the read too: TODAY() is recalculated for the day it is read (S3, #228)
         ops.set_received(book, year=2027, month=1, person_index=0, recebido=False)
-    v, f = workbook_grids(book)
+        v, f = workbook_grids(book)
+        inc = repo(book, today).income(2027)
     assert any("TODAY()" in str(c) for c in f.get("Receitas 27")[10] if c)  # the rule was upgraded
-    inc = repo(book, today).income(2027)
     jan = {s.person: s.liquido for s in inc.payslips if s.month == 1}
     hh = next(h for h in inc.household if h.month == 1)
     expected = (jan[PEOPLE[0]] if january_counts else 0) + jan[PEOPLE[1]] + hh.outras_receitas
@@ -355,3 +355,87 @@ def test_event_row_missing_is_year_missing_only_for_a_year_that_does_not_exist(e
     with pytest.raises(ops.OpError) as e:
         ops._summary_row(_summary_grids(edit), year, 11 if year == 2026 else 1)
     assert e.value.code == code
+
+
+# ---- S3 (#228, ADR-0008): TODAY() is recalculated in memory when the date changes, without a write
+
+
+def _january_total(path, today, cold: bool) -> float:
+    """The household Total of January 2027 as the app reads it on `today` (cold: file re-read)."""
+    with today_is(today):
+        src = repo(path, today) if cold else LegacyRepository(XlsxSource(path), today=today)
+        return next(h for h in src.income(2027).household if h.month == 1).total_sheet
+
+
+def _files(path) -> dict:
+    return {p.relative_to(path.parent): (p.stat().st_mtime_ns, p.read_bytes()) for p in path.parent.rglob("*") if p.is_file()}
+
+
+@pytest.fixture
+def pending_january(book):
+    """January 2027 marked "n" on 31 Dec 2026: the Total rule with TODAY() is in the file, and
+    January still counts (a projection)."""
+    with today_is(DEC_31_2026):
+        ops.set_received(book, year=2027, month=1, person_index=0, recebido=False)
+    return book
+
+
+@pytest.mark.parametrize("cold", [False, True], ids=["app-left-open", "app-reopened"])
+def test_the_month_change_recalculates_today_without_writing(pending_january, cold):
+    book = pending_january
+    counted = _january_total(book, DEC_31_2026, cold)
+    before = _files(book)
+    pending = _january_total(book, JAN_01_2027, cold)
+    with today_is(JAN_01_2027):
+        jan = {s.person: s.liquido for s in repo(book, JAN_01_2027).income(2027).payslips if s.month == 1}
+    assert counted - pending == pytest.approx(jan[PEOPLE[0]], abs=0.01) and jan[PEOPLE[0]] > 0
+    assert _files(book) == before  # no save, no backup, no Desfazer
+    assert _january_total(book, DEC_31_2026, cold) == pytest.approx(counted)  # follows the date both ways
+
+
+def _disk_matches_today(path, today) -> bool:
+    forget(path)
+    with today_is(today):
+        disk, _ = workbook_grids(path, refresh=False)
+        disk = [list(r) for r in disk["Receitas 27"]]
+        fresh, _ = workbook_grids(path)
+        return disk == fresh["Receitas 27"]
+
+
+@pytest.mark.parametrize("write", ["ordinary", "structural"])
+def test_the_next_write_saves_the_values_recalculated_for_today(pending_january, write):
+    book = pending_january
+    assert not _disk_matches_today(book, JAN_01_2027)  # stale in the file on 1 Jan
+    _january_total(book, JAN_01_2027, cold=False)  # read first: the app has the refreshed values
+    with today_is(JAN_01_2027):
+        if write == "ordinary":
+            ops.add_expense(book, year=2026, month=12, category="Supermercados", amount=1, note="Teste")
+        else:
+            ops.add_category(book, name="Categoria S3", new_group="Grupo S3")
+    assert _disk_matches_today(book, JAN_01_2027)
+
+
+def test_a_book_without_today_is_not_recalculated_on_read(book, monkeypatch):
+    from app import workbook_calc
+
+    calls = []
+    real = workbook_calc.WorkbookCalc.recalc
+    monkeypatch.setattr(workbook_calc.WorkbookCalc, "recalc", lambda self, sheets: calls.append(1) or real(self, sheets))
+    for day in (DEC_31_2026, JAN_01_2027):
+        with today_is(day):
+            repo(book, day).income(2026)
+    assert calls == []
+
+
+def test_a_failed_refresh_falls_back_to_the_saved_values(pending_january, monkeypatch):
+    """A calculator bug while refreshing must not block every read: the app reads what the file has."""
+    from app import workbook_calc
+
+    book = pending_january
+    saved = _january_total(book, DEC_31_2026, cold=True)
+
+    def boom(self, sheets):
+        raise RuntimeError("calculator bug")
+
+    monkeypatch.setattr(workbook_calc.WorkbookCalc, "recalc", boom)
+    assert _january_total(book, JAN_01_2027, cold=True) == pytest.approx(saved)

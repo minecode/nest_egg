@@ -67,7 +67,7 @@ def require_current(path: Path) -> None:
     cached grids, and only the '_app' sheet is parsed."""
     from .workbook_cache import workbook_grids
 
-    values, _ = workbook_grids(Path(path))
+    values, _ = workbook_grids(Path(path), refresh=False)  # '_app' only: no TODAY() refresh
     kind = status(values)
     if kind != CURRENT:
         raise error(kind)

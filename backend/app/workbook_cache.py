@@ -3,13 +3,17 @@
 values[sheet] / formulas[sheet] are lists of rows (1st row = sheet row 1, 1st cell = column A).
 Sheets are parsed lazily by app/xlsx_reader.py (values and formulas in one pass). After the app writes a file it
 stores the post-write grids here (stamped with the new modification time), so neither the
-next read nor the next write has to parse the file again.
+next read nor the next write has to parse the file again. Values that depend on TODAY() are
+recalculated in memory when the date changes (see _refresh).
 """
 
 from __future__ import annotations
 
+import logging
 import threading
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 
 class LazyGrids:
@@ -124,31 +128,107 @@ class Overlay:
         return {name: self[name] for name in self.keys()}
 
 
-_cache: dict[str, tuple[float, object, object]] = {}
-_lock = threading.Lock()
+_VOLATILE = ("TODAY(", "NOW(")
 
 
-def workbook_grids(path: Path):
-    """(values, formulas) for the file's current contents."""
-    path = Path(path)
+class _Entry:
+    """One file's grids. `disk` are the cached values as saved in the file; `values` are the
+    same values brought up to date for `day` (TODAY() recalculated in memory, never saved).
+    Reads and edits use `values`; a save recalculates against `disk`, so whatever went stale in
+    the file is written then (ADR-0008, S3)."""
+
+    __slots__ = ("mtime", "disk", "values", "formulas", "day")
+
+    def __init__(self, mtime: float, values, formulas, day):
+        self.mtime, self.disk, self.values, self.formulas, self.day = mtime, values, values, formulas, day
+
+
+_cache: dict[str, _Entry] = {}
+_lock = threading.RLock()
+
+
+def _today():
+    from .formula import _today as today  # TODAY_OVERRIDE in tests, never the real clock there
+
+    return today().date()
+
+
+def _has_volatile(formulas) -> bool:
+    for name in formulas.keys():
+        for row in formulas[name] or []:
+            for f in row:
+                if isinstance(f, str) and f.startswith("=") and any(v in f.upper() for v in _VOLATILE):
+                    return True
+    return False
+
+
+def _refresh(entry: _Entry) -> None:
+    """Bring entry.values up to today when the day changed since they were computed: the app
+    reads cached values, and a formula with TODAY() (the Receitas total with a salary "n")
+    changes with the date even when nothing is written. In memory only: no save, no backup, no
+    Desfazer. Books without TODAY()/NOW() are not recalculated. Cells the calculator cannot
+    evaluate keep their cached value, as in a save."""
+    day = _today()
+    if entry.day == day:
+        return
+    try:
+        if _has_volatile(entry.formulas):
+            from .workbook_calc import WorkbookCalc
+
+            changes = WorkbookCalc(entry.values, entry.formulas).recalc(list(entry.formulas.keys()))
+            if changes:
+                fresh = Overlay(entry.values)
+                for (sheet, r, c), v in changes.items():
+                    fresh.patch(sheet, r, c, v)
+                entry.values = fresh.flatten()
+    except Exception as exc:  # noqa: BLE001 - a failed refresh must not block every read: keep the saved values
+        log.warning("in-memory recalculation failed: %s", type(exc).__name__)
+        entry.values = entry.disk
+    entry.day = day
+
+
+def _entry(path: Path) -> _Entry:
     key = str(path.resolve())
     mtime = path.stat().st_mtime
-    with _lock:
-        hit = _cache.get(key)
-        if hit and hit[0] == mtime:
-            return hit[1], hit[2]
-        from .xlsx_reader import XlsxGrids
+    hit = _cache.get(key)
+    if hit and hit.mtime == mtime:
+        return hit
+    from .xlsx_reader import XlsxGrids
 
-        book = XlsxGrids(path)
-        values, formulas = LazyGrids(path, True, book), LazyGrids(path, False, book)
-        _cache[key] = (mtime, values, formulas)
-        return values, formulas
+    book = XlsxGrids(path)
+    entry = _Entry(mtime, LazyGrids(path, True, book), LazyGrids(path, False, book), None)
+    _cache[key] = entry
+    return entry
 
 
-def store_grids(path: Path, values, formulas) -> None:
+def workbook_grids(path: Path, refresh: bool = True):
+    """(values, formulas) for the file's current contents, with TODAY() as of today.
+    refresh=False gives the values as saved in the file (cheap checks that read one sheet)."""
     path = Path(path)
     with _lock:
-        _cache[str(path.resolve())] = (path.stat().st_mtime, values, formulas)
+        entry = _entry(path)
+        if not refresh:
+            return entry.disk, entry.formulas
+        _refresh(entry)
+        return entry.values, entry.formulas
+
+
+def write_grids(path: Path):
+    """(values, disk values, formulas) for a write: edits read `values` (up to date), the save
+    recalculates against `disk` so stale cached values in the file get written."""
+    path = Path(path)
+    with _lock:
+        entry = _entry(path)
+        _refresh(entry)
+        return entry.values, entry.disk, entry.formulas
+
+
+def store_grids(path: Path, values, formulas, day=None) -> None:
+    """After a save: the saved values were recalculated as of `day` (read before the recalculation,
+    so a save that crosses midnight is refreshed on the next read)."""
+    path = Path(path)
+    with _lock:
+        _cache[str(path.resolve())] = _Entry(path.stat().st_mtime, values, formulas, day or _today())
 
 
 def forget(path: Path) -> None:
