@@ -386,7 +386,8 @@ def test_the_month_change_recalculates_today_without_writing(pending_january, co
     counted = _january_total(book, DEC_31_2026, cold)
     before = _files(book)
     pending = _january_total(book, JAN_01_2027, cold)
-    jan = {s.person: s.liquido for s in repo(book, JAN_01_2027).income(2027).payslips if s.month == 1}
+    with today_is(JAN_01_2027):
+        jan = {s.person: s.liquido for s in repo(book, JAN_01_2027).income(2027).payslips if s.month == 1}
     assert counted - pending == pytest.approx(jan[PEOPLE[0]], abs=0.01) and jan[PEOPLE[0]] > 0
     assert _files(book) == before  # no save, no backup, no Desfazer
     assert _january_total(book, DEC_31_2026, cold) == pytest.approx(counted)  # follows the date both ways
@@ -424,3 +425,17 @@ def test_a_book_without_today_is_not_recalculated_on_read(book, monkeypatch):
         with today_is(day):
             repo(book, day).income(2026)
     assert calls == []
+
+
+def test_a_failed_refresh_falls_back_to_the_saved_values(pending_january, monkeypatch):
+    """A calculator bug while refreshing must not block every read: the app reads what the file has."""
+    from app import workbook_calc
+
+    book = pending_january
+    saved = _january_total(book, DEC_31_2026, cold=True)
+
+    def boom(self, sheets):
+        raise RuntimeError("calculator bug")
+
+    monkeypatch.setattr(workbook_calc.WorkbookCalc, "recalc", boom)
+    assert _january_total(book, JAN_01_2027, cold=True) == pytest.approx(saved)

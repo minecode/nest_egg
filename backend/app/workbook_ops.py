@@ -140,6 +140,7 @@ def _save(path: Path, values, formulas, doc: XlsxDoc, make_backup: bool) -> dict
     from .workbook_calc import WorkbookCalc
     from .xlsx_writer import split_cell
 
+    day = _today()  # the day the values below are computed for (store_grids)
     doc.request_full_recalc()
     new_values, new_formulas = Overlay(values), Overlay(formulas)
     for sheet, ref, kind, payload in doc.edits:
@@ -161,7 +162,7 @@ def _save(path: Path, values, formulas, doc: XlsxDoc, make_backup: bool) -> dict
         storage.clear_redo(path)
     else:
         doc.save(path)
-    store_grids(path, new_values.flatten(), new_formulas.flatten())
+    store_grids(path, new_values.flatten(), new_formulas.flatten(), day)
     return {"recalculated": len(changes), "backup": saved.name if saved else None}
 
 

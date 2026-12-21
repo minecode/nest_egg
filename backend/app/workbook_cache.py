@@ -9,8 +9,11 @@ recalculated in memory when the date changes (see _refresh).
 
 from __future__ import annotations
 
+import logging
 import threading
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 
 class LazyGrids:
@@ -168,15 +171,19 @@ def _refresh(entry: _Entry) -> None:
     day = _today()
     if entry.day == day:
         return
-    if _has_volatile(entry.formulas):
-        from .workbook_calc import WorkbookCalc
+    try:
+        if _has_volatile(entry.formulas):
+            from .workbook_calc import WorkbookCalc
 
-        changes = WorkbookCalc(entry.values, entry.formulas).recalc(list(entry.formulas.keys()))
-        if changes:
-            fresh = Overlay(entry.values)
-            for (sheet, r, c), v in changes.items():
-                fresh.patch(sheet, r, c, v)
-            entry.values = fresh.flatten()
+            changes = WorkbookCalc(entry.values, entry.formulas).recalc(list(entry.formulas.keys()))
+            if changes:
+                fresh = Overlay(entry.values)
+                for (sheet, r, c), v in changes.items():
+                    fresh.patch(sheet, r, c, v)
+                entry.values = fresh.flatten()
+    except Exception as exc:  # noqa: BLE001 - a failed refresh must not block every read: keep the saved values
+        log.warning("in-memory recalculation failed: %s", type(exc).__name__)
+        entry.values = entry.disk
     entry.day = day
 
 
@@ -216,11 +223,12 @@ def write_grids(path: Path):
         return entry.values, entry.disk, entry.formulas
 
 
-def store_grids(path: Path, values, formulas) -> None:
-    """After a save: the saved values were recalculated as of today."""
+def store_grids(path: Path, values, formulas, day=None) -> None:
+    """After a save: the saved values were recalculated as of `day` (read before the recalculation,
+    so a save that crosses midnight is refreshed on the next read)."""
     path = Path(path)
     with _lock:
-        _cache[str(path.resolve())] = _Entry(path.stat().st_mtime, values, formulas, _today())
+        _cache[str(path.resolve())] = _Entry(path.stat().st_mtime, values, formulas, day or _today())
 
 
 def forget(path: Path) -> None:
