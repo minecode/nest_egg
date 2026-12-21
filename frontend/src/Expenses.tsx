@@ -297,6 +297,13 @@ function CellPanel({ ws, d, sel, group, amount, items, onDone, onClose }: {
     }),
     onSuccess: (_r, i) => finish(`Despesa de ${fmt.eur(items![i].amount)} apagada em ${where}`),
   })
+  // S4 of ADR-0008 (#229): a value written by hand that the app cannot split becomes one expense, same amount
+  const toItem = useMutation({
+    mutationFn: () => api.replaceExpenseCellWithValue(ws, {
+      year: d.year, month: sel.month, section: sel.section, category: sel.cat, expected: amount,
+    }),
+    onSuccess: () => finish(`Valor de ${fmt.eur(amount)} transformado numa despesa em ${where}.`),
+  })
   const count = items == null ? null : items.length
   const what = sel.section === 'temporaria' ? 'Extraordinária' : group
   return (
@@ -306,7 +313,18 @@ function CellPanel({ ws, d, sel, group, amount, items, onDone, onClose }: {
         {what && <> · {what}</>}
         {' · '}{count == null ? 'valor sem despesas separadas' : count === 0 ? 'sem despesas' : `${count} ${count === 1 ? 'despesa' : 'despesas'}`}
       </>}>
-      {items == null && <p className="dash-foot">Este valor não está dividido em despesas que a app consiga ler. Para o mudar, abre o ficheiro no Excel ou no Google Sheets.</p>}
+      {items == null && <>
+        <p className="dash-foot">Este valor foi escrito à mão no ficheiro e a app não o consegue alterar. Transforma-o numa despesa para o poderes editar, mover ou apagar.</p>
+        <Button variant="secondary" disabled={toItem.isPending}
+          onClick={async () => {
+            if (await ask({
+              title: 'Transformar este valor numa despesa?',
+              body: `O valor fica igual, ${fmt.eur(amount)}, mas passa a ser uma despesa sem descrição. O cálculo escrito à mão perde-se. Podes desfazer logo a seguir.`,
+              confirmLabel: 'Transformar em despesa',
+            })) toItem.mutate()
+          }}>Transformar em despesa</Button>
+        <ErrorText error={toItem.error} />
+      </>}
       {items && items.length > 0 && <ItemList items={items} render={(it, i) => (
         <li key={`${i}-${it.expr}-${it.note}-${it.date}`} className={it.amount < 0 ? 'refund' : ''}>
           {editing === i ? (

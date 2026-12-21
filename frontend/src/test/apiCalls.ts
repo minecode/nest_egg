@@ -26,6 +26,7 @@ export function apiCalls(api: typeof Api): [name: keyof typeof Api, call: () => 
     ['refresh', () => api.refresh(W)],
     ['addExpense', () => api.addExpense(W, { ...yearMonth, category: 'Renda', amount: 12.5, note: 'teste', date: '2026-03-04' } as never)],
     ['editExpenseItem', () => api.editExpenseItem(W, { ...yearMonth, category: 'Renda', index: 0, expected: 12.5, amount: 10, date: null } as never)],
+    ['replaceExpenseCellWithValue', () => api.replaceExpenseCellWithValue(W, { ...yearMonth, section: 'regular', category: 'Renda', expected: 90.5 })],
     ['readStatement', () => api.readStatement(W, pdf(), yearMonth, 'segredo')],
     ['statementNotes', () => api.statementNotes(W, [{ ...yearMonth, category: 'Luz', index: 1, note: 'conta', date: '2026-03-02' }] as never)],
     ['applyStatement', () => api.applyStatement(W, [{ date: '2026-03-02', description: 'Mercado', amount: 7 }] as never)],

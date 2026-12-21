@@ -318,6 +318,9 @@ export const api = {
 
   addExpense: (ws: string, body: ExpenseIn) => send<WriteResult>('POST', `/api/w/${ws}/expenses`, body),
   editExpenseItem: (ws: string, body: ExpenseItemEdit) => send<WriteResult>('POST', `/api/w/${ws}/expenses/item`, body),
+  /** S4 of ADR-0008 (#229): a value written by hand that the app cannot split becomes one expense with the same amount. */
+  replaceExpenseCellWithValue: (ws: string, body: { year: number; month: number; section: 'regular' | 'temporaria'; category: string; expected: number }) =>
+    send<WriteResult>('POST', `/api/w/${ws}/expenses/cell/replace-with-value`, body),
   readStatement: (ws: string, file: File, period: StatementPeriod, password?: string, opts?: RequestOptions) =>
     upload<StatementResult>('POST', `/api/w/${ws}/statement`, { file }, {
       year: String(period.year),

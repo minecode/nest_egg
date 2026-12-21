@@ -25,7 +25,7 @@ from datetime import date
 from pathlib import Path
 
 from .legacy_reader import PAYSLIP_LABELS, find_month_header
-from .parsing import (date_in_window, formula_items, join_item_note, month_number, normalize,
+from .parsing import (MONTHS_PT, date_in_window, formula_items, join_item_note, month_number, normalize,
                       parse_number, split_item_note, split_net_extras)
 from . import storage
 from .workbook_cache import Overlay, forget, store_grids, write_grids
@@ -300,13 +300,31 @@ def _item(amount: float, note: str | None) -> str:
     return text
 
 
+# copy: docs/design/mensagens.md (cell_not_editable, #229)
+NOT_EDITABLE_TEXT = ("Este valor foi escrito à mão no ficheiro. Abre {where} em Despesas e usa «Transformar em despesa» "
+                     "para o poderes alterar. Não alterámos nada.")
+NOT_EDITABLE_OTHER_TEXT = "Este valor foi escrito à mão no ficheiro e a app não o consegue alterar. Não alterámos nada."
+CONFLICT_TEXT = "Isto mudou entretanto. Mostramos agora a versão mais recente. Tenta outra vez."
+NO_VALUE_TEXT = "Este valor não é um número e não dá para o transformar numa despesa. Não alterámos nada."
+
+
+def _where(ctx: Context, sheet: str, row: int, col: int) -> str:
+    """«Supermercados · dezembro 2026»: the category (a name the user wrote) and the month, never values."""
+    month = next((m for m, c in (find_month_header(ctx.values[sheet]) or (None, []))[1] if c + 1 == col), None)
+    year = 2000 + int(sheet[-2:]) if sheet[-2:].isdigit() else None
+    when = f"{MONTHS_PT[month - 1]} {year}" if month and year else ""
+    return " · ".join(x for x in (ctx.label(sheet, row).strip(), when) if x) or "este valor"
+
+
 def _cell_items(ctx: Context, sheet: str, row: int, col: int) -> list[dict]:
     """Items of an expense/income cell: =SUM(...) arguments, or the plain number as one item."""
     formula = ctx.cell(sheet, row, col, formulas=True)
     if isinstance(formula, str) and formula.startswith("="):
         items = formula_items(formula)
         if items is None:
-            raise OpError(f"A célula {sheet}!{cell_ref(row, col)} tem uma fórmula que não é =SUM(valores): {formula}", "cell_not_editable")
+            text = (NOT_EDITABLE_TEXT.format(where=_where(ctx, sheet, row, col)) if normalize(sheet).startswith("despesas")
+                    else NOT_EDITABLE_OTHER_TEXT)  # the action exists only in Despesas
+            raise OpError(text, "cell_not_editable")  # never the formula or values
         return items
     value = parse_number(ctx.cell(sheet, row, col))
     return [{"expr": _format_amount(value), "amount": value, "note": None}] if value else []
@@ -478,6 +496,39 @@ def _clear_moved_date(when: date | None, kept: bool, year: int, month: int) -> b
 
 def _cleared(cleared: bool) -> dict:
     return {"date_cleared": True, "warnings": ["date_cleared"]} if cleared else {}
+
+
+def replace_expense_cell_with_value(path: Path, *, year: int, month: int, section: str, category: str,
+                                    expected: float) -> dict:
+    """S4 of ADR-0008 (#229): a category cell the app cannot split into items (a hand-written
+    formula, `cell_not_editable`) becomes one item with the same amount and no description, so the
+    app can edit it. The hand-written formula is lost; Desfazer brings it back (one commit).
+
+    `expected` is the amount the screen showed; a different current value is a conflict."""
+    def edit(doc, ctx):
+        sheet = _tab(ctx, "Despesas", year)
+        col = _month_col(ctx, sheet, month)
+        row = _expense_row(doc, ctx, sheet, category, section, False)
+        formula = ctx.cell(sheet, row, col, formulas=True)
+        if not (isinstance(formula, str) and formula.startswith("=")) or formula_items(formula) is not None:
+            raise OpError(CONFLICT_TEXT, "conflict")  # already readable: the screen is out of date
+        value = ctx.cell(sheet, row, col)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise OpError(NO_VALUE_TEXT, "validation")
+        # the screen shows the amount rounded to cents, so it can be half a cent away; a little more
+        # than that, or a value on a half cent (=0.25/2) would be a conflict on every try
+        if not math.isfinite(expected) or abs(value - expected) > 0.0051:
+            raise OpError(CONFLICT_TEXT, "conflict")
+        expr = _exact_amount(value)
+        _write_items(doc, sheet, row, col, [{"expr": expr, "note": None}] if value else [])
+        return {"sheet": sheet, "amount": value}
+    return _commit(path, edit)
+
+
+def _exact_amount(value: float) -> str:
+    """The amount as written, without rounding to cents: replacing a formula must not move the total."""
+    text = f"{value:.10f}".rstrip("0").rstrip(".")
+    return text if text not in ("", "-0") else "0"
 
 
 def set_expense_notes(path: Path, items: list[dict]) -> dict:
