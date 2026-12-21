@@ -16,7 +16,7 @@ import { ToastProvider } from './Toast'
 const topBar = () => document.querySelector<HTMLElement>('header.topbar')!
 const pending = () => new Promise<never>(() => {})
 const ws = { id: 'w1', name: 'Casa', created_at: '', updated_at: '', original_filename: null, settings: {} }
-const meta = { workspace: ws, years: [2026], tabs: [], people: ['A'], today: '2026-06-10', salary_mode: 'bruto' } as Meta
+const meta = { workspace: ws, years: [2026], tabs: [], people: ['A'], today: '2026-06-10' } as Meta
 
 function renderApp() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -49,8 +49,8 @@ describe('shell navigation (M3)', () => {
     expect(within(topBar()).getByRole('link', { name: 'Definições' }).getAttribute('href')).toBe('#definicoes')
 
     const sections = await screen.findByRole('navigation', { name: 'Secções de Receitas' })
-    const irs = within(sections).getByRole('link', { name: 'IRS' })
-    expect(irs.getAttribute('href')).toBe('#receitas/irs')
+    expect(within(sections).getByRole('link', { name: 'Vencimentos' }).getAttribute('href')).toBe('#receitas/vencimentos')
+    expect(within(sections).queryByRole('link', { name: 'IRS' })).toBeNull()  // net salary only (#225)
     expect(within(sections).getByRole('link', { name: 'Resumo' }).getAttribute('aria-current')).toBe('page')
   })
 
@@ -76,7 +76,7 @@ describe('shell navigation (M3)', () => {
 
   it('helpers: hrefOf leaves the default section out; fromKeyboard is detail 0', () => {
     expect(hrefOf('receitas')).toBe('#receitas')
-    expect(hrefOf('receitas', 'irs')).toBe('#receitas/irs')
+    expect(hrefOf('receitas', 'vencimentos')).toBe('#receitas/vencimentos')
     expect(fromKeyboard({ detail: 0 })).toBe(true)
     expect(fromKeyboard({ detail: 1 })).toBe(false)
   })
@@ -135,7 +135,7 @@ describe('top bar (#173)', () => {
     expect(await within(main).findByRole('button', { name: label })).toBeTruthy()
   })
 
-  it.each(['#extrato', '#receitas/irs', '#planear', '#contas'])('%s has no add button', async (hash) => {
+  it.each(['#extrato', '#planear', '#contas'])('%s has no add button', async (hash) => {
     history.replaceState(null, '', `/${hash}`)
     renderApp()
     await screen.findByRole('heading', { level: 1 })
@@ -155,7 +155,7 @@ describe('top bar (#173)', () => {
     expect(screen.queryByRole('navigation', { name: /^Secções de/ })).toBeNull()
   })
 
-  it.each(['#despesas', '#receitas', '#receitas/irs', '#contas', '#planear', '#dashboard'])('%s: «Importar extrato» is in the top bar, not in the page (#193)', async (hash) => {
+  it.each(['#despesas', '#receitas', '#receitas/vencimentos', '#contas', '#planear', '#dashboard'])('%s: «Importar extrato» is in the top bar, not in the page (#193)', async (hash) => {
     history.replaceState(null, '', `/${hash}`)
     renderApp()
     await screen.findByRole('heading', { level: 1 })
@@ -277,7 +277,7 @@ describe('«Por completar» and the page header (#193)', () => {
   function mockData(h: object = incomeHist, e: object = expenses) {
     vi.spyOn(api, 'expenses').mockResolvedValue(e as unknown as Awaited<ReturnType<typeof api.expenses>>)
     vi.spyOn(api, 'incomeHistory').mockResolvedValue(h as unknown as Awaited<ReturnType<typeof api.incomeHistory>>)
-    vi.spyOn(api, 'income').mockResolvedValue({ year: 2026, tab: 'R', people: [], payslips: [], irs_table: [] })
+    vi.spyOn(api, 'income').mockResolvedValue({ year: 2026, tab: 'R', people: [], payslips: [] })
   }
   beforeEach(() => {
     localStorage.clear()
@@ -411,11 +411,14 @@ describe('«Por completar» and the page header (#193)', () => {
     expect(head.querySelector('[data-slot=refresh]')).toBeTruthy()
   })
 
-  it('Receitas › IRS shows the year (owner decision 34)', async () => {
+  it('an old Receitas › IRS link opens Resumo, under its own address (#225)', async () => {
     mockData()
     history.replaceState(null, '', '/#receitas/irs')
     renderApp()
     expect(await screen.findByRole('group', { name: 'Ano' })).toBeTruthy()
+    expect(location.hash).toBe('#receitas')
+    const sections = await screen.findByRole('navigation', { name: 'Secções de Receitas' })
+    expect(within(sections).getByRole('link', { name: 'Resumo' }).getAttribute('aria-current')).toBe('page')
   })
 
   const renderWithFolder = (state: object) => {

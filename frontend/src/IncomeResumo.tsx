@@ -25,7 +25,7 @@ const PLOT_RIGHT = parseInt(spaces['space-2'], 10)
 /**
  * Receitas › Resumo (#223; painel.md §3.4 and §4.5), on the no-scroll 12 × 6 grid: three numbers 4×2 each («Receitas
  * de {ano}», «Por receber», «Média por mês» against the year before), then «Receitas de cada mês» 12×4, by source, with
- * what is still to receive hatched. «Por pessoa e do bruto ao líquido» is its side panel (P2). The three numbers count
+ * what is still to receive hatched. «Por pessoa» is its side panel (P2). The three numbers count
  * from 0 when the page or the year loads (3 of the 6 allowed), never when the file is read again.
  */
 export function IncomeSummaryPage({ ws, year, years, go }: { ws: string; year: number; years: number[]; go: Go }) {
@@ -102,7 +102,7 @@ function MonthsCard({ s, wait, open, onPeople }: { s: Summary | null; wait: Reac
     <DashCard className="dash-rec__months" title={title} open={open}
       actions={s && <>
         <TableToggle shown={shown} onToggle={() => setShown((v) => !v)} controls={tableId} iconOnly />
-        <PanelButton label="Por pessoa e do bruto ao líquido" expanded={open} onClick={onPeople} />
+        <PanelButton label="Por pessoa" expanded={open} onClick={onPeople} />
       </>}>
       {wait ?? <MonthsChart s={s!} color={color} shown={shown} tableId={tableId} />}
     </DashCard>
@@ -164,34 +164,24 @@ function MonthsChart({ s, color, shown, tableId }: { s: Summary; color: ReturnTy
   )
 }
 
-/** «Por pessoa e do bruto ao líquido» (P2): each person's year, from the gross to the net, then the other income. */
+/** «Por pessoa» (P2): each person's net salaries in the year, then the other income. */
 function PeoplePanel({ s, onClose }: { s: Summary; onClose: () => void }) {
   const list = peopleYear(s)
   return (
-    <SidePanel title="Por pessoa e do bruto ao líquido" description={`Vencimentos de ${s.year}, com a previsão nos meses que faltam.`} onClose={onClose}>
+    <SidePanel title="Por pessoa" description={`Receitas de ${s.year}, com a previsão nos meses que faltam.`} onClose={onClose}>
       <table className="dash-table">
-        <caption className="sr-only">{`Do bruto ao líquido em ${s.year}`}</caption>
+        <caption className="sr-only">{`Receitas de ${s.year} por pessoa`}</caption>
         <thead>
-          <tr>
-            <th scope="col">Pessoa</th><th scope="col" className="num">Bruto</th><th scope="col" className="num">IRS descontado</th>
-            <th scope="col" className="num">Segurança Social</th><th scope="col" className="num">Líquido</th>
-          </tr>
+          <tr><th scope="col">Pessoa</th><th scope="col" className="num">Vencimentos</th></tr>
         </thead>
         <tbody>
           {list.map((p) => (
-            <tr key={p.person}>
-              <th scope="row">{p.person}</th>
-              <td className="num">{fmt.eur(p.gross)}</td><td className="num">{fmt.eur(p.irs)}</td>
-              <td className="num">{fmt.eur(p.ss)}</td><td className="num">{fmt.eur(p.net)}</td>
-            </tr>
+            <tr key={p.person}><th scope="row">{p.person}</th><td className="num">{fmt.eur(p.net)}</td></tr>
           ))}
-          <tr>
-            <th scope="row">Outras receitas</th><td className="num">—</td><td className="num">—</td><td className="num">—</td>
-            <td className="num">{fmt.eur(s.totals.other_income)}</td>
-          </tr>
+          <tr><th scope="row">Outras receitas</th><td className="num">{fmt.eur(s.totals.other_income)}</td></tr>
         </tbody>
       </table>
-      <p className="dash-foot dash-panel-note">O líquido inclui os duodécimos, os subsídios e os outros valores do recibo, por isso não é só o bruto menos o IRS e a Segurança Social.</p>
+      <p className="dash-foot dash-panel-note">Os vencimentos são líquidos e incluem os subsídios e os outros valores do recibo.</p>
     </SidePanel>
   )
 }

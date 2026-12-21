@@ -176,11 +176,6 @@ def build_summary(
     def total(key):
         return sum(r[key] for r in months)
 
-    def per_person(attr, sign=1):
-        if not income:
-            return {}
-        return {p: _r(sign * sum((getattr(s, attr) or 0) for s in income.payslips if s.person == p)) for p in people}
-
     categories: dict[tuple, float] = {}
     if expenses:
         for x in expenses.lines:
@@ -212,9 +207,6 @@ def build_summary(
             "savings_rate": _r((inc - spent) / inc) if inc else None,
             "income_by_person": {p: _r(sum(r["income_by_person"].get(p, 0) for r in months)) for p in people},
             "other_income": _r(total("other_income")),
-            "gross_by_person": per_person("base"),
-            "irs_withheld_by_person": per_person("retencao_irs", -1),
-            "social_security_by_person": per_person("contribuicao_ss", -1),
         },
         "net_worth": net_worth,
         "expenses_by_category": [
@@ -280,7 +272,6 @@ def income_detail(income: IncomeYear, today: date | None = None) -> dict:
         "payslips": [asdict(s) | {"status": payslip_status(income.year, s.month, s.recebido, today)}
                      for s in income.payslips],
         "household": [asdict(h) for h in income.household],
-        "irs_table": [asdict(b) for b in income.irs_table],
     }
 
 

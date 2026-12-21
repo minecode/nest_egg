@@ -26,9 +26,9 @@ from .xlsx_writer import cell_ref
 SHEET = "_app"
 HEADER = ["Chave", "Valor (JSON)"]
 CHUNK = 30000  # Excel allows 32,767 characters per cell
-KEYS = ("colors", "projection", "irs_profiles", "irs_periods", "income_rules", "import_rules", "income_categories",
-        "salary_mode", "emergency_fund")
-SALARY_MODES = ("bruto", "liquido")
+# keys the app writes. Older ones it no longer uses (salary_mode, irs_profiles, irs_periods: ADR-0009) stay in
+# the sheet like any unknown key
+KEYS = ("colors", "projection", "income_rules", "import_rules", "income_categories", "emergency_fund")
 VERSION_KEY = "template_version"
 TEMPLATE_VERSION = 1  # the one format the app opens (ADR-0007)
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -60,8 +60,6 @@ def _clean(key: str, value):
             return {}
         return {str(kind): {str(n): c for n, c in bucket.items() if isinstance(c, str) and _COLOR.match(c)}
                 for kind, bucket in value.items() if isinstance(bucket, dict)}
-    if key == "salary_mode":
-        return value if value in SALARY_MODES else None
     if key == "emergency_fund":
         from . import emergency_fund
         return emergency_fund.clean(value)
@@ -136,6 +134,4 @@ def write(path: Path, **changes) -> dict:
     unknown = set(changes) - set(KEYS)
     if unknown:
         raise _ops().OpError(f"Definição desconhecida: {', '.join(sorted(unknown))}")
-    if changes.get("salary_mode") not in (None, *SALARY_MODES):
-        raise _ops().OpError("O modo de vencimento é 'bruto' ou 'liquido'")
     return _ops()._commit(path, lambda doc, ctx: edit_settings(doc, ctx, changes) or {})

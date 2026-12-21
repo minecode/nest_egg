@@ -16,7 +16,7 @@ import { PageBody } from './Pages'
 import { ymOf } from './period'
 import { Skeleton } from './primitives/Feedback'
 import { qk } from './queryKeys'
-import { addActionFor, BACK_LABEL, BACK_NAME, detailParent, detailTitle, isYearly, subsFor, TITLES, useRoute, type Route } from './routing'
+import { addActionFor, BACK_LABEL, BACK_NAME, detailParent, detailTitle, isYearly, SUBS, TITLES, useRoute, type Route } from './routing'
 import { useFolder } from './storage/folderContext'
 import { StorageNotices } from './storage/StorageNotices'
 import { useTheme } from './themePref'
@@ -80,11 +80,7 @@ export default function App() {
   const [pageTitle] = TITLES[page]
   const title = detail ?? pageTitle
   const yearly = isYearly(page, sub)
-  const salaryMode = meta.data?.salary_mode
-  const subs = subsFor(page, salaryMode)
-  // an IRS link while in net mode (old bookmark, mode just switched): go to the first tab
-  const hidden = !!subs && !!meta.data && !detail && !subs.some(([k]) => k === sub)
-  useEffect(() => { if (hidden && subs) go(page, subs[0][0]) }, [hidden, subs, go, page])
+  const subs = SUBS[page]
 
   // «Por completar» (top bar counter and its non-modal side panel, #193)
   const incomplete = useIncomplete(ws, year, meta.data?.today)

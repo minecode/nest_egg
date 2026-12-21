@@ -21,6 +21,10 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 > - Saem do produto «Ativar contas» (Accounts.tsx:27/36), os nomes de contas fixos (accounts.py:230, resolvido: as contas criam-se no script, com nomes dados por quem o corre) e a caixa «Desligar passagem automática» das Definições.
 > - Autonomia: «Para ver cada conta à parte, acrescenta as tuas contas em Contas.» (era «… ativa as contas em Contas.») e ««Outras poupanças» e «Outros investimentos» são dinheiro que o ficheiro conta mas que não está em nenhuma conta, como um valor escrito à mão.» (deixa de falar da passagem automática).
 
+> **Decisões do dono do produto (2026-12-20, só vencimento líquido, #225, [ADR-0009](../adr/0009-so-vencimento-liquido.md))**: prevalecem sobre o resto deste documento:
+> - Saem o IRS e o vencimento bruto. As linhas deste catálogo sobre o IRS, a situação familiar, as tabelas de IRS, o modo de vencimento e o cálculo a partir do bruto (`IrsSituation.tsx`, `IrsTables.tsx`, `IrsAdjust.tsx`, `irs_situation.py`, partes de `AddEntry.tsx`) ficam só como histórico: esses ecrãs e mensagens já não existem.
+> - Sai o código de erro `irs_table_missing` (§3).
+
 > **Decisão do dono do produto (2026-12-16, M3)** — prevalece sobre o texto abaixo:
 > - Novo código `engine_load_failed` (§3): o motor não chegou a carregar ao abrir a app. Texto: «Não foi possível preparar a app. Recarrega a página para tentar outra vez.», com o botão **Recarregar**. Aparece no ecrã de arranque e no ecrã de entrada da pasta e, quando nenhum JS chega a correr, no ecrã de arranque estático (`index.html`, ao fim de 20 s).
 > - Percentagens sem espaço antes de `%` («60%»), como em [voz.md](voz.md): «A preparar a app… 60%».
@@ -257,7 +261,7 @@ Contrato proposto para FE-1 (`EngineError`): `{ code, params?, field?, detail? }
 | `cell_not_editable` | Valor escrito à mão que não é uma soma simples | **Este valor só pode ser alterado no Excel.** Foi escrito à mão no ficheiro. | Ver onde fica (Avançado) | Painel do item | — |
 | `too_large` | Ficheiro ou PDF acima do limite (`params.limit`) | **Este ficheiro é demasiado grande ({tamanho}).** O máximo é {limite}. | — | Inline | — |
 | `pdf_protected` / `pdf_no_text` / `pdf_unreadable` / `pdf_unrecognized` | Importar extrato | Ver §2 (statement.py) | — | Inline | — |
-| `irs_table_missing` | Sem tabela de IRS para o mês | Ver §2 (irs_situation.py:178) | **Escrever o líquido** | Inline | — |
+| ~~`irs_table_missing`~~ | Removido em 2026-12-20 (ADR-0009) | — | — | — | — |
 | `nothing_to_undo` | Desfazer sem histórico | **Não há nada para desfazer.** | — | Toast | — |
 | `offline` | Pedido aos servidores (conta, subscrição) sem rede | **Sem ligação à internet.** Continuas a poder trabalhar; os dados são guardados na pasta. | — | Estado (11) | — |
 | `session_expired` | Sessão da conta expirou | **A tua sessão terminou.** Entra outra vez; os teus dados continuam na pasta. | **Entrar** | Diálogo | — |

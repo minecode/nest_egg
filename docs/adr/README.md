@@ -12,5 +12,6 @@ Registo versionado das decisões que limitam o desenho do Pé-de-meia. O plano c
 | [0006](0006-datas-nos-itens-e-fundo-de-emergencia.md) | Datas na nota «dd/mm» dos itens; fundo de emergência em `_app`; vista de crise no frontend | Aceite 2026-12-18 |
 | [0007](0007-um-formato-de-livro.md) | Um só formato de livro (versão em `_app`); os livros antigos passam pelo script de migração; a app nunca converte | Aceite 2026-12-19 |
 | [0008](0008-livro-deixa-de-funcionar-sozinho.md) | O livro deixa de ter de funcionar sozinho no Excel e no Google Sheets: é o armazenamento da app; o avaliador e a escrita cirúrgica ficam porque a app lê os valores em cache | Aceite 2026-12-20 |
+| [0009](0009-so-vencimento-liquido.md) | Só vencimento líquido: saem o IRS, os vencimentos brutos e as tabelas de retenção; um livro com bruto continua a abrir e só se lê o líquido | Aceite 2026-12-20 |
 
 Nova decisão: copia o formato de uma existente (Contexto · Decisão · Consequências), numera a seguir e acrescenta-a a esta tabela. Uma decisão substituída não se apaga: marca-se «Substituída por NNNN».

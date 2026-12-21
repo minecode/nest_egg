@@ -51,11 +51,6 @@ def test_workspace_lifecycle(client):
     assert client.get("/api/workspaces").json()["workspaces"] == []
 
 
-def test_irs_simulate(client):
-    r = client.post("/api/irs/simulate", json={"gross": 3150, "year": 2026, "month": 1, "situacao": "nao_casado", "duodecimos": True})
-    assert r.json()["table"] == "I" and r.json()["retencao"] == 840
-
-
 def test_statement_import_flow(client):
     pytest.importorskip("fpdf")
     from tests.test_statement import PT_HEADER, _pdf
@@ -240,20 +235,6 @@ def test_people_flow(client):
     assert [r["income"] for r in client.get(f"/api/w/{wid}/timeline").json()["rows"]] == income_before
 
 
-def test_irs_custom_period(client):
-    wid = _ws(client, "I")
-    base = client.post("/api/irs/simulate", json={"gross": 3150, "year": 2026, "month": 9, "table": "I", "ws": wid}).json()
-    r = client.post(f"/api/w/{wid}/irs/periods", json={"name": "Ajuste set", "effective_from": "2026-09-01",
-                                                      "copy_from": "2026", "factor": 0.5})
-    assert r.status_code == 200, r.text
-    pid = r.json()["id"]
-    adj = client.post("/api/irs/simulate", json={"gross": 3150, "year": 2026, "month": 9, "table": "I", "ws": wid}).json()
-    aug = client.post("/api/irs/simulate", json={"gross": 3150, "year": 2026, "month": 8, "table": "I", "ws": wid}).json()
-    assert adj["period"] == pid and abs(adj["retencao"] - base["retencao"] / 2) <= 1
-    assert aug["retencao"] == base["retencao"]
-    assert client.delete(f"/api/w/{wid}/irs/periods/{pid}").json() == {"ok": True}
-
-
 def test_goal_tracking(client):
     wid = _ws(client, "G")
     r = client.post(f"/api/w/{wid}/goals", json={"name": "Casa", "value": 200000, "when": "2029-12"})
@@ -421,49 +402,6 @@ def test_income_history_and_statement_income(client, tmp_path):
     assert client.get(f"/api/w/{wid}/meta").json()["workspace"]["settings"]["income_rules"] == {"cashback card": "Cashback"}
 
 
-def test_irs_situation_api_and_salary_records_changes(client, tmp_path):
-    wid = _ws(client, "S")
-    people = client.get(f"/api/w/{wid}/irs/situation").json()["people"]
-    r = client.put(f"/api/w/{wid}/irs/situation", json={"entries": [
-        {"year": 2023, "month": 9, "person": people[0], "situacao": "casado_dois_titulares", "dependentes": 0}]})
-    assert r.status_code == 200, r.text
-    # same situation: nothing recorded; a different one from this month on: a new change
-    body = {"year": 2026, "month": 11, "person_index": 0, "mode": "bruto", "gross": 3000, "situacao": "casado_dois_titulares"}
-    assert client.post(f"/api/w/{wid}/income/salary", json=body).json()["situation_changed"] is False
-    n = _backups(tmp_path, wid)
-    r = client.post(f"/api/w/{wid}/income/salary", json=body | {"dependentes": 1}).json()
-    assert r["situation_changed"] is True and r["backup"]
-    assert _backups(tmp_path, wid) == n + 1  # situation + salary: one save
-    entries = client.get(f"/api/w/{wid}/irs/situation").json()["entries"]
-    assert [(e["year"], e["month"], e["dependentes"]) for e in entries] == [(2023, 9, 0), (2026, 11, 1)]
-    client.post(f"/api/w/{wid}/undo")  # one Desfazer reverts both
-    entries = client.get(f"/api/w/{wid}/irs/situation").json()["entries"]
-    assert [(e["year"], e["month"], e["dependentes"]) for e in entries] == [(2023, 9, 0)]
-    client.post(f"/api/w/{wid}/redo")
-    check = client.get(f"/api/w/{wid}/irs/check").json()
-    nov = next(m for m in check["months"] if (m["year"], m["month"], m["person"]) == (2026, 11, people[0]))
-    assert nov["status"] == "ok" and nov["situation"]["dependentes"] == 1
-
-
-def test_irs_official_period_override(client):
-    wid = _ws(client, "O")
-    sim = lambda: client.post("/api/irs/simulate", json={"gross": 3150, "year": 2026, "month": 3, "table": "I", "ws": wid}).json()  # noqa: E731
-    before = sim()
-    off = client.get(f"/api/irs/tables?ws={wid}").json()["2026"]
-    assert not off["custom"] and not off["overrides"]
-    tables = off["tables"]
-    b = next(x for x in tables["I"]["brackets"] if x["ate"] and 3150 <= x["ate"])
-    b["parcela"] = b["parcela"] + 10  # 10 € more to deduct
-    r = client.put(f"/api/w/{wid}/irs/periods/2026", json={"name": off["name"], "effective_from": off["effective_from"],
-                                                           "effective_to": off["effective_to"], "tables": tables})
-    assert r.status_code == 200, r.text
-    edited = client.get(f"/api/irs/tables?ws={wid}").json()["2026"]
-    assert edited["custom"] and edited["overrides"]
-    assert sim()["retencao"] == before["retencao"] - 10
-    client.delete(f"/api/w/{wid}/irs/periods/2026")  # back to the official one
-    assert sim()["retencao"] == before["retencao"]
-
-
 def test_analytics(client):
     wid = _ws(client)
     a = client.get(f"/api/w/{wid}/analytics").json()
@@ -626,15 +564,19 @@ def test_statement_apply_with_rules_is_one_save(client, tmp_path):
     assert client.get(f"/api/w/{wid}/meta").json()["workspace"]["settings"]["import_rules"]
 
 
-def test_salary_mode_api(client):
+def test_salary_api_is_net_only(client):
+    """ADR-0009 (#225): no salary mode and no IRS routes; a salary is the net amount."""
     wid = _ws(client, "V")
-    assert client.get(f"/api/w/{wid}/meta").json()["salary_mode"] == "bruto"
-    assert client.put(f"/api/w/{wid}/salary-mode", json={"mode": "outro"}).status_code == 422
-    assert client.put(f"/api/w/{wid}/salary-mode", json={"mode": "liquido"}).json()["salary_mode"] == "liquido"
-    meta = client.get(f"/api/w/{wid}/meta").json()
-    assert meta["salary_mode"] == "liquido" and meta["workspace"]["settings"]["salary_mode"] == "liquido"
-    r = client.post(f"/api/w/{wid}/income/salary", json={"year": 2026, "month": 11, "person_index": 0, "mode": "bruto", "gross": 3000})
-    assert r.status_code == 400 and "Definições" in r.json()["detail"]
+    assert "salary_mode" not in client.get(f"/api/w/{wid}/meta").json()
+    for path in ("/api/irs/tables", f"/api/w/{wid}/irs/situation", f"/api/w/{wid}/irs/check"):
+        assert client.get(path).status_code == 404
+    assert client.put(f"/api/w/{wid}/salary-mode", json={"mode": "liquido"}).status_code == 404
+    gross_only = {"year": 2026, "month": 11, "person_index": 0, "mode": "bruto", "gross": 3000}
+    assert client.post(f"/api/w/{wid}/income/salary", json=gross_only).status_code == 422  # no net amount
+    r = client.post(f"/api/w/{wid}/income/salary", json={"year": 2026, "month": 11, "person_index": 0, "net": 2000})
+    assert r.status_code == 200, r.text
+    slip = next(s for s in client.get(f"/api/w/{wid}/income/2026").json()["payslips"] if s["month"] == 11)
+    assert slip["liquido"] == 2000 and "base" not in slip and "retencao_irs" not in slip
 
 
 @pytest.mark.skipif("fastapi" not in TRANSPORTS, reason="needs the FastAPI harness to compare against")
@@ -661,10 +603,9 @@ def test_error_answers_are_identical_on_both_transports(tmp_path, monkeypatch):
             ("post", f"{w}/expenses", {"json": {"year": 2026, "month": 13, "category": "X", "amount": 1}}),  # 422 range
             ("post", f"{w}/expenses", {"json": {"year": 2026, "month": 1, "category": "Farmácia", "amount": 0}}),  # 400 OpError
             ("post", f"{w}/redo", {}),                                               # 400 nothing to redo
-            ("put", f"{w}/salary-mode", {"json": {"mode": "outro"}}),                # 422 literal
+            ("post", f"{w}/income/salary", {"json": {"year": 2026, "month": 1, "person_index": 0, "net": 1, "scope": "outro"}}),  # 422 literal
             ("get", f"{w}/nao-existe", {}),                                          # 404 no route
             ("delete", f"{w}/meta", {}),                                             # 405 wrong method
-            ("put", f"{w}/irs/periods/nao-existe", {"json": {"name": "X", "effective_from": "2026-01-01"}}),  # 404
         ]
         calls += [
             ("post", f"{w}/expenses", {"json": {"year": 2026, "month": 1, "category": "Não existe", "amount": 1}}),  # 400 not_found
@@ -684,7 +625,7 @@ def test_error_answers_are_identical_on_both_transports(tmp_path, monkeypatch):
     assert [(status, body["code"]) for _, _, status, body in routed] == [
         (404, "not_found"), (404, "not_found"), (422, "validation"), (422, "validation"), (404, "not_found"),
         (422, "validation"), (422, "validation"), (400, "validation"), (400, "nothing_to_undo"),
-        (422, "validation"), (404, "not_found"), (405, "unknown"), (404, "not_found"),
+        (422, "validation"), (404, "not_found"), (405, "unknown"),
         (400, "not_found"), (400, "year_missing"), (400, "not_found"), (400, "file_invalid"), (400, "validation"),
         (422, "validation"), (422, "validation"),
     ]

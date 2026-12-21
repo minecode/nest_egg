@@ -6,7 +6,7 @@ O motor vive em `app/` e vai correr em Pyodide num Web Worker (ADR-002/003). O `
 
 ## Comandos (a partir de `backend/`)
 - Setup (igual ao CI, Python 3.13): `python3.13 -m venv .venv && .venv/bin/pip install -r requirements.lock`. Não uses só `requirements.txt`: faltariam o openpyxl e o pdfplumber (runtime do motor, listados em `requirements-dev.txt`) e as ferramentas de teste.
-- Testes: `.venv/bin/python -m pytest -q -rs` (com `PDM_SKIP_REAL=1` não corre os casos `[real]` sobre `data/data.xlsx`). Teste isolado: `… pytest -q tests/test_api.py::test_irs_simulate` ou `-k nome`.
+- Testes: `.venv/bin/python -m pytest -q -rs` (com `PDM_SKIP_REAL=1` não corre os casos `[real]` sobre `data/data.xlsx`). Teste isolado: `… pytest -q tests/test_api.py::test_salary_api_is_net_only` ou `-k nome`.
 - Pyodide: `cd pyodide && npm test [-- -k nome]`. Os argumentos passam para o pytest. Na primeira vez, `npm ci && ./fetch_wheels.sh` (faz downloads; as wheels da distribuição do Pyodide e as da stack de PDF têm checksum).
 - Livro de demonstração: `.venv/bin/python -m scripts.make_demo` → `../data/demo.xlsx`, com dados fictícios. Não uses `--workspace` sem `WORKSPACES_DIR=<tmp>`: por omissão regista em `workspaces/`, que é real.
 - Livro antigo → formato atual (ADR-0007): `.venv/bin/python -m scripts.migrate_workbook ENTRADA.xlsx --out SAIDA.xlsx [--dry-run] [--conta-poupanca N] [--conta-investimento N]` (`app/migration.py`). O livro sintético dos testes é o antigo (`fixture_workbook.build_old`) convertido por esta migração (`build`); as variantes antigas servem para testar o script.
@@ -15,7 +15,7 @@ O motor vive em `app/` e vai correr em Pyodide num Web Worker (ADR-002/003). O `
 - Não há linter nem formatter configurados. Segue o estilo dos ficheiros vizinhos.
 
 ## Camadas
-`api.py` (handlers + modelos pydantic) → `engine.Workbook` (serviço; ações com vários passos) → `workbook_ops` e os módulos de domínio (`accounts`, `irs`, `irs_situation`, `projection`, `savings_rule`, `statement`, `reconciliation`, `people`, `structure`…) → `xlsx_reader` / `xlsx_writer` / `formula` + `workbook_calc` / `storage`.
+`api.py` (handlers + modelos pydantic) → `engine.Workbook` (serviço; ações com vários passos) → `workbook_ops` e os módulos de domínio (`accounts`, `projection`, `savings_rule`, `statement`, `reconciliation`, `people`, `structure`…) → `xlsx_reader` / `xlsx_writer` / `formula` + `workbook_calc` / `storage`.
 
 - `router.py` despacha as rotas no worker. `worker_api.handle()` é a entrada do worker: recebe e devolve JSON, e os ficheiros passam como bytes.
 - O `main.py` regista sozinho todas as rotas JSON a partir de `router.routes`. Só os uploads e os downloads precisam de um wrapper manual.

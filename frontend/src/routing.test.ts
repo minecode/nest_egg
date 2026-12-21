@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ADD_LABELS, addActionFor, canonicalHash, detailParent, detailTitle, NEW_GOAL_HASH, isYearly, NAV, PAGES, parseHash, routeHash, subsFor, SUBS } from './routing'
+import { ADD_LABELS, addActionFor, canonicalHash, detailParent, detailTitle, NEW_GOAL_HASH, isYearly, NAV, PAGES, parseHash, routeHash, SUBS } from './routing'
 
 describe('parseHash', () => {
   it('defaults to the dashboard and its first sub-page', () => {
@@ -9,13 +9,22 @@ describe('parseHash', () => {
   })
 
   it('reads page and sub-page', () => {
-    expect(parseHash('#receitas/irs')).toEqual({ page: 'receitas', sub: 'irs' })
+    expect(parseHash('#receitas/vencimentos')).toEqual({ page: 'receitas', sub: 'vencimentos' })
     expect(parseHash('#despesas/analise')).toEqual({ page: 'despesas', sub: 'analise' })
     expect(parseHash('despesas')).toEqual({ page: 'despesas', sub: 'tabela' })
   })
 
   it('falls back to the first sub-page when the sub-page is unknown', () => {
     expect(parseHash('#receitas/xpto')).toEqual({ page: 'receitas', sub: 'resumo' })
+  })
+
+  it('old IRS and salary-mode links open the first section (net salary only, #225)', () => {
+    expect(parseHash('#receitas/irs')).toEqual({ page: 'receitas', sub: 'resumo' })
+    expect(canonicalHash('#receitas/irs')).toBe('#receitas')
+    expect(parseHash('#definicoes/irs')).toEqual({ page: 'definicoes', sub: 'categorias' })
+    expect(parseHash('#definicoes/vencimento')).toEqual({ page: 'definicoes', sub: 'categorias' })
+    expect(SUBS.receitas!.map(([k]) => k)).toEqual(['resumo', 'vencimentos', 'outras'])
+    expect(SUBS.definicoes!.map(([k]) => k)).toEqual(['categorias', 'contas', 'pessoas', 'projecao', 'aparencia'])
   })
 
   it('keeps a detail page under its page (#197); it has no main action', () => {
@@ -76,7 +85,7 @@ describe('parseHash', () => {
 describe('routeHash', () => {
   it('leaves the default sub-page out', () => {
     expect(routeHash({ page: 'receitas', sub: 'resumo' })).toBe('#receitas')
-    expect(routeHash({ page: 'receitas', sub: 'irs' })).toBe('#receitas/irs')
+    expect(routeHash({ page: 'receitas', sub: 'outras' })).toBe('#receitas/outras')
     expect(routeHash({ page: 'contas', sub: '' })).toBe('#contas')
   })
 
@@ -91,25 +100,12 @@ describe('isYearly', () => {
   it('shows the year selector only where the year matters', () => {
     expect(isYearly('despesas', 'tabela')).toBe(true)
     expect(isYearly('receitas', 'resumo')).toBe(true)
-    // owner decision 34 (painel.md, #193): every section of Receitas, IRS included, and of Contas
-    expect(isYearly('receitas', 'irs')).toBe(true)
+    // owner decision 34 (painel.md, #193): every section of Receitas and of Contas
+    expect(isYearly('receitas', 'vencimentos')).toBe(true)
     expect(isYearly('contas', '')).toBe(true)
     expect(isYearly('dashboard', 'ano')).toBe(true)
     expect(isYearly('dashboard', 'geral')).toBe(false)
     expect(isYearly('definicoes', 'categorias')).toBe(false)
-  })
-})
-
-describe('subsFor (salary mode)', () => {
-  const keys = (p: Parameters<typeof subsFor>[0], m: Parameters<typeof subsFor>[1]) => subsFor(p, m)?.map(([k]) => k)
-  it('net mode hides every IRS tab', () => {
-    expect(keys('receitas', 'liquido')).not.toContain('irs')
-    expect(keys('definicoes', 'liquido')).not.toContain('irs')
-    expect(keys('definicoes', 'liquido')).toContain('vencimento')
-  })
-  it('gross mode keeps them', () => {
-    expect(keys('receitas', 'bruto')).toContain('irs')
-    expect(keys('definicoes', 'bruto')).toContain('irs')
   })
 })
 
@@ -154,14 +150,13 @@ describe('the top bar pages (#173, owner decisions 2026-12-16)', () => {
     expect(isYearly('despesas', 'analise')).toBe(true)
     expect(isYearly('planear', 'objetivos')).toBe(false)
   })
-  it('explicit add buttons (none in IRS nor on the statement page); every label, for the action\'s fixed width', () => {
+  it('explicit add buttons (none on a detail page nor on the statement page); every label, for the action\'s fixed width', () => {
     expect(addActionFor('despesas', 'tabela')).toEqual({ label: 'Adicionar despesa', kinds: ['despesa'] })
     expect(addActionFor('receitas', 'resumo')).toEqual({ label: 'Adicionar receita', kinds: ['salario', 'outra'] })
     expect(addActionFor('dashboard', 'geral')).toEqual({ label: 'Adicionar', kinds: ['despesa', 'salario', 'outra', 'evento'] })
     expect(addActionFor('extrato', '')).toBeUndefined()
     expect(ADD_LABELS).toEqual(['Adicionar', 'Adicionar despesa', 'Adicionar receita'])
-    // IRS has no add action (review P3-1); «Importar extrato» is in the top bar on every page now (#193)
-    expect(addActionFor('receitas', 'irs')).toBeUndefined()
+    // «Importar extrato» is in the top bar on every page now (#193)
     expect(addActionFor('planear', 'objetivos')).toBeUndefined()
     expect(addActionFor('contas', '')).toBeUndefined()
   })

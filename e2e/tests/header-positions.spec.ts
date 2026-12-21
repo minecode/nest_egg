@@ -100,7 +100,7 @@ function routes(page: Page) {
   add('‹ Despesas', () => page.locator('.page-back').click())
   add('Despesas › Mês a mês', () => sections('Despesas', 'Mês a mês').click())
   add('Receitas', () => nav('Receitas').click())
-  for (const s of ['Vencimentos', 'Outras receitas', 'IRS', 'Resumo']) add(`Receitas › ${s}`, () => sections('Receitas', s).click())
+  for (const s of ['Vencimentos', 'Outras receitas', 'Resumo']) add(`Receitas › ${s}`, () => sections('Receitas', s).click())
   add('Contas', () => nav('Contas').click())
   add('Planear', () => nav('Planear').click())
   for (const s of [/^Simular/, /^Autonomia/, 'Objetivos'] as const) add(`Planear › ${s}`, () => sections('Planear', s as string).click())

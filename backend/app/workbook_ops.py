@@ -23,10 +23,9 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from .irs import IrsResult, withholding
 from .legacy_reader import PAYSLIP_LABELS, find_month_header
-from .parsing import (date_in_window, formula_items, irs_adjust_formula, join_item_note, month_number, normalize,
-                      parse_number, split_irs_adjust, split_item_note, split_net_extras)
+from .parsing import (date_in_window, formula_items, join_item_note, month_number, normalize,
+                      parse_number, split_item_note, split_net_extras)
 from . import storage
 from .workbook_cache import Overlay, forget, store_grids, workbook_grids
 from .xlsx_writer import XlsxDoc, cell_ref
@@ -674,30 +673,30 @@ def _receitas_months(ctx: Context, year: int, month: int, scope: str, until: tup
     return out
 
 
-def set_salary(path: Path, *, year: int, month: int, person_index: int, mode: str,
-               net: float | None = None, gross: float | None = None, table: str = "I",
-               dependentes: int = 0, duodecimos: bool = False, taxa_ss: float = 0.11,
+def set_salary(path: Path, *, year: int, month: int, person_index: int, net: float,
                outros: float = 0.0, recebido: bool = True, scope: str = "mes",
-               until: tuple[int, int] | None = None, periods: dict | None = None,
-               extras: list[dict] | None = None, extras_all_months: bool = False,
-               situacao: str | None = None, dependentes_deficiencia: int = 0,
-               conjuge_deficiencia: bool = False, situation_for=None) -> dict:
-    """mode 'liquido': write the net amount. mode 'bruto': compute IRS/SS with the official table.
+               until: tuple[int, int] | None = None,
+               extras: list[dict] | None = None, extras_all_months: bool = False) -> dict:
+    """Write the net salary (ADR-0009: the app has no gross salary and no IRS).
 
     scope 'mes' changes one month; 'a_partir' writes the same salary into every month from
-    (year, month) up to `until` (or the last month of the last Receitas tab). IRS is computed
-    per month (tables change by year, November has its own rule). 'Recebido' is only set on
-    the first month. The Sumário's "Salário base" columns are left untouched.
+    (year, month) up to `until` (or the last month of the last Receitas tab). 'Recebido' is only
+    set on the first month. Only the 'Vencimento líquido' cell is written: in a workbook that
+    still has gross rows, a gross formula there becomes the net value and the gross, IRS and
+    Segurança Social cells stay as they are, unused. The Sumário's "Salário base" columns are
+    left untouched.
 
     `extras` (subsídios, prémios: net amounts with an optional note) are added at the end of the
     net formula as +SUM(valor+N("nota"),...). They go into the first month (every month with
     `extras_all_months`); other months keep the extras they already had. None keeps them all.
+
+    `net` is the first month's total, its extras included. The rest of it (the salary without that
+    month's extras) is what every later month of a range gets, and each later month's own extras
+    add on top: a June «Subsídio de férias» still counts in a «deste mês em diante» range (#225).
     """
-    if mode == "bruto":
-        if not gross or gross <= 0:
-            raise OpError("Indica o vencimento bruto")
-    elif mode != "liquido" or net is None:
+    if net is None or not math.isfinite(net):
         raise OpError("Indica o vencimento líquido")
+    base: dict[str, float] = {}  # the salary without extras, set by the first month
 
     def write_month(doc, ctx, y, m, first):
         sheet = _tab(ctx, "Receitas", y)
@@ -709,61 +708,35 @@ def set_salary(path: Path, *, year: int, month: int, person_index: int, mode: st
             raise OpError(f"Pessoa {person_index + 1} não existe em {sheet}")
         col = _month_col(ctx, sheet, m) + person_index
         c = cell_ref(1, col)[:-1]
+        if "liquido" not in rows:
+            raise OpError(f"'{sheet}' não tem a linha 'Vencimento líquido'", "file_damaged")
 
-        def need(name):
-            if name not in rows:
-                raise OpError(f"'{sheet}' não tem a linha '{name}'", "file_damaged")
-            return rows[name]
-
-        r = None
-        net_ref = cell_ref(need("liquido"), col)
+        net_ref = cell_ref(rows["liquido"], col)
         current = _net_extras(ctx, sheet, rows["liquido"], col)
         items = current if extras is None or not (first or extras_all_months) else _extra_items(extras)
         if extras is None and outros:  # legacy: one recurring amount in every month
             items = [i for i in current if i.get("note") != OUTROS_NOTE] + _extra_items([{"amount": outros, "note": OUTROS_NOTE}])
-        if mode == "liquido":
-            doc.set_value(sheet, net_ref, round(net, 2))
-        else:
-            sit = situation_for(y, m) if situation_for else None  # the situation in force that month
-            opts = ({"table": sit["table"], "dependentes": sit["dependentes"], "situacao": sit["situacao"],
-                     "dependentes_deficiencia": sit["dependentes_deficiencia"], "conjuge_deficiencia": sit["conjuge_deficiencia"]}
-                    if sit else {"table": table, "dependentes": dependentes, "situacao": situacao,
-                                 "dependentes_deficiencia": dependentes_deficiencia, "conjuge_deficiencia": conjuge_deficiencia})
-            r = withholding(gross, year=y, month=m, duodecimos=duodecimos, taxa_ss=taxa_ss,
-                            outros=sum(i["amount"] for i in items), periods=periods, **opts)
-            doc.set_value(sheet, cell_ref(need("base"), col), gross)
-            doc.set_value(sheet, cell_ref(need("taxa_irs"), col), r.taxa)
-            # a recorded adjustment (payslip ≠ tables) stays: amount = tables + adjustment
-            old = split_irs_adjust(ctx.cell(sheet, need("retencao_irs"), col, formulas=True))
-            content = irs_adjust_formula(r.retencao, old[1], old[2]) if old else -r.retencao
-            if isinstance(content, str):
-                doc.set_formula(sheet, cell_ref(need("retencao_irs"), col), content)
-            else:
-                doc.set_value(sheet, cell_ref(need("retencao_irs"), col), content)
-            doc.set_value(sheet, cell_ref(need("taxa_ss"), col), taxa_ss)
-            doc.set_value(sheet, cell_ref(need("contribuicao_ss"), col), -r.seguranca_social)
-            doc.set_value(sheet, cell_ref(need("duodecimos"), col), 1 if duodecimos else 0)
-            b, d, i, s = (f"{c}{rows[k]}" for k in ("base", "duodecimos", "retencao_irs", "contribuicao_ss"))
-            doc.set_formula(sheet, net_ref, f"=ROUND({b}+{b}/6*{d}+{i}+{s},2)" + _extras_text(items))
-        # net is the total; the extras are part of it. With extras=None the month keeps the ones the
-        # sheet already has (they used to be wiped, e.g. a June "Subsídio de férias", in every
-        # month of a "deste mês em diante" range)
-        if mode == "liquido" and items:
-            core = round(net - sum(i["amount"] for i in items), 2)
+        # With extras=None the month keeps the ones the sheet already has (they used to be wiped, e.g.
+        # a June "Subsídio de férias", in every month of a "deste mês em diante" range)
+        if first:
+            base["core"] = round(net - sum(i["amount"] for i in items), 2)
+        core = base["core"]
+        if items:
             doc.set_formula(sheet, net_ref, f"={_format_amount(core)}" + _extras_text(items))
+        else:
+            doc.set_value(sheet, net_ref, core)
         if "recebido" in rows:
             if first:
                 doc.set_value(sheet, cell_ref(rows["recebido"], col), "y" if recebido else "n")
             elif _is_future(y, m):  # later months of a range: not received yet (they still count as projection)
                 doc.set_value(sheet, cell_ref(rows["recebido"], col), "n")
-        return {"year": y, "month": m, "sheet": sheet, "cell": f"{c}{rows.get('liquido', '')}",
-                "irs": r.to_dict() if r else None}
+        return {"year": y, "month": m, "sheet": sheet, "cell": f"{c}{rows['liquido']}"}
 
     def edit(doc, ctx):
         months = _receitas_months(ctx, year, month, scope, until)
         written = [write_month(doc, ctx, y, m, i == 0) for i, (y, m) in enumerate(months)]
         _upgrade_received_rule(doc, ctx)
-        return {"months": written, "irs": written[0]["irs"], "sheet": written[0]["sheet"]}
+        return {"months": written, "sheet": written[0]["sheet"]}
     return _commit(path, edit)
 
 

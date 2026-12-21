@@ -7,7 +7,7 @@ import { StatementImport } from './Statement'
 
 // Invented data only.
 const meta = (years: number[]) =>
-  ({ today: '2026-03-20', years, tabs: [], people: ['A'], workspace: { settings: {} }, salary_mode: 'bruto' }) as unknown as Meta
+  ({ today: '2026-03-20', years, tabs: [], people: ['A'], workspace: { settings: {} } }) as unknown as Meta
 
 const tx = (id: number, date: string, description: string, amount: number, extra: Partial<StatementTx> = {}): StatementTx => ({
   id, date, description, amount, balance: null, sign_source: 'coluna', year: Number(date.slice(0, 4)), month: Number(date.slice(5, 7)),

@@ -134,11 +134,6 @@ input[type=file] { font-size: 13px; color: var(--text-secondary); }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; padding: 3px; gap: 2px; background: var(--surface-2); flex-wrap: wrap; }
 .seg button { border: none; background: none; box-shadow: none; padding: 6px 12px; border-radius: 7px; font-size: 13px; color: var(--text-secondary); }
 .seg button.on { background: var(--surface-1); color: var(--accent-text); font-weight: 650; box-shadow: var(--shadow-sm); }
-.sim { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
-.sim div { display: flex; flex-direction: column; font-size: 12px; color: var(--text-secondary); }
-.sim b { font-size: 15px; color: var(--text-primary); }
-.sim .net b { font-size: 17px; }
-.sim p { grid-column: 1 / -1; margin: 0; }
 
 /* workspaces */
 .ws-list { list-style: none; padding: 0; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
@@ -324,35 +319,7 @@ input[type=file]::file-selector-button:hover { border-color: var(--border-strong
 .cat-group-head { align-items: center; }
 .cat-group-head .muted, .cat-group-head small { white-space: nowrap; }
 
-/* IRS adjustment (payslip ≠ tables) */
-.irs-adjust { padding: 10px 4px 12px; display: flex; flex-direction: column; gap: 10px; max-width: 720px; }
-.irs-adjust-math { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.irs-adjust-math > div { display: flex; flex-direction: column; gap: 3px; text-align: left; }
-.irs-adjust-math span { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary); }
-.irs-adjust-math b { font-size: 18px; letter-spacing: -0.01em; }
-.irs-adjust-math small { font-size: 11.5px; color: var(--text-secondary); }
-.irs-adjust-math i { font-style: normal; font-size: 18px; color: var(--text-secondary); }
-.irs-adjust-math input { width: 110px; font-size: 16px; font-weight: 650; }
-.irs-adjust-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.irs-adjust-row input { flex: 1 1 260px; }
-.irs-adjust .hint, .irs-adjust .form-actions { text-align: left; }
-.badge-btn.on { background: var(--accent-soft); }
-
-/* IRS tables */
-table.periods td { vertical-align: top; }
-table.periods td .hint { margin: 2px 0 0; max-width: 460px; white-space: normal; overflow: hidden; text-overflow: ellipsis; }
-table.periods tr.selected > td { background: var(--accent-soft); }
-.actions-cell button + button { margin-left: 12px; }
-.period-form { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin: 4px 0 16px; background: var(--surface-2); }
-.period-form h3 { margin: 0; font-size: 14px; }
-.choice-list { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 10px; }
-.choice-list label:not(.check-inline) { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 13.5px; cursor: pointer; }
-.choice-list label.on { border-color: var(--accent); background: var(--accent-soft); }
-.choice-list input { margin-top: 3px; }
-.apply-panel { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
-
 td.nowrap > button.link + button.link { margin-left: 10px; }
-.choice-list label span { text-align: left; }
 
 /* ---------- Visão geral › Análise */
 .analysis-bar { display: grid; gap: 10px; }

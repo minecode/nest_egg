@@ -26,9 +26,9 @@ test('page and section links: <nav>, aria-current, the hash follows', async ({ p
   expect(new URL(page.url()).hash).toBe('#receitas')
 
   const sections = page.getByRole('navigation', { name: 'Secções de Receitas' })
-  await sections.getByRole('link', { name: 'IRS' }).click()
-  await expect(sections.getByRole('link', { name: 'IRS' })).toHaveAttribute('aria-current', 'page')
-  expect(new URL(page.url()).hash).toBe('#receitas/irs')
+  await sections.getByRole('link', { name: 'Vencimentos' }).click()
+  await expect(sections.getByRole('link', { name: 'Vencimentos' })).toHaveAttribute('aria-current', 'page')
+  expect(new URL(page.url()).hash).toBe('#receitas/vencimentos')
 
   // keyboard: Enter on a link changes the page and puts the focus on its heading
   await pages.getByRole('link', { name: 'Contas' }).focus()

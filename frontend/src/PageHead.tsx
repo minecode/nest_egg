@@ -79,7 +79,7 @@ export type PageHeadProps = {
   sections?: ReactNode
   /** the year, centred; only on the pages that have one */
   year?: { value: number; years: number[]; set: (y: number) => void }
-  /** the main action (Visão geral, Despesas, Receitas but IRS) */
+  /** the main action (Visão geral, Despesas, Receitas) */
   action?: { label: string; onClick: () => void; disabled: boolean }
   /** `lastExpense`: the most recent date of the current month's expenses (#189), «Despesas até …» */
   fresh: { today: string; readAt: number; openedAt: number; limited: boolean; demo: boolean; lastExpense?: string | null } | null

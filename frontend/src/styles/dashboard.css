@@ -468,9 +468,8 @@
   .dash-rec__frame .chart-frame__table[hidden] { display: none; }
   .dash-rec__frame .chart-frame__scroll { flex: 1; min-block-size: 0; max-block-size: none; }
 
-  /* Vencimentos: month · gross · IRS · SS · net · state (net mode: month · net · state) */
-  .dash-desp__cols.dash-rec__cols, .dash-desp__row.dash-rec__cols { grid-template-columns: minmax(6ch, 1fr) repeat(4, 15ch) 17ch; }
-  .dash-desp__cols.dash-rec__cols--net, .dash-desp__row.dash-rec__cols--net { grid-template-columns: minmax(6ch, 1fr) 15ch 17ch; }
+  /* Vencimentos: month · net · state (net salary only, ADR-0009) */
+  .dash-desp__cols.dash-rec__cols, .dash-desp__row.dash-rec__cols { grid-template-columns: minmax(6ch, 1fr) 15ch 17ch; }
   .dash-rec__netcell { font-weight: 700; }
   .dash-rec__state { display: flex; justify-content: flex-end; }
   .dash-rec__net { color: var(--color-text-muted); font-size: var(--text-sm-size); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -491,9 +490,6 @@
   .dash-rec__bycat .dash-foot { flex: none; margin-block-start: var(--space-2); font-variant-numeric: tabular-nums; }
 
   /* the side panels of Vencimentos and Outras receitas */
-  .rec-panel__facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-4); margin: var(--space-4) 0 0; font-size: var(--text-sm-size); }
-  .rec-panel__facts dt { color: var(--color-text-muted); }
-  .rec-panel__facts dd { margin: 0; font-variant-numeric: tabular-nums; }
   .rec-panel__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-4); }
   .rec-panel__form { display: flex; flex-direction: column; gap: var(--space-3); }
   .rec-panel__form label { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm-size); font-weight: 700; }

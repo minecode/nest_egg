@@ -5,6 +5,10 @@
 > Base: [investigacao.md](investigacao.md) (UX research, mesma data), `barra-topo.md`, `direcoes.md` (B, Aurora), `tokens-proposta.md`, `movimento.md`, `ligar-pasta.md`, `glossario.md`, `voz.md`, `mensagens.md`. Código lido: `Dashboard.tsx`, `Analysis.tsx`, `Expenses.tsx`, `Income.tsx`, `Accounts*.tsx`, `Goals.tsx`, `Statement.tsx`, `Settings.tsx`, `Payslips.tsx`, `styles/tokens.css`.
 > **Sem dados reais.** Todos os números da maqueta são sintéticos, com a forma da `fixture_workbook.py` e do `make_demo` (pessoas «Ana» e «Bruno», pasta «Casa Silva»).
 
+> **Decisões do dono (2026-12-20, só vencimento líquido, #225, [ADR-0009](../../../adr/0009-so-vencimento-liquido.md))**: prevalecem sobre o resto deste documento, incluindo as decisões 34, 45 e 46.
+> 47. **Sai o IRS.** Receitas fica com Resumo · Vencimentos · Outras receitas; o `#receitas/irs` antigo abre o Resumo. Saem também Definições › Vencimento e › Tabelas de IRS. A decisão 45 fica sem efeito. Tudo o que abaixo fala de Receitas › IRS, do modo líquido ou do bruto fica só como histórico.
+> 48. **Vencimentos mostra só o mês, o líquido e o estado** (substitui a lista de colunas da decisão 46). O painel do mês mostra o líquido, os outros valores do recibo e o estado. O painel do Resumo passa a chamar-se **«Por pessoa»**: os vencimentos líquidos de cada pessoa e as outras receitas.
+
 > **Decisões do dono (2026-12-19, Receitas, #223)**: prevalecem sobre a §4.5 e a §3.4 onde houver conflito.
 > 45. **IRS: um cartão por declaração.** Quem entrega a declaração em conjunto (casados ou em união de facto) tem um só cartão, com a página toda. Só quando cada pessoa entrega a sua declaração é que o ecrã se divide em duas metades.
 > 46. **A tabela de Vencimentos mostra só o essencial:** mês, bruto, IRS descontado, Segurança Social, líquido e estado. O resto passa para o painel lateral do mês: a situação de IRS, as taxas, os outros valores do recibo e os duodécimos. O acerto do recibo («diferença para a tabela») também se faz nesse painel.
@@ -158,7 +162,7 @@ As medidas são da **área útil do browser** (viewport CSS, depois da barra de 
 | Despesas › Mês a mês | Tabela do mês 8×6 · Total do mês 4×2 · Maiores do mês 4×4. Vista «Ano inteiro»: grelha 12×6 |
 | Despesas › Por categoria | Categorias que mais mudaram 8×6 · Despesas regulares do ano 4×2 · Extraordinárias 4×4 |
 | Receitas › Resumo | 3 números 4×2 / Receitas de cada mês 12×4 |
-| Receitas › Vencimentos · Outras receitas · IRS | tabela 12×6 · lista 8×6 + por categoria 4×6 · uma pessoa por metade 6×6 |
+| Receitas › Vencimentos · Outras receitas | tabela 12×6 · lista 8×6 + por categoria 4×6 (sem IRS: decisão 47) |
 | Contas › Saldos · Movimentos · Saídas | Contas 8×6 + total por tipo 4×6 · grelha 12×6 · lista 8×6 + total 4×2 |
 | Planear › Objetivos · Simular · Autonomia | cartões de objetivos 12×6 · formulário 4×6 + impacto 8×6 · autonomia 6×4 + fundo de emergência 6×4 + composição 12×2 |
 | Definições | lista de secções 3×6 · secção 9×6 |
@@ -501,10 +505,9 @@ Três perguntas, sem configurar nada antes de ver. Usa o seletor de ano. Compara
 ### 4.5 Receitas
 | Secção | P1 | P2 (painel) | P3 |
 |---|---|---|---|
-| **Resumo** | Receitas do ano (recebido e previsto) · **Por receber** · Média por mês com a diferença para 2025 · Receitas de cada mês por fonte (Ana, Bruno, Outras receitas, «Por receber» tracejado) | **Por pessoa e do bruto ao líquido** | — |
-| **Vencimentos** | Uma pessoa de cada vez (segmentado); tabela por mês (bruto, IRS descontado [copy: glossário §5], Segurança Social, líquido, estado com ícone e texto), paginada | Mês: acerto do recibo | — |
+| **Resumo** | Receitas do ano (recebido e previsto) · **Por receber** · Média por mês com a diferença para 2025 · Receitas de cada mês por fonte (Ana, Bruno, Outras receitas, «Por receber» tracejado) | **Por pessoa** (decisão 48) | — |
+| **Vencimentos** | Uma pessoa de cada vez (segmentado); tabela por mês (líquido e estado com ícone e texto), paginada (decisão 48) | Mês: o líquido, os outros valores do recibo e o estado | — |
 | **Outras receitas** | Lista com **data**, descrição, categoria e valor, paginada · total por categoria | Editar uma receita | — |
-| **IRS** | Por pessoa, metade do ecrã cada: «IRS a receber» / «IRS a pagar» na declaração, como estimativa [copy: era «acerto previsto»; «acerto» no glossário é outra coisa] e 4 linhas | — | — |
 
 **Sai:** o anel «Por fonte» e os números por pessoa (cada pessoa aparecia 3 vezes) · «Receitas por ano» (→ página do património, «Cada ano») · «Outras receitas por categoria» do Resumo (→ Outras receitas).
 

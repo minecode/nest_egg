@@ -296,7 +296,7 @@ YEAR_2028_WRITES = {
     "add_expense": lambda p: ops.add_expense(p, year=2028, month=1, category="Supermercados", amount=10),
     "add_other_income": lambda p: ops.add_other_income(p, year=2028, month=1, amount=10),
     "set_received": lambda p: ops.set_received(p, year=2028, month=1, person_index=0, recebido=True),
-    "set_salary": lambda p: ops.set_salary(p, year=2028, month=1, person_index=0, mode="liquido", net=1000),
+    "set_salary": lambda p: ops.set_salary(p, year=2028, month=1, person_index=0, net=1000),
     # The Sumário has no 2028 rows: this is a year that is not prepared yet, not a damaged file
     # (docs/design/mensagens.md: year_missing = «Escrever num ano que não existe»).
     "set_event": lambda p: ops.set_event(p, year=2028, month=1, text="Ano novo"),

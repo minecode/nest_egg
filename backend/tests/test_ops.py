@@ -39,13 +39,38 @@ def test_add_expense_appends_to_sum_and_recalculates(book):
     assert m["sheet"]["total"] == pytest.approx(before["sheet"]["total"] - 42.5)
 
 
-def test_salary_gross_and_net(book):
-    r = ops.set_salary(book, year=2026, month=12, person_index=0, mode="bruto", gross=3200,
-                       table="I", duodecimos=True, outros=10)
-    s = view(book)
-    assert s["months"][11]["income_by_person_expected"][s["people"][0]] == pytest.approx(r["irs"]["liquido"], abs=0.011)
-    ops.set_salary(book, year=2026, month=12, person_index=1, mode="liquido", net=1500)
-    assert view(book)["months"][11]["income_by_person_expected"][s["people"][1]] == 1500
+def test_net_salary_over_a_gross_month_writes_only_that_net_cell(tmp_path):
+    """ADR-0009 (#225): the synthetic workbook has gross rows and a gross formula in every net cell.
+    Writing a month replaces that one net formula with the value; the gross, IRS and Segurança Social
+    cells, the other months and the other person keep their formulas, and the Total follows."""
+    from app.workbook_cache import workbook_grids
+    path = tmp_path / "data.xlsx"
+    shutil.copy2(XLSX, path)
+    sheet, dec, nov, bruno = "Receitas 26", 23, 21, 24  # 0-based columns: X (Dec, Ana), V (Nov, Ana), Y (Dec, Bruno)
+    _, f0 = workbook_grids(path)
+    before = [list(r) for r in f0.get(sheet)]
+    assert str(before[6][dec]).startswith("=ROUND(")  # a gross formula to begin with
+
+    r = ops.set_salary(path, year=2026, month=12, person_index=0, net=2100.5)
+    assert r["months"] == [{"year": 2026, "month": 12, "sheet": sheet, "cell": "X7"}] and "irs" not in r
+    forget(path)
+    v, f = workbook_grids(path)
+    after = f.get(sheet)
+    assert after[6][dec] == 2100.5  # the net cell is now a value
+    for row in (1, 2, 3, 4, 5, 7):  # base, IRS rate, IRS, SS rate, SS, duodécimos: untouched
+        assert after[row][dec] == before[row][dec]
+    cell = lambda g, r, c: g[r][c] if c < len(g[r]) else None  # noqa: E731
+    for row in range(10):  # other months and the other person: untouched (the Total rule may be upgraded)
+        for col in (nov, bruno):
+            assert cell(after, row, col) == cell(before, row, col)
+    assert str(after[10][dec]).startswith("=SUM(")  # Total is still a formula and adds the new net
+    vals = v.get(sheet)
+    assert vals[10][dec] == pytest.approx(2100.5 + vals[6][bruno] + (vals[9][dec] or 0))
+    s = view(path)
+    assert s["months"][11]["income_by_person_expected"][s["people"][0]] == 2100.5
+    assert s["warnings"] == []
+    ops.set_salary(path, year=2026, month=12, person_index=1, net=1500)
+    assert view(path)["months"][11]["income_by_person_expected"][s["people"][1]] == 1500
 
 
 def test_event_goal_undo_and_file_integrity(book):
@@ -131,7 +156,7 @@ def test_batch_add_same_cell_and_new_category(book):
 
 
 def test_salary_from_month_onward(book):
-    r = ops.set_salary(book, year=2026, month=10, person_index=1, mode="liquido", net=1777, scope="a_partir",
+    r = ops.set_salary(book, year=2026, month=10, person_index=1, net=1777, scope="a_partir",
                        until=(2027, 3))
     assert [(m["year"], m["month"]) for m in r["months"]] == [(2026, 10), (2026, 11), (2026, 12),
                                                             (2027, 1), (2027, 2), (2027, 3)]
@@ -142,10 +167,10 @@ def test_salary_from_month_onward(book):
         for m in ms:
             p = next(p for p in inc.payslips if p.month == m and p.person == people[1])
             assert p.liquido == 1777
-    r = ops.set_salary(book, year=2027, month=1, person_index=0, mode="bruto", gross=3000, scope="a_partir")
+    r = ops.set_salary(book, year=2027, month=1, person_index=0, net=2000, scope="a_partir")
     assert r["months"][0]["year"] == 2027 and r["months"][-1]["month"] == 12
-    nov = next(m for m in r["months"] if m["year"] == 2027 and m["month"] == 11)
-    assert all(m["irs"] for m in r["months"]) and nov["irs"]["retencao"] > 0
+    repo = LegacyRepository(XlsxSource(book), today=date(2026, 12, 3))
+    assert {p.liquido for p in repo.income(2027).payslips if p.person == people[0]} == {2000}
     ops.undo(book); ops.undo(book)
 
 
@@ -269,10 +294,10 @@ def test_salary_extras_live_in_the_net_formula(tmp_path):
     after = slip()
     assert after.liquido == pytest.approx(core + 175.5)
     assert [(i["amount"], i["note"]) for i in after.extra_items] == [(150, "Subsídio de refeição"), (25.5, "Prémio")]
-    # recomputing from the gross keeps the month's extras; a range only touches the first month's
-    r = ops.set_salary(path, year=2026, month=2, person_index=1, mode="bruto", gross=1300)
+    # a new net total keeps the month's extras inside it; a range only touches the first month's
+    ops.set_salary(path, year=2026, month=2, person_index=1, net=1300)
     assert slip().extra_total == pytest.approx(175.5)
-    assert slip().liquido == pytest.approx(r["irs"]["liquido"], abs=0.011)
+    assert slip().liquido == pytest.approx(1300)
     ops.set_salary_extras(path, year=2026, month=2, person_index=1, extras=[])
     assert slip().extra_items == []
 
@@ -361,7 +386,7 @@ def test_net_salary_keeps_the_extras_the_sheet_has(tmp_path):
     p = tmp_path / "data.xlsx"
     shutil.copy2(XLSX, p)
     ops.set_salary_extras(p, year=2026, month=6, person_index=0, extras=[{"amount": 1500, "note": "Subsídio de férias"}])
-    r = ops.set_salary(p, year=2026, month=1, person_index=0, mode="liquido", net=2000, scope="a_partir")
+    r = ops.set_salary(p, year=2026, month=1, person_index=0, net=2000, scope="a_partir")
     june = next(m for m in r["months"] if m["month"] == 6)
     sheet, ref = june["sheet"], june["cell"]
     from app.xlsx_writer import split_cell
@@ -370,5 +395,57 @@ def test_net_salary_keeps_the_extras_the_sheet_has(tmp_path):
     extras = split_net_extras(formula)[1]
     assert [(e["amount"], e["note"]) for e in extras] == [(1500, "Subsídio de férias")]
     s = view(p)
-    assert s["months"][5]["income_by_person_expected"][s["people"][0]] == pytest.approx(2000)  # net is the total
+    # owner decision (#225): in a range the subsidy adds to the salary (June = 2000 + 1500)
+    assert s["months"][5]["income_by_person_expected"][s["people"][0]] == pytest.approx(3500)
     assert s["months"][2]["income_by_person_expected"][s["people"][0]] == pytest.approx(2000)
+
+
+def test_new_person_gets_no_gross_or_irs_formulas(tmp_path):
+    """ADR-0009 (#225): a person added to a workbook that still has the gross rows gets an empty
+    column (only «Recebido»), not the gross-to-net and IRS formulas the other people have."""
+    from app import formula
+    from app.people import add_person
+    from app.workbook_cache import workbook_grids
+    path = tmp_path / "data.xlsx"
+    shutil.copy2(XLSX, path)
+    formula.TODAY_OVERRIDE = date(2026, 12, 3)
+    try:
+        add_person(path, name="Carla")
+    finally:
+        formula.TODAY_OVERRIDE = None
+    forget(path)
+    v, f = workbook_grids(path)
+    rows = f.get("Receitas 26")
+    dec = 2 + 11 * 3 - 1 + 2  # 0-based: December's block (3 people) and its third column
+    assert [rows[r][dec] if dec < len(rows[r]) else None for r in range(1, 8)] == [None] * 7  # base … duodécimos
+    assert rows[8][dec] == "y"
+    assert "AK7" in rows[10][dec - 2]  # the month's Total counts the new column
+    repo = LegacyRepository(XlsxSource(path), today=date(2026, 12, 3))
+    carla = next(s for s in repo.income(2026).payslips if s.month == 12 and s.person == "Carla")
+    assert carla.liquido is None
+    ops.set_salary(path, year=2026, month=12, person_index=2, net=900)
+    s = view(path)
+    assert s["months"][11]["income_by_person_expected"]["Carla"] == 900 and s["warnings"] == []
+
+
+def test_range_adds_each_months_own_extras_to_the_salary(tmp_path):
+    """#225: «deste mês em diante» writes the salary into every month and a month's own extras (a June
+    «Subsídio de férias») add on top of it, instead of being taken out of the typed amount."""
+    path = tmp_path / "data.xlsx"
+    shutil.copy2(XLSX, path)
+    slips = lambda: {s.month: s for s in LegacyRepository(XlsxSource(path), today=date(2026, 12, 3)).income(2026).payslips  # noqa: E731
+                     if s.person == LegacyRepository(XlsxSource(path)).people()[0]}
+    ops.set_salary_extras(path, year=2026, month=6, person_index=0, extras=[{"amount": 1000, "note": "Subsídio de férias"}])
+    ops.set_salary(path, year=2026, month=5, person_index=0, net=1500, scope="a_partir", until=(2026, 8))
+    s = slips()
+    assert [s[m].liquido for m in (5, 6, 7, 8)] == [1500, 2500, 1500, 1500]
+    assert s[6].extra_total == 1000 and s[6].extra_items[0]["note"] == "Subsídio de férias"
+
+    # the first month's total includes its own extras: the salary is what is left of it
+    ops.set_salary_extras(path, year=2026, month=5, person_index=0, extras=[{"amount": 100, "note": "Prémio"}])
+    ops.set_salary(path, year=2026, month=5, person_index=0, net=1600, scope="a_partir", until=(2026, 7))
+    s = slips()
+    assert [s[m].liquido for m in (5, 6, 7)] == [1600, 2500, 1500]
+    # one month: the typed amount is that month's total, as before
+    ops.set_salary(path, year=2026, month=6, person_index=0, net=2600)
+    assert slips()[6].liquido == 2600 and slips()[6].extra_total == 1000

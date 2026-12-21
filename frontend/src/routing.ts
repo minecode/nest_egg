@@ -31,17 +31,17 @@ export const PAGES: Page[] = [...NAV.map((n) => n.page), 'definicoes', 'extrato'
 export const SUBS: Partial<Record<Page, [string, string][]>> = {
   dashboard: [['geral', 'Geral'], ['ano', 'Ano']],
   despesas: [['tabela', 'Mês a mês'], ['analise', 'Por categoria']],
-  receitas: [['resumo', 'Resumo'], ['vencimentos', 'Vencimentos'], ['outras', 'Outras receitas'], ['irs', 'IRS']],
+  receitas: [['resumo', 'Resumo'], ['vencimentos', 'Vencimentos'], ['outras', 'Outras receitas']],
   planear: [['objetivos', 'Objetivos'], ['simular', 'Simular'], ['autonomia', 'Autonomia']],
-  definicoes: [['categorias', 'Categorias'], ['contas', 'Contas e poupança'], ['pessoas', 'Pessoas'], ['vencimento', 'Vencimento'], ['irs', 'Tabelas de IRS'], ['projecao', 'Projeção'], ['aparencia', 'Aparência']],
+  definicoes: [['categorias', 'Categorias'], ['contas', 'Contas e poupança'], ['pessoas', 'Pessoas'], ['projecao', 'Projeção'], ['aparencia', 'Aparência']],
 }
 export const TITLES: Record<Page, [string, string]> = {
   dashboard: ['Visão geral', 'Onde está o dinheiro, como evoluiu e o ano em números.'],
   despesas: ['Despesas', 'As despesas do agregado, categoria a categoria.'],
-  receitas: ['Receitas', 'Vencimentos, outras receitas e o IRS de cada mês.'],
+  receitas: ['Receitas', 'Vencimentos e outras receitas de cada mês.'],
   contas: ['Contas', 'Saldos, reforços e rendimentos de cada conta.'],
   planear: ['Planear', 'Objetivos, simulações e quanto tempo dura o teu dinheiro.'],
-  definicoes: ['Definições', 'Categorias, contas, pessoas, IRS, projeção e aparência.'],
+  definicoes: ['Definições', 'Categorias, contas, pessoas, projeção e aparência.'],
   extrato: ['Importar extrato', 'Lê o PDF do banco, compara-o com a folha e lança o que falta.'],
 }
 /** Detail pages that belong to a page (painel.md §5.1): their own address under the page, «‹ Visão geral»
@@ -66,9 +66,9 @@ const ADD_ACTION: Partial<Record<Page, { label: string; kinds: Kind[] }>> = {
 /** Every label the main action can have: its box is as wide as the widest one, so it keeps one size
  *  on every page where it shows (painel.md §3.5). */
 export const ADD_LABELS = [...new Set(Object.values(ADD_ACTION).map((a) => a.label))]
-/** The add action of a page and section: none in IRS. */
+/** The add action of a page and section: none in a detail page. */
 export const addActionFor = (page: Page, sub: string) =>
-  (page === 'receitas' && sub === 'irs') || detailTitle(page, sub) ? undefined : ADD_ACTION[page]
+  detailTitle(page, sub) ? undefined : ADD_ACTION[page]
 
 /** The back link of a detail page (the statement import, «Evolução do património»), by the page it goes
  *  back to. Visible: «‹ Visão geral» (owner decision 2026-12-18, painel.md copy table); its accessible name
@@ -88,18 +88,15 @@ export const BACK_NAME: Record<Page, string> = {
 export const IN_PREPARATION: Partial<Record<Page, string[]>> = { planear: ['simular'] }
 
 /** Pages (and sub-pages) that show the year (centred in the header): every section of Despesas, Receitas
- *  (IRS included, owner decision 34) and Contas, and Visão geral › Ano. Not the statement import (its own
+ *  and Contas, and Visão geral › Ano. Not the statement import (its own
  *  period, STMT-1), Planear nor Definições. */
 export const isYearly = (page: Page, sub: string) =>
   (page === 'dashboard' && sub === 'ano') || page === 'receitas' || page === 'despesas' || page === 'contas'
 
 const defaultSub = (page: Page) => SUBS[page]?.[0][0] ?? ''
 
-/** Sub-pages shown for a salary mode: in net mode ('liquido') there is no IRS anywhere. */
-export const subsFor = (page: Page, salaryMode: 'bruto' | 'liquido' | undefined) =>
-  SUBS[page]?.filter(([k]) => salaryMode !== 'liquido' || k !== 'irs')
-
-/** Route of a location hash ('#receitas/irs'), including the redirects of old links. */
+/** Route of a location hash ('#receitas/vencimentos'), including the redirects of old links: a section that no
+ *  longer exists opens the page's first one (`#receitas/irs`, `#definicoes/irs`, `#definicoes/vencimento`: #225). */
 export function parseHash(hash: string): Route {
   const [p, s, extra] = hash.replace(/^#/, '').split('/')
   if (p === 'planear' && s === 'objetivos' && extra === 'novo') return { page: 'planear', sub: 'objetivos', intent: 'novo' }
