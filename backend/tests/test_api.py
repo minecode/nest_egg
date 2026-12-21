@@ -828,3 +828,25 @@ def test_undo_never_restores_an_old_format_copy(client, tmp_path):
     r = client.post(f"/api/w/{wid}/undo")
     assert r.status_code == 400 and r.json()["code"] == "file_old_format"
     assert path.read_bytes() == raw and backups[-1].exists()
+
+
+def test_replace_an_unreadable_cell_with_its_value(client):
+    """#229 (S4 of ADR-0008): cell_not_editable names where, never the formula; the new call turns the
+    value into one expense, and a stale screen gets `conflict`."""
+    from app import api
+    from tests.test_unreadable_cell import CAT, MONTH, YEAR, make_unreadable
+
+    wid = _ws(client, "Ilegível")
+    make_unreadable(api.store().file(wid))
+    sup = lambda: next(x for x in client.get(f"/api/w/{wid}/expenses/{YEAR}").json()["rows"]  # noqa: E731
+                       if x["category"] == CAT)["months"][str(MONTH)]
+    assert sup()["items"] is None
+    refused = client.post(f"/api/w/{wid}/expenses", json={"year": YEAR, "month": MONTH, "category": CAT, "amount": 1})
+    assert refused.status_code == 400 and refused.json()["code"] == "cell_not_editable"
+    assert "ROUND" not in refused.json()["detail"]
+    body = {"year": YEAR, "month": MONTH, "section": "regular", "category": CAT}
+    stale = client.post(f"/api/w/{wid}/expenses/cell/replace-with-value", json=body | {"expected": 1})
+    assert stale.status_code == 400 and stale.json()["code"] == "conflict"
+    r = client.post(f"/api/w/{wid}/expenses/cell/replace-with-value", json=body | {"expected": sup()["amount"]})
+    assert r.status_code == 200, r.text
+    assert [i["note"] for i in sup()["items"]] == [None]

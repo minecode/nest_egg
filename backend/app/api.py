@@ -280,6 +280,20 @@ def edit_expense_item(ws_id: str, body: ExpenseItemEdit):
     return _done(ws_id, ops.edit_expense_item(store().file(ws_id), **_edit_fields(body)))
 
 
+class ExpenseCellReplace(BaseModel):
+    year: int
+    month: int = Field(ge=1, le=12)
+    section: Literal["regular", "temporaria"]
+    category: str
+    expected: float
+
+
+@router.post("/api/w/{ws_id}/expenses/cell/replace-with-value")
+def replace_expense_cell_with_value(ws_id: str, body: ExpenseCellReplace):
+    """S4 of ADR-0008 (#229): a value the app cannot split becomes one expense with the same amount."""
+    return _done(ws_id, ops.replace_expense_cell_with_value(store().file(ws_id), **body.model_dump()))
+
+
 class ExpenseBatch(BaseModel):
     items: list[ExpenseIn]
 

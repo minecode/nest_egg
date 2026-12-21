@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, type Analytics, type ExpensesDetail, type Timeline } from './api'
 import { ExpensesMonthPage } from './Expenses'
+import { ConfirmProvider } from './primitives/Confirm'
 
 // invented data only
 const detail = { year: 2026, tab: 'Despesas 26', sheet_totals: {}, rows: [
@@ -98,5 +99,30 @@ describe('Despesas › Mês a mês on the grid (#221)', () => {
     expect(within(grid).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Categoria', ...'jan fev mar abr mai jun jul ago set out nov dez'.split(' '), 'Ano'])
     fireEvent.click(within(grid).getByRole('button', { name: /^Super, dez: 60,00/ }))
     expect(screen.getByRole('dialog', { name: 'Super · Dezembro de 2026' })).toBeTruthy()
+  })
+})
+
+describe('Despesas: a value written by hand (#229, S4 of ADR-0008)', () => {
+  afterEach(() => { vi.restoreAllMocks(); localStorage.clear() })
+
+  it('offers «Transformar em despesa», asks first, and sends the amount shown', async () => {
+    vi.spyOn(api, 'analytics').mockResolvedValue(analytics)
+    vi.spyOn(api, 'timeline').mockResolvedValue(timeline)
+    const replace = vi.spyOn(api, 'replaceExpenseCellWithValue').mockResolvedValue({ recalculated: 1, backup: 'b' })
+    const hand = { ...detail, rows: [{ ...detail.rows[0], total: 91.5, months: { 12: { amount: 91.5, items: null } } }] } as unknown as ExpensesDetail
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={qc}><ConfirmProvider>
+      <ExpensesMonthPage d={hand} ws="w1" todayIso="2026-12-17" onDone={() => {}} />
+    </ConfirmProvider></QueryClientProvider>)
+    fireEvent.click(screen.getByRole('button', { name: /^Super, dezembro: 91,50/ }))
+    const panel = screen.getByRole('dialog', { name: 'Super · Dezembro de 2026' })
+    expect(within(panel).queryByText(/Excel|Google Sheets/)).toBeNull()
+    expect(within(panel).queryByRole('button', { name: 'Adicionar despesa' })).toBeNull()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Transformar em despesa' }))
+    const ask = await screen.findByRole('alertdialog', { name: 'Transformar este valor numa despesa?' })
+    expect(replace).not.toHaveBeenCalled()
+    fireEvent.click(within(ask).getByRole('button', { name: 'Transformar em despesa' }))
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledTimes(1))
+    expect(replace.mock.calls[0]).toEqual(['w1', { year: 2026, month: 12, section: 'regular', category: 'Super', expected: 91.5 }])
   })
 })

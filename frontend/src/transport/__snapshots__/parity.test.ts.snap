@@ -18,6 +18,7 @@ exports[`api.ts ↔ transport parity > builds the same requests as before FE-1 (
   "POST /api/w/w1/refresh",
   "POST /api/w/w1/expenses {"year":2026,"month":3,"category":"Renda","amount":12.5,"note":"teste","date":"2026-03-04"}",
   "POST /api/w/w1/expenses/item {"year":2026,"month":3,"category":"Renda","index":0,"expected":12.5,"amount":10,"date":null}",
+  "POST /api/w/w1/expenses/cell/replace-with-value {"year":2026,"month":3,"section":"regular","category":"Renda","expected":90.5}",
   "POST /api/w/w1/statement files={"file":{"name":"extrato.pdf","type":"application/pdf","size":17}} fields={"year":"2026","month":"3","password":"segredo"}",
   "POST /api/w/w1/statement/notes {"items":[{"year":2026,"month":3,"category":"Luz","index":1,"note":"conta","date":"2026-03-02"}]}",
   "POST /api/w/w1/statement/apply {"items":[{"date":"2026-03-02","description":"Mercado","amount":7}]}",
