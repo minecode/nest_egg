@@ -105,8 +105,8 @@ export const NO_FORECAST_MONTHS = 'Ainda não há despesa prevista para contar o
  *  Only positive amounts: an account type below 0 adds nothing.
  *
  *  The Sumário's totals are the authority (#209): the accounts feed them (SUMIFS over «Movimentos contas»), but the
- *  Sumário can hold money no account has: a value typed into the Sumário by hand (the workbook is the user's and
- *  works on its own in Excel). The old automatic savings transfer no longer makes one: the migration turns the kept
+ *  Sumário can hold money no account has: a value typed into the Sumário by hand (read, though hand edits are not
+ *  supported: ADR-0008; S6, #231, may drop this part). The old automatic savings transfer no longer makes one: the migration turns the kept
  *  transfers into reforços of the savings account (#212, ADR-0007). That difference is a
  *  part of its own, «Outras poupanças» / «Outros investimentos» (`OTHER_PART`), so the reserve adds up to what the
  *  Património ring and the timeline show. Only when the Sumário has more than the accounts (a negative difference

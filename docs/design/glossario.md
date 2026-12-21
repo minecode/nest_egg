@@ -12,6 +12,12 @@
 ---
 
 
+> **Decisões do dono do produto (2026-12-21, o ficheiro deixa de funcionar sozinho no Excel, #227, [ADR-0008](../adr/0008-livro-deixa-de-funcionar-sozinho.md))**: prevalecem sobre as propostas abaixo e sobre as de 2026-12-15:
+> - O **ficheiro de dados** é onde a app guarda os teus dados. Abre no Excel **para ler**, mas a app já não garante que funcione como folha de cálculo no Excel ou no Google Sheets. Editá-lo à mão não é suportado.
+> - Definição de «ficheiro de dados»: «O ficheiro onde ficam todos os teus números. Podes abri-lo no Excel para os consultar.»
+> - A linha «Editar o ficheiro no Excel» passa a «Ver o ficheiro de dados no Excel (só para ler)», com o texto «podes abrir o ficheiro de dados no Excel para consultares os teus dados». Sai a etiqueta **Abrir no Excel**: a app não tem esse botão, e para levar o ficheiro usa-se **Descarregar ficheiro**.
+> - Evitar na UI: «editar no Excel», «abrir ou importar no Google Sheets» e «funciona no Excel». O Excel só aparece como programa para ler o ficheiro ou como o programa que o bloqueou ou alterou («Fecha o ficheiro no Excel e tenta outra vez», «Alterado fora da app»).
+
 > **Decisões do dono do produto (2026-12-20, só vencimento líquido, #225, [ADR-0009](../adr/0009-so-vencimento-liquido.md))**: prevalecem sobre as propostas abaixo e sobre as de 2026-12-15:
 > - Todos os vencimentos são **líquidos**. Saem da app o IRS, o vencimento bruto e a opção «vencimento bruto ou líquido» das Definições. Os termos de IRS da §5 (bruto, IRS descontado, Segurança Social, duodécimos, situação familiar, dependentes, tabelas de IRS, diferença para a tabela, Confirmar o IRS dos recibos) deixam de aparecer na interface e ficam só como histórico.
 > - Continuam em uso: **vencimento**, **líquido**, **outros valores do recibo**, **Recebido** / **Por receber** e **Este mês e os seguintes**. A categoria de outras receitas «Reembolso IRS» mantém-se.
@@ -42,7 +48,7 @@ Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o
 | Conceito | Usar na UI | Evitar | Definição simples | Ajuda |
 |---|---|---|---|---|
 | Conjunto de dados de um agregado (antes "workspace") | **pasta** (mostrar o nome do agregado: "Casa Silva") | workspace, espaço de trabalho, projeto, conta, base de dados | A pasta do teu computador onde estão os dados de uma casa. | Dica, no seletor |
-| `data.xlsx` | **ficheiro de dados** | data.xlsx (no texto por omissão), livro, folha, folha de cálculo, xlsx, template, fonte de dados | O ficheiro onde ficam todos os teus números. Abre no Excel ou no Google Sheets. | Dica |
+| `data.xlsx` | **ficheiro de dados** | data.xlsx (no texto por omissão), livro, folha, folha de cálculo, xlsx, template, fonte de dados | O ficheiro onde ficam todos os teus números. Podes abri-lo no Excel para os consultar. | Dica |
 | `backups/` e cada ficheiro lá dentro | **cópias de segurança** / **uma cópia** | backups, snapshots, versões, .trash | Cópias automáticas do ficheiro de dados, feitas antes de cada alteração, na mesma pasta. | Glossário (dizer que ficam no mesmo disco) |
 | Escolher a pasta (`showDirectoryPicker`) | **Escolher pasta** / **Criar pasta nova** | ligar, montar, importar workspace, upload | — | — |
 | Retirar a pasta da app | **Esquecer esta pasta** | Apagar workspace, remover, eliminar | A app deixa de a mostrar. Os ficheiros ficam onde estão. | Dica obrigatória: "Não apaga nada do teu computador." |
@@ -51,7 +57,7 @@ Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o
 | Exportar o ficheiro (modo limitado ou para partilhar) | **Descarregar ficheiro** | Download, exportar xlsx | — | — |
 | Substituir ficheiro (`PUT /file`) | *(desaparece)* — em vez disso a app deteta **alterado fora da app** | Substituir ficheiro, upload | — | — |
 | Repor uma cópia | **Repor esta cópia** | restaurar backup, rollback | Volta a pôr os dados como estavam nessa altura. Antes faz-se uma cópia do estado atual. | Dica |
-| Editar o ficheiro no Excel | **Abrir no Excel** (texto: "podes abrir o ficheiro de dados no Excel") | editar a folha, mexer no xlsx | — | — |
+| Ver o ficheiro de dados no Excel (só para ler) | texto: «podes abrir o ficheiro de dados no Excel para consultares os teus dados» (sem botão) | editar no Excel, abrir no Google Sheets, importar no Google Sheets, funciona no Excel, editar a folha, mexer no xlsx | O Excel mostra os teus dados. As alterações fazem-se na app. | — |
 | Modo do Safari/Firefox | **modo limitado** | modo degradado, fallback, read-write em memória | Neste navegador a app não consegue guardar na pasta. Trabalhas e no fim descarregas o ficheiro. | Glossário |
 | Ano de dados (separadores `Receitas AA`/`Despesas AA`) | **ano** ("2027 ainda não está preparado") | separador, tab, sheet, "Despesas 26" | — | — |
 | Preparar um ano novo (P0-2) | **Preparar 2027** | criar separador, novo template | — | — |

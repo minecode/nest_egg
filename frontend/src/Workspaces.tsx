@@ -58,7 +58,7 @@ export function WorkspacesDialog({ workspaces, current, onSelect, onClose }: {
 
   return (
     <Modal title="Pastas" onClose={onClose} size="lg">
-      <p className="hint">Cada workspace é um ficheiro .xlsx com o template do “Balanço financeiro”. A app lê e escreve nesse ficheiro; descarrega-o para o abrires no Excel ou importares no Google Sheets.</p>
+      <p className="hint">Cada pasta guarda os dados de uma casa. Podes descarregar o ficheiro de dados e abri-lo no Excel para o consultares.</p>
       <ul className="ws-list">
         {workspaces.map((w) => (
           <li key={w.id} className={w.id === current ? 'current' : ''}>
