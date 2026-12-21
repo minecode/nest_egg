@@ -88,17 +88,13 @@ export function sourceMonths(s: Summary): SourceMonth[] {
   }))
 }
 
-/** «Por pessoa e do bruto ao líquido»: each person's year, then the other income. */
-export type PersonYear = { person: string; gross: number; irs: number; ss: number; net: number }
+/** «Por pessoa»: each person's net salaries in the year, then the other income. */
+export type PersonYear = { person: string; net: number }
 
 export function peopleYear(s: Summary): PersonYear[] {
-  const t = s.totals
   return s.people.map((p) => ({
     person: p,
-    gross: cents(t.gross_by_person[p] ?? 0),
-    irs: cents(Math.abs(t.irs_withheld_by_person[p] ?? 0)),
-    ss: cents(Math.abs(t.social_security_by_person[p] ?? 0)),
-    // what is expected (the salaries still to receive too), like the gross next to it
+    // what is expected (the salaries still to receive too)
     net: cents(s.months.reduce((a, m) => a + (m.income_by_person_expected[p] ?? 0), 0)),
   }))
 }
@@ -129,12 +125,10 @@ export const futureReceivedText = (n: number) =>
     : `${n} vencimentos de meses que ainda não chegaram estão marcados como recebidos.`
 
 /** The accessible name of a month's row: what the row shows, and what is left to do. */
-export function slipName(s: Payslip, gross: boolean, irsDiff: number): string {
+export function slipName(s: Payslip): string {
   const parts = [`${capital(MONTHS_LONG[s.month - 1])}: líquido ${fmt.eur(s.liquido)}`, slipState(s).toLowerCase()]
-  if (gross) parts.push(`bruto ${fmt.eur(s.base)}`)
   const unnamed = unnamedExtras(s)
   if (unnamed) parts.push(unnamed === 1 ? 'um outro valor sem descrição' : `${unnamed} outros valores sem descrição`)
-  if (irsDiff) parts.push(`${fmt.eur(Math.abs(irsDiff))} de IRS por explicar`)
   return parts.join(', ')
 }
 

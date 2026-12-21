@@ -17,11 +17,10 @@ export function WorkspacesDialog({ workspaces, current, onSelect, onClose }: {
   const [editName, setEditName] = useState('')
   const [info, setInfo] = useState<string | null>(null)
 
-  // Every query key starts with 'workspaces', a workspace id or 'simulate' (queryKeys.ts): refetch the
-  // list, everything of the workspace whose file changed, and simulations (they read its IRS tables).
+  // Every query key starts with 'workspaces' or a workspace id (queryKeys.ts): refetch the list and
+  // everything of the workspace whose file changed.
   const refresh = (id?: string) => Promise.all([
     qc.invalidateQueries({ queryKey: qk.workspaces() }),
-    qc.invalidateQueries({ queryKey: qk.simulateAll() }),
     ...(id ? [qc.invalidateQueries({ queryKey: qk.ws(id) })] : []),
   ])
   const create = useMutation({

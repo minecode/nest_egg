@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, type IncomeDetail, type IncomeHistory, type IrsCheck, type OtherIncomeItem, type Payslip, type Summary } from './api'
+import { api, type IncomeDetail, type IncomeHistory, type OtherIncomeItem, type Payslip, type Summary } from './api'
 import { OtherIncomePage } from './Income'
 import { IncomeSummaryPage } from './IncomeResumo'
 import { Payslips } from './Payslips'
@@ -16,44 +16,36 @@ function wrap(ui: ReactNode) {
 }
 
 const slip = (person: string, month: number, more: Partial<Payslip> = {}): Payslip => ({
-  month, person, base: 1200, taxa_irs: 0.1, retencao_irs: 120, taxa_ss: 0.11, contribuicao_ss: 132, liquido: 1000,
-  duodecimos: false, recebido: true, status: 'recebido', extra_items: [], extra_total: 0, irs_tabela: null, irs_acerto: null, irs_acerto_note: null,
+  month, person, liquido: 1000, recebido: true, status: 'recebido', extra_items: [], extra_total: 0,
   ...more,
 })
 
 const detail: IncomeDetail = {
-  year: 2026, tab: 'Receitas 26', people: ['Ana', 'Bruno'], irs_table: [],
+  year: 2026, tab: 'Receitas 26', people: ['Ana', 'Bruno'],
   payslips: [
     ...Array.from({ length: 12 }, (_, i) => slip('Ana', i + 1, i === 11 ? { status: 'por_receber', recebido: false } : {})),
     ...Array.from({ length: 12 }, (_, i) => slip('Bruno', i + 1, { liquido: 800, extra_items: i === 4 ? [{ amount: 30, note: null }] : [], extra_total: i === 4 ? 30 : 0 })),
   ],
 }
-const check: IrsCheck = { first_official: '2026-01', months: [] }
 
 function renderSlips(props: Partial<Parameters<typeof Payslips>[0]> = {}) {
-  vi.spyOn(api, 'irsCheck').mockResolvedValue(check)
-  vi.spyOn(api, 'irsTables').mockResolvedValue({})
   const onEdit = vi.fn()
   wrap(<Payslips d={detail} ws="w1" todayIso="2026-12-31" onDone={() => {}} onEdit={onEdit} {...props} />)
   return { onEdit }
 }
 
-describe('Receitas › Vencimentos (#223, decision 46)', () => {
+describe('Receitas › Vencimentos (#223; net only, #225)', () => {
   afterEach(() => { vi.restoreAllMocks() })
 
-  it('one person at a time; only the essential columns; the state in words', () => {
+  it('one person at a time; the month, the net and the state in words; no gross or IRS', () => {
     renderSlips()
     const list = screen.getByRole('list', { name: 'Vencimentos de Ana em 2026' })
     expect(within(list).getAllByRole('button')).toHaveLength(12)
-    expect(document.querySelector('.dash-rec__cols')!.textContent).toBe('MêsBrutoIRS descontadoSegurança SocialLíquidoEstado')
-    expect(within(list).getByRole('button', { name: /^Dezembro: líquido .*, por receber, bruto/ })).toBeTruthy()
+    expect(document.querySelector('.dash-rec__cols')!.textContent).toBe('MêsLíquidoEstado')
+    expect(within(list).getByRole('button', { name: /^Dezembro: líquido .*, por receber$/ })).toBeTruthy()
+    expect(screen.queryByText(/bruto|IRS/i)).toBeNull()
     fireEvent.click(screen.getByRole('radio', { name: 'Bruno' }))
     expect(screen.getByRole('list', { name: 'Vencimentos de Bruno em 2026' })).toBeTruthy()
-  })
-
-  it('in net mode, only the net and the state', () => {
-    renderSlips({ gross: false })
-    expect(document.querySelector('.dash-rec__cols')!.textContent).toBe('MêsLíquidoEstado')
   })
 
   it('coming from «Por completar», the person with another payslip value without a description', () => {
@@ -62,13 +54,14 @@ describe('Receitas › Vencimentos (#223, decision 46)', () => {
     expect(screen.getByRole('button', { name: /^Maio: .*, um outro valor sem descrição$/ })).toBeTruthy()
   })
 
-  it('a month opens its panel: the payslip, its details; marking it as received writes that month', async () => {
+  it('a month opens its panel: the net and the other payslip values; marking it as received writes that month', async () => {
     const set = vi.spyOn(api, 'setReceived').mockResolvedValue({ recalculated: 1, backup: 'b' })
     renderSlips()
     fireEvent.click(screen.getByRole('button', { name: /^Dezembro: / }))
     const panel = screen.getByRole('dialog', { name: 'Ana · Dezembro de 2026' })
-    expect(within(panel).getByRole('rowheader', { name: 'IRS descontado' })).toBeTruthy()
-    expect(within(panel).getByText('Duodécimos')).toBeTruthy()
+    expect(within(panel).getByRole('rowheader', { name: 'Líquido' })).toBeTruthy()
+    expect(within(panel).getByRole('rowheader', { name: 'Outros valores do recibo' })).toBeTruthy()
+    expect(within(panel).queryByText(/IRS|Bruto|Duodécimos|Segurança Social/)).toBeNull()
     fireEvent.click(within(panel).getByRole('button', { name: 'Marcar como recebido' }))
     await vi.waitFor(() => expect(set).toHaveBeenCalledTimes(1))
     expect(set.mock.calls[0][1]).toEqual({ year: 2026, month: 12, person_index: 0, recebido: true })
@@ -148,8 +141,7 @@ function summary(year: number, income: number): Summary {
   }))
   return {
     year, people: ['Ana'], today: '2026-12-31', months,
-    totals: { income, income_expected: income, income_forecast: 0, pending: 0, income_by_person: { Ana: income }, other_income: 0,
-      gross_by_person: { Ana: income * 1.3 }, irs_withheld_by_person: { Ana: income * 0.15 }, social_security_by_person: { Ana: income * 0.11 } },
+    totals: { income, income_expected: income, income_forecast: 0, pending: 0, income_by_person: { Ana: income }, other_income: 0 },
   } as unknown as Summary
 }
 
@@ -163,9 +155,11 @@ describe('Receitas › Resumo (#223)', () => {
     expect(screen.getByRole('region', { name: 'Receitas de 2026' })).toBeTruthy()
     const avg = screen.getByRole('region', { name: 'Média por mês' })
     await vi.waitFor(() => expect(avg.textContent?.replace(/\s/g, ' ')).toContain('+200,00 € por mês face a 2025'))
-    fireEvent.click(screen.getByRole('button', { name: /Por pessoa e do bruto ao líquido/ }))
-    const panel = screen.getByRole('dialog', { name: 'Por pessoa e do bruto ao líquido' })
+    fireEvent.click(screen.getByRole('button', { name: /Por pessoa/ }))
+    const panel = screen.getByRole('dialog', { name: 'Por pessoa' })
     expect(within(panel).getByRole('rowheader', { name: 'Ana' })).toBeTruthy()
+    expect(within(panel).getByRole('cell', { name: /24\s000,00\s€/ })).toBeTruthy()
+    expect(within(panel).queryByText(/IRS|Bruto|Segurança Social/)).toBeNull()
   })
 
   it('without the year before, says so (no comparison invented)', async () => {

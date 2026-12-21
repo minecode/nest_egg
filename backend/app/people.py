@@ -3,8 +3,9 @@
 Names live in the Sumário headers "Salário base (Nome)" / "Idade (Nome)". In every
 'Receitas AA' tab (and 'Template receitas') each month has one column per person, in the same
 order as the Sumário headers. Adding a person inserts a column at the end of each month's
-block, only in the payslip rows (1..Total) so the IRS table below is untouched; removing one
-deletes that column. Each month's Total is rebuilt for the new set of people.
+block, only in the payslip rows (1..Total) so anything below them is untouched; removing one
+deletes that column. The new column is empty, but for «Recebido»: nothing goes into the gross and IRS
+rows an older workbook may still have (ADR-0009: the app only uses the net salary). Each month's Total is rebuilt for the new set of people.
 """
 
 from __future__ import annotations
@@ -126,11 +127,10 @@ def add_person(path: Path, *, name: str) -> dict:
         if len(max_rows) != 1:
             raise _err("Os separadores de receitas não têm todos a mesma estrutura", "file_damaged")
         max_row = max_rows.pop()
-        # remember what is there before moving (formulas of person 1, per month)
+        # remember each month's Total formula before moving
         before = {}
         for t, (months, cols, total) in info.items():
             for (m, _), c in zip(months, cols):
-                before[(t, m)] = {r: ctx.cell(t, r, c, formulas=True) for r in range(1, max_row + 1)}
                 before[(t, m, "total")] = ctx.cell(t, total, c, formulas=True)
 
         def col_map(c):
@@ -142,7 +142,6 @@ def add_person(path: Path, *, name: str) -> dict:
             return 2 + block * (n + 1) + off
 
         remap_cols(doc, list(info), col_map, max_row)
-        from openpyxl.formula.translate import Translator
 
         for t, (months, cols, total) in info.items():
             rows = _rows(ctx, t)
@@ -150,21 +149,8 @@ def add_person(path: Path, *, name: str) -> dict:
             for (m, _), c in zip(months, cols):
                 first = col_map(c)
                 newc = first + n
-                L, src = _letter(newc), before[(t, m)]
-                for key, r in rows.items():
-                    f = src.get(r)
-                    ref = f"{L}{r}"
-                    if key in ("base", "duodecimos"):
-                        doc.set_value(t, ref, 0 if year else None)
-                    elif key == "taxa_ss":
-                        doc.set_value(t, ref, 0.11 if year else None)
-                    elif key == "recebido":
-                        doc.set_value(t, ref, ("n" if _ops()._is_future(year, m) else "y") if year else None)
-                    elif key == "liquido" and year and {"base", "retencao_irs", "contribuicao_ss", "duodecimos"} <= rows.keys():
-                        B, R4, S6, D8 = (f"{L}{rows[k]}" for k in ("base", "retencao_irs", "contribuicao_ss", "duodecimos"))
-                        doc.set_formula(t, ref, f"=ROUND(IF({D8}<>1,{B}+{R4}+{S6},{B}+{B}/6*{D8}+{R4}+{S6}),2)")
-                    elif key in ("taxa_irs", "retencao_irs", "contribuicao_ss") and isinstance(f, str) and f.startswith("="):
-                        doc.set_formula(t, ref, Translator(f, origin=f"{_letter(c)}{r}").translate_formula(ref))
+                if "recebido" in rows and year:
+                    doc.set_value(t, f"{_letter(newc)}{rows['recebido']}", "n" if _ops()._is_future(year, m) else "y")
                 tf = before[(t, m, "total")]
                 if year and isinstance(tf, str) and tf.startswith("=") and {"recebido", "liquido"} <= rows.keys():
                     person_cols = [first + i for i in range(n + 1)]

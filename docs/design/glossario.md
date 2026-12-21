@@ -12,6 +12,10 @@
 ---
 
 
+> **Decisões do dono do produto (2026-12-20, só vencimento líquido, #225, [ADR-0009](../adr/0009-so-vencimento-liquido.md))**: prevalecem sobre as propostas abaixo e sobre as de 2026-12-15:
+> - Todos os vencimentos são **líquidos**. Saem da app o IRS, o vencimento bruto e a opção «vencimento bruto ou líquido» das Definições. Os termos de IRS da §5 (bruto, IRS descontado, Segurança Social, duodécimos, situação familiar, dependentes, tabelas de IRS, diferença para a tabela, Confirmar o IRS dos recibos) deixam de aparecer na interface e ficam só como histórico.
+> - Continuam em uso: **vencimento**, **líquido**, **outros valores do recibo**, **Recebido** / **Por receber** e **Este mês e os seguintes**. A categoria de outras receitas «Reembolso IRS» mantém-se.
+
 > **Decisões do dono do produto (2026-12-19)**: prevalecem sobre as propostas abaixo:
 > - **«poupança automática» deixa de existir** (#216): a app já não passa dinheiro para a poupança sozinha. O valor que a disparava chama-se **«limite do Disponível»** (Definições › Contas): acima dele, a Visão geral avisa «Tens X € acima do limite de Y € no Disponível. Podes passar para a poupança.» Nos livros antigos, a ação única chama-se **«Desligar passagem automática»** e o que ela desliga, **«passagem automática para a poupança»**.
 
@@ -113,6 +117,8 @@ Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o
 | Limite do Disponível (antiga regra automática da poupança) | **limite do Disponível** | Configurações A5, limiar, poupança automática (2026-12-19) | Acima deste valor, avisamos-te de que podes passar o resto para a poupança. | Dica |
 
 ## 5. Vencimentos e IRS
+
+Desde 2026-12-20 (ADR-0009) só há vencimentos líquidos: dos termos abaixo, usam-se **vencimento**, **líquido**, **outros valores do recibo**, **Recebido** e **Este mês e os seguintes**; os de IRS e de bruto ficam como histórico.
 
 Princípio (DW-10): por omissão o utilizador indica só o **líquido**. Os termos abaixo aparecem apenas em "Calcular a partir do bruto" e na secção IRS.
 

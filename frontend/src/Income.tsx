@@ -8,7 +8,6 @@ import {
   filterName, noOtherText, otherByCategory, otherName, otherRowGroups, otherRows, otherTitle, otherTotal, UNCAT,
   withoutDescription, type OtherFilter,
 } from './incomeData'
-import { IrsCheckCard, IrsSituationCard } from './IrsSituation'
 import { Button } from './primitives/Button'
 import { useConfirm } from './primitives/confirmContext'
 import { Icon } from './primitives/Icon'
@@ -181,15 +180,5 @@ function OtherPanel({ ws, h, year, it, onDone, onClose }: {
         </div>
       </form>
     </SidePanel>
-  )
-}
-
-/** Receitas › IRS: the situation over time and the check of every month. */
-export function IrsPage({ ws, onDone }: { ws: string; onDone: (msg: string) => void }) {
-  return (
-    <>
-      <IrsSituationCard ws={ws} onDone={onDone} />
-      <IrsCheckCard ws={ws} onDone={onDone} />
-    </>
   )
 }

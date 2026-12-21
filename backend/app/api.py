@@ -15,11 +15,9 @@ from typing import Literal
 from pydantic import BaseModel as _PydanticModel, ConfigDict, Field
 
 from . import accounts as acc
-from . import irs
 from . import people as ppl
 from . import reconciliation as rec
 from . import savings_rule as srule
-from . import irs_situation as sit_mod
 from . import statement as stmt
 from . import workbook_ops as ops
 from .config import load_settings
@@ -137,7 +135,6 @@ def meta(ws_id: str):
     r = repo(ws_id)
     return {
         "workspace": store().get(ws_id) | {"settings": wb(ws_id).settings()},
-        "salary_mode": wb(ws_id).salary_mode(),
         "years": r.years(),
         "tabs": r.tab_names(),
         "people": r.people(),
@@ -305,94 +302,23 @@ class SalaryExtrasIn(BaseModel):
 
 
 class SalaryIn(BaseModel):
+    """A net salary (ADR-0009: no gross salary and no IRS)."""
     year: int
     month: int = Field(ge=1, le=12)
     person_index: int = Field(ge=0)
-    mode: Literal["liquido", "bruto"]
-    net: float | None = None
-    gross: float | None = None
-    table: str = "I"
-    situacao: Literal["nao_casado", "casado_dois_titulares", "casado_unico_titular"] | None = None  # when given, the table is resolved from it
-    deficiencia: bool = False
-    dependentes: int = Field(default=0, ge=0)
-    dependentes_deficiencia: int = Field(default=0, ge=0)
-    conjuge_deficiencia: bool = False
-    duodecimos: bool = False
-    taxa_ss: float = 0.11
+    net: float
     outros: float = 0.0
     recebido: bool = True
     scope: Literal["mes", "a_partir"] = "mes"
     until_year: int | None = None
     until_month: int | None = Field(default=None, ge=1, le=12)
-    profile_person: str | None = None  # remember these IRS options for this person
     extras: list["ExtraIn"] | None = None  # subsídios/prémios (net); None keeps what the sheet has
     extras_all_months: bool = False
-
-
-class SalaryModeIn(BaseModel):
-    mode: Literal["bruto", "liquido"]
-
-
-@router.put("/api/w/{ws_id}/salary-mode")
-def set_salary_mode(ws_id: str, body: SalaryModeIn):
-    """Gross pay with IRS tables, or net pay only (no IRS). A permanent setting kept in the workbook."""
-    return _done(ws_id, wb(ws_id).set_salary_mode(body.mode))
 
 
 @router.post("/api/w/{ws_id}/income/salary")
 def set_salary(ws_id: str, body: SalaryIn):
     return _done(ws_id, wb(ws_id).set_salary(body.model_dump()))
-
-
-class SituationIn(BaseModel):
-    year: int
-    month: int = Field(ge=1, le=12)
-    person: str = Field(min_length=1)
-    situacao: Literal["nao_casado", "casado_dois_titulares", "casado_unico_titular"]
-    dependentes: int = Field(default=0, ge=0)
-    dependentes_deficiencia: int = Field(default=0, ge=0)
-    deficiencia: bool = False
-    conjuge_deficiencia: bool = False
-    note: str | None = None
-
-
-class SituationsIn(BaseModel):
-    entries: list[SituationIn]
-
-
-@router.get("/api/w/{ws_id}/irs/situation")
-def get_situations(ws_id: str):
-    return {"entries": wb(ws_id).situations(), "labels": sit_mod.LABELS, "people": repo(ws_id).people()}
-
-
-@router.put("/api/w/{ws_id}/irs/situation")
-def put_situations(ws_id: str, body: SituationsIn):
-    return _done(ws_id, sit_mod.write(store().file(ws_id), [e.model_dump() for e in body.entries]))
-
-
-@router.get("/api/w/{ws_id}/irs/check")
-def irs_check(ws_id: str):
-    return sit_mod.check(repo(ws_id), wb(ws_id).situations(), _periods(ws_id))
-
-
-class RecalcItem(BaseModel):
-    year: int
-    month: int = Field(ge=1, le=12)
-    person_index: int = Field(ge=0)
-    person: str
-    acerto: float | None = Field(default=None, ge=-10000, le=10000)  # manual adjustment (payslip − tables)
-    note: str | None = Field(default=None, max_length=120)
-
-
-class RecalcIn(BaseModel):
-    items: list[RecalcItem] = Field(min_length=1)
-    mode: Literal["acerto", "tabela"] = "acerto"
-
-
-@router.post("/api/w/{ws_id}/irs/recalc")
-def irs_recalc(ws_id: str, body: RecalcIn):
-    return _done(ws_id, sit_mod.recalc(store().file(ws_id), [i.model_dump() for i in body.items],
-                                       wb(ws_id).situations(), _periods(ws_id), body.mode))
 
 
 @router.post("/api/w/{ws_id}/income/extras")
@@ -916,73 +842,3 @@ def undo(ws_id: str):
 @router.post("/api/w/{ws_id}/redo")
 def redo(ws_id: str):
     return _done(ws_id, wb(ws_id).redo())
-
-
-# ------------------------------------------------------------------ IRS
-
-def _custom_periods(ws_id: str | None) -> dict:
-    return wb(ws_id).custom_periods() if ws_id else {}
-
-
-def _periods(ws_id: str | None) -> dict:
-    return irs.all_periods(_custom_periods(ws_id))
-
-
-@router.get("/api/irs/tables")
-def irs_tables(ws: str | None = None):
-    return irs.tables_summary(_custom_periods(ws))
-
-
-class PeriodIn(BaseModel):
-    name: str
-    effective_from: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
-    effective_to: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
-    factor: float | None = Field(default=None, gt=0, le=2)
-    factor_except_last: bool = False      # the factor doesn't apply in the last bracket (Nov 2026 rule)
-    copy_from: str | None = None          # create: start from this period's tables
-    tables: dict | None = None            # update: full tables {id: {name, brackets}}
-    source: str | None = None
-
-
-@router.post("/api/w/{ws_id}/irs/periods")
-def add_period(ws_id: str, body: PeriodIn):
-    return wb(ws_id).add_irs_period(**body.model_dump())
-
-
-@router.put("/api/w/{ws_id}/irs/periods/{pid}")
-def update_period(ws_id: str, pid: str, body: PeriodIn):
-    try:
-        return wb(ws_id).update_irs_period(pid, **body.model_dump())
-    except LookupError as exc:
-        raise ApiError(404, str(exc))
-
-
-@router.delete("/api/w/{ws_id}/irs/periods/{pid}")
-def delete_period(ws_id: str, pid: str):
-    return wb(ws_id).delete_irs_period(pid)
-
-
-class SimulateIn(BaseModel):
-    gross: float = Field(gt=0)
-    year: int
-    month: int | None = None
-    table: str | None = None
-    situacao: Literal["nao_casado", "casado_dois_titulares", "casado_unico_titular"] | None = None
-    deficiencia: bool = False
-    dependentes: int = Field(default=0, ge=0)
-    dependentes_deficiencia: int = Field(default=0, ge=0)
-    conjuge_deficiencia: bool = False
-    duodecimos: bool = False
-    taxa_ss: float = 0.11
-    outros: float = 0.0
-    ws: str | None = None
-
-
-@router.post("/api/irs/simulate")
-def irs_simulate(body: SimulateIn):
-    table = irs.resolve_table(body.situacao, body.dependentes, body.deficiencia) if body.situacao else (body.table or "I")
-    r = irs.withholding(body.gross, year=body.year, month=body.month, table=table,
-                        dependentes=body.dependentes, duodecimos=body.duodecimos, situacao=body.situacao,
-                        dependentes_deficiencia=body.dependentes_deficiencia, conjuge_deficiencia=body.conjuge_deficiencia,
-                        taxa_ss=body.taxa_ss, outros=body.outros, periods=_periods(body.ws))
-    return r.to_dict()

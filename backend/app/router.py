@@ -35,7 +35,7 @@ ERROR_CODES = frozenset({
     "validation", "conflict", "not_found", "precondition", "year_missing", "permission_lost",
     "external_change", "locked_elsewhere", "read_only", "writes_paused", "write_failed",
     "write_refused", "file_invalid", "file_damaged", "cell_not_editable", "too_large",
-    "pdf_protected", "pdf_no_text", "pdf_unreadable", "pdf_unrecognized", "irs_table_missing",
+    "pdf_protected", "pdf_no_text", "pdf_unreadable", "pdf_unrecognized",
     "nothing_to_undo", "offline", "session_expired", "unsupported_browser", "engine_crash",
     "unknown",
     # not in the catalogue yet (proposed): boot() found no data.xlsx in the folder

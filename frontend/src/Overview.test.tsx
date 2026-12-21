@@ -12,7 +12,7 @@ const NB = '\u00a0'
 const sp = (t: string) => t.replace(/\u00a0/g, ' ')
 const TODAY = '2026-12-17'
 const ws = { id: 'w1', name: 'Casa', created_at: '', updated_at: '', original_filename: null, settings: {} }
-const meta = { workspace: ws, years: [2025, 2026], tabs: [], people: ['Ana', 'Bruno'], today: TODAY, salary_mode: 'bruto' } as Meta
+const meta = { workspace: ws, years: [2025, 2026], tabs: [], people: ['Ana', 'Bruno'], today: TODAY } as Meta
 
 /** 24 months of 2025–2026. December has a forecast of its own (`forecast`, not the registered 2 000 €): 561,67 €, the
  *  Sumário's rule over Dec 2025..Nov 2026 of an() (Renda 500 + Cafés 740 / 12), so its categories add up to it; null:

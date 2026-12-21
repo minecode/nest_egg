@@ -50,16 +50,6 @@ def test_income_note_category():
     assert join_income_note("", "OLX") == "OLX" and join_income_note(None, None) is None
 
 
-def test_irs_adjust_roundtrip():
-    from app.parsing import irs_adjust_formula, split_irs_adjust
-    f = irs_adjust_formula(816, -1, 'Recibo "jan"')
-    assert f == '=-(816+SUM(-1+N("Recibo ""jan""")))'
-    assert split_irs_adjust(f) == (816.0, -1.0, 'Recibo "jan"')
-    assert irs_adjust_formula(816.5, 0) == -816.5
-    assert split_irs_adjust("=ROUNDDOWN(-B2*B3,0)") is None and split_irs_adjust(-815) is None
-    assert split_irs_adjust("=-(840+SUM(-1))") == (840.0, -1.0, None)
-
-
 def test_round_net_formula():
     from app.workbook_ops import round_net_formula
     assert round_net_formula("=IF(C8<>1,C2+C4+C6,C2+C2/6*C8+C4+C6-0.01)+212.4") == \

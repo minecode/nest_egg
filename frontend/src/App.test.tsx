@@ -7,7 +7,7 @@ import { ToastProvider } from './Toast'
 
 const pending = () => new Promise<never>(() => {})
 const ws = { id: 'w1', name: 'Casa', created_at: '', updated_at: '', original_filename: null, settings: {} }
-const meta = { workspace: ws, years: [2025, 2026], tabs: [], people: ['A'], today: '2027-01-10', salary_mode: 'bruto' } as Meta
+const meta = { workspace: ws, years: [2025, 2026], tabs: [], people: ['A'], today: '2027-01-10' } as Meta
 const expenses: ExpensesDetail = {
   year: 2026, tab: 'Despesas 26',
   rows: [{ section: 'regular', group: 'Casa', category: 'Renda', total: 100, months: { 1: { amount: 100, items: [{ expr: '100', amount: 100, note: 'jan' }] } } }],

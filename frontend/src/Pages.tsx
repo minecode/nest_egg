@@ -26,7 +26,6 @@ const ExpensesMonthPage = lazyNamed(load.expenses, 'ExpensesMonthPage')
 const ExpenseCategoriesPage = lazyNamed(load.expenseCategories, 'ExpenseCategoriesPage')
 const AllCategoriesPage = lazyNamed(load.expenseCategories, 'AllCategoriesPage')
 const GoalsPanel = lazyNamed(load.goals, 'GoalsPanel')
-const IrsPage = lazyNamed(load.income, 'IrsPage')
 const OtherIncomePage = lazyNamed(load.income, 'OtherIncomePage')
 const Payslips = lazyNamed(load.payslips, 'Payslips')
 const SettingsPage = lazyNamed(load.settings, 'SettingsPage')
@@ -81,14 +80,12 @@ export function PageBody({ ws, meta, year, route, focus, go, notify, onEditSalar
       body = year == null ? null : sub === 'vencimentos'
         ? (
           <QueryState query={income}>
-            {(d) => <Payslips key={`${focus ?? ''}|${d.year}`} d={d} ws={ws} focus={focus} todayIso={meta.today} gross={meta.salary_mode === 'bruto'} onDone={notify} onEdit={onEditSalary} />}
+            {(d) => <Payslips key={`${focus ?? ''}|${d.year}`} d={d} ws={ws} focus={focus} todayIso={meta.today} onDone={notify} onEdit={onEditSalary} />}
           </QueryState>
         )
         : sub === 'outras'
           ? <OtherIncomePage key={`${focus ?? ''}|${year}`} ws={ws} year={year} onDone={notify} focus={focus} />
-          : sub === 'irs'
-            ? <div className="grid"><IrsPage ws={ws} onDone={notify} /></div>
-            : <IncomeSummaryPage key={year} ws={ws} year={year} years={meta.years} go={go} />
+          : <IncomeSummaryPage key={year} ws={ws} year={year} years={meta.years} go={go} />
       break
     case 'despesas':
       body = (

@@ -3,10 +3,9 @@
 Receitas tab ("Receitas 26"):
     row 1:  '>' | janeiro | (blank) | fevereiro | (blank) | ...
             each month spans N columns, one per person (N is detected).
-    rows:   labelled lines (Ordenado base, Taxa retenção irs, ..., Vencimento líquido,
-            Duodécimos, Recebido (s/n), Outras receitas, Total) until the first blank row.
-    later:  IRS withholding table starting at a row labelled 'a partir'
-            (limite | taxa | parcela a abater).
+    rows:   labelled lines (Vencimento líquido, Recebido (s/n), Outras receitas, Total) until the
+            first blank row. Older workbooks also have the gross and IRS rows (Ordenado base, Taxa
+            retenção irs, …, Duodécimos) and an IRS table further down: read past, not used (ADR-0009).
 
 Despesas tab ("Despesas 26"):
     row 1:  'Categoria/Mês' | janeiro .. dezembro | total
@@ -28,9 +27,11 @@ from dataclasses import dataclass, field
 
 from datetime import date, datetime
 
-from .parsing import formula_items, looks_numeric, month_number, normalize, parse_bool, parse_number, split_irs_adjust, split_item_note, split_net_extras, join_item_note
+from .parsing import formula_items, looks_numeric, month_number, normalize, parse_bool, parse_number, split_item_note, split_net_extras, join_item_note
 
-# label (normalized, prefix match) -> field name. Order matters: more specific first.
+# label (normalized, prefix match) -> field name. Order matters: more specific first. The gross and IRS rows
+# (base … duodecimos) are still recognised, so a workbook that has them reads as before, but their values are
+# not kept: the app only uses the net salary (ADR-0009)
 PAYSLIP_LABELS: list[tuple[str, str]] = [
     ("ordenado base", "base"),
     ("taxa retencao irs", "taxa_irs"),
@@ -42,6 +43,7 @@ PAYSLIP_LABELS: list[tuple[str, str]] = [
     ("duodecimos", "duodecimos"),
     ("recebido", "recebido"),
 ]
+GROSS_FIELDS = frozenset({"base", "taxa_irs", "retencao_irs", "taxa_ss", "contribuicao_ss", "duodecimos"})
 HOUSEHOLD_LABELS: list[tuple[str, str]] = [
     ("outras receitas", "outras_receitas"),
     ("total", "total"),
@@ -53,22 +55,12 @@ class Payslip:
     year: int
     month: int
     person: str
-    base: float | None = None
-    taxa_irs: float | None = None
-    retencao_irs: float | None = None
-    taxa_ss: float | None = None
-    contribuicao_ss: float | None = None
     liquido: float | None = None
-    duodecimos: bool | None = None
     recebido: bool | None = None
     extras: dict[str, float | str | None] = field(default_factory=dict)
     # amounts added at the end of the net-salary formula (subsídios, prémios, acertos)
     extra_items: list[dict] = field(default_factory=list)
     extra_total: float = 0.0
-    # 'Retenção IRS' written as table amount + adjustment (payslip ≠ tables): positive amounts
-    irs_tabela: float | None = None
-    irs_acerto: float | None = None
-    irs_acerto_note: str | None = None
 
 
 @dataclass
@@ -82,20 +74,12 @@ class HouseholdIncome:
 
 
 @dataclass
-class IrsBracket:
-    limite: float
-    taxa: float
-    parcela_abater: float
-
-
-@dataclass
 class IncomeYear:
     year: int
     tab: str
     people: list[str]
     payslips: list[Payslip]
     household: list[HouseholdIncome]
-    irs_table: list[IrsBracket]
 
 
 @dataclass
@@ -238,18 +222,13 @@ def read_income_tab(name: str, rows: list[list], people: list[str] | None = None
             for p in range(width):
                 raw = _cell(row, col + p)
                 slip = payslips[(month, p)]
-                if ps_field in ("recebido",):
-                    setattr(slip, ps_field, parse_bool(raw))
-                elif ps_field == "duodecimos":
-                    num = parse_number(raw)
-                    slip.duodecimos = None if num is None else bool(num)
-                elif ps_field:
-                    setattr(slip, ps_field, parse_number(raw))
-                    if ps_field == "retencao_irs" and formulas is not None:
-                        adj = split_irs_adjust(_cell(formulas[r - 1], col + p) if r - 1 < len(formulas) else None)
-                        if adj:
-                            slip.irs_tabela, slip.irs_acerto, slip.irs_acerto_note = adj
-                    if ps_field == "liquido" and formulas is not None:
+                if ps_field in GROSS_FIELDS:
+                    continue
+                if ps_field == "recebido":
+                    slip.recebido = parse_bool(raw)
+                elif ps_field == "liquido":
+                    slip.liquido = parse_number(raw)
+                    if formulas is not None:
                         split = split_net_extras(_cell(formulas[r - 1], col + p) if r - 1 < len(formulas) else None)
                         if split and split[1]:
                             slip.extra_items = split[1]
@@ -258,23 +237,12 @@ def read_income_tab(name: str, rows: list[list], people: list[str] | None = None
                     num = parse_number(raw)
                     slip.extras[_slug(label)] = num if num is not None else (raw or None)
 
-    irs_table: list[IrsBracket] = []
-    for i, row in enumerate(rows):
-        if normalize(_cell(row, 0) or "") == "a partir":
-            for brow in rows[i:]:
-                limite, taxa, parcela = (parse_number(_cell(brow, c)) for c in (1, 2, 3))
-                if limite is None or taxa is None:
-                    break
-                irs_table.append(IrsBracket(limite, taxa, parcela or 0.0))
-            break
-
     return IncomeYear(
         year=year,
         tab=name,
         people=people,
         payslips=sorted(payslips.values(), key=lambda s: (s.month, people.index(s.person))),
         household=[household[m] for m in sorted(household)],
-        irs_table=irs_table,
     )
 
 

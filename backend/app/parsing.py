@@ -182,35 +182,6 @@ def formula_items(formula) -> list[dict] | None:
 _TRAILING_CONSTS = re.compile(r"((?:[+-]\d+(?:\.\d+)?)+)$")
 
 
-IRS_ADJUST_NOTE = "Acerto IRS"
-_IRS_ADJUST = re.compile(r'^=\s*-\(\s*(-?\d+(?:\.\d+)?)\s*\+\s*SUM\(\s*(-?\d+(?:\.\d+)?)\s*(?:\+\s*N\("((?:[^"]|"")*)"\))?\s*\)\s*\)\s*$', re.I)
-
-
-def split_irs_adjust(formula) -> tuple[float, float, str | None] | None:
-    """The 'Retenção IRS' cell as written by the app when the payslip differs from the tables:
-
-    '=-(816+SUM(-1+N("Acerto IRS")))'  -> (816.0, -1.0, 'Acerto IRS')   (withheld = 816 - 1 = 815)
-
-    i.e. withheld amount = table amount + adjustment. Anything else (the sheet's own formula, a
-    plain value) has no adjustment: None."""
-    if not isinstance(formula, str):
-        return None
-    m = _IRS_ADJUST.match(formula.strip())
-    if not m:
-        return None
-    note = m.group(3).replace('""', '"') if m.group(3) is not None else None
-    return float(m.group(1)), float(m.group(2)), note
-
-
-def irs_adjust_formula(table_amount: float, adjust: float, note: str | None = None) -> str | float:
-    """Inverse of split_irs_adjust: the cell content (negative, as in the sheet)."""
-    fmt = lambda x: (f"{x:.2f}".rstrip("0").rstrip(".") or "0")  # noqa: E731
-    if abs(adjust) < 0.005:
-        return -round(table_amount, 2)
-    text = (note or IRS_ADJUST_NOTE).strip().replace('"', '""')
-    return f'=-({fmt(table_amount)}+SUM({fmt(adjust)}+N("{text}")))'
-
-
 def split_net_extras(formula) -> tuple[str, list[dict]] | None:
     """Split a 'Vencimento líquido' formula into its core and the extra amounts added at the end.
 

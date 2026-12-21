@@ -52,9 +52,6 @@ export type Summary = {
     savings_rate: number | null
     income_by_person: Record<string, number>
     other_income: number
-    gross_by_person: Record<string, number>
-    irs_withheld_by_person: Record<string, number>
-    social_security_by_person: Record<string, number>
   }
   expenses_by_category: { section: 'regular' | 'temporaria'; group: string | null; category: string; amount: number }[]
   warnings: string[]
@@ -63,21 +60,11 @@ export type Summary = {
 export type Payslip = {
   month: number
   person: string
-  base: number | null
-  taxa_irs: number | null
-  retencao_irs: number | null
-  taxa_ss: number | null
-  contribuicao_ss: number | null
   liquido: number | null
-  duodecimos: boolean | null
   recebido: boolean | null
   status: 'recebido' | 'por_receber'
   extra_items: SalaryExtra[]
   extra_total: number
-  /** withholding written as tables + adjustment (payslip ≠ tables), positive amounts */
-  irs_tabela: number | null
-  irs_acerto: number | null
-  irs_acerto_note: string | null
 }
 
 export type SalaryExtra = { amount: number; note: string | null; expr?: string }
@@ -87,20 +74,6 @@ export type IncomeDetail = {
   tab: string
   people: string[]
   payslips: Payslip[]
-  irs_table: { limite: number; taxa: number; parcela_abater: number }[]
-}
-
-export type IrsProfile = {
-  situacao: Situacao | null
-  deficiencia: boolean
-  table: string
-  dependentes: number
-  dependentes_deficiencia?: number
-  conjuge_deficiencia?: boolean
-  duodecimos: boolean
-  taxa_ss: number
-  outros: number
-  gross: number | null
 }
 
 export type Workspace = {
@@ -109,46 +82,13 @@ export type Workspace = {
   created_at: string
   updated_at: string
   original_filename: string | null
-  settings: { irs_profiles?: Record<string, IrsProfile>; colors?: ColorMap; salary_mode?: SalaryMode }
+  settings: { colors?: ColorMap }
 }
 
 export type ColorKind = 'people' | 'accounts' | 'types' | 'groups' | 'categories' | 'temporary'
 export type ColorMap = Partial<Record<ColorKind, Record<string, string>>>
-/** 'bruto': gross pay with IRS tables; 'liquido': net pay only, no IRS anywhere in the UI. */
-export type SalaryMode = 'bruto' | 'liquido'
-export type Meta = { workspace: Workspace; years: number[]; tabs: string[]; people: string[]; today: string; salary_mode: SalaryMode }
+export type Meta = { workspace: Workspace; years: number[]; tabs: string[]; people: string[]; today: string }
 
-export type Situacao = 'nao_casado' | 'casado_dois_titulares' | 'casado_unico_titular'
-
-export type IrsResult = {
-  year: number
-  table: string
-  table_name: string
-  base: number
-  taxa: number
-  parcela: number
-  retencao: number
-  taxa_ss: number
-  seguranca_social: number
-  duodecimos: boolean
-  outros: number
-  liquido: number
-  notes: string[]
-}
-
-export type IrsBracket = { ate: number | null; taxa: number; parcela?: number | { taxa: number; coef: number; const: number }; parcela_dependente?: number }
-export type IrsPeriod = {
-  id: string; name: string; source: string; effective_from: string; effective_to: string | null
-  factor: number | null; factor_except_last?: boolean; custom: boolean; overrides?: boolean; tables: Record<string, { name: string; brackets: IrsBracket[] }>
-}
-export type IrsTables = Record<string, IrsPeriod>
-/** The period in force on the 1st of the month (latest effective_from that covers it). */
-export function periodFor(tables: IrsTables, year: number, month: number): IrsPeriod | null {
-  const day = `${year}-${String(month).padStart(2, '0')}-01`
-  const all = Object.values(tables).sort((a, b) => a.effective_from.localeCompare(b.effective_from))
-  const inForce = all.filter((p) => p.effective_from <= day && (!p.effective_to || p.effective_to >= day))
-  return inForce.at(-1) ?? all.filter((p) => p.effective_from <= day).at(-1) ?? all[0] ?? null
-}
 export type GoalMetric = 'total' | 'poupanca' | 'investimento' | 'disponivel' | 'outras_contas'
 export type GoalPoint = { year: number; month: number; expected: number | null; actual: number | null; projected: number | null; history?: boolean }
 export type GoalTracking = {
@@ -258,24 +198,6 @@ export type IncomeHistory = {
   years: { year: number; by_person: Record<string, { received: number; projected: number }>; other: { received: number; projected: number }; other_by_category: Record<string, number> }[]
   items: OtherIncomeItem[]
 }
-export type IrsSituation = {
-  row?: number; year: number; month: number; person: string; situacao: Situacao; dependentes: number
-  dependentes_deficiencia: number; deficiencia: boolean; conjuge_deficiencia: boolean; table?: string; note?: string | null
-}
-export type IrsCheckMonth = {
-  year: number; month: number; person: string; person_index: number
-  situation: (Omit<IrsSituation, 'person' | 'note' | 'row'> & { table: string }) | null
-  sheet: { taxa: number | null; retencao: number | null; liquido: number | null }
-  expected: { taxa: number; retencao: number; table: string; period: string } | null
-  /** unexplained difference (sheet − adjustment − tables) and what would explain all of it */
-  diff: number | null
-  suggested_acerto: number | null
-  acerto: number | null
-  acerto_note: string | null
-  status: 'ok' | 'acerto' | 'arredondamento' | 'diferente' | 'sem_tabela' | 'sem_situacao'
-}
-export type IrsRecalcItem = { year: number; month: number; person_index: number; person: string; acerto?: number; note?: string }
-export type IrsCheck = { first_official: string; months: IrsCheckMonth[] }
 export type StatementNote = {
   year: number; month: number; section: 'regular' | 'temporaria'; category: string; index: number; expected: number; note: string
   /** the movement's day; absent keeps the item's date */
@@ -408,8 +330,9 @@ export const api = {
     send<WriteResult & { added: unknown[] }>('POST', `/api/w/${ws}/statement/apply`, { items }),
   setSalaryExtras: (ws: string, body: { year: number; month: number; person_index: number; extras: SalaryExtra[] }) =>
     send<WriteResult>('POST', `/api/w/${ws}/income/extras`, body),
-  setSalaryMode: (ws: string, mode: SalaryMode) => send<WriteResult & { salary_mode: SalaryMode }>('PUT', `/api/w/${ws}/salary-mode`, { mode }),
-  setSalary: (ws: string, body: Record<string, unknown>) => send<WriteResult & { irs: IrsResult | null }>('POST', `/api/w/${ws}/income/salary`, body),
+  /** A net salary (ADR-0009): the month's total, the other payslip values inside it. */
+  setSalary: (ws: string, body: { year: number; month: number; person_index: number; net: number | null; recebido?: boolean; scope?: 'mes' | 'a_partir'; until_year?: number; until_month?: number }) =>
+    send<WriteResult>('POST', `/api/w/${ws}/income/salary`, body),
   categories: (ws: string, opts?: RequestOptions) => get<Categories>(`/api/w/${ws}/categories`, opts),
   addCategory: (ws: string, body: { name: string; section: 'regular' | 'temporaria'; group?: string; new_group?: string; year?: number }) =>
     send<WriteResult>('POST', `/api/w/${ws}/categories`, body),
@@ -420,12 +343,6 @@ export const api = {
     send<WriteResult>('POST', `/api/w/${ws}/income/received`, body),
   addOtherIncome: (ws: string, body: { year: number; month: number; amount: number; note?: string; category?: string; date?: string | null }) =>
     send<WriteResult>('POST', `/api/w/${ws}/income/other`, body),
-  irsSituation: (ws: string, opts?: RequestOptions) => get<{ entries: IrsSituation[]; labels: Record<Situacao, string>; people: string[] }>(`/api/w/${ws}/irs/situation`, opts),
-  setIrsSituation: (ws: string, entries: IrsSituation[]) => send<WriteResult>('PUT', `/api/w/${ws}/irs/situation`, { entries }),
-  irsCheck: (ws: string, opts?: RequestOptions) => get<IrsCheck>(`/api/w/${ws}/irs/check`, opts),
-  /** mode 'acerto': keep the sheet's amount, record the difference; 'tabela': amount = tables (+ adjustment). */
-  irsRecalc: (ws: string, items: IrsRecalcItem[], mode: 'acerto' | 'tabela' = 'acerto') =>
-    send<WriteResult & { recalculated_months: { year: number; month: number; person: string; tabela: number; acerto: number; retencao: number }[] }>('POST', `/api/w/${ws}/irs/recalc`, { items, mode }),
   incomeHistory: (ws: string, opts?: RequestOptions) => get<IncomeHistory>(`/api/w/${ws}/income-history`, opts),
   editOtherIncome: (ws: string, body: { year: number; month: number; index: number; expected: number; delete?: boolean; amount?: number; note?: string; category?: string; to_year?: number; to_month?: number; date?: string | null }) =>
     send<WriteResult>('POST', `/api/w/${ws}/income/other/item`, body),
@@ -454,12 +371,6 @@ export const api = {
     send<WriteResult>('POST', `/api/w/${ws}/reconciliation`, { items }),
   undo: (ws: string) => send<{ restored: string }>('POST', `/api/w/${ws}/undo`),
 
-  irsTables: (ws?: string, opts?: RequestOptions) => get<IrsTables>('/api/irs/tables', opts, ws ? { ws } : undefined),
-  addIrsPeriod: (ws: string, body: { name: string; effective_from: string; effective_to?: string | null; factor?: number | null; factor_except_last?: boolean; copy_from: string }) =>
-    send<{ id: string }>('POST', `/api/w/${ws}/irs/periods`, body),
-  updateIrsPeriod: (ws: string, id: string, body: { name: string; effective_from: string; effective_to?: string | null; factor?: number | null; factor_except_last?: boolean; tables?: IrsPeriod['tables'] }) =>
-    send<{ id: string }>('PUT', `/api/w/${ws}/irs/periods/${id}`, body),
-  deleteIrsPeriod: (ws: string, id: string) => send<{ ok: boolean }>('DELETE', `/api/w/${ws}/irs/periods/${id}`),
   people: (ws: string, opts?: RequestOptions) => get<{ people: string[] }>(`/api/w/${ws}/people`, opts),
   addPerson: (ws: string, name: string) => send<WriteResult>('POST', `/api/w/${ws}/people`, { name }),
   renamePerson: (ws: string, old: string, name: string) => send<WriteResult>('POST', `/api/w/${ws}/people/rename`, { old, new: name }),
@@ -481,7 +392,6 @@ export const api = {
   updateLiquidation: (ws: string, row: number, body: { year: number; month: number; account: string; amount: number; kind: LiqKind; target?: string; link?: string; note?: string }) =>
     send<WriteResult>('PUT', `/api/w/${ws}/accounts/liquidations/${row}`, body),
   deleteLiquidation: (ws: string, row: number) => send<WriteResult>('DELETE', `/api/w/${ws}/accounts/liquidations/${row}`),
-  simulate: (body: Record<string, unknown>) => send<IrsResult>('POST', '/api/irs/simulate', body),
 }
 
 // Money is always grouped, also with 4 digits (`1 234,50 €`, voz.md V2): Intl pt-PT leaves 1234,50 alone,

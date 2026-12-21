@@ -34,7 +34,6 @@ function summary(year: number, today: string, unpaid: [string, number][] = []): 
       income: sum('income'), income_expected: sum('income_expected'), income_forecast: sum('income_forecast'), pending: sum('pending'),
       income_by_person: Object.fromEntries(PEOPLE.map((p) => [p, months.reduce((a, m) => a + m.income_by_person[p], 0)])),
       other_income: 600,
-      gross_by_person: { Ana: 15000, Bruno: 12000 }, irs_withheld_by_person: { Ana: 2000, Bruno: 1300 }, social_security_by_person: { Ana: 1650, Bruno: 1320 },
     },
   } as unknown as Summary
 }
@@ -72,15 +71,14 @@ describe('Receitas › Resumo numbers (#223)', () => {
     expect(averageText(monthlyAverage(now, null), 2026)).toBe('Sem receitas de 2025 para comparar.')
   })
 
-  it('«Do bruto ao líquido»: the net counts what is expected, like the gross next to it', () => {
+  it('«Por pessoa»: each person\'s net salaries count what is expected', () => {
     const p = peopleYear(summary(2026, '2026-12-31', [['Bruno', 12]]))
-    expect(p.map((x) => [x.person, x.gross, x.net])).toEqual([['Ana', 15000, 12000], ['Bruno', 12000, 9600]])
+    expect(p).toEqual([{ person: 'Ana', net: 12000 }, { person: 'Bruno', net: 9600 }])
   })
 })
 
 const slip = (person: string, month: number, more: Partial<Payslip> = {}): Payslip => ({
-  month, person, base: 1200, taxa_irs: 0.1, retencao_irs: 120, taxa_ss: 0.11, contribuicao_ss: 132, liquido: 1000,
-  duodecimos: false, recebido: true, status: 'recebido', extra_items: [], extra_total: 0, irs_tabela: null, irs_acerto: null, irs_acerto_note: null,
+  month, person, liquido: 1000, recebido: true, status: 'recebido', extra_items: [], extra_total: 0,
   ...more,
 })
 
@@ -92,10 +90,10 @@ describe('Receitas › Vencimentos (#223)', () => {
     expect(futureReceived(year26, 2027, '2027-01-01')).toBe(11)
   })
 
-  it('a row says its month, net, state, gross and what is left to do', () => {
+  it('a row says its month, net, state and what is left to do', () => {
     const s = slip('Ana', 3, { status: 'por_receber', recebido: false, extra_items: [{ amount: 20, note: null }, { amount: 5, note: 'Prémio' }] })
-    expect(plain(slipName(s, true, 0.4))).toBe('Março: líquido 1 000,00 €, por receber, bruto 1 200,00 €, um outro valor sem descrição, 0,40 € de IRS por explicar')
-    expect(plain(slipName(slip('Ana', 1), false, 0))).toBe('Janeiro: líquido 1 000,00 €, recebido')
+    expect(plain(slipName(s))).toBe('Março: líquido 1 000,00 €, por receber, um outro valor sem descrição')
+    expect(plain(slipName(slip('Ana', 1)))).toBe('Janeiro: líquido 1 000,00 €, recebido')
   })
 
   it('coming from «Por completar», the first person with another payslip value without a description', () => {

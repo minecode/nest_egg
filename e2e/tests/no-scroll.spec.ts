@@ -754,6 +754,7 @@ test.describe('Receitas (#223): no scroll on the viewport matrix', () => {
     const panel = page.getByRole('dialog', { name: / · \S+ de \d{4}$/ })
     await expect(panel).toBeVisible()
     await expect(panel.getByRole('button', { name: 'Editar vencimento' })).toBeVisible()
+    await expect(panel.getByText(/IRS|Bruto|Segurança Social/)).toHaveCount(0)  // net salary only (#225)
     expect((await overflow(page)).height).toBeLessThanOrEqual((await overflow(page)).inner)
     await page.keyboard.press('Escape')
     await expect(panel).toHaveCount(0)
