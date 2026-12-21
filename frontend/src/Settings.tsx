@@ -73,7 +73,7 @@ export function SettingsPage({ ws, years, defaultYear, onDone, section = 'catego
         <div className="card-head">
           <div>
             <h2>Categorias de despesa</h2>
-            <p className="hint">Clica no quadrado de cor para a mudar do grupo; as categorias de cada grupo usam a cor do grupo. Definidas no separador “Template despesas” e usadas por todos os separadores “Despesas AA”. Renomear muda o nome em todos os anos. Adicionar insere uma linha no template e em cada ano (como “Inserir linha” no Excel): totais, gráficos e Sumário acompanham.</p>
+            <p className="hint">Clica no quadrado de cor de um grupo para mudar a cor: todas as categorias do grupo usam essa cor. As categorias são as mesmas em todos os anos. Se mudares o nome de uma categoria ou adicionares uma nova, a mudança vale para todos os anos, e os totais e os gráficos acompanham.</p>
           </div>
           <button onClick={() => { setAdding('__group__'); setRenaming(null) }} disabled={!c.managed}>+ Novo grupo</button>
         </div>

@@ -1,8 +1,9 @@
 """A small spreadsheet formula evaluator, enough for the "Balanço financeiro" template.
 
 Used after the app writes into a workbook: every formula that depends on the edited cells
-is recomputed and its cached value is written back to the .xlsx, so the app, Excel and a
-Google Sheets import all see consistent numbers.
+is recomputed and its cached value is written back to the .xlsx. The app reads those cached
+values (the Sumário, each category's total), so this evaluator is the app's calculation engine,
+not a service to Excel (ADR-0008).
 
 Supported: numbers, strings, booleans, + - * / ^ & %, comparisons, cell references and
 ranges (optionally sheet-qualified, $-anchored), and the functions in FUNCTIONS. Anything

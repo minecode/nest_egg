@@ -1,7 +1,8 @@
 # Pé-de-meia (financial tool)
 
-Web UI sobre um livro .xlsx local (o "Balanço financeiro", exportado do Google Sheets ou do Excel).
-O livro continua a ser a fonte de verdade: a app lê-o e escreve nele, sem enviar dados para a rede. Plano completo: ver secção "Roadmap".
+Web UI sobre um livro .xlsx local (o "Balanço financeiro"). O livro é o armazenamento da app: ela lê-o e escreve nele, sem
+enviar dados para a rede. Continua a ser um `.xlsx` válido que o Excel abre para ler, mas já não tem de funcionar
+sozinho no Excel nem no Google Sheets, e a edição à mão não é suportada (ADR-0008). Plano completo: ver secção "Roadmap".
 
 ## Arrancar
 
@@ -59,8 +60,8 @@ template). No primeiro arranque é criado o workspace "Principal" a partir de um
 
 - Ficam em `workspaces/<id>/data.xlsx` (fora do git); cada escrita guarda antes uma cópia em
   `workspaces/<id>/backups/` (últimas 20) — o botão **Desfazer** repõe a última.
-- **Descarregar** devolve o ficheiro atualizado (para abrir no Excel ou importar no Google Sheets);
-  **Substituir ficheiro** carrega uma versão nova (por ex. depois de editares no Google Sheets).
+- **Descarregar** devolve o ficheiro atualizado (abre no Excel para leres os dados);
+  **Substituir ficheiro** carrega uma versão nova (por ex. uma cópia de segurança).
 - Apagar move a pasta para `workspaces/.trash/`.
 - Para abrir um workspace ou o formulário diretamente: `?ws=<id>` e `?add=despesa|salario|outra|evento`.
 
@@ -69,7 +70,9 @@ template). No primeiro arranque é criado o workspace "Principal" a partir de um
 A app escreve no xlsx **de forma cirúrgica** (só as células alteradas; gráficos, estilos e fórmulas
 ficam intactos) e depois **recalcula todas as fórmulas** com um avaliador próprio
 (`backend/app/formula.py`, validado contra as 6 841 fórmulas do livro: 0 diferenças), gravando os
-novos valores em cache. Inclui as fórmulas exclusivas do Google Sheets do Sumário.
+novos valores em cache. A app lê esses valores (o Sumário e o total de cada categoria), por isso o
+recálculo é o cálculo da própria app e não um serviço ao Excel (ADR-0008). Inclui as fórmulas
+exclusivas do Google Sheets que o Sumário ainda tem (saem com a S5, #230).
 
 | Ação | O que muda na folha |
 |---|---|
@@ -81,7 +84,7 @@ novos valores em cache. Inclui as fórmulas exclusivas do Google Sheets do Sumá
 | Valores extra no vencimento | subsídio de refeição, prémios, acertos (líquidos; negativo para descontos) ficam no fim da fórmula do "Vencimento líquido": `=…+SUM(120+N("Subsídio de refeição"),50+N("Prémio"))`. Fazem parte do líquido do mês. Editáveis no painel do recibo (Receitas › Vencimentos); os valores que já estavam escritos à mão no fim da fórmula (`…+212.4`) são lidos como extras sem descrição. Gravar um líquido num só mês mantém os extras do mês dentro dele |
 | Vencimento "deste mês em diante" | o mesmo, em cada mês até ao limite escolhido (ou até ao fim do último separador de Receitas): o valor é o total do 1.º mês e, nos seguintes, os outros valores do recibo que cada mês já tenha (ex.: subsídio de férias) somam-se a ele; "Recebido" só no 1.º mês; o Sumário não é alterado |
 | Recebido / por receber | separador Receitas (vencimentos): clicar no estado escreve `y`/`n` em "Recebido (s/n)", em qualquer mês. Meses futuros contam **sempre** para a projeção; `n` só tira o vencimento às contas no mês atual (ou passados). Para a folha fazer o mesmo, o Total de cada "Receitas AA" passa (na 1.ª alteração) de `IF(B9="n",0,B7)` para `IF(AND(B9="n",DATE(ano,mês,1)<=TODAY()),0,B7)`. "Editar" abre o vencimento desse mês (só esse mês ou daí em diante) |
-| Categorias (Definições) | renomear uma categoria/grupo regular muda o "Template despesas" (todos os anos); adicionar insere uma linha no template e em todos os "Despesas AA", como "Inserir linha": totais, fórmulas do Sumário (incl. as do Google Sheets) e gráficos acompanham. Categorias temporárias: por ano |
+| Categorias (Definições) | renomear uma categoria/grupo regular muda o "Template despesas" (todos os anos); adicionar insere uma linha no template e em todos os "Despesas AA": totais e fórmulas do Sumário acompanham, para a app ler os valores certos; os gráficos do ficheiro também se deslocam. Categorias temporárias: por ano |
 | Importar extrato | as despesas aceites entram como `valor+N("dd/mm descrição")`, todas num só passo (um só "Desfazer") |
 | Outra receita | acrescenta ao `=SUM(...)` de "Outras receitas" do mês, com categoria e descrição na nota: `40+N("[Vendas] OLX bicicleta")`, e a data opcional depois da categoria: `40+N("[Vendas] 03/12 OLX bicicleta")`. No separador **Receitas** cada valor dessa linha pode ser editado (valor, categoria, descrição, mês) ou removido; valores antigos sem nota aparecem como "Sem categoria" |
 | Evento | coluna "Eventos" do Sumário (aparece nos gráficos) |

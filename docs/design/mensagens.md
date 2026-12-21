@@ -21,6 +21,13 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 > - Saem do produto «Ativar contas» (Accounts.tsx:27/36), os nomes de contas fixos (accounts.py:230, resolvido: as contas criam-se no script, com nomes dados por quem o corre) e a caixa «Desligar passagem automática» das Definições.
 > - Autonomia: «Para ver cada conta à parte, acrescenta as tuas contas em Contas.» (era «… ativa as contas em Contas.») e ««Outras poupanças» e «Outros investimentos» são dinheiro que o ficheiro conta mas que não está em nenhuma conta, como um valor escrito à mão.» (deixa de falar da passagem automática).
 
+> **Decisões do dono do produto (2026-12-21, o ficheiro deixa de funcionar sozinho no Excel, #227, [ADR-0008](../adr/0008-livro-deixa-de-funcionar-sozinho.md))**: prevalecem sobre o resto deste documento:
+> - Nenhuma mensagem promete que o ficheiro funciona no Excel ou no Google Sheets, nem manda o utilizador editá-lo lá. O caminho de saída é repor uma cópia de segurança ou resolver dentro da app.
+> - Pastas (`Workspaces.tsx`): «Cada pasta guarda os dados de uma casa. Podes descarregar o ficheiro de dados e abri-lo no Excel para o consultares.»
+> - `file_damaged` (§2 e §3): «Se o alteraste fora da app, por exemplo no Excel, repõe uma cópia de segurança.» (era «Se o alteraste no Excel, …»).
+> - Ficam as mensagens que só falam do Excel como o programa que bloqueia ou alterou o ficheiro: «Fecha o ficheiro no Excel e tenta outra vez», «Alterado fora da app», `conflict`.
+> - `cell_not_editable` e o texto de Despesas «Para o mudar, abre o ficheiro no Excel…» mudam na #229 («Substituir pelo valor»).
+
 > **Decisões do dono do produto (2026-12-20, só vencimento líquido, #225, [ADR-0009](../adr/0009-so-vencimento-liquido.md))**: prevalecem sobre o resto deste documento:
 > - Saem o IRS e o vencimento bruto. As linhas deste catálogo sobre o IRS, a situação familiar, as tabelas de IRS, o modo de vencimento e o cálculo a partir do bruto (`IrsSituation.tsx`, `IrsTables.tsx`, `IrsAdjust.tsx`, `irs_situation.py`, partes de `AddEntry.tsx`) ficam só como histórico: esses ecrãs e mensagens já não existem.
 > - Sai o código de erro `irs_table_missing` (§3).
@@ -98,7 +105,7 @@ O diálogo é substituído pelo fluxo de pastas (DW-3). Textos de referência:
 | Ficheiro:linha | Texto atual | Proposta | Motivo | P |
 |---|---|---|---|---|
 | Workspaces.tsx:47 / App.tsx:217,221 | `Workspaces` · `Gerir workspaces` · `Workspaces: criar, renomear, descarregar ou substituir ficheiros` | `Pastas` · `Mudar de pasta` · tooltip: `Mudar de pasta ou adicionar outra casa` | Inglês | P0 |
-| Workspaces.tsx:48 | `Cada workspace é um ficheiro .xlsx com o template do “Balanço financeiro”. A app lê e escreve nesse ficheiro; descarrega-o para o abrires no Excel ou importares no Google Sheets.` | `Cada pasta guarda os dados de uma casa. Podes abrir o ficheiro de dados no Excel ou no Google Sheets.` | Inglês, "template", nome interno | P0 |
+| Workspaces.tsx:48 | `Cada workspace é um ficheiro .xlsx com o template do “Balanço financeiro”. A app lê e escreve nesse ficheiro; descarrega-o para o abrires no Excel ou importares no Google Sheets.` | `Cada pasta guarda os dados de uma casa. Podes descarregar o ficheiro de dados e abri-lo no Excel para o consultares.` | Inglês, "template", nome interno | P0 |
 | Workspaces.tsx:61 | badge `ativo` | `aberta` | Concordância (pasta) | P2 |
 | Workspaces.tsx:63 | `{original_filename ?? 'xlsx'} · atualizado {data}` | `Guardado {tempo relativo}` (ver voz §3) | "xlsx" | P1 |
 | Workspaces.tsx:70-73 | `Substituir ficheiro` + confirm `Substituir o ficheiro de “X” por Y? As alterações feitas na app que não estejam nesse ficheiro deixam de aparecer (fica uma cópia de segurança).` | *(remover)* — substituído pelo estado **Alterado fora da app** (privacidade §7, estado 8) | ADR-001: o ficheiro já está na pasta | P0 |
@@ -209,7 +216,7 @@ Hoje `main.py:57-60` devolve `str(exc)` de `OpError`/`WorkspaceError` como `deta
 | main.py:90 | `Escolhe um ficheiro .xlsx` | `validation` | *(desaparece com a escolha de pasta)* | — |
 | workbook_ops.py:156 | `Não há alterações para desfazer` | `nothing_to_undo` | `Não há nada para desfazer.` | P2 |
 | workbook_ops.py:174 | `O ficheiro não tem o separador '{Despesas} {26}'` | `year_missing` | `{ano} ainda não está preparado. [Preparar {ano}]` | P0 (P0-12) |
-| workbook_ops.py:180 / :184 / :256 / :373 / :552 / :677 / :708 / :731 / :736 | `'{sheet}' não tem cabeçalho de meses` · `… não tem linha 'Total'` · `O Sumário não tem a coluna 'Eventos'` … | `file_damaged` | `O ficheiro de dados tem uma parte que o Pé-de-meia não reconhece ({o quê, em palavras}). Se o alteraste no Excel, repõe uma cópia de segurança. [Ver cópias]` | P1 |
+| workbook_ops.py:180 / :184 / :256 / :373 / :552 / :677 / :708 / :731 / :736 | `'{sheet}' não tem cabeçalho de meses` · `… não tem linha 'Total'` · `O Sumário não tem a coluna 'Eventos'` … | `file_damaged` | `O ficheiro de dados tem uma parte que o Pé-de-meia não reconhece ({o quê, em palavras}). Se o alteraste fora da app, por exemplo no Excel, repõe uma cópia de segurança. [Ver cópias]` | P1 |
 | workbook_ops.py:189 / xlsx_writer.py:69 | `Valor inválido: {x}` / `Valor numérico inválido para a folha: {x}` | `validation` (`amount_invalid`) | `Escreve um número, por exemplo 12,50.` | P1 |
 | workbook_ops.py:208 | `A célula {sheet}!{F12} tem uma fórmula que não é =SUM(valores): {fórmula}` | `cell_not_editable` | `Este valor foi escrito à mão no ficheiro e não dá para o alterar aqui. Abre o ficheiro de dados no Excel para o mudar.` (célula em Avançado) | P1 |
 | workbook_ops.py:262 | `Categoria 'X' não existe em {sheet}` | `not_found` (`category`) | `A categoria «X» não existe em {ano}. Escolhe outra ou cria-a nas Definições.` | P1 |
@@ -257,7 +264,7 @@ Contrato proposto para FE-1 (`EngineError`): `{ code, params?, field?, detail? }
 | `write_failed` | Erro ao gravar (`params.reason`: `disk_full`, `io`, `unknown`) | **Não foi possível guardar.** {O disco está cheio. \| —} As tuas alterações continuam aqui. | **Tentar outra vez** · Descarregar ficheiro | Estado (6) + toast persistente | — |
 | `write_refused` | O motor recusou gravar porque o ficheiro ficaria inválido | **Não guardámos esta alteração.** Podia estragar o ficheiro de dados; nada foi alterado. | Detalhes para o suporte | Toast persistente | — |
 | `file_invalid` | Ficheiro escolhido não é xlsx ou não é do Pé-de-meia (`reason`: `not_xlsx`, `not_template`) | **Este ficheiro não é do Pé-de-meia.** Começa do zero ou abre um ficheiro de dados do Pé-de-meia. | **Começar do zero** | Onboarding / diálogo | — |
-| `file_damaged` | Falta uma parte esperada (separador, linha Total, cabeçalho de meses…) | **Há uma parte do ficheiro que não reconhecemos.** Se o alteraste no Excel, repõe uma cópia de segurança. | **Ver cópias de segurança** | Banner na página afetada | — |
+| `file_damaged` | Falta uma parte esperada (separador, linha Total, cabeçalho de meses…) | **Há uma parte do ficheiro que não reconhecemos.** Se o alteraste fora da app, por exemplo no Excel, repõe uma cópia de segurança. | **Ver cópias de segurança** | Banner na página afetada | — |
 | `cell_not_editable` | Valor escrito à mão que não é uma soma simples | **Este valor só pode ser alterado no Excel.** Foi escrito à mão no ficheiro. | Ver onde fica (Avançado) | Painel do item | — |
 | `too_large` | Ficheiro ou PDF acima do limite (`params.limit`) | **Este ficheiro é demasiado grande ({tamanho}).** O máximo é {limite}. | — | Inline | — |
 | `pdf_protected` / `pdf_no_text` / `pdf_unreadable` / `pdf_unrecognized` | Importar extrato | Ver §2 (statement.py) | — | Inline | — |

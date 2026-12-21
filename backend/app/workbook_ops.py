@@ -3,12 +3,13 @@
 Every operation:
   1. backs the file up (workspaces/<id>/backups/),
   2. edits the input cells surgically (xlsx_writer.XlsxDoc),
-  3. recalculates every formula with app/formula.py and writes the new cached values,
-so the sheet keeps working in Excel / Google Sheets and the app reads consistent numbers.
+  3. recalculates every formula with app/formula.py and writes the new cached values.
+The app reads those cached values (the Sumário, each category's total), so the recalculation is
+the app's own calculation, not a service to Excel (ADR-0008): never skip it.
 
-Expense/other-income cells keep the sheet's convention =SUM(a,b,c): a new value is appended
-as another argument. An optional note travels inside the formula as +N("nota"), which is
-0 in Excel and Google Sheets, so the note is visible in the sheet without changing totals.
+Expense/other-income cells keep the workbook's convention =SUM(a,b,c): a new value is appended
+as another argument. An optional note travels inside the formula as +N("nota"), which is 0, so
+the note travels with the value without changing totals (ADR-0008, workbook format).
 """
 
 from __future__ import annotations

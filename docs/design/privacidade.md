@@ -47,9 +47,11 @@ Uso: indicador de estado (popover), rodapé da app, emails. Sempre com ligação
 > - publicamos uma impressão digital de cada versão, para quem quiser verificar; ⚖ (só quando existir)
 > - a app é revista por uma empresa de segurança independente. ⚖ (só depois de feito)
 >
-> **Tu tens o controlo.** O ficheiro de dados é teu e abre no Excel ou no Google Sheets. Se cancelares a subscrição, continuas a poder ver e descarregar tudo.
+> **Tu tens o controlo.** O ficheiro de dados é teu e fica na tua pasta. Podes abri-lo no Excel para consultares os teus dados.
 >
 > **O que deves saber.** Como não temos cópia dos teus dados, **não os conseguimos recuperar** se perderes a pasta. As cópias de segurança automáticas ficam na mesma pasta: guarda de vez em quando uma cópia noutro disco ou serviço.
+
+*Nota (não é texto da página): só quando houver subscrições (ADR-0004, fase de monetização), acrescentar a «Tu tens o controlo»: «Se cancelares a subscrição, continuas a poder ver e descarregar tudo.» ⚖*
 
 ## 4. O que a promessa **não** cobre (dizer, não esconder)
 
