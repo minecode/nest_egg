@@ -26,7 +26,7 @@ export type FolderState =
   /** limited mode, choosing a file (L1) */
   | { status: 'limited-pick'; error?: string }
   | { status: 'no-folder'; problem?: 'denied' | 'demo' }
-  | { status: 'needs-permission'; name: string }
+  | { status: 'needs-permission'; name: string; problem?: 'demo' }
   | { status: 'opening'; name: string }
   /** the folder has no data.xlsx (§3a empty, §3c other files) */
   | { status: 'empty'; name: string; otherFiles: boolean; error?: string }
@@ -71,6 +71,8 @@ export type FolderDeps = {
   /** showDirectoryPicker, or null when the browser has none (limited mode) */
   pickDirectory: (() => Promise<FileSystemDirectoryHandle>) | null
   forceLimited?: boolean
+  /** the address asked for the demo (?demo, the site's «Experimentar com dados de exemplo»): open it first */
+  startDemo?: boolean
   /** the data on screen came from another version of the file: drop every cached query */
   onDataReplaced?: () => void
   /** a folder was opened by the person (not on a reload): "Pasta «X» pronta…" */
@@ -108,13 +110,23 @@ export class FolderStore {
 
   // ------------------------------------------------------------ entry
   async init(): Promise<void> {
-    if (!this.d.pickDirectory || this.d.forceLimited) return this.set({ status: 'unsupported' })
+    if (!this.d.pickDirectory || this.d.forceLimited) return this.enter({ status: 'unsupported' })
     const saved = await this.d.handles.get().catch(() => null)
-    if (!saved) return this.set({ status: 'no-folder' })
+    if (!saved) return this.enter({ status: 'no-folder' })
     this.saved = saved
+    // a link to the demo does not open the saved folder: leaving the demo asks for it with one click
+    if (this.d.startDemo) return this.enter({ status: 'needs-permission', name: saved.name })
     const perm = await (saved.handle as PermissionHandle).queryPermission?.({ mode: 'readwrite' }).catch(() => 'prompt' as const)
     if (perm === 'granted') return this.open(false)
     this.set({ status: 'needs-permission', name: saved.name })
+  }
+
+  /** The entry screen, or the demo first when the address asked for it. The splash stays up while the demo
+   *  boots; if it cannot open, the entry screen says so (never silent, #253). */
+  private async enter(entry: Extract<FolderState, { status: 'unsupported' | 'no-folder' | 'needs-permission' }>): Promise<void> {
+    if (!this.d.startDemo) return this.set(entry)
+    if (await this.bootDemo()) return
+    this.set(entry.status === 'unsupported' ? { status: 'limited-pick', error: DEMO_UNAVAILABLE } : { ...entry, problem: 'demo' })
   }
 
   /** [Escolher pasta] / [Usar outra pasta] (a user gesture: the picker needs one). */
@@ -319,16 +331,23 @@ export class FolderStore {
 
   async openDemo(): Promise<void> {
     const back = this.state
+    if (await this.bootDemo()) return
+    // never silent (#253): every screen that offers the demo says it could not open
+    if (back.status === 'unsupported' || back.status === 'limited-pick') this.set({ status: 'limited-pick', error: DEMO_UNAVAILABLE })
+    else if (back.status === 'no-folder') this.set({ status: 'no-folder', problem: 'demo' })
+    else this.set(back)
+  }
+
+  /** Boots the demo and shows it; false when it cannot open (missing, refused by the engine). */
+  private async bootDemo(): Promise<boolean> {
     try {
       const r = await this.d.engine.boot({ kind: 'demo' })
       this.limitedFile = null
       this.d.onDataReplaced?.()
       this.set({ status: 'limited', name: r.name, ws: r.ws_id, demo: true, dirty: 0, firstDirtyAt: null, leaving: false })
+      return true
     } catch {
-      // never silent (#253): every screen that offers the demo says it could not open
-      if (back.status === 'unsupported' || back.status === 'limited-pick') this.set({ status: 'limited-pick', error: DEMO_UNAVAILABLE })
-      else if (back.status === 'no-folder') this.set({ status: 'no-folder', problem: 'demo' })
-      else this.set(back)
+      return false
     }
   }
 

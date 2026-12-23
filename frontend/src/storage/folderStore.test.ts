@@ -267,6 +267,55 @@ describe('FolderStore: limited mode', () => {
   })
 })
 
+describe('FolderStore: link to the demo (?demo)', () => {
+  it('opens the demo straight away, keeping the splash until it is up', async () => {
+    const { store, engine } = setup({ startDemo: true })
+    const states: string[] = []
+    store.subscribe(() => states.push(store.getState().status))
+    await store.init()
+    expect(states).toEqual(['limited'])
+    expect(store.getState()).toMatchObject({ status: 'limited', demo: true })
+    expect(engine.booted).toEqual([{ kind: 'demo' }])
+    store.leaveDemo()
+    expect(store.getState()).toEqual({ status: 'no-folder' })
+  })
+
+  it('does not open a saved folder, even with access kept; leaving the demo asks for it with one click', async () => {
+    const { store, engine } = setup({ startDemo: true }, { id: 'a', name: 'Casa Teste', handle: fakeHandle('Casa Teste', 'granted') })
+    await store.init()
+    expect(store.getState()).toMatchObject({ status: 'limited', demo: true })
+    expect(engine.booted.map((b) => b.kind)).toEqual(['demo'])
+    store.leaveDemo()
+    expect(store.getState()).toEqual({ status: 'needs-permission', name: 'Casa Teste' })
+  })
+
+  it('works in limited mode too', async () => {
+    const { store } = setup({ startDemo: true, pickDirectory: null })
+    await store.init()
+    expect(store.getState()).toMatchObject({ status: 'limited', demo: true })
+    store.leaveDemo()
+    expect(store.getState()).toEqual({ status: 'limited-pick' })
+  })
+
+  it('when the demo cannot open, the entry screen says so (never silent, #253)', async () => {
+    const fail = () => Promise.reject(new EngineError('unknown', 'engine asset 404'))
+    const full = setup({ startDemo: true })
+    full.engine.bootAnswer = fail
+    await full.store.init()
+    expect(full.store.getState()).toEqual({ status: 'no-folder', problem: 'demo' })
+
+    const saved = setup({ startDemo: true }, { id: 'a', name: 'Casa Teste', handle: fakeHandle('Casa Teste', 'granted') })
+    saved.engine.bootAnswer = fail
+    await saved.store.init()
+    expect(saved.store.getState()).toEqual({ status: 'needs-permission', name: 'Casa Teste', problem: 'demo' })
+
+    const limited = setup({ startDemo: true, pickDirectory: null })
+    limited.engine.bootAnswer = fail
+    await limited.store.init()
+    expect(limited.store.getState()).toEqual({ status: 'limited-pick', error: 'Os dados de exemplo não estão disponíveis.' })
+  })
+})
+
 describe('GatedTransport', () => {
   it('refuses writes the folder cannot take without asking the engine; reads still go through', async () => {
     const inner = { request: vi.fn(async () => ({ status: 200, body: {} })) }

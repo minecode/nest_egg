@@ -98,6 +98,16 @@ test('the demo: built with the app, it opens from the folder entry screen (#253)
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
+test('a link to the demo (?demo, from the site) opens it directly and leaves the address clean', async ({ page }) => {
+  await page.goto('/?demo#dashboard')
+  await expect(page.getByRole('heading', { level: 1, name: /Visão geral/ })).toBeVisible({ timeout: BOOT_MS })
+  await expect(page.getByText('Estás a ver dados de exemplo.').first()).toBeVisible()
+  expect(new URL(page.url()).search).toBe('')
+  // leaving the demo goes to the folder entry screen, not back into the demo
+  await page.getByRole('button', { name: 'Começar com os meus dados' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Onde queres guardar os teus dados?' })).toBeVisible()
+})
+
 /** The browser clock, fixed, in the page and in the engine's Web Worker: Playwright's clock does not reach workers,
  *  and the engine (Python in Pyodide) takes "today" and the backup names from the worker's `Date`. Returns a setter. */
 async function fixedClock(page: Page, at: Date) {

@@ -104,6 +104,7 @@ function EntryScreen({ state, store, engine }: { state: FolderState; store: Fold
         <>
           <h1 ref={heading} tabIndex={-1}>Continuar com «{state.name}»?</h1>
           <p>O navegador precisa da tua autorização para abrir a pasta outra vez.</p>
+          {state.problem === 'demo' && <p className="entry-problem" role="alert">{DEMO_UNAVAILABLE}</p>}
           <div className="entry-actions">
             <button type="button" className="primary" onClick={() => void store.grant()}>Abrir pasta</button>
             <button type="button" onClick={() => void store.choose()}>Usar outra pasta</button>
