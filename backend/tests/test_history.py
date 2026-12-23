@@ -360,3 +360,85 @@ def test_failed_swap_rotates_nothing_out(book, monkeypatch, step, undos):
     with pytest.raises(OSError):
         getattr(ops, step)(book)
     assert _state(book) == before
+
+
+# ------------------------------------------------------------------ E5 (#163): overflow and foreign files in backups/
+
+_FOREIGN = {  # under backups/; None = a valid copy of the workbook (the most tempting one to restore)
+    "data-copia.xlsx": None,
+    "data-1.xlsx": b"not a workbook",
+    "data-20261223.xlsx": None,
+    "data-99991399-000000-000000.xlsx": None,  # the right shape, not a date
+    "data-20261223-120000-000000.xlsx\n": None,
+    "data-antes.xlsx.tmp": b"x",
+    ".data-20261223-120000-000000.tmp": b"x",
+    "notas.txt": b"x",
+    "redo/data-copia.xlsx": None,
+    "redo/data-zzz.xlsx": b"x",
+    "redo/.data-x.tmp": b"x",
+}
+
+
+def _plant_foreign_files(book):
+    planted = {}
+    for rel, data in _FOREIGN.items():
+        p = storage.backups_dir(book) / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(book.read_bytes() if data is None else data)
+        planted[p] = p.read_bytes()
+    return planted
+
+
+def _foreign(book):
+    ours = set(storage.list_backups(book)) | set(storage.list_redo(book))
+    return {p: p.read_bytes() for p in storage.backups_dir(book).rglob("*") if p.is_file() and p not in ours}
+
+
+def test_overflow_keeps_the_newest_backups_and_never_touches_foreign_files(book):
+    """25 actions with the default KEEP_BACKUPS=20, backups/redo/ full from an older branch of history, and files
+    the user put in backups/ by hand. Exactly the 20 newest backups stay; Desfazer works 20 times, then says there is
+    nothing to undo; Refazer brings all 20 back. Hand-named and temp files are never rotated out, cleared or
+    restored. Reads go through the cache, interleaved with undo and redo."""
+    keep = storage.KEEP_BACKUPS
+    assert keep == 20
+    planted = _plant_foreign_files(book)
+    for _ in range(keep):
+        storage.backup_then(book, lambda _saved: None, folder=storage.redo_dir(book))
+    assert len(storage.list_redo(book)) == keep
+
+    made = []
+    for i in range(25):
+        ops.set_event(book, year=2026, month=12, text=f"Ação {i}")
+        made.append(storage.list_backups(book)[-1].name)
+        assert event(book) == f"Ação {i}"
+    assert len(set(made)) == 25
+    assert [p.name for p in storage.list_backups(book)] == made[-keep:]
+    assert storage.list_redo(book) == []  # the first write cleared the old branch, and only that
+
+    for k in range(1, keep + 1):
+        ops.undo(book)
+        assert event(book) == f"Ação {24 - k}"
+    assert storage.list_backups(book) == []
+    with pytest.raises(ops.OpError) as err:
+        ops.undo(book)
+    assert err.value.code == "nothing_to_undo"
+    assert event(book) == "Ação 4"
+
+    for k in range(1, keep + 1):
+        ops.redo(book)
+        assert event(book) == f"Ação {4 + k}"
+    with pytest.raises(ops.OpError) as err:
+        ops.redo(book)
+    assert err.value.code == "nothing_to_undo"
+    assert len(storage.list_backups(book)) == keep
+
+    assert _foreign(book) == planted
+
+
+def test_hand_named_files_are_not_backups(book):
+    """#163: names the app never writes are not part of the history, however they sort."""
+    _plant_foreign_files(book)
+    assert storage.list_backups(book) == [] and storage.list_redo(book) == []
+    with pytest.raises(ops.OpError) as err:
+        ops.undo(book)
+    assert err.value.code == "nothing_to_undo"
