@@ -6,7 +6,6 @@ reference the template's labels row by row). Everything that points at rows belo
   * cells and rows of the shifted sheets,
   * every formula in the workbook that references a shifted sheet (ranges grow when the new
     row falls inside them, e.g. the Total =SUM(B3:B29) becomes =SUM(B3:B30)),
-  * the Sumário's Google Sheets-only formulas (row numbers inside the DUMMYFUNCTION text),
   * chart series ranges, merged cells, conditional formats, selections, drawing anchors.
 """
 
@@ -58,24 +57,6 @@ def shift_refs(text: str, host: str | None, sheets: set[str], at: int, n: int) -
         last = s.end()
     parts.append(_REF.sub(fix, text[last:]))
     return "".join(parts)
-
-
-def _shift_dummy(text: str, at: int, n: int) -> str:
-    """Row numbers inside Sumário's DUMMYFUNCTION("…INDIRECT('Despesas YY'!$B$1:$Z$30)…, 30, FALSE…")."""
-    if "DUMMYFUNCTION" not in text or "'Despesas " not in text or "'Receitas " in text:
-        return text
-
-    def ref(m):
-        r1 = int(m.group(2))
-        out = f"!{m.group(1)}{r1 + n if r1 >= at else r1}"
-        if m.group(3):
-            out += ":" + m.group(3)
-            if m.group(4):
-                r2 = int(m.group(4))
-                out += str(r2 + n if r2 >= at else r2)
-        return out
-    text = re.sub(r"!(\$?[A-Z]{1,3}\$?)(\d+)(?::(\$?[A-Z]{1,3}\$?)(\d+)?)?", ref, text)
-    return re.sub(r",\s*(\d+)\s*,\s*FALSE", lambda m: f",{int(m.group(1)) + n if int(m.group(1)) >= at else m.group(1)},FALSE", text)
 
 
 def _shift_range_list(value: str, at: int, n: int) -> str:
@@ -147,7 +128,7 @@ def insert_rows(doc: XlsxDoc, sheets: list[str], at: int, n: int = 1) -> None:
     def fix_formula(host):
         def sub(m):
             body = _unescape(m.group(2))
-            new = _shift_dummy(shift_refs(body, host, shifted, at, n), at, n) if "Despesas" in "".join(shifted) else shift_refs(body, host, shifted, at, n)
+            new = shift_refs(body, host, shifted, at, n)
             return f"{m.group(1)}{escape(new)}</f>"
         return sub
 
@@ -277,16 +258,7 @@ def remap_cols(doc: XlsxDoc, sheets: list[str], col_map, max_row: int) -> None:
             parts.append(s.group(0))
             last = s.end()
         parts.append(_REF.sub(lambda m: fix_ref(m, host), text[last:]))
-        out = "".join(parts)
-        # Sumário's Google-only lookups: INDIRECT("'Receitas YY'!$B$1:$Z$11")
-        if "DUMMYFUNCTION" in out and any(f"'{s.split()[0]} " in out for s in shifted):
-            def dummy(m):
-                c1, r1, c2, r2 = m.group(1), int(m.group(2)), m.group(3), int(m.group(4))
-                if r2 > max_row:
-                    return m.group(0)
-                return f"!${_letters(new_col(col_index(c1)))}${r1}:${_letters(new_col(col_index(c2), True))}${r2}"
-            out = re.sub(r"!\$([A-Z]{1,3})\$(\d+):\$([A-Z]{1,3})\$(\d+)", dummy, out)
-        return out
+        return "".join(parts)
 
     sheet_parts = {name: doc.sheet_part(name) for name in doc.sheet_names()}
     for name, part in sheet_parts.items():

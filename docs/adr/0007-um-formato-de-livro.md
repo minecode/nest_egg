@@ -14,7 +14,7 @@
 - Só há dois livros antigos e são ambos do dono. Manter a compatibilidade dentro da app custa mais do que converter esses dois livros uma vez.
 
 ## Decisão
-1. **Versão do template.** A folha oculta `_app` guarda `template_version` (`app_settings.TEMPLATE_VERSION`, hoje `1`). Não é uma definição: `GET …/meta` não a mostra e a API de definições não a escreve. Só o script de migração a escreve.
+1. **Versão do template.** A folha oculta `_app` guarda `template_version` (`app_settings.TEMPLATE_VERSION`, hoje `2`: ver a S5 da ADR-0008, #230). Não é uma definição: `GET …/meta` não a mostra e a API de definições não a escreve. Só o script de migração a escreve.
 2. **A app abre só a versão atual** (`app/workbook_format.py`). A verificação corre:
    - no arranque do worker (`FolderStore.check`, `worker_api.boot`) e ao escolher um ficheiro para a pasta (`validate_template`);
    - no harness, ao criar ou substituir um workspace e em cada pedido (`WorkspaceStore.file`, a partir das grelhas em cache: só lê a folha `_app`);
@@ -43,4 +43,4 @@
 - O dono converte os seus dois livros com o script e escolhe na app o ficheiro convertido. As cópias antigas que ficarem em `backups/` não são repostas por Desfazer (a app recusa-as com o mesmo código).
 - **«Outras poupanças» fica.** Depois da migração, as transferências antigas estão numa conta. Um valor escrito à mão no Sumário antes da migração pode não estar em nenhuma conta. Com a ADR-0008, a edição à mão deixa de ser suportada e esta parte passa a candidata a sair (S6). O frontend continua a mostrar essa diferença, com um texto que já não fala da passagem automática.
 - As contas sempre ativas tornam cada escrita mais pesada: o recálculo inclui os `SUMIFS` sobre «Movimentos contas». No livro sintético, uma escrita passa de cerca de 25 ms para 75 ms em CPython. Em Pyodide é preciso medir.
-- Uma versão futura do formato (`TEMPLATE_VERSION = 2`) vai precisar de um passo de migração no script e de uma nova decisão: converter dentro da app ou manter o script.
+- Uma versão futura do formato (`TEMPLATE_VERSION = 2`) vai precisar de um passo de migração no script e de uma nova decisão: converter dentro da app ou manter o script. **Decidido na #230 (2026-12-23):** manter o script. A versão 2 tira as fórmulas do Google Sheets do Sumário. Um livro da versão 1 é recusado como antigo (`file_old_format`) e passa outra vez pelo script, onde os passos já feitos não encontram nada para fazer. O Desfazer recusa as cópias de segurança da versão 1.

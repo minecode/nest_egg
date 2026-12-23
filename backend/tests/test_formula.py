@@ -14,9 +14,6 @@ class Grid:
     def range(self, sheet, r1, c1, r2, c2):
         return [[self.cell(sheet, r, c) for c in range(c1, c2 + 1)] for r in range(r1, (r2 or 10) + 1)]
 
-    def dummy(self, text):
-        raise XlError("#N/A")
-
 
 def ev(formula, cells=None):
     return Evaluator(Grid(cells or {})).eval(parse(formula))

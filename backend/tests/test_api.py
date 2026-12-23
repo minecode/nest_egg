@@ -781,9 +781,12 @@ def _with_version(tmp_path, value, name="v.xlsx"):
 
 
 def test_an_old_or_newer_workbook_is_refused_on_upload(client, tmp_path):
+    from app import app_settings
     from tests.fixture_workbook import shared_old_path
 
-    cases = [(shared_old_path(), "file_old_format"), (_with_version(tmp_path, 2), "file_newer_format"),
+    cases = [(shared_old_path(), "file_old_format"),
+             (_with_version(tmp_path, app_settings.TEMPLATE_VERSION + 1), "file_newer_format"),
+             (_with_version(tmp_path, 1, "v1.xlsx"), "file_old_format"),  # before #230: re-run the script
              (_with_version(tmp_path, "x", "x.xlsx"), "file_old_format"), (_with_version(tmp_path, 0, "z.xlsx"), "file_old_format")]
     for path, code in cases:
         with path.open("rb") as fh:
@@ -813,7 +816,8 @@ def test_a_workbook_already_in_the_app_in_an_old_format_is_refused(client, tmp_p
     assert path.read_bytes() == raw and not (path.parent / "backups").exists()
 
 
-def test_undo_never_restores_an_old_format_copy(client, tmp_path):
+@pytest.mark.parametrize("old", ["v0", "v1"])
+def test_undo_never_restores_an_old_format_copy(client, tmp_path, old):
     """After the conversion, the backups/ of the folder may still hold copies of the old file: Desfazer refuses to
     swap one in (the app could not open it afterwards) and changes nothing."""
     import shutil
@@ -822,7 +826,10 @@ def test_undo_never_restores_an_old_format_copy(client, tmp_path):
     wid = _ws(client, "B")
     assert client.post(f"/api/w/{wid}/events", json={"year": 2026, "month": 12, "text": "Natal"}).status_code == 200
     backups = sorted((tmp_path / "ws" / wid / "backups").glob("data-*.xlsx"))
-    shutil.copy2(shared_old_path(), backups[-1])  # the newest copy is from before the conversion
+    if old == "v0":
+        shutil.copy2(shared_old_path(), backups[-1])  # the newest copy is from before the conversion
+    else:  # a copy of format 1, from before #230 (TEMPLATE_VERSION 2)
+        shutil.copy2(_with_version(tmp_path, 1, "v1.xlsx"), backups[-1])
     path = tmp_path / "ws" / wid / "data.xlsx"
     raw = path.read_bytes()
     r = client.post(f"/api/w/{wid}/undo")

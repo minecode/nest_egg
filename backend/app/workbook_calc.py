@@ -2,31 +2,16 @@
 
 Values come from the cached values in the file, formulas from the file's formulas; the
 calculator evaluates formulas lazily with memoisation. Cells whose formula cannot be
-evaluated keep their cached value.
-
-The template's Google Sheets-only formulas (exported as __xludf.DUMMYFUNCTION) are the
-Sumário columns that look up the month in 'Receitas YY' / 'Despesas YY':
-    receita do mês   = HLOOKUP(<mês>, 'Receitas YY'!B1:Z11, 11)
-    despesa do mês   = IF(HLOOKUP(<mês>, 'Despesas YY'!B1:Z30, 30) = 0, <prevista>, …)
-    temporárias      = SUM(FILTER('Despesas YY'!B32:Z, 'Despesas YY'!B1:Z1 = <mês>))
-These are resolved here by meaning.
+evaluated keep their cached value. The Google Sheets-only formulas this module used to resolve
+are replaced by plain ones in the migration script since TEMPLATE_VERSION 2 (#230, ADR-0008).
 """
 
 from __future__ import annotations
 
-import re
 import sys
 from datetime import date, datetime
 
-from .formula import (
-    Evaluator,
-    Range,
-    Unsupported,
-    XlError,
-    col_index,
-    parse,
-)
-from .parsing import MONTHS_PT, month_number
+from .formula import Evaluator, Range, Unsupported, XlError, parse
 
 sys.setrecursionlimit(max(sys.getrecursionlimit(), 20000))
 
@@ -112,57 +97,6 @@ class WorkbookCalc:
                 changes[key] = v
         return changes
 
-    # -- template-specific Google Sheets formulas
-    def dummy(self, sheet: str, row: int, original: str):
-        m = re.search(r"SPLIT\(\$?([A-Z]+)\$?(\d+)", original)
-        if not m:
-            raise Unsupported("unknown Google Sheets formula")
-        d = self.value(sheet, int(m.group(2)), col_index(m.group(1)))
-        if isinstance(d, (int, float)) and not isinstance(d, bool):
-            from .formula import from_serial
-
-            d = from_serial(d)
-        if not isinstance(d, (datetime, date)):
-            raise Unsupported("month cell is not a date")
-        month = MONTHS_PT[d.month - 1]
-        yy = f"{d.year % 100:02d}"
-
-        def month_col(target: str) -> int:
-            header = (self.values.get(target) or [[]])[0]
-            for c, v in enumerate(header, start=1):
-                if month_number(v) == d.month:
-                    return c
-            raise Unsupported(f"{month} not in {target}")
-
-        if "'Receitas " in original and "11,FALSE" in original:
-            target = f"Receitas {yy}"
-            if target not in self.values:
-                raise Unsupported(f"no {target}")
-            return self.value(target, 11, month_col(target))
-        if "'Despesas " in original and "FILTER" in original:
-            target = f"Despesas {yy}"
-            if target not in self.values:
-                raise Unsupported(f"no {target}")
-            col = month_col(target)
-            total = 0.0
-            start = re.search(r"!\$?[A-Z]+\$?(\d+):\$?[A-Z]+\$?\D", original)  # 'Despesas YY'!$B$32:$Z
-            for r in range(int(start.group(1)) if start else 32, self.max_row(target) + 1):
-                v = self.value(target, r, col)
-                if isinstance(v, (int, float)) and not isinstance(v, bool):
-                    total += v
-            return total
-        idx = re.search(r",\s*(\d+)\s*,\s*FALSE", original)
-        if "'Despesas " in original and idx:
-            target = f"Despesas {yy}"
-            if target not in self.values:
-                raise Unsupported(f"no {target}")
-            v = self.value(target, int(idx.group(1)), month_col(target))
-            fb = re.search(r"=0,\$?([A-Z]+)\$?(\d+),", original)
-            if fb and (v in (None, "") or v == 0):
-                return self.value(sheet, int(fb.group(2)), col_index(fb.group(1)))
-            return v
-        raise Unsupported("unknown Google Sheets formula")
-
 
 class _Resolver:
     def __init__(self, calc: WorkbookCalc, sheet: str, row: int):
@@ -182,9 +116,6 @@ class _Resolver:
         last = self.calc.max_row(sheet)
         r2 = min(r2, last) if r2 else last  # $A$2:$A$5000 on a 80-row sheet reads 80 rows
         return [[self.calc.value(sheet, r, c) for c in range(c1, c2 + 1)] for r in range(r1, r2 + 1)]
-
-    def dummy(self, original):
-        return self.calc.dummy(self.sheet, self.row, original)
 
 
 def _same(a, b) -> bool:

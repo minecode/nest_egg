@@ -88,6 +88,6 @@ def test_the_template_version_is_not_a_setting(book):
     assert app_settings.version(values) == app_settings.TEMPLATE_VERSION
     assert app_settings.VERSION_KEY not in app_settings.read(values)
     with pytest.raises(ops.OpError):
-        app_settings.write(book, template_version=2)
+        app_settings.write(book, template_version=app_settings.TEMPLATE_VERSION + 1)
     app_settings.write(book, colors={"people": {"Ana": "#2563eb"}})
     assert app_settings.version(workbook_grids(book)[0]) == app_settings.TEMPLATE_VERSION

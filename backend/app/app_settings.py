@@ -30,7 +30,7 @@ CHUNK = 30000  # Excel allows 32,767 characters per cell
 # the sheet like any unknown key
 KEYS = ("colors", "projection", "income_rules", "import_rules", "income_categories", "emergency_fund")
 VERSION_KEY = "template_version"
-TEMPLATE_VERSION = 1  # the one format the app opens (ADR-0007)
+TEMPLATE_VERSION = 2  # the one format the app opens (ADR-0007); 2: no Google Sheets formulas (#230, ADR-0008)
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 log = logging.getLogger(__name__)
