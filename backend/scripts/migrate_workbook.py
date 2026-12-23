@@ -31,7 +31,7 @@ def _plural(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
 
 
-def _report_lines(plan: dict, done: dict, check: dict) -> list[str]:
+def _report_lines(plan: dict, done: dict, check: dict, gaps: dict | None = None) -> list[str]:
     """Counts only (the privacy test checks it)."""
     rules = plan["rule_classic"] + plan["rule_today"] + plan["rule_frozen"]
     out = [
@@ -60,7 +60,21 @@ def _report_lines(plan: dict, done: dict, check: dict) -> list[str]:
          f"Verificação: receita, despesa e despesa temporária comparadas só em {check['lookup_columns']} de 3 colunas "
          "(as outras não têm o nome do template no Sumário)"),
     ]
+    if gaps is not None:
+        out.append(_gaps_line(gaps))
     return out
+
+
+def _gaps_line(gaps: dict) -> str:
+    """The months where the Sumário's Poupança or Investimento and the accounts differ (#231): the app counts only the
+    accounts in the reserve, so that money stops counting there. A warning: it does not fail the conversion."""
+    sav, inv = gaps["Poupança"], gaps["Investimento"]
+    if not sav and not inv:
+        return "Contas: a poupança e o investimento do Sumário batem com as contas em todos os meses"
+    parts = [f"a poupança em {_plural(sav, 'mês', 'meses')}" if sav else "",
+             f"o investimento em {_plural(inv, 'mês', 'meses')}" if inv else ""]
+    return ("Aviso: o Sumário não bate com as contas (" + " e ".join(x for x in parts if x) + "). "
+            "A Autonomia conta só o dinheiro das contas, por isso essa diferença deixa de contar na reserva")
 
 
 def _refuse(msg: str) -> int:
@@ -156,6 +170,7 @@ def main(argv: list[str] | None = None) -> int:
             after = migration.computed_summary(after_values, after_formulas)
             check = migration.check(before, after, cutoff, kept, dropped, saved)
             current = workbook_format.status(after_values) == workbook_format.CURRENT
+            gaps = migration.account_gaps(after_values) if current else None
         except ops.OpError as exc:  # messages meant for the user: they never carry values
             return _refuse(str(exc))
         except Exception as exc:  # noqa: BLE001 - the type only: a message could carry workbook content
@@ -163,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
         finally:
             forget(work)
 
-        for line in _report_lines(plan, done, check):
+        for line in _report_lines(plan, done, check, gaps):
             print(line)
         if not check["ok"] or not current:
             # where it differs, to find the cause without sharing the file: column names of the template, counts

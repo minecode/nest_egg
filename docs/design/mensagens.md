@@ -13,6 +13,10 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 ---
 
 
+> **Decisão do dono do produto (2026-12-23, #231, [ADR-0008](../adr/0008-livro-deixa-de-funcionar-sozinho.md) S6)**: prevalece sobre o resto deste documento:
+> - Saem da Autonomia as linhas «Outras poupanças» e «Outros investimentos» e a nota ««Outras poupanças» e «Outros investimentos» são dinheiro que o ficheiro conta mas que não está em nenhuma conta…» (ver o bloco de 2026-12-19). Com contas, a reserva é o Disponível mais o saldo das contas.
+> - O script de conversão avisa, só com contagens: «Aviso: o Sumário não bate com as contas (a poupança em {n} meses e o investimento em {m} meses). A Autonomia conta só o dinheiro das contas, por isso essa diferença deixa de contar na reserva». Sem diferença: «Contas: a poupança e o investimento do Sumário batem com as contas em todos os meses». É texto do script, para quem o corre, não da app.
+
 > **Decisão do dono do produto (2026-12-19, #212, ADR-0007)**: prevalece sobre o texto abaixo. Textos propostos, a rever pelo copywriter.
 > - A app abre só o formato atual do livro e nunca converte. Há dois códigos novos (§3):
 >   - `file_old_format`: o livro não tem versão ou tem uma versão antiga. Motor: «Este ficheiro está num formato antigo que o Pé-de-meia já não abre. Converte-o primeiro para o formato atual. Não alterámos nada.» No ecrã de entrada da pasta: título **O ficheiro de dados desta pasta está num formato antigo**, com o corpo «O Pé-de-meia já não abre este formato. Converte o ficheiro para o formato atual e volta a escolher a pasta. Não alterámos nada.» e o botão **Escolher outra pasta**.
