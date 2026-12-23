@@ -154,17 +154,29 @@ describe('FolderStore: saving and problems', () => {
     return s
   }
 
-  it('follows the engine: saving → saved (counts backups) → write_failed → retry', async () => {
+  it('follows the engine: saving → saved (the engine count of backups) → write_failed → retry', async () => {
     const { store, engine } = await ready()
     engine.emit({ type: 'saving' })
     expect(store.getState()).toMatchObject({ save: { state: 'saving' } })
-    engine.emit({ type: 'saved', at: 2_000, backup: true })
+    engine.emit({ type: 'saved', at: 2_000, backups: 3 })
     expect(store.getState()).toMatchObject({ save: { state: 'saved', at: 2_000 }, backups: 3 })
     engine.emit({ type: 'save_failed', code: 'write_failed', reason: 'disk_full' })
     expect(store.getState()).toMatchObject({ status: 'ready', save: { state: 'failed', reason: 'disk_full' } })
+    engine.controlAnswer = async () => ({ status: 200, body: { ok: true, backups: 4 } })
     await store.retrySave()
     expect(engine.controls).toEqual([{ op: 'sync' }])
-    expect(store.getState()).toMatchObject({ status: 'ready', save: { state: 'saved' } })
+    expect(store.getState()).toMatchObject({ status: 'ready', save: { state: 'saved' }, backups: 4 })
+  })
+
+  it('the backup count comes from the engine, never a running sum: Desfazer and rotation lower it, the cap holds (#270)', async () => {
+    const { store, engine } = await ready()
+    engine.emit({ type: 'saved', at: 2_000, backups: 20 })  // the 21st action: one rotated out
+    engine.emit({ type: 'saved', at: 3_000, backups: 20 })
+    expect(store.getState()).toMatchObject({ backups: 20 })
+    engine.emit({ type: 'saved', at: 4_000, backups: 19 })  // Desfazer: one backup used (it went to backups/redo/)
+    expect(store.getState()).toMatchObject({ backups: 19 })
+    engine.emit({ type: 'saved', at: 5_000, backups: 0 })
+    expect(store.getState()).toMatchObject({ backups: 0 })
   })
 
   it('lost access blocks writes; giving access back resyncs', async () => {
@@ -172,9 +184,10 @@ describe('FolderStore: saving and problems', () => {
     engine.emit({ type: 'save_failed', code: 'permission_lost' })
     expect(store.getState().status).toBe('lost')
     expect(writeBlock(store.getState())?.code).toBe('permission_lost')
+    engine.controlAnswer = async () => ({ status: 200, body: { ok: true, backups: 5 } })
     await store.grant()
     expect(engine.controls).toEqual([{ op: 'sync' }])
-    expect(store.getState().status).toBe('ready')
+    expect(store.getState()).toMatchObject({ status: 'ready', backups: 5 })  // not lost while access was gone
   })
 
   it('a change made in Excel blocks writes until "Usar a versão do ficheiro"', async () => {
@@ -183,9 +196,10 @@ describe('FolderStore: saving and problems', () => {
     expect(store.getState().status).toBe('external-change')
     expect(writeBlock(store.getState())?.code).toBe('external_change')
     vi.mocked(deps.onDataReplaced!).mockClear()
+    engine.controlAnswer = async () => ({ status: 200, body: { ws_id: 'pasta', name: 'Casa Teste', backups: 3 } })
     await store.useFileVersion()
     expect(engine.controls).toEqual([{ op: 'reload' }])
-    expect(store.getState().status).toBe('ready')
+    expect(store.getState()).toMatchObject({ status: 'ready', backups: 3 })  // the app's version is one of them
     expect(deps.onDataReplaced).toHaveBeenCalled()
   })
 

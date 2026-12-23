@@ -11,7 +11,7 @@ export type BootSource =
 export type ControlMessage =
   /** Serve this folder or file. Answer: BootResult (200) or an error ({detail, code}). */
   | { op: 'boot'; source: BootSource }
-  /** Write to the folder whatever is still unsaved (after write_failed / permission_lost). Answer: {ok: true}. */
+  /** Write to the folder whatever is still unsaved (after write_failed / permission_lost). Answer: {ok: true, backups}. */
   | { op: 'sync' }
   /** Was data.xlsx changed outside the app since the last read or save? Answer: {changed: boolean}. */
   | { op: 'check' }
@@ -21,7 +21,7 @@ export type ControlMessage =
 export type BootResult = {
   ws_id: string
   name: string
-  /** folder only: what is in it (ligar-pasta.md §3) */
+  /** folder only: how many backups Desfazer can use (the engine's count, not every file in backups/) */
   backups?: number
 }
 
@@ -35,8 +35,8 @@ export type EngineEvent =
   | { type: 'load_failed' }
   /** Writing changed files to the folder. */
   | { type: 'saving' }
-  /** The folder on disk now matches the engine. `at` = epoch ms. */
-  | { type: 'saved'; at: number; backup: boolean }
+  /** The folder on disk now matches the engine. `at` = epoch ms; `backups` = how many Desfazer can use now. */
+  | { type: 'saved'; at: number; backups: number }
   /** Writing to the folder failed; the change is still in memory. */
   | { type: 'save_failed'; code: 'permission_lost' | 'write_failed'; reason?: string }
   /** Limited mode: the workbook changed in memory; `bytes` is the new data.xlsx (to download, or to boot a restarted worker). */
