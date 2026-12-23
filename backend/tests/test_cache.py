@@ -137,3 +137,30 @@ def test_a_write_after_an_external_change_is_based_on_the_new_bytes(tmp_path, ho
     assert _grids(book) == _grids(expected)
     assert event(book, 11) == "Externo" and event(book, 12) == "Natal"
     assert _supermercados_nov(book) == pytest.approx(_supermercados_nov(tmp_path / "base.xlsx") + 1234.5 + 7)
+
+
+def _warm(path):
+    values, formulas = workbook_grids(path, refresh=False)
+    return ({k: [list(r) for r in values[k]] for k in values.keys()},
+            {k: [list(r) for r in formulas[k]] for k in formulas.keys()})
+
+
+def test_the_cache_follows_writes_interleaved_with_undo_and_redo(tmp_path):
+    """E5 (#163): after every write, undo and redo, the grids the cache holds (no forget()) are the grids a fresh
+    read of the file gives."""
+    book = tmp_path / "data.xlsx"
+    shutil.copy2(shared_path(), book)
+    fresh = tmp_path / "fresh" / "data.xlsx"
+    fresh.parent.mkdir()
+
+    def add(amount):
+        return lambda: ops.add_expense(book, year=2026, month=11, category="Supermercados", amount=amount)
+
+    steps = [add(7), lambda: ops.undo(book), lambda: _write(book), lambda: ops.undo(book), lambda: ops.redo(book),
+             add(9), lambda: ops.undo(book), lambda: ops.undo(book), lambda: ops.redo(book), add(11)]
+    workbook_grids(book)  # warm before the first step
+    for step in steps:
+        step()
+        shutil.copy2(book, fresh)
+        assert _warm(book) == _grids(fresh)
+    assert event(book, 12) == "Natal"

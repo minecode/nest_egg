@@ -8,6 +8,9 @@ file or the new one, never a half-written workbook.
 Layout next to data.xlsx:
   backups/<stem>-<timestamp>.xlsx        state before each write (newest = what Desfazer restores)
   backups/redo/<stem>-<timestamp>.xlsx   state before each Desfazer (what Refazer restores)
+
+<timestamp> is always YYYYMMDD-HHMMSS-ffffff (fixed width, so names sort by time). Any other
+file in these folders is the user's: never rotated, restored or deleted (#163).
 """
 
 from __future__ import annotations
@@ -53,9 +56,31 @@ def redo_dir(path: Path) -> Path:
     return backups_dir(path) / "redo"
 
 
+_STAMP = "%Y%m%d-%H%M%S-%f"
+
+
+def _named(path: Path) -> re.Pattern[str]:
+    return re.compile(rf"{re.escape(Path(path).stem)}-(\d{{8}}-\d{{6}}-\d{{6}})\.xlsx")
+
+
+def _stamp(name: str, named: re.Pattern[str]) -> datetime | None:
+    """The time in a snapshot's name, or None when the name is not one the app writes."""
+    if not (m := named.fullmatch(name)):
+        return None
+    try:
+        return datetime.strptime(m.group(1), _STAMP)
+    except ValueError:  # the right shape but not a date (data-99991399-...): not ours
+        return None
+
+
 def _snapshots(folder: Path, path: Path) -> list[Path]:
-    """Oldest first. Temp files start with '.' and never match."""
-    return sorted(folder.glob(f"{Path(path).stem}-*.xlsx")) if folder.is_dir() else []
+    """The app's own snapshots, oldest first. Only names the app writes count: a file the user
+    put there by hand (data-copia.xlsx, data-1.xlsx) or a temp file is never rotated out,
+    restored by Desfazer or cleared with redo (#163)."""
+    if not folder.is_dir():
+        return []
+    named = _named(path)
+    return sorted(p for p in folder.iterdir() if _stamp(p.name, named) and p.is_file())
 
 
 def _snapshot_name(path: Path, folder: Path) -> Path:
@@ -64,12 +89,11 @@ def _snapshot_name(path: Path, folder: Path) -> Path:
     snapshot must never share a name with an older one (it would replace it) nor sort before
     it (rotation would then delete the newest)."""
     stem = Path(path).stem
-    named = re.compile(rf"^{re.escape(stem)}-(\d{{8}}-\d{{6}}-\d{{6}})\.xlsx$")
-    stamps = [m.group(1) for p in _snapshots(folder, path) if (m := named.match(p.name))]
+    existing = _snapshots(folder, path)
     ts = datetime.now()
-    if stamps:  # hand-named files in the folder are ignored here
-        ts = max(ts, datetime.strptime(max(stamps), "%Y%m%d-%H%M%S-%f") + timedelta(microseconds=1))
-    while (dest := folder / f"{stem}-{ts:%Y%m%d-%H%M%S-%f}.xlsx").exists():
+    if existing:
+        ts = max(ts, _stamp(existing[-1].name, _named(path)) + timedelta(microseconds=1))
+    while (dest := folder / f"{stem}-{ts:{_STAMP}}.xlsx").exists():
         ts += timedelta(microseconds=1)
     return dest
 
