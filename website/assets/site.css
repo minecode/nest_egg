@@ -29,6 +29,7 @@
   --color-accent-soft: #DDF5EC;
   --color-accent-text: #075C45;
   --color-positive: #0B7F60;
+  --color-warning-soft: #FFF1D6;
   --color-brand-start: #5135D6;
   --color-brand-end: #1E5BCC;
   --color-on-brand: #FFFFFF;
@@ -79,6 +80,7 @@
     --color-accent-soft: #123A30;
     --color-accent-text: #7DEBCB;
     --color-positive: #4FE0B5;
+    --color-warning-soft: #3A2C10;
     --color-brand-start: #6A50F0;
     --color-brand-end: #2C6BDB;
     --color-hero-start: #24204D;
@@ -169,6 +171,8 @@ a:hover { color: var(--color-primary-hover); }
 .site-nav a:hover { color: var(--color-text); }
 .lang { font-weight: 700; font-size: .9rem; color: var(--color-text-muted); text-decoration: none; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); }
 .lang:hover { color: var(--color-text); background: var(--color-surface-sunken); }
+/* pages without the section menu (terms, privacy): the language link and the button go to the right */
+.lang--push { margin-left: auto; }
 @media (max-width: 860px) { .site-nav { display: none; } .lang { margin-left: auto; } }
 
 /* ---------------------------------------------------------------- hero */
@@ -285,3 +289,26 @@ a:hover { color: var(--color-primary-hover); }
 .chart-area-top { stop-color: var(--color-chart-line); stop-opacity: .28; }
 .chart-area-bottom { stop-color: var(--color-chart-line); stop-opacity: 0; }
 .meter .w-74 { width: 74%; }
+
+/* ---------------------------------------------------------------- legal pages (terms, privacy) */
+.legal { max-width: 760px; padding-block: var(--space-8) var(--space-9); }
+.legal h1 { font-size: clamp(2rem, 4vw, 2.6rem); }
+.legal-updated { margin-top: var(--space-3); color: var(--color-text-muted); font-size: .95rem; }
+.legal-summary {
+  margin-top: var(--space-6); padding: var(--space-5); border-radius: var(--radius-md);
+  background: var(--color-surface); border: 1px solid var(--color-border);
+}
+.legal-summary p + p { margin-top: var(--space-3); }
+.legal h2 { font-size: 1.35rem; margin-top: var(--space-7); }
+.legal h3 { font-size: 1.05rem; margin-top: var(--space-5); }
+.legal p, .legal ul, .legal ol { margin-top: var(--space-3); }
+.legal ul, .legal ol { padding-left: var(--space-5); }
+.legal li + li { margin-top: var(--space-2); }
+.legal table { width: 100%; border-collapse: collapse; margin-top: var(--space-4); font-size: .95rem; }
+.legal th, .legal td { text-align: left; vertical-align: top; padding: var(--space-3); border-bottom: 1px solid var(--color-border); }
+.legal th { font-weight: 700; color: var(--color-text-muted); font-size: .85rem; }
+/* Owner details still to be filled in before publishing (see website/README.md). */
+.fill {
+  background: var(--color-warning-soft); color: var(--color-text);
+  border: 1px dashed var(--color-border-strong); border-radius: 4px; padding: 0 4px;
+}
