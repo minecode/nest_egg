@@ -37,7 +37,7 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 ## Comandos
 | O quê | Comando |
 |---|---|
-| Tudo o que o CI corre (+ `tokens:check`) | `scripts/check.sh` (`--fast` salta o Pyodide) |
+| Tudo o que o CI corre (+ `tokens:check`) | `scripts/check.sh` (`--fast` salta o Pyodide e o e2e `worker`) |
 | Backend: setup | `cd backend && python3.13 -m venv .venv && .venv/bin/pip install -r requirements.lock` |
 | Backend: testes | `cd backend && .venv/bin/python -m pytest -q -rs` (cerca de 12 s) |
 | Motor em Pyodide | `cd backend/pyodide && npm test`; na primeira vez `npm ci && ./fetch_wheels.sh`, que faz downloads |

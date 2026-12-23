@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run every check CI runs (plus tokens:check), locally. Usage: scripts/check.sh [--fast]
-#   --fast  skip the Pyodide engine suite
+#   --fast  skip the Pyodide engine suite and the e2e worker project
 # Never downloads anything: if the Pyodide wheels are missing it stops and says how to fetch them.
 set -euo pipefail
 
@@ -39,5 +39,14 @@ if [[ ! -d "$ROOT/frontend/node_modules" ]]; then
   exit 1
 fi
 (cd "$ROOT/frontend" && npm run lint && npm run tokens:check && npm run build && npm test)
+
+if [[ $FAST -eq 0 ]]; then
+  step "e2e: worker project (Playwright, the built app under the served CSP)"
+  if [[ ! -d "$ROOT/e2e/node_modules" ]]; then
+    echo "Missing e2e/node_modules. Run once (downloads): cd e2e && npm ci && npx playwright install chromium" >&2
+    exit 1
+  fi
+  (cd "$ROOT/e2e" && npx playwright test --project=worker)
+fi
 
 step "all checks passed"
