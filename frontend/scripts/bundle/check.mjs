@@ -85,8 +85,6 @@ const DIST_URL_ALLOW = [
   /^https:\/\/react\.dev\/errors\//,               // React's minified error messages
   /^https:\/\/redux(?:-toolkit)?\.js\.org\/Errors/, // Redux (inside Recharts) error messages
   /^https:\/\/bit\.ly\/3cXEKWf$/,                   // Immer (inside Recharts) error message link
-  /^https:\/\/va\.vercel-scripts\.com\//,          // Vercel Analytics script
-  /^https:\/\/vercel\.com\/docs\//,                // Vercel documentation links
 ]
 const external = []
 for (const f of files) {
