@@ -2,13 +2,15 @@
 
 values[sheet] / formulas[sheet] are lists of rows (1st row = sheet row 1, 1st cell = column A).
 Sheets are parsed lazily by app/xlsx_reader.py (values and formulas in one pass). After the app writes a file it
-stores the post-write grids here (stamped with the new modification time), so neither the
-next read nor the next write has to parse the file again. Values that depend on TODAY() are
+stores the post-write grids here, so neither the next read nor the next write has to parse the file again. Each
+entry is stamped with the file's mtime (ns), size and inode, which reads check, and with a hash of its content,
+which writes also check: a write never mixes another program's bytes with grids from the old ones (#161). Values that depend on TODAY() are
 recalculated in memory when the date changes (see _refresh).
 """
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import threading
 from pathlib import Path
@@ -137,10 +139,11 @@ class _Entry:
     Reads and edits use `values`; a save recalculates against `disk`, so whatever went stale in
     the file is written then (ADR-0008, S3)."""
 
-    __slots__ = ("mtime", "disk", "values", "formulas", "day")
+    __slots__ = ("sig", "digest", "disk", "values", "formulas", "day")
 
-    def __init__(self, mtime: float, values, formulas, day):
-        self.mtime, self.disk, self.values, self.formulas, self.day = mtime, values, values, formulas, day
+    def __init__(self, sig: tuple, digest: str, values, formulas, day):
+        self.sig, self.digest = sig, digest
+        self.disk, self.values, self.formulas, self.day = values, values, formulas, day
 
 
 _cache: dict[str, _Entry] = {}
@@ -187,16 +190,30 @@ def _refresh(entry: _Entry) -> None:
     entry.day = day
 
 
-def _entry(path: Path) -> _Entry:
+def _sig(path: Path) -> tuple:
+    """What a read checks to reuse the grids: mtime in ns, size and inode. A file another program rewrote with the
+    old mtime (coarse clocks, folder copies) usually has another size or inode (an atomic replace)."""
+    st = path.stat()
+    return st.st_mtime_ns, st.st_size, st.st_ino
+
+
+def _digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _entry(path: Path, verify: bool = False) -> _Entry:
+    """The grids of the file as it is now. `verify` (a write) also compares the content's hash: grids from other
+    bytes would make the save write the new file's cells with values computed from the old ones (#161, E3)."""
     key = str(path.resolve())
-    mtime = path.stat().st_mtime
+    sig = _sig(path)
     hit = _cache.get(key)
-    if hit and hit.mtime == mtime:
+    if hit and hit.sig == sig and (not verify or hit.digest == _digest(path)):
         return hit
     from .xlsx_reader import XlsxGrids
 
+    digest = _digest(path)  # before the grids: if the file changes while they load lazily, the next write reloads
     book = XlsxGrids(path)
-    entry = _Entry(mtime, LazyGrids(path, True, book), LazyGrids(path, False, book), None)
+    entry = _Entry(sig, digest, LazyGrids(path, True, book), LazyGrids(path, False, book), None)
     _cache[key] = entry
     return entry
 
@@ -218,7 +235,7 @@ def write_grids(path: Path):
     recalculates against `disk` so stale cached values in the file get written."""
     path = Path(path)
     with _lock:
-        entry = _entry(path)
+        entry = _entry(path, verify=True)
         _refresh(entry)
         return entry.values, entry.disk, entry.formulas
 
@@ -228,7 +245,7 @@ def store_grids(path: Path, values, formulas, day=None) -> None:
     so a save that crosses midnight is refreshed on the next read)."""
     path = Path(path)
     with _lock:
-        _cache[str(path.resolve())] = _Entry(path.stat().st_mtime, values, formulas, day or _today())
+        _cache[str(path.resolve())] = _Entry(_sig(path), _digest(path), values, formulas, day or _today())
 
 
 def forget(path: Path) -> None:
