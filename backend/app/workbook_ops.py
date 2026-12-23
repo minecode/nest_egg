@@ -211,10 +211,11 @@ def _commit_structural(path: Path, edit) -> dict:
         return result | {"recalculated": r["recalculated"], "backup": saved.name}
 
 
-def _restore(path: Path, snapshot: Path, save_current) -> str:
-    """Swap `snapshot` in as the live file, first saving the current state with
-    save_current(path) so the step can be reversed. The snapshot is removed only after the
-    swap succeeded."""
+def _restore(path: Path, snapshot: Path, into: Path) -> str:
+    """Swap `snapshot` in as the live file, first saving the current state into `into` (backups/redo/ for undo,
+    backups/ for redo) so the step can be reversed. Through storage.backup_then (#160): if the swap fails, that copy
+    is deleted while the file is unchanged (it would undo or redo to the state the file is already in) and nothing
+    is rotated out. The snapshot is removed only after the swap succeeded."""
     if not zipfile.is_zipfile(snapshot):
         raise OpError(f"A cópia {snapshot.name} está danificada; o ficheiro atual não foi alterado", "file_damaged")
     from . import workbook_format as fmt
@@ -222,8 +223,7 @@ def _restore(path: Path, snapshot: Path, save_current) -> str:
     kind = fmt.file_status(snapshot)  # never swap in a file the app would then refuse to open (ADR-0007)
     if kind != fmt.CURRENT:
         raise OpError(fmt.RESTORE_TEXTS[kind], fmt.CODES[kind])
-    save_current(path)
-    storage.atomic_copy(snapshot, path)
+    storage.backup_then(path, lambda _saved: storage.atomic_copy(snapshot, path), folder=into)
     forget(path)
     snapshot.unlink()
     return snapshot.name
@@ -237,7 +237,7 @@ def undo(path: Path) -> str:
         backups = storage.list_backups(path)
         if not backups:
             raise OpError("Não há alterações para desfazer", "nothing_to_undo")
-        return _restore(path, backups[-1], storage.push_redo)
+        return _restore(path, backups[-1], storage.redo_dir(path))
 
 
 def redo(path: Path) -> str:
@@ -247,7 +247,7 @@ def redo(path: Path) -> str:
         redos = storage.list_redo(path)
         if not redos:
             raise OpError("Não há alterações para refazer", "nothing_to_undo")
-        return _restore(path, redos[-1], storage.backup)
+        return _restore(path, redos[-1], storage.backups_dir(path))
 
 
 def replace_file(path: Path, source: Path) -> str:

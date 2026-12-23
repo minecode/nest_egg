@@ -1,6 +1,7 @@
 """Undo, redo, replace and rollback (roadmap P0-4): every swap is atomic, reversible and
 leaves the cache consistent with the file."""
 import shutil
+from pathlib import Path
 from datetime import date, timedelta
 
 import pytest
@@ -287,3 +288,75 @@ def test_a_hand_named_file_in_backups_does_not_disable_the_ordering(book, monkey
     first = storage.backup(book).name
     _FrozenClock.at = _FrozenClock.at - timedelta(hours=1)
     assert storage.backup(book).name > first
+
+
+# ------------------------------------------------------------------ E2 (#160): the swap of undo/redo fails
+
+def _swap_fails(book, monkeypatch):
+    """storage.atomic_copy raises when it would replace the live file (the swap); the snapshot copies still work."""
+    real = storage.atomic_copy
+
+    def copy(src, dst):
+        if Path(dst).resolve() == Path(book).resolve():
+            raise OSError(28, "No space left on device")
+        return real(src, dst)
+
+    monkeypatch.setattr(storage, "atomic_copy", copy)
+
+
+def _state(book):
+    return book.read_bytes(), [p.name for p in storage.list_backups(book)], [p.name for p in storage.list_redo(book)]
+
+
+def test_failed_undo_swap_leaves_file_backups_and_redo_as_they_were(book, monkeypatch):
+    """#160: _restore saves the current state into backups/redo/ before the swap. If the swap fails, that redo entry would
+    'redo' to the state the file is already in: it must go, and the backup Desfazer restores must stay."""
+    ops.set_event(book, year=2026, month=12, text="Natal")
+    before = _state(book)
+    _swap_fails(book, monkeypatch)
+    with pytest.raises(OSError):
+        ops.undo(book)
+    assert _state(book) == before
+    assert event(book) == "Natal"
+    monkeypatch.undo()
+    ops.undo(book)  # the step is still there and works once the disk is back
+    assert event(book) != "Natal" and len(storage.list_redo(book)) == 1
+    assert no_temp_files(book)
+
+
+def test_failed_redo_swap_leaves_no_orphan_backup(book, monkeypatch):
+    """The same in redo: the backup of the current state taken before the swap would make the next Desfazer a step
+    that changes nothing (QA-D2's kind of defect)."""
+    original = event(book)
+    ops.set_event(book, year=2026, month=12, text="Natal")
+    ops.undo(book)
+    before = _state(book)
+    _swap_fails(book, monkeypatch)
+    with pytest.raises(OSError):
+        ops.redo(book)
+    assert _state(book) == before
+    monkeypatch.undo()
+    ops.redo(book)
+    assert event(book) == "Natal"
+    ops.undo(book)
+    assert event(book) == original
+
+
+@pytest.mark.parametrize("step, undos", [("undo", 2), ("redo", 1)])
+def test_failed_swap_rotates_nothing_out(book, monkeypatch, step, undos):
+    """With the folder the step saves into already full, a failed undo (into backups/redo/) or redo (into backups/)
+    must not delete its oldest entry: rotation only after the swap (storage.backup_then reads KEEP_BACKUPS when
+    called). Against the code before #160 it failed on the leftover copy, not on rotation: its `keep` was fixed
+    at 20 when the module loaded."""
+    for m in (10, 11, 12):
+        ops.set_event(book, year=2026, month=m, text=f"E{m}")
+    for _ in range(undos):
+        ops.undo(book)
+    # undo: 1 backup and 2 redo entries; redo: 2 backups and 1 redo entry. The limit drops to 2: the target is full
+    assert len(storage.list_redo(book) if step == "undo" else storage.list_backups(book)) == 2
+    monkeypatch.setattr(storage, "KEEP_BACKUPS", 2)
+    before = _state(book)
+    _swap_fails(book, monkeypatch)
+    with pytest.raises(OSError):
+        getattr(ops, step)(book)
+    assert _state(book) == before
