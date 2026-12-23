@@ -439,3 +439,42 @@ def test_a_failed_refresh_falls_back_to_the_saved_values(pending_january, monkey
 
     monkeypatch.setattr(workbook_calc.WorkbookCalc, "recalc", boom)
     assert _january_total(book, JAN_01_2027, cold=True) == pytest.approx(saved)
+
+
+# ---- E4 (#162): backups across midnight on 31 December
+
+@pytest.mark.parametrize("clock", [
+    ("2026-12-31 23:59:59.999999", "2027-01-01 00:00:00.000000"),   # the clock moves on
+    ("2026-12-31 23:59:59.999999", "2026-12-31 23:59:59.999999"),   # a coarse clock: the same instant
+    ("2027-01-01 00:00:00.500000", "2026-12-31 23:59:59.900000"),   # the clock is set back across the year (NTP)
+], ids=["moves-on", "same-instant", "set-back"])
+def test_backups_across_new_year_keep_their_order_and_undo_the_right_action(book, monkeypatch, clock):
+    """An action just before midnight on 31 Dec and one just after: two backups whose names sort in the order the
+    actions happened (the rotation and Desfazer go by name), whatever the clock does, and Desfazer undoes the
+    newest action first. The names carry the wall clock (storage), the writes the app's "today"."""
+    from datetime import datetime
+
+    from app import storage
+    from tests.test_history import _FrozenClock
+
+    monkeypatch.setattr(storage, "datetime", _FrozenClock)
+    first, second = (datetime.strptime(c, "%Y-%m-%d %H:%M:%S.%f") for c in clock)
+    _FrozenClock.at = first
+    with today_is(first.date()):
+        ops.set_event(book, year=2026, month=12, text="Passagem de ano")
+    _FrozenClock.at = second
+    with today_is(second.date()):
+        ops.set_event(book, year=2027, month=1, text="Ano novo")
+    names = [p.name for p in storage.list_backups(book)]
+    assert len(names) == 2 and names == sorted(names) and names[0].startswith(f"data-{first:%Y%m%d}-")
+
+    def events():
+        r = repo(book, JAN_01_2027)
+        return (build_summary(2026, r.income(2026), r.expenses(2026), r.summary_sheet(), r.today)["months"][11]["event"],
+                build_summary(2027, r.income(2027), r.expenses(2027), r.summary_sheet(), r.today)["months"][0]["event"])
+
+    assert events() == ("Passagem de ano", "Ano novo")
+    ops.undo(book)  # the newest action: January's event
+    assert events()[0] == "Passagem de ano" and events()[1] != "Ano novo"
+    ops.undo(book)
+    assert events()[0] != "Passagem de ano"
