@@ -548,6 +548,31 @@ def show_google(doc, ctx) -> dict:
     return {"google_shown": n}
 
 
+def account_gaps(values) -> dict[str, int]:
+    """{"Poupança": n, "Investimento": n}: the Sumário's months where the bucket's total («Poupança»,
+    «Investimento») and its accounts' balances differ by a cent or more. The app counts only the accounts in the
+    reserve (#231, ADR-0008 S6): money the Sumário has and no account holds (a value typed by hand) no longer counts
+    there. For the script's report, after the conversion; counts only."""
+    cols = summary_columns(values)
+    months = []
+    sums = []
+    for row in (values.get(acc.SUMMARY) or [])[1:]:
+        d = row[cols["mes"] - 1] if cols["mes"] - 1 < len(row) else None
+        if isinstance(d, (date, datetime)):
+            months.append((d.year, d.month))
+            sums.append({b: _number(row[c - 1] if c - 1 < len(row) else None)
+                         for b, c in (("Poupança", cols["poupanca"]), ("Investimento", cols["investimento"]))})
+    data = acc.read_accounts(values)
+    series = acc.balances(data, months)
+    out = {"Poupança": 0, "Investimento": 0}
+    for b in out:
+        names = [a["name"] for a in data["accounts"] if a["bucket"] == b]
+        for i, total in enumerate(s[b] for s in sums):
+            held = sum(series[n][i]["saldo"] for n in names)
+            out[b] += abs(total - held) >= 0.005
+    return out
+
+
 # ------------------------------------------------------------------ the check
 
 _TOTALS = ("total", "total (previsto)", "total (sem investimentos)")

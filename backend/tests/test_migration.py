@@ -408,3 +408,31 @@ def test_accounts_sheets_deleted_by_hand(tmp_path):
         Workbook(path, today=date(2026, 12, 3)).set_emergency_fund(
             {"target": {"kind": "amount", "value": 100}, "source": {"kind": "account", "name": "Poupanças"}})
     assert e.value.code == "not_found"
+
+
+def test_the_report_says_the_accounts_hold_every_euro_of_the_sumario(old, tmp_path, capsys):
+    """#231: the app counts only the accounts in the reserve. After the conversion the savings and investment
+    accounts hold the Sumário's Poupança and Investimento in every month, and the report says so."""
+    code, text, err = _run([old, "--dry-run"], capsys)
+    assert code == 0, err
+    assert "Contas: a poupança e o investimento do Sumário batem com as contas em todos os meses" in text
+    assert "Aviso:" not in text
+
+
+def test_account_gaps_counts_the_months_the_sumario_has_money_no_account_holds(old, tmp_path, capsys):
+    """A value typed into the Sumário by hand: Poupança no longer equals the savings accounts in that month, and the
+    report warns that it stops counting in the reserve (counts only, never the amount)."""
+    out = tmp_path / "novo.xlsx"
+    assert _run([old, "--out", out], capsys)[0] == 0
+    values = _grids(out)[0]
+    assert migration.account_gaps(values) == {"Poupança": 0, "Investimento": 0}
+    cols = migration.summary_columns(values)
+    row = next(r for r in values["Sumário"][1:] if hasattr(r[cols["mes"] - 1], "year"))
+    row[cols["poupanca"] - 1] = (row[cols["poupanca"] - 1] or 0) + 123.45
+    gaps = migration.account_gaps(values)
+    assert gaps == {"Poupança": 1, "Investimento": 0}
+    line = migrate_workbook._gaps_line(gaps)
+    assert line.startswith("Aviso: o Sumário não bate com as contas (a poupança em 1 mês)")
+    assert "123" not in line
+    assert migrate_workbook._gaps_line({"Poupança": 2, "Investimento": 3}).startswith(
+        "Aviso: o Sumário não bate com as contas (a poupança em 2 meses e o investimento em 3 meses)")

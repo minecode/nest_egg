@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type Accounts, type EmergencyFundState, type Analytics, type AnalyticsMonth, type Meta, type Timeline, type TimelineRow } from './api'
-import { ALONE_NOTE, AutonomyPage, NO_ACCOUNTS_NOTE, OTHER_NOTE, SELL_NOTE } from './AutonomyPage'
+import { ALONE_NOTE, AutonomyPage, NO_ACCOUNTS_NOTE, SELL_NOTE } from './AutonomyPage'
 import { OverviewGeneral } from './Overview'
 import { setMotionPref } from './motion'
 import { ConfirmProvider } from './primitives/Confirm'
@@ -114,22 +114,20 @@ describe('Planear › Autonomia (#181)', () => {
       sp(`Total7${NB}600,00${NB}€9,5 mesesaté out 2027`),
     ])
     expect(screen.queryByText(new RegExp(NO_ACCOUNTS_NOTE))).toBeNull()
-    expect(screen.queryByText(new RegExp(OTHER_NOTE))).toBeNull()
   })
 
-  it('the Sumário has savings no account holds (#209, e.g. a value typed by hand): «Outras poupanças», so the totals agree', async () => {
+  it('the Sumário has savings no account holds (a value typed by hand, #231): only the accounts count', async () => {
     // the Sumário's savings are 5 000 €, the savings accounts hold 4 000 €
     vi.spyOn(api, 'timeline').mockResolvedValue(tl(800, { ...ON_SUMS, savings: 5000 }))
     vi.spyOn(api, 'accounts').mockResolvedValue(on)
     renderPage()
     await screen.findByRole('list', { name: 'Quanto dura cada origem' })
-    expect(rowsOf().slice(1, 4)).toEqual([
+    expect(rowsOf().slice(1, 3)).toEqual([
       sp(`Conta poupança4${NB}000,00${NB}€5,0 mesesaté mai 2027`),
-      sp(`Outras poupanças1${NB}000,00${NB}€1,3 mesesaté jan 2027`),
-      sp(`Total das poupanças5${NB}000,00${NB}€6,3 mesesaté jun 2027`),
+      sp(`Total das poupanças4${NB}000,00${NB}€5,0 mesesaté mai 2027`),
     ])
-    expect(rowsOf().at(-1)).toBe(sp(`Total8${NB}600,00${NB}€10,8 mesesaté nov 2027`))
-    expect(screen.getByText(new RegExp(OTHER_NOTE))).toBeTruthy()
+    expect(rowsOf().at(-1)).toBe(sp(`Total7${NB}600,00${NB}€9,5 mesesaté out 2027`))
+    expect(screen.queryByText(/Outras poupanças/)).toBeNull()
   })
 
   it('no forecast, with a year of history (ADR-0006, owner decision 13): «Sem previsão» in the total, the sources and the history', async () => {

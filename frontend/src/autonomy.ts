@@ -104,13 +104,10 @@ export const NO_FORECAST_MONTHS = 'Ainda não há despesa prevista para contar o
  *  «Investimentos».
  *  Only positive amounts: an account type below 0 adds nothing.
  *
- *  The Sumário's totals are the authority (#209): the accounts feed them (SUMIFS over «Movimentos contas»), but the
- *  Sumário can hold money no account has: a value typed into the Sumário by hand (read, though hand edits are not
- *  supported: ADR-0008; S6, #231, may drop this part). The old automatic savings transfer no longer makes one: the migration turns the kept
- *  transfers into reforços of the savings account (#212, ADR-0007). That difference is a
- *  part of its own, «Outras poupanças» / «Outros investimentos» (`OTHER_PART`), so the reserve adds up to what the
- *  Património ring and the timeline show. Only when the Sumário has more than the accounts (a negative difference
- *  has no meaning as a reserve and is left out). */
+ *  With accounts, only the accounts count (#231, ADR-0008 S6): they feed the Sumário's totals (SUMIFS over
+ *  «Movimentos contas»), and after the migration they hold every euro of them (#212, ADR-0007). Money the Sumário
+ *  has and no account holds (a value typed by hand, not supported) is not part of the reserve; the migration script
+ *  warns about it. */
 export type ReserveBucket = 'Poupança' | 'Investimento'
 export type ReservePart = { key: string; label: string; value: number; bucket?: ReserveBucket }
 type ReserveOf = Pick<AvailableNow, 'value' | 'savings' | 'investments'>
@@ -138,10 +135,6 @@ export function reserveParts(disp: ReserveOf, acc: Accounts | null | undefined, 
       byType.set(label, part)
     }
     parts.push(...byType.values())
-    for (const b of RESERVE_BUCKETS) {
-      const other = otherPart(disp, acc, b, todayIso)
-      if (other) parts.push(other)
-    }
   } else {
     parts.push(
       { key: 'savings', label: 'Poupanças', value: disp.savings ?? 0, bucket: 'Poupança' },
@@ -149,22 +142,6 @@ export function reserveParts(disp: ReserveOf, acc: Accounts | null | undefined, 
     )
   }
   return parts.filter((p) => p.value > 0.004)
-}
-
-const RESERVE_BUCKETS = ['Poupança', 'Investimento'] as const
-/** The part of a bucket that the Sumário counts and no account holds (#209). */
-export const OTHER_PART: Record<ReserveBucket, { key: string; label: string }> = {
-  Poupança: { key: 'other|Poupança', label: 'Outras poupanças' },
-  Investimento: { key: 'other|Investimento', label: 'Outros investimentos' },
-}
-/** The Sumário's total of the bucket minus every account of that bucket at today (negative balances included: the
- *  Sumário adds them too); null when the Sumário has no total or the difference is not positive (half a cent). */
-function otherPart(disp: ReserveOf, acc: Accounts, b: ReserveBucket, todayIso: string): ReservePart | null {
-  const sumario = b === 'Poupança' ? disp.savings : disp.investments
-  if (sumario == null) return null
-  const inAccounts = acc.accounts.filter((a) => a.bucket === b).reduce((s, a) => s + (balanceAt(acc, a.name, todayIso) ?? 0), 0)
-  const gap = Math.round((sumario - inAccounts) * 100) / 100
-  return gap > 0.005 ? { ...OTHER_PART[b], value: gap, bucket: b } : null
 }
 
 /** «Sem receitas, dava para N meses»: the Disponível and the savings over the monthly expense, in whole months
@@ -203,7 +180,7 @@ export function runwayParts(parts: { key: string; label: string; value: number }
 
 // ── the crisis view (#181): each source on its own ──
 
-export type SourceKind = 'available' | 'account' | 'other' | 'bucket' | 'total'
+export type SourceKind = 'available' | 'account' | 'bucket' | 'total'
 export type SourceRunway = {
   key: string; label: string; kind: SourceKind; value: number
   /** the EXACT months it pays on its own (value / basis, not rounded: owner, 2026-12-18, so the rows add up to their
@@ -222,8 +199,7 @@ const BUCKET_TOTAL: Record<ReserveBucket, [key: string, accounts: string, alone:
  * If all income stopped today, how long each source would last on its own (owner decision 7, ADR-0006 decision 3):
  * the Disponível; each savings account and their total; each investment account and their total; and the total.
  * - Balances at today: each account's from /accounts when there is any (only the savings and investment
- *   accounts, each active one or with money; «Outras contas» are not a reserve), then what the Sumário counts in the
- *   bucket and no account holds («Outras poupanças», kind 'other', #209); otherwise the Sumário's totals.
+ *   accounts, each active one or with money; «Outras contas» are not a reserve); otherwise the Sumário's totals.
  * - A bucket's total and the total are the reserve of the Autonomia card (`reserveParts`: by account type, only the
  *   positive types), so the card's whole months are ⌊the total's months⌋ (`runwayParts`): the two places agree.
  * - months = value / basis, exact (owner, 2026-12-18: whole months per row lost the fractions, so the accounts did not
@@ -247,11 +223,8 @@ export function runwayBySource(disp: ReserveOf, acc: Accounts | null | undefined
         .filter((a) => a.bucket === b)
         .map((a) => ({ a, saldo: balanceAt(acc, a.name, todayIso) }))
         .filter((x): x is { a: typeof x.a; saldo: number } => x.saldo != null && (x.a.active || Math.abs(x.saldo) > 0.004))
-      // what the Sumário counts and no account holds (#209), so the accounts add up to the bucket's total
-      const other = reserve.find((p) => p.key === OTHER_PART[b].key)
-      if (!accounts.length && !other) continue
+      if (!accounts.length) continue
       out.push(...accounts.map(({ a, saldo }) => row(`account|${a.name}`, a.name, 'account', saldo)))
-      if (other) out.push(row(other.key, other.label, 'other', other.value))
       out.push(row(key, totalLabel, 'bucket', inBucket(b)))
     } else {
       // the Sumário's total, as the card counts it (a total below 0 is no reserve)
