@@ -62,11 +62,15 @@ Read: `test_write_safety.py`, `test_history.py`, `test_cache.py`, `test_ops.py`.
    and both rotated before the swap. `_restore` now goes through `storage.backup_then` (`folder=` backups/redo/ or
    backups/): the copy is kept only if the swap happened, and rotation runs after it. Tests in `test_history.py`:
    the live file, `backups/` and `backups/redo/` are unchanged after a failed undo or redo.
-3. **E3 — Cache vs a file changed outside the app.** Warm the cache, then rewrite `data.xlsx` with different content
-   (a) with a new mtime and (b) with `os.utime` back to the old mtime (coarse clocks, FSA copies). Then run a write.
-   Assert: the write is based on the new bytes, or it is refused. It must never produce a file whose formulas come from
-   the new bytes but whose cached values come from the old grids. Case (b) is expected to fail today; the decision for
-   the backend developer is a content hash or a size check in `workbook_grids()`.
+3. **E3 — Cache vs a file changed outside the app.** **Done (#161).** Confirmed: after an app write (the cache holds
+   its grids), another program rewrote `data.xlsx` with the old mtime, and the next write touching the same cell
+   saved the new file's cells with values computed from the old grids. The cache now checks mtime (ns), size and
+   inode on reads, and a SHA-256 of the content on writes (`workbook_cache._entry(verify=True)`): the write is the
+   same as with a cold cache. Tests in `test_cache.py`: new mtime, old mtime, and the same size in place with the old
+   mtime (only the hash sees it; that case fails without the hash check).
+   Limits: the guarantee covers writes, not reads (a read trusts mtime, size and inode until the next write
+   reloads); a program that replaces the file between the hash check and `XlsxDoc` reading it (or between the save
+   and `store_grids`) is not caught, a window that existed before and is now limited to one write.
 4. **E4 — Year boundary in the engine.** Run `add_expense` and `set_event` plus the summary with `today=date(Y,12,31)`
    and `today=date(Y+1,1,1)`, with and without the Y+1 tabs. Assert: no write goes into Y when Y+1 is asked for, and a
    missing year raises `year_missing` (a code, not text). Also cover backup naming across midnight on 31 Dec.
