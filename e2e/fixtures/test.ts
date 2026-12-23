@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { cspViolations, Guards, installCspListener, TARGET_CSP, type Mode } from './guards'
 import { MockFolder, type FsaConfig } from './fsa-mock'
 import { KNOWN_A11Y } from './known-issues'
-import { RUN_DIR, API_URL } from './paths'
+import { RUN_DIR, API_URL, WORKER_RUN_DIR } from './paths'
 
 export type Workspace = {
   id: string
@@ -78,8 +78,8 @@ export const test = base.extend<Fixtures & Options>({
     { auto: true },
   ],
 
-  syntheticXlsx: async ({}, use) => {
-    await use(await readFile(join(RUN_DIR, 'fixture.xlsx')))
+  syntheticXlsx: async ({ mode }, use) => {
+    await use(await readFile(join(mode === 'worker' ? WORKER_RUN_DIR : RUN_DIR, 'fixture.xlsx')))
   },
 
   workspace: async ({ request, syntheticXlsx, mode }, use, testInfo) => {

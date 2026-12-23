@@ -5,8 +5,9 @@ Synthetic data only. The suite never reads `data/` or `workspaces/`, and never t
 ```sh
 cd e2e
 npm ci && npx playwright install chromium   # first time (downloads Chromium)
-npx playwright test                         # dev + prod projects
+npx playwright test                         # dev + prod + worker projects
 npx playwright test --project=dev           # Vite dev server + FastAPI only (faster)
+npx playwright test --project=worker        # built app in worker mode, no server (needs frontend/public/engine: `cd frontend && npm run engine`, see backend/pyodide/fetch_wheels.sh)
 npx playwright show-report                  # HTML report, traces of failures
 PDM_SHOTS_DIR=/tmp/shots npx playwright test visual-shots gallery --project=dev   # review PNGs (not CI)
 ```
