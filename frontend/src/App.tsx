@@ -60,12 +60,15 @@ export default function App() {
   const [salaryEdit, setSalaryEdit] = useState<{ month: number; person: number } | null>(null)
   const { undo, undoPending, notifyWrite } = useUndo(ws)
 
-  // no workspace yet: open the dialog to create one (once per list received; it can be closed)
+  // the open folder (worker mode), or null in the dev harness
+  const folder = useFolder()
+  // dev harness, no workspace yet: open the dialog to create one (once per list received; it can be closed).
+  // Never in folder mode (#139): the folder is chosen at the gate, and an empty list there means its file went away
   const list = workspaces.data?.workspaces
   const [setupFor, setSetupFor] = useState<typeof list>(undefined)
   if (list && list !== setupFor) {
     setSetupFor(list)
-    if (!list.length) setDialog('workspaces')
+    if (!list.length && !folder) setDialog('workspaces')
   }
 
   const refresh = useMutation({
@@ -90,7 +93,6 @@ export default function App() {
 
   // the header's persistent controls (painel.md §3.7): Desfazer is always there, with the reason when it
   // cannot undo (a folder with no backups yet has nothing to undo)
-  const folder = useFolder()
   const fs = folder?.state
   const limited = fs?.status === 'limited'
   // (limited mode and the demo keep their backups in memory: undo works there too, checked in #193)
@@ -155,7 +157,8 @@ export default function App() {
             The dialogs themselves open in the top layer (showModal), wherever they sit in the DOM. */}
         <ErrorBoundary key={dialog ?? ''} title="Não foi possível abrir esta janela.">
           <Suspense fallback={null}>
-          {dialog === 'workspaces' && list && (
+          {/* the legacy workspaces dialog belongs to the dev harness only (#139) */}
+          {dialog === 'workspaces' && list && !folder && (
             <WorkspacesDialog workspaces={list} current={ws} onSelect={setWs} onClose={() => setDialog(null)} />
           )}
           {dialog === 'add' && meta.data && ws && (salaryEdit || addKinds) && (
