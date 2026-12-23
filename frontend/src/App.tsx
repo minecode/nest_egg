@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Suspense, useEffect, useId, useRef, useState, ViewTransition, type ReactNode } from 'react'
 import { Analytics } from '@vercel/analytics/react'
+import { SpeedInsights } from '@vercel/speed-insights/react'
 import type { Kind } from './AddEntry'
 import { api } from './api'
 import { ChartDefs } from './ChartFrame'
@@ -116,6 +117,7 @@ export default function App() {
   return (
     <ColorsProvider value={{ map: meta.data?.workspace.settings.colors ?? {}, ws }}>
     <Analytics />
+    <SpeedInsights />
     {/* while the side panel is open, the page reserves its width (shell.css), so nothing focusable hides under it (WCAG 2.4.11) */}
     <div className="shell">
       <SkipLink />
