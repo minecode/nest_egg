@@ -15,7 +15,16 @@ the full recalculation and the XML check of every save. What it does:
    ones from the current month on are dropped (the money stays in the Disponível: the totals do not
    change), and the Sumário's «Poupança» formulas lose the rule; the fixed amounts an in-app conversion
    left in the formula (`frozen_transfers`) become reforços too;
-3. '_app' with `template_version` (app_settings.TEMPLATE_VERSION).
+3. the Google Sheets-only formulas (#230, S5 of ADR-0008): a workbook exported from Google Sheets holds
+   IFERROR(__xludf.DUMMYFUNCTION("…"), literal) in the Sumário's month income, month expenses and temporary
+   expenses. Each becomes the plain formula with the same meaning (a reference to the month's total in
+   'Receitas YY' / 'Despesas YY', the fallback of the expenses kept as IF, a SUM over the temporary section),
+   recognised as the engine resolved them until TEMPLATE_VERSION 2. One the step does not recognise (or whose
+   month or tab is missing) becomes its current value, which is what the app showed: counted in the report;
+4. '_app' with `template_version` (app_settings.TEMPLATE_VERSION).
+
+A workbook of an older `template_version` (1: converted before #230) goes through the same steps: the ones
+already done find nothing to do.
 
 The user's own sheets, the Sumário's extra columns and every other cell stay as they are. `report()` and
 `check()` answer with counts only (never values, names or notes): the script prints them.
@@ -31,7 +40,7 @@ from . import accounts as acc
 from . import app_settings
 from . import savings_rule as srule
 from . import workbook_format
-from .parsing import normalize, parse_number
+from .parsing import month_number, normalize, parse_number
 from .xlsx_writer import cell_ref
 
 DEFAULT_TYPES = [("Investimento", "Investimento"), ("Conta poupança", "Poupança"), ("Conta à ordem", "Outras contas")]
@@ -205,6 +214,7 @@ def report(ctx) -> dict:
     names = list(ctx.values.keys())
     return {
         "format": workbook_format.status(ctx.values),
+        "source": (f"versão {v} da app" if (v := app_settings.version(ctx.values)) else "antigo, sem versão"),
         "months": len(rows),
         "rule_classic": sum(1 for f in live if not srule._RULE_FUTURE.match(f)),
         "rule_today": sum(1 for f in live if srule._RULE_FUTURE.match(f)),
@@ -217,19 +227,345 @@ def report(ctx) -> dict:
         "user_sheets": user_sheets(names),
         "user_columns": user_columns(ctx.values),
         "new_columns": 0 if has_accounts else len(NEW_SUMMARY_COLUMNS),
+        **_google_counts(ctx),
     }
+
+
+def _google_counts(ctx) -> dict:
+    cells = google_cells(ctx)
+    return {"google_plain": sum(1 for *_, f in cells if f), "google_frozen": sum(1 for *_, f in cells if not f)}
+
+
+# ------------------------------------------------------------------ Google Sheets formulas (#230)
+
+_GOOGLE = "__XLUDF.DUMMYFUNCTION"
+_TEMP_ROWS = 999  # the SUM over the temporary section reaches at least this row (the app appends categories there)
+
+
+def _google_original(formula) -> str | None:
+    """The original Google Sheets text of IFERROR(__xludf.DUMMYFUNCTION("…"), literal), else None."""
+    if not (isinstance(formula, str) and formula.startswith("=") and "DUMMYFUNCTION" in formula.upper()):
+        return None
+    from .formula import parse
+
+    try:
+        tree = parse(formula)
+    except Exception:  # noqa: BLE001 - unparseable: not one of ours, frozen to its value
+        return ""
+    if tree[0] == "call" and tree[1] == "IFERROR" and tree[2] and tree[2][0][:2] == ("call", _GOOGLE):
+        args = tree[2][0][2]
+        if args and args[0][0] == "str":
+            return args[0][1]
+    return ""
+
+
+def _plain_google(ctx, sheet: str, row: int, original: str) -> str | None:
+    """The plain formula with the meaning the engine gave `original` (workbook_calc.dummy before #230):
+        receita do mês      HLOOKUP(<mês>, 'Receitas YY'!B1:Z11, 11)            -> ='Receitas YY'!<col>11
+        despesa do mês      IF(HLOOKUP(<mês>, 'Despesas YY'!B1:Z30, 30)=0, <ref>, …)
+                                                                                -> =IF('Despesas YY'!<col>30=0,<ref>,'Despesas YY'!<col>30)
+        temporárias         SUM(FILTER('Despesas YY'!B32:Z, …=<mês>))           -> =SUM('Despesas YY'!<col>32:<col>999)
+    None when it is none of these, or its month or tab is missing."""
+    from .formula import col_index, from_serial
+
+    m = re.search(r"SPLIT\(\$?([A-Z]+)\$?(\d+)", original)
+    if not m:
+        return None
+    d = ctx.cell(sheet, int(m.group(2)), col_index(m.group(1)))
+    if isinstance(d, (int, float)) and not isinstance(d, bool):
+        d = from_serial(d)
+    if not isinstance(d, (date, datetime)):
+        return None
+    yy = f"{d.year % 100:02d}"
+
+    def month_col(target: str) -> int | None:
+        if target not in ctx.values:
+            return None
+        header = (ctx.values[target] or [[]])[0]
+        return next((c for c, v in enumerate(header, start=1) if month_number(v) == d.month), None)
+
+    def at(target: str, r: int, c: int) -> str:
+        return f"'{target}'!{cell_ref(r, c)}"
+
+    if "'Receitas " in original and "11,FALSE" in original:
+        target = f"Receitas {yy}"
+        c = month_col(target)
+        return f"={at(target, 11, c)}" if c else None
+    target = f"Despesas {yy}"
+    if "'Despesas " in original and "FILTER" in original:
+        c = month_col(target)
+        if not c:
+            return None
+        start = re.search(r"!\$?[A-Z]+\$?(\d+):\$?[A-Z]+\$?\D", original)
+        first = int(start.group(1)) if start else 32
+        last = max(_TEMP_ROWS, ctx.max_row(target) + 100)
+        return f"=SUM({at(target, first, c)}:{cell_ref(last, c)})"
+    idx = re.search(r",\s*(\d+)\s*,\s*FALSE", original)
+    if "'Despesas " in original and idx:
+        c = month_col(target)
+        if not c:
+            return None
+        ref = at(target, int(idx.group(1)), c)
+        fb = re.search(r"=0,\$?([A-Z]+)\$?(\d+),", original)
+        return f"=IF({ref}=0,{fb.group(1)}{fb.group(2)},{ref})" if fb else f"={ref}"
+    return None
+
+
+def google_cells(ctx) -> list[tuple[str, int, int, str | None]]:
+    """[(sheet, row, col, plain formula or None)] of every Google Sheets-only formula in the workbook."""
+    out = []
+    for sheet in ctx.formulas.keys():
+        for r, line in enumerate(ctx.formulas[sheet] or [], start=1):
+            for c, f in enumerate(line, start=1):
+                original = _google_original(f)
+                if original is None:
+                    continue
+                plain = _plain_google(ctx, sheet, r, original) if original and sheet == acc.SUMMARY else None
+                out.append((sheet, r, c, plain))
+    return out
+
+
+def replace_google(doc, ctx) -> dict:
+    """Step 3 (module docstring). Counts only."""
+    plain = frozen = 0
+    for sheet, r, c, formula in google_cells(ctx):
+        if formula:
+            doc.set_formula(sheet, cell_ref(r, c), formula)
+            plain += 1
+        else:
+            v = ctx.cell(sheet, r, c)
+            if isinstance(v, (date, datetime)):  # a date keeps its serial number (the cell's format shows it)
+                from .formula import to_number
+
+                v = to_number(v if isinstance(v, datetime) else datetime(v.year, v.month, v.day))
+            doc.set_value(sheet, cell_ref(r, c), v if isinstance(v, (bool, int, float, str)) else None)
+            frozen += 1
+    return {"google_plain": plain, "google_frozen": frozen}
+
+
+def _full_header(values) -> list[str]:
+    """The Sumário header by column (normalized; "" for an empty one), unlike _summary_header."""
+    grid = values.get(acc.SUMMARY) or []
+    return [normalize(str(v)) if v not in (None, "") else "" for v in (grid[0] if grid else [])]
+
+
+def _column_label(head: list[str], c: int) -> str:
+    """A Sumário column for the report: its template name, never a name the user wrote (the user's own columns are
+    numbered by position: «coluna do utilizador n.º 2», the second of them from the left)."""
+    h = head[c - 1] if 0 < c <= len(head) else ""
+    if h in _SUMMARY_TEMPLATE or h.startswith(_PER_PERSON):
+        return f"«{h}»"
+    k = sum(1 for x in head[:c] if x and x not in _SUMMARY_TEMPLATE and not x.startswith(_PER_PERSON))
+    return f"coluna do utilizador n.º {k}" if h else "uma coluna sem nome"
+
+
+def not_computed(values, formulas) -> dict[str, int]:
+    """{column label (+ « (circular)»): Sumário formulas the engine cannot compute} (they keep their cached value)."""
+    from .workbook_calc import WorkbookCalc
+
+    calc = WorkbookCalc(values, formulas)
+    calc.recalc(list(formulas.keys()))
+    head = _full_header(values)
+    out: dict[str, int] = {}
+    for (sheet, _, c), why in calc.unsupported.items():
+        if sheet == acc.SUMMARY:
+            label = _column_label(head, c)
+        else:  # a template sheet by its name; the user's own sheets without it
+            label = f"folha «{sheet}»" if normalize(sheet) in _TEMPLATE or _YEAR_TAB.match(normalize(sheet)) else "uma folha do utilizador"
+        label += " (circular)" if "circular" in why else ""
+        out[label] = out.get(label, 0) + 1
+    return out
+
+
+def google_by_column(ctx) -> dict[str, int]:
+    """{column label: Google Sheets formulas in it} (labels from _column_label; other sheets together)."""
+    head = _full_header(ctx.values)
+    out: dict[str, int] = {}
+    for sheet, _, c, _ in google_cells(ctx):
+        label = _column_label(head, c) if sheet == acc.SUMMARY else "outras folhas"
+        out[label] = out.get(label, 0) + 1
+    return out
+
+
+def _kind(v) -> str:
+    if v is None or v == "":
+        return "vazio"
+    if isinstance(v, bool):
+        return "verdadeiro/falso"
+    if isinstance(v, (int, float)):
+        return "número"
+    if isinstance(v, (date, datetime)):
+        return "data"
+    return "erro" if str(v).startswith("#") else "texto"
+
+
+def value_kinds(values, columns: list[str]) -> dict[str, dict[str, int]]:
+    """{column label: {kind: months}} of the given Sumário columns (normalized template names): the type of each
+    value (número, texto, vazio…), never the value."""
+    head = _full_header(values)
+    grid = values.get(acc.SUMMARY) or []
+    out = {}
+    for name in columns:
+        if name not in head:
+            continue
+        c = head.index(name) + 1
+        kinds: dict[str, int] = {}
+        for r in range(2, len(grid) + 1):
+            row = grid[r - 1]
+            k = _kind(row[c - 1] if c - 1 < len(row) else None)
+            kinds[k] = kinds.get(k, 0) + 1
+        out[_column_label(head, c)] = kinds
+    return out
+
+
+def formula_shape(values, formulas, row: int, label: str) -> str:
+    """The functions a Sumário formula uses and the columns it reads (template names; the user's own by number),
+    for the column `label` at `row`. Never values, literals or names the user wrote."""
+    head = _full_header(values)
+    c = next((i for i in range(1, len(head) + 1) if _column_label(head, i) == label), None)
+    grid = formulas.get(acc.SUMMARY) or []
+    f = grid[row - 1][c - 1] if c and 0 < row <= len(grid) and c - 1 < len(grid[row - 1]) else None
+    if not (isinstance(f, str) and f.startswith("=")):
+        return "não é uma fórmula"
+    from .formula import col_index
+
+    text = re.sub(r'"[^"]*"', '""', f)
+    funcs = sorted(set(re.findall(r"([A-Z][A-Z0-9.]*)\(", text)))
+    cols, other = set(), False
+    for m in re.finditer(r"(?:('[^']+'|[A-Za-z][\w.]*)!)?\$?([A-Z]{1,3})\$?(\d+)", text):
+        if m.group(1):
+            other = True
+            continue
+        off = int(m.group(3)) - row
+        cols.add(_column_label(head, col_index(m.group(2))) + (f" ({off:+d})" if off else ""))
+    out = f"funções {', '.join(funcs) or 'nenhuma'}; lê {', '.join(sorted(cols)) or 'nenhuma coluna do Sumário'}"
+    return out + ("; e outras folhas" if other else "")
+
+
+def _bucket(d: float) -> str:
+    """The size of a difference, never the difference: for the diagnostic."""
+    for limit, text in ((1e-9, "nenhuma"), (0.01, "abaixo de 1 cêntimo"), (1, "abaixo de 1 €"), (100, "abaixo de 100 €")):
+        if d < limit:
+            return text
+    return "100 € ou mais"
+
+
+def drift(before, after, columns: list[str]) -> dict[str, tuple[int, str]]:
+    """{column label: (months not exactly equal, size of the largest difference)} of the given template columns."""
+    head, head_after = _full_header(before), _full_header(after)
+    b, a = before.get(acc.SUMMARY) or [], after.get(acc.SUMMARY) or []
+    out = {}
+    for name in columns:
+        if name not in head or name not in head_after:
+            continue
+        c, ca = head.index(name) + 1, head_after.index(name) + 1
+        diffs = [abs(_number(_at(b, r, c)) - _number(_at(a, r, ca))) for r in range(2, max(len(b), len(a)) + 1)]
+        out[_column_label(head, c)] = (sum(1 for d in diffs if d > 1e-9), _bucket(max(diffs, default=0.0)))
+    return out
+
+
+def differences(before, after) -> list[tuple[str, int, int]]:
+    """For a failed check: [(column label, months that differ, first Sumário row that differs)] of every template
+    column of the Sumário, earliest first. Counts and row numbers only, never values."""
+    head, head_after = _full_header(before), _full_header(after)
+    b, a = before.get(acc.SUMMARY) or [], after.get(acc.SUMMARY) or []
+    out = []
+    for c in range(1, len(head) + 1):  # by header: the migration may add columns (NEW_SUMMARY_COLUMNS)
+        if not head[c - 1] or head.count(head[c - 1]) > 1:
+            continue
+        if head[c - 1] not in head_after:
+            out.append((_column_label(head, c), 0, 1))
+            continue
+        ca = head_after.index(head[c - 1]) + 1
+        rows = [r for r in range(2, max(len(b), len(a)) + 1)
+                if not _close(_number(_at(b, r, c)), _number(_at(a, r, ca)))]
+        if rows:
+            out.append((_column_label(head, c), len(rows), rows[0]))
+    return sorted(out, key=lambda x: (x[2], x[0]))
+
+
+def _at(grid, r: int, c: int):
+    row = grid[r - 1] if 0 < r <= len(grid) else []
+    v = row[c - 1] if 0 < c <= len(row) else None
+    return None if isinstance(v, (date, datetime)) else v
+
+
+def as_the_app_showed(values, formulas):
+    """`values` with the Google Sheets formulas computed by their meaning (the plain formula), as the engine showed
+    them before #230, and everything that depends on them recomputed. In memory only: the baseline of the check.
+    Their cached values may come from an older calculation (Google Sheets, an older app) and differ by fractions of a
+    cent, which the Disponível accumulates month after month."""
+    from .workbook_cache import Overlay
+    from .workbook_calc import WorkbookCalc
+
+    cells = [x for x in google_cells(_ops().Context(values, formulas)) if x[3]]
+    if not cells:
+        return values
+    plain = Overlay(formulas)
+    for sheet, r, c, f in cells:
+        plain.patch(sheet, r, c, f)
+    shown = Overlay(values)
+    for (sheet, r, c), v in WorkbookCalc(values, plain).recalc(list(plain.keys())).items():
+        shown.patch(sheet, r, c, v)
+    return shown
+
+
+def computed_summary(values, formulas, google_plain: bool = False) -> dict:
+    """{Sumário: grid} with every formula's value as the engine computes it now (not the cached one: a recalculation
+    writes back only changes above a millionth of the value, so the cache can lag by cents on large totals).
+    `google_plain`: the Google Sheets formulas by their meaning, as the engine showed them before #230. For the check;
+    in memory only."""
+    from .workbook_cache import Overlay
+    from .workbook_calc import WorkbookCalc
+
+    plain = Overlay(formulas)
+    if google_plain:
+        for sheet, r, c, f in google_cells(_ops().Context(values, formulas)):
+            if f:
+                plain.patch(sheet, r, c, f)
+    calc = WorkbookCalc(values, plain)
+    grid = [list(row) for row in (values.get(acc.SUMMARY) or [])]
+    for r, row in enumerate(plain.get(acc.SUMMARY) or [], start=1):
+        for c, f in enumerate(row, start=1):
+            if isinstance(f, str) and f.startswith("=") and r <= len(grid):
+                while len(grid[r - 1]) < c:
+                    grid[r - 1].append(None)
+                grid[r - 1][c - 1] = calc.value(acc.SUMMARY, r, c)
+    return {acc.SUMMARY: grid}
+
+
+def show_google(doc, ctx) -> dict:
+    """A commit's edit, for the script's working copy only: each Google Sheets formula keeps its text but caches the
+    value the engine showed before #230 (as_the_app_showed), so every later step (the baseline, the transfers'
+    plan, the conversion) starts from the numbers the app showed. Commit again afterwards: what depends on them is
+    recalculated then (the engine does not evaluate these formulas)."""
+    shown = as_the_app_showed(ctx.values, ctx.formulas)
+    n = 0
+    for sheet, r, c, f in google_cells(ctx):
+        if f:
+            doc.set_cached(sheet, cell_ref(r, c), shown[sheet][r - 1][c - 1] if c - 1 < len(shown[sheet][r - 1]) else None)
+            n += 1
+    return {"google_shown": n}
 
 
 # ------------------------------------------------------------------ the check
 
 _TOTALS = ("total", "total (previsto)", "total (sem investimentos)")
 _FLOWS = ("reforco poupanca", "juros poupanca", "reforco investimento")
+# the month lookups the Google Sheets step rewrites (#230): compared when the Sumário has them
+_LOOKUPS = ("receita (mensal)", "despesa (mensal)", "despesa temporaria (mensal)")
+
+
+def _lookup_columns(values) -> dict[str, int]:
+    grid = values.get(acc.SUMMARY) or []
+    head = [normalize(str(v)) if v not in (None, "") else "" for v in (grid[0] if grid else [])]
+    return {k: head.index(k) + 1 for k in _LOOKUPS if k in head}
 
 
 def _monthly(values) -> dict[tuple[int, int], dict[str, float]]:
     """{(year, month): {key: value}} of the Sumário's SUMMARY_KEYS columns (summary_columns), from the computed
     values."""
-    cols = summary_columns(values)
+    cols = summary_columns(values) | _lookup_columns(values)
     out = {}
     for row in (values.get(acc.SUMMARY) or [])[1:]:
         d = row[cols["mes"] - 1] if cols["mes"] - 1 < len(row) else None
@@ -248,16 +584,20 @@ def _close(a: float, b: float) -> bool:
     return abs(a - b) < 0.005
 
 
-def check(before, after, cutoff: tuple[int, int], kept: dict, dropped: dict) -> dict:
+def check(before, after, cutoff: tuple[int, int], kept: dict, dropped: dict, saved=None) -> dict:
     """Compare the Sumário before and after (recalculated values), in EVERY month:
     - the three Total columns, equal;
     - the flows: Investimento and its reforço and the juros equal, the savings reforço plus the kept transfer
       (`kept`, now a reforço);
     - the balances: Poupança minus, and Disponível plus, exactly the transfers that stop (`dropped`, cumulative), so
-      they are equal before `cutoff`.
+      they are equal before `cutoff`;
+    - the month income, expenses and temporary expenses (the Google Sheets step, #230), equal, when the Sumário
+      has those columns; against `saved` when given (the values the file had: an independent check of the
+      translation, while `before` is computed_summary with the Google Sheets formulas by their meaning).
     Counts only. A Sumário without one of the columns is refused (summary_columns)."""
     b, a = _monthly(before), _monthly(after)
-    totals = flows = balances = 0
+    s = _monthly(saved) if saved is not None else b
+    totals = flows = balances = lookups = 0
     gone = 0.0
     for k in sorted(b):
         x, y = b[k], a.get(k)
@@ -269,11 +609,13 @@ def check(before, after, cutoff: tuple[int, int], kept: dict, dropped: dict) -> 
                   and _close(x["reforco investimento"], y["reforco investimento"])
                   and _close(x["reforco poupanca"] + kept.get(k, 0.0), y["reforco poupanca"]))
         balances += _close(x["poupanca"] - gone, y["poupanca"]) and _close(x["disponivel"] + gone, y["disponivel"])
+        lookups += all(_close(s.get(k, x).get(c, 0.0), y.get(c, 0.0)) for c in _LOOKUPS if c in x)
     n = len(b)
     return {
         "months": n, "totals_equal": totals, "total_columns": len(_TOTALS), "flows_equal": flows,
-        "balances_equal": balances, "past_months": len([k for k in b if k < cutoff]),
-        "ok": n > 0 and len(a) == n and totals == flows == balances == n,
+        "balances_equal": balances, "past_months": len([k for k in b if k < cutoff]), "lookups_equal": lookups,
+        "lookup_columns": len({c for m in b.values() for c in _LOOKUPS if c in m}),
+        "ok": n > 0 and len(a) == n and totals == flows == balances == lookups == n,
     }
 
 
@@ -455,7 +797,8 @@ def migrate(path: Path, *, savings: str, investments: str, make_backup: bool = T
             movements = _create_accounts(doc, ctx, savings=savings, investments=investments, transfers=kept)
         live = srule.drop_live(doc, ctx)
         frozen = srule.drop_frozen(doc, ctx)
+        google = replace_google(doc, ctx)
         app_settings.edit_version(doc, ctx)
         return {"accounts_created": 0 if has_accounts else 2, "movements": movements, "transfers_kept": len(kept),
-                "rule_classic": live["classic"], "rule_today": live["today"], "rule_frozen": frozen}
+                "rule_classic": live["classic"], "rule_today": live["today"], "rule_frozen": frozen, **google}
     return _ops()._commit(path, edit, make_backup=make_backup)

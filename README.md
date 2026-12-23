@@ -71,8 +71,9 @@ A app escreve no xlsx **de forma cirúrgica** (só as células alteradas; gráfi
 ficam intactos) e depois **recalcula todas as fórmulas** com um avaliador próprio
 (`backend/app/formula.py`, validado contra as 6 841 fórmulas do livro: 0 diferenças), gravando os
 novos valores em cache. A app lê esses valores (o Sumário e o total de cada categoria), por isso o
-recálculo é o cálculo da própria app e não um serviço ao Excel (ADR-0008). Inclui as fórmulas
-exclusivas do Google Sheets que o Sumário ainda tem (saem com a S5, #230).
+recálculo é o cálculo da própria app e não um serviço ao Excel (ADR-0008). Desde a versão 2 do
+formato (#230), o Sumário já não tem fórmulas exclusivas do Google Sheets: o script de migração troca-as
+por fórmulas normais com o mesmo cálculo.
 
 | Ação | O que muda na folha |
 |---|---|

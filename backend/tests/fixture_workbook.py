@@ -22,6 +22,7 @@ Values are deterministic: tests may assert on them.
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from pathlib import Path
 
@@ -381,3 +382,74 @@ def shared_old_path() -> Path:
 
         _shared_old = build_old(Path(tempfile.mkdtemp(prefix="pdm-fixture-old-")) / "data.xlsx")
     return _shared_old
+
+
+# ---- Google Sheets variant (#230, S5 of ADR-0008): the Sumário as exported from Google Sheets
+
+GOOGLE_STALE = 9_999.99  # the literal Google Sheets leaves after IFERROR: never a value the app may show
+
+
+def google_formulas(month_ref: str, plain: str, fallback_ref: str) -> str | None:
+    """The Google Sheets export of one of the three month lookups, from the plain formula this workbook uses
+    (='Receitas 26'!C11, ='Despesas 26'!B30, =SUM('Despesas 26'!B32:B90)). Shapes as the engine resolved them
+    before #230 (now app/migration.py): the month comes from SPLIT(<Mês cell>), the target tab from its year."""
+    split = f'INDEX(SPLIT({month_ref},""/""),1)'
+    m = re.fullmatch(r"='Receitas (\d\d)'!\$?[A-Z]+\$?11", plain)
+    if m:
+        inner = f"HLOOKUP({split},INDIRECT(\"\"'Receitas {m[1]}'!$B$1:$Z$11\"\"),11,FALSE)"
+    elif m := re.fullmatch(r"=SUM\('Despesas (\d\d)'!\$?[A-Z]+\$?(\d+):\$?[A-Z]+\$?\d+\)", plain):
+        inner = (f"SUM(FILTER(INDIRECT(\"\"'Despesas {m[1]}'!$B${m[2]}:$Z\"\"),"
+                 f"INDIRECT(\"\"'Despesas {m[1]}'!$B$1:$Z$1\"\")={split}))")
+    elif m := re.fullmatch(r"='Despesas (\d\d)'!\$?[A-Z]+\$?(\d+)", plain):
+        look = f"HLOOKUP({split},INDIRECT(\"\"'Despesas {m[1]}'!$B$1:$Z${m[2]}\"\"),{m[2]},FALSE)"
+        inner = f"IF({look}=0,{fallback_ref},{look})"
+    else:
+        return None
+    return f'=IFERROR(__xludf.DUMMYFUNCTION("{inner}"),{GOOGLE_STALE})'
+
+
+GOOGLE_COLUMNS = ("Receita (mensal)", "Despesa (mensal)", "Despesa temporária (mensal)")
+
+
+def googlify(path: Path, *, version: int | None = None, drift: float = 0.0) -> Path:
+    """Rewrite the Sumário's month income, month expenses and temporary expenses as Google Sheets exports
+    them (IFERROR(__xludf.DUMMYFUNCTION("…"), stale literal)), through the app's commit; `version` also sets
+    '_app' template_version (1: the format before #230, as the owner's converted workbook). `drift` is added to
+    the cached month income: values from an older calculation, a fraction of a cent off (the owner's workbook)."""
+    from app import app_settings
+    from app import workbook_ops as ops
+    from app.workbook_cache import forget
+
+    def edit(doc, ctx):
+        grid = ctx.values["Sumário"]
+        head = [str(v or "") for v in grid[0]]
+        mes = head.index("Mês") + 1
+        # the fallback: any cell that does not depend on the month's expenses (the template's planned amount
+        # does, here: a cycle), so the cached values below stay consistent
+        fallback = head.index("Salário base (Ana)") + 1
+        changed = 0
+        for r in range(2, len(grid) + 1):
+            for name in GOOGLE_COLUMNS:
+                c = head.index(name) + 1
+                plain = ctx.cell("Sumário", r, c, formulas=True)
+                new = google_formulas(f"${_letter(mes)}{r}", str(plain or ""), f"${_letter(fallback)}{r}")
+                if new:
+                    # the value Google Sheets computed (cached in the export), not the stale literal
+                    v = ctx.cell("Sumário", r, c)
+                    if name == "Despesa (mensal)" and not v:
+                        v = ctx.cell("Sumário", r, fallback)
+                    if name == "Receita (mensal)" and drift:
+                        v = (v or 0) + drift
+                    doc.set_formula("Sumário", f"{_letter(c)}{r}", new)
+                    doc.set_cached("Sumário", f"{_letter(c)}{r}", v)
+                    changed += 1
+        if version is not None:
+            app_settings.edit_settings(doc, ctx, {app_settings.VERSION_KEY: version})
+        return {"google_cells": changed}
+    forget(path)
+    ops._commit(path, edit, make_backup=False)
+    forget(path)
+    # the engine does not evaluate them (they keep their cached value): recalculate what depends on them
+    ops._commit(path, lambda doc, ctx: {}, make_backup=False)
+    forget(path)
+    return path

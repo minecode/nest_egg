@@ -9,8 +9,9 @@ Supported: numbers, strings, booleans, + - * / ^ & %, comparisons, cell referenc
 ranges (optionally sheet-qualified, $-anchored), and the functions in FUNCTIONS. Anything
 else raises Unsupported and the caller keeps the cell's cached value.
 
-Google Sheets-only formulas are exported as IFERROR(__xludf.DUMMYFUNCTION("<original>"), cached);
-the workbook calculator resolves the template's known ones (see workbook_calc.py).
+Google Sheets-only formulas (IFERROR(__xludf.DUMMYFUNCTION("<original>"), literal)) are not evaluated: since
+TEMPLATE_VERSION 2 the migration script replaces them with plain formulas (#230, ADR-0008). The unknown function
+raises Unsupported, which IFERROR does not catch, so a stray one keeps its cached value, never the literal.
 """
 
 from __future__ import annotations
@@ -463,7 +464,6 @@ class Evaluator:
 
         resolver.cell(sheet | None, row, col) -> value
         resolver.range(sheet | None, r1, c1, r2 | None, c2) -> list[list]
-        resolver.dummy(original_formula_text) -> value   (Google Sheets-only formulas)
     """
 
     def __init__(self, resolver):
@@ -527,9 +527,6 @@ class Evaluator:
             return self.eval(args[2]) if len(args) > 2 else False
         if name == "IFERROR":
             inner = args[0]
-            if inner[0] == "call" and inner[1] == "__XLUDF.DUMMYFUNCTION":
-                original = self.scalar(inner[2][0])
-                return self.r.dummy(original)
             try:
                 v = self.eval(inner)
                 return v

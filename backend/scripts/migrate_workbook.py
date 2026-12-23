@@ -35,7 +35,7 @@ def _report_lines(plan: dict, done: dict, check: dict) -> list[str]:
     """Counts only (the privacy test checks it)."""
     rules = plan["rule_classic"] + plan["rule_today"] + plan["rule_frozen"]
     out = [
-        "Formato de origem: antigo",
+        f"Formato de origem: {plan['source']}",
         f"Sumário: {_plural(plan['months'], 'mês', 'meses')}",
         f"Regra antiga da poupança: {_plural(rules, 'fórmula reconhecida', 'fórmulas reconhecidas')} "
         f"({plan['rule_classic']} clássicas, {plan['rule_today']} só no futuro, {plan['rule_frozen']} já convertidas)",
@@ -45,6 +45,9 @@ def _report_lines(plan: dict, done: dict, check: dict) -> list[str]:
         f"Contas a criar: {done['accounts_created']}",
         f"Movimentos a criar: {done['movements']}",
         f"Colunas novas no Sumário: {plan['new_columns']}",
+        f"Fórmulas do Google Sheets: {plan['google_plain']} "
+        f"{'passa a uma fórmula normal' if plan['google_plain'] == 1 else 'passam a fórmulas normais'} com o mesmo cálculo, "
+        f"{plan['google_frozen']} {'passa ao valor que tinha' if plan['google_frozen'] == 1 else 'passam ao valor que tinham'}",
         f"Colunas do utilizador no Sumário, mantidas: {plan['user_columns']}",
         f"Folhas do utilizador, mantidas: {plan['user_sheets']}",
         f"Verificação: totais iguais em {check['totals_equal']}/{check['months']} meses",
@@ -52,6 +55,10 @@ def _report_lines(plan: dict, done: dict, check: dict) -> list[str]:
         "(com as transferências guardadas como reforços)",
         f"Verificação: Poupança e Disponível certos em {check['balances_equal']}/{check['months']} meses "
         f"(iguais nos {check['past_months']} antes do mês atual; depois, menos as transferências que deixam de existir)",
+        (f"Verificação: receita, despesa e despesa temporária iguais em {check['lookups_equal']}/{check['months']} meses"
+         if check["lookup_columns"] == 3 else
+         f"Verificação: receita, despesa e despesa temporária comparadas só em {check['lookup_columns']} de 3 colunas "
+         "(as outras não têm o nome do template no Sumário)"),
     ]
     return out
 
@@ -119,7 +126,14 @@ def main(argv: list[str] | None = None) -> int:
         work = Path(tmp) / "data.xlsx"
         shutil.copyfile(src, work)
         try:
-            # the original, recalculated by the engine (the cached values may come from another program)
+            # what the file had: checks the translation of the Google Sheets formulas (#230)
+            had = workbook_grids(work, refresh=False)[0]
+            saved = {acc.SUMMARY: [list(row) for row in had[acc.SUMMARY]]} if acc.SUMMARY in had else {}
+            forget(work)
+            # the original as the app showed it, recalculated by the engine (the cached values may come from another
+            # program): the Google Sheets formulas by their meaning, then everything that depends on them
+            ops._commit(work, migration.show_google, make_backup=False)
+            forget(work)
             ops._commit(work, lambda doc, ctx: {}, make_backup=False)
             values, formulas = workbook_grids(work)
             kind = workbook_format.status(values)
@@ -127,18 +141,21 @@ def main(argv: list[str] | None = None) -> int:
                 return _refuse("o ficheiro já está no formato atual.")
             if kind == workbook_format.NEWER:
                 return _refuse("o ficheiro é de uma versão mais recente da app.")
-            # a copy: the grids are patched in place by the next commit
-            before = {acc.SUMMARY: [list(row) for row in values[acc.SUMMARY]]} if acc.SUMMARY in values else {}
+            # computed now, cell by cell (a copy: the grids are patched in place by the next commit)
+            before = migration.computed_summary(values, formulas, google_plain=True) if acc.SUMMARY in values else {}
             ctx = ops.Context(values, formulas)
             migration.summary_columns(values)  # refuses a Sumário without a column the check needs, by its name
             plan = migration.report(ctx)
+            google_columns = migration.google_by_column(ctx)
+            stuck_before = migration.not_computed(values, formulas)
             kept, dropped = migration.transfer_plan(ctx)
             cutoff = ops._today().year, ops._today().month
             done = migration.migrate(work, savings=args.conta_poupanca, investments=args.conta_investimento,
                                      make_backup=False)
-            after, _ = workbook_grids(work)
-            check = migration.check(before, after, cutoff, kept, dropped)
-            current = workbook_format.status(after) == workbook_format.CURRENT
+            after_values, after_formulas = workbook_grids(work)
+            after = migration.computed_summary(after_values, after_formulas)
+            check = migration.check(before, after, cutoff, kept, dropped, saved)
+            current = workbook_format.status(after_values) == workbook_format.CURRENT
         except ops.OpError as exc:  # messages meant for the user: they never carry values
             return _refuse(str(exc))
         except Exception as exc:  # noqa: BLE001 - the type only: a message could carry workbook content
@@ -149,6 +166,24 @@ def main(argv: list[str] | None = None) -> int:
         for line in _report_lines(plan, done, check):
             print(line)
         if not check["ok"] or not current:
+            # where it differs, to find the cause without sharing the file: column names of the template, counts
+            # and Sumário row numbers only
+            print("Diagnóstico: fórmulas do Google Sheets por coluna: "
+                  + ("; ".join(f"{k}: {v}" for k, v in sorted(google_columns.items())) or "nenhuma"))
+            for name, stuck in (("antes", stuck_before), ("depois", migration.not_computed(after_values, after_formulas))):
+                print(f"Diagnóstico: fórmulas do Sumário que o motor não calcula, {name}: "
+                      + ("; ".join(f"{k}: {v}" for k, v in sorted(stuck.items())) or "nenhuma"))
+            lookups = ["receita (mensal)", "despesa (mensal)", "despesa temporaria (mensal)", "despesa total (prevista mensal)"]
+            for name, grids in (("antes", before), ("depois", after)):
+                for label, kinds in migration.value_kinds(grids, lookups).items():
+                    print(f"Diagnóstico: tipos em {label}, {name}: " + "; ".join(f"{k} {v}" for k, v in sorted(kinds.items())))
+            for label, (months, size) in migration.drift(before, after, lookups + ["disponivel", "total"]).items():
+                print(f"Diagnóstico: {label} não é exatamente igual em {_plural(months, 'mês', 'meses')}; "
+                      f"maior diferença: {size}" if months else f"Diagnóstico: {label} exatamente igual em todos os meses")
+            for label, months, row in migration.differences(before, after):
+                print(f"Diagnóstico: {label} difere em {_plural(months, 'mês', 'meses')}, a partir da linha {row} do Sumário")
+                if months:
+                    print(f"Diagnóstico: {label}, linha {row}: {migration.formula_shape(after, after_formulas, row, label)}")
             print("Resultado: a verificação falhou. Nada foi escrito.")
             return 1
         if args.dry_run:
