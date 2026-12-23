@@ -1,6 +1,6 @@
 /**
- * Pé-de-meia e2e (Chromium only: full mode targets desktop Chrome/Edge; limited mode is simulated by
- * removing the File System Access API, see fixtures/fsa-mock.ts).
+ * Pé-de-meia e2e (Chromium: full mode targets desktop Chrome/Edge, where limited mode is simulated by removing the
+ * File System Access API, see fixtures/fsa-mock.ts; limited mode also runs, opt-in, in Firefox and WebKit).
  *
  * Projects
  *   dev    — Vite dev server (:15180) + FastAPI harness (:18765) on a synthetic workspace dir.
@@ -9,6 +9,10 @@
  *   worker — the built app in worker mode (VITE_ENGINE=worker, the Pyodide engine in the browser), NO backend,
  *            with the target CSP and the mocked folder. Only tests/worker-mode.spec.ts runs there; it runs
  *            only there.
+ *   worker-firefox, worker-webkit — limited mode in the real engines of Firefox and Safari (no File System Access
+ *            API, so the app finds it missing by itself): only the limited-mode test of worker-mode.spec.ts, on the
+ *            worker build. Opt-in, after `npx playwright install firefox webkit`:
+ *            `E2E_OTHER_ENGINES=firefox,webkit npx playwright test --project=worker-firefox --project=worker-webkit`.
  *
  * Only the servers of the selected projects are started (`--project=dev` starts backend + Vite).
  * Servers are never reused: if a port is taken the run fails instead of talking to an unknown
@@ -72,6 +76,15 @@ if (picked('worker')) {
 }
 
 const WORKER_SPEC = /worker-mode\.spec\.ts$/
+// opt-in through the environment, not argv: Playwright re-reads this config in its worker processes
+const OTHER_ENGINES = (process.env.E2E_OTHER_ENGINES ?? '').split(',').map((s) => s.trim())
+const otherEngines = (['firefox', 'webkit'] as const)
+  .filter((b) => OTHER_ENGINES.includes(b))
+  .map((b) => ({
+    name: `worker-${b}`, testMatch: WORKER_SPEC, grep: /limited mode \(no folder access/,
+    use: { ...devices[b === 'firefox' ? 'Desktop Firefox' : 'Desktop Safari'], viewport: { width: 1280, height: 800 },
+      baseURL: `http://127.0.0.1:${WORKER_PORT}`, mode: 'worker' as const, injectCsp: true },
+  }))
 
 export default defineConfig<{ mode: Mode; injectCsp: boolean }>({
   testDir: './tests',
@@ -95,6 +108,7 @@ export default defineConfig<{ mode: Mode; injectCsp: boolean }>({
     { name: 'dev', testIgnore: WORKER_SPEC, use: { baseURL: `http://127.0.0.1:${DEV_PORT}`, mode: 'dev' } },
     { name: 'prod', testIgnore: WORKER_SPEC, use: { baseURL: `http://127.0.0.1:${PROD_PORT}`, mode: 'prod', injectCsp: true } },
     { name: 'worker', testMatch: WORKER_SPEC, use: { baseURL: `http://127.0.0.1:${WORKER_PORT}`, mode: 'worker', injectCsp: true } },
+    ...otherEngines,
   ],
   webServer: servers,
 })
