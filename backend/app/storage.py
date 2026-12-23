@@ -91,15 +91,17 @@ def backup(path: Path, keep: int = KEEP_BACKUPS) -> Path:
     return _snapshot(path, backups_dir(path), keep)
 
 
-def backup_then(path: Path, write: Callable[[Path], T], keep: int | None = None) -> tuple[Path, T]:
+def backup_then(path: Path, write: Callable[[Path], T], keep: int | None = None,
+                folder: Path | None = None) -> tuple[Path, T]:
     """Back the file up, then run write(backup). One user action = one backup = one Desfazer,
     so a backup of a write that failed is deleted (it would be an undo step that changes
     nothing), but only when the live file is provably unchanged: byte-identical to the backup.
     If write left the file changed (a failed rollback, an interrupt halfway), the backup is the
     only copy of the previous state and is kept. Old backups are rotated only after a
     successful write, and best-effort: the write already happened, so a rotation error must not
-    turn it into a failure. Returns (backup, write's result)."""
-    folder = backups_dir(path)
+    turn it into a failure. `folder`: where the copy goes (backups/ by default; undo saves the current state
+    into backups/redo/ the same way, #160). Returns (backup, write's result)."""
+    folder = backups_dir(path) if folder is None else folder
     dest = _snapshot_name(path, folder)
     atomic_copy(path, dest)
     try:
@@ -129,10 +131,6 @@ def list_backups(path: Path) -> list[Path]:
 
 def list_redo(path: Path) -> list[Path]:
     return _snapshots(redo_dir(path), path)
-
-
-def push_redo(path: Path, keep: int = KEEP_BACKUPS) -> Path:
-    return _snapshot(path, redo_dir(path), keep)
 
 
 def clear_redo(path: Path) -> None:

@@ -57,9 +57,11 @@ Read: `test_write_safety.py`, `test_history.py`, `test_cache.py`, `test_ops.py`.
    `transaction()` (OSError ENOSPC, and the `_check_xml` ValueError). Assert: the backup count is unchanged, the newest
    backup still equals the state before the *previous* action, and a single `undo()` restores the previous action.
    Also assert rotation did not delete the oldest backup (`keep=3`, with 3 present).
-2. **E2 — `_restore` failing after `push_redo`.** Make `atomic_copy` raise during `undo()`. Assert: the live file is
-   unchanged, `backups/` is unchanged, and no redo entry exists that would "redo" to the current state (today
-   `push_redo` runs first and is not rolled back).
+2. **E2 — `_restore` failing after `push_redo`.** **Done (#160).** Confirmed: when `atomic_copy` failed during
+   `undo()`, the redo entry saved before the swap stayed (a redo to the current state), `redo()` left an orphan backup,
+   and both rotated before the swap. `_restore` now goes through `storage.backup_then` (`folder=` backups/redo/ or
+   backups/): the copy is kept only if the swap happened, and rotation runs after it. Tests in `test_history.py`:
+   the live file, `backups/` and `backups/redo/` are unchanged after a failed undo or redo.
 3. **E3 — Cache vs a file changed outside the app.** Warm the cache, then rewrite `data.xlsx` with different content
    (a) with a new mtime and (b) with `os.utime` back to the old mtime (coarse clocks, FSA copies). Then run a write.
    Assert: the write is based on the new bytes, or it is refused. It must never produce a file whose formulas come from
