@@ -7,6 +7,11 @@ export const REPO_DIR = join(E2E_DIR, '..')
 export const RUN_DIR = process.env.E2E_RUN_DIR ?? join(E2E_DIR, '.run')
 /** Built frontend for the prod/worker projects (outside RUN_DIR, which the backend start recreates). */
 export const DIST_DIR = join(E2E_DIR, '.dist')
+/** Built frontend in worker mode (VITE_ENGINE=worker: the engine runs in the browser) for the worker project. */
+export const DIST_WORKER_DIR = join(E2E_DIR, '.dist-worker')
+/** The worker project's synthetic workbooks (no backend: its own dir, so a run with the dev project does not race
+ *  on RUN_DIR, which the backend start recreates). */
+export const WORKER_RUN_DIR = join(E2E_DIR, '.run-worker')
 
 // Ports differ from the documented dev ports (8765/5180) on purpose: those may be serving the
 // owner's real workspaces (docker compose). The suite must never talk to them.
