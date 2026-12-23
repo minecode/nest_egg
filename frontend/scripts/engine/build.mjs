@@ -7,6 +7,8 @@
 //   wheels/              pure-Python wheels the engine needs that Pyodide does not ship (openpyxl, et_xmlfile)
 //   engine-<hash>.zip    backend/app (*.py and app/data/*.json only; no tests, no workbooks, no main.py)
 //   manifest.json        what the worker loads; fetched with no-cache so a deploy is picked up at once
+//   demo.xlsx            the synthetic demo workbook, built here (backend/pyodide/make_demo.mjs)
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
@@ -142,11 +144,11 @@ if (missingPdf.length) {
   pdf = { packages: ['cryptography'], wheels: pdfWheels.map((f) => `wheels/${f}`) }
 }
 
-// The synthetic demo workbook (fictitious data: `cd backend && .venv/bin/python -m scripts.make_demo`).
-// Only this exact file: data/ also holds the owner's real workbook, which must never be copied.
-const demo = join(repo, 'data/demo.xlsx')
-if (existsSync(demo)) copyFileSync(demo, join(out, 'demo.xlsx'))
-else console.warn('data/demo.xlsx not found: "dados de exemplo" will not be available (run scripts.make_demo)')
+// The demo workbook ("dados de exemplo"), built now from the synthetic workbook of the tests under Pyodide
+// (backend/pyodide/make_demo.mjs), so it is always in the current template version and every build has it,
+// the deploy included (#253). Never read from data/, which also holds the owner's real workbook.
+const demo = spawnSync(process.execPath, [join(repo, 'backend/pyodide/make_demo.mjs'), join(out, 'demo.xlsx')], { stdio: 'inherit' })
+if (demo.status !== 0) fail('Could not build the demo workbook (backend/pyodide/make_demo.mjs).')
 
 const manifest = { pyodide: `pyodide-${version}/`, packages: PYODIDE_PACKAGES, wheels, engine, pdf }
 writeFileSync(join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)

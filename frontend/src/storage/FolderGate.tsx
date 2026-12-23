@@ -3,7 +3,7 @@ import type { EngineClient, EngineLoad } from '../engine/client'
 import { loadPercent, preparingText } from '../preparing'
 import { Splash } from '../Splash'
 import { useToast } from '../toastContext'
-import { hasData, type FolderState, type FolderStore } from './folderStore'
+import { DEMO_UNAVAILABLE, hasData, type FolderState, type FolderStore } from './folderStore'
 import { FolderContext, PRIVACY } from './folderContext'
 
 function useFolderState(store: FolderStore): FolderState {
@@ -88,6 +88,7 @@ function EntryScreen({ state, store, engine }: { state: FolderState; store: Fold
           <h1 ref={heading} tabIndex={-1}>Onde queres guardar os teus dados?</h1>
           <p>{PRIVACY}</p>
           {state.problem === 'denied' && <p className="entry-problem" role="alert">Sem acesso à pasta, não conseguimos guardar os teus dados.</p>}
+          {state.problem === 'demo' && <p className="entry-problem" role="alert">{DEMO_UNAVAILABLE}</p>}
           <p className="entry-muted">Sugestão: Documentos › Pé-de-meia. O navegador vai perguntar qual é a pasta e se o Pé-de-meia pode ver e guardar ficheiros nela: escolhe <b>Permitir</b> ou <b>Permitir em todas as visitas</b>.</p>
           <div className="entry-actions">
             <button type="button" className="primary" onClick={() => void store.choose()}>{state.problem === 'denied' ? 'Tentar outra vez' : 'Escolher pasta'}</button>

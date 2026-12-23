@@ -16,13 +16,16 @@ export type SaveState =
   | { state: 'saved'; at: number }
   | { state: 'failed'; reason: string }
 
+/** Shown where the demo was asked for when it cannot open (missing, refused by the engine). */
+export const DEMO_UNAVAILABLE = 'Os dados de exemplo não estão disponíveis.'
+
 export type FolderState =
   | { status: 'checking' }
   /** No File System Access (Safari, Firefox) or ?storage=limited: limited mode explanation (L0) */
   | { status: 'unsupported' }
   /** limited mode, choosing a file (L1) */
   | { status: 'limited-pick'; error?: string }
-  | { status: 'no-folder'; problem?: 'denied' }
+  | { status: 'no-folder'; problem?: 'denied' | 'demo' }
   | { status: 'needs-permission'; name: string }
   | { status: 'opening'; name: string }
   /** the folder has no data.xlsx (§3a empty, §3c other files) */
@@ -322,7 +325,10 @@ export class FolderStore {
       this.d.onDataReplaced?.()
       this.set({ status: 'limited', name: r.name, ws: r.ws_id, demo: true, dirty: 0, firstDirtyAt: null, leaving: false })
     } catch {
-      this.set(back.status === 'unsupported' || back.status === 'limited-pick' ? { status: 'limited-pick', error: 'Os dados de exemplo não estão disponíveis.' } : back)
+      // never silent (#253): every screen that offers the demo says it could not open
+      if (back.status === 'unsupported' || back.status === 'limited-pick') this.set({ status: 'limited-pick', error: DEMO_UNAVAILABLE })
+      else if (back.status === 'no-folder') this.set({ status: 'no-folder', problem: 'demo' })
+      else this.set(back)
     }
   }
 
