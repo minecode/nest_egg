@@ -10,7 +10,7 @@ Status: draft, 2026-12-16. Executed results are in §7. Everything else in this 
 |---|---|---|---|
 | Engine | pytest, native and under Pyodide (`backend/pyodide`) | CI | backend |
 | Frontend units, transport parity | Vitest + Testing Library (jsdom) | CI | frontend |
-| Real browser | Playwright, Chromium (`e2e/`). Projects: `dev` (Vite + FastAPI), `prod` (built app + target CSP), `worker` (built app in worker mode, no server, mocked folder; `tests/worker-mode.spec.ts`, #140) | CI: `worker` (job `e2e-worker`, #254); `dev` and `prod` local | QA |
+| Real browser | Playwright, Chromium (`e2e/`). Projects: `dev` (Vite + FastAPI), `prod` (built app + target CSP), `worker` (built app in worker mode, no server, mocked folder; `tests/worker-mode.spec.ts`, #140); opt-in `worker-firefox` and `worker-webkit` (limited mode in those engines, `E2E_OTHER_ENGINES=firefox,webkit`, #141) | CI: `worker` (job `e2e-worker`, #254); `dev`, `prod` and the other engines local | QA |
 | Manual | Real Chrome/Edge with a real folder (OneDrive/iCloud), Excel, Safari, Firefox | before each release | QA |
 
 **Why the real-browser layer matters here.** In jsdom, FSA, Web Locks, BroadcastChannel, workers, CSP and OPFS are all
@@ -33,7 +33,7 @@ history (backups) ends up wrong without them knowing.
 | R6 | **Privacy: a request carries data.** Any non-same-origin request, or any request at all in worker mode apart from static GETs. | Critical (it breaks the product promise) | Low (rises with analytics, fonts, error reporting) | Worker mode: only same-origin GETs of static assets. No `/api`, no POST, no beacon, no websocket, no third-party origin. Dev: also same-origin `/api`. | Playwright guard on every test (`fixtures/guards.ts`) | **Done** for dev, prod and worker (#140: boot, add and undo with only static GETs). Self-tested in `harness.spec.ts`. |
 | R7 | **CSP violations** under the policy served by the deploy (`vercel.json`, read by the suite: `script-src 'self' 'wasm-unsafe-eval'`, `style-src 'self'`, Trusted Types policy `engine-worker` only, `worker-src 'self'`). | High (blocks FE-5 and the operational privacy guarantee) | Medium (Pyodide, the worker bootstrap and chart libraries) | 0 violations across the main pages, the dialogs and a full worker boot plus a write. | Playwright `prod` and `worker` projects (policy injected on every response, documents and worker scripts) | **0 violations** on the built app in `prod` (6 pages, a dialog, an expense add and an undo). and in `worker` (#140: a full boot, an expense add and an undo, under the same policy). `frontend/src/engine/csp.test.ts` keeps the policy allowing the worker. |
 | R8 | **Year boundary, December → January** (P0-12, DW-6). A write lands in the wrong year, or the current year has no tab. | High | Certain once a year | With "today" fixed at 31 Dec and at 1 Jan: the form defaults to the right year. A missing year blocks the write (no silent redirect). Backup names keep sorting across the boundary and across the end of summer time. | Vitest (`period.test.ts`, `AddEntry.test.tsx`: done), engine (`tests/test_year_rollover.py`), Playwright (`worker-mode.spec.ts`, the browser clock fixed in the page and in the engine worker) | Frontend: yes. Engine: yes (#162: writes, Sumário, `year_missing`, backups across midnight). Browser: yes (#162: two actions either side of midnight, backup names and Desfazer). |
-| R9 | **Limited mode loses unsaved changes** (Safari, Firefox). | High | High for those users | The indicator counts the changes not yet downloaded. `beforeunload` fires only when that count is ≥ 1. Reminders appear at 3 and at 10 min. The downloaded file is byte-valid xlsx and has all the changes. | Playwright (`fsaConfig: { support: 'absent' }`, a fake clock, the `download` event), manual on real Safari and Firefox | Mock: tested. **Gap:** app flow (FE-2). |
+| R9 | **Limited mode loses unsaved changes** (Safari, Firefox). | High | High for those users | The indicator counts the changes not yet downloaded. `beforeunload` fires only when that count is ≥ 1. Reminders appear at 3 and at 10 min. The downloaded file is byte-valid xlsx and has all the changes. | Playwright (`fsaConfig: { support: 'absent' }`, a fake clock, the `download` event), manual on real Safari and Firefox | Mock: tested. App flow in the worker build (#141): Chromium (forced with `?storage=limited`), Firefox and WebKit, where the app finds no File System Access by itself. Open a file, one change counted, the reminder at 3 min (page clock), `beforeunload` asks and staying turns the indicator to error, the download is a workbook the engine reads with the change (`scripts/expense_total.py`), then leaving asks nothing. Not covered: real Safari and Firefox (manual). |
 | R10 | **Engine crash and recovery** (worker OOM, Pyodide exception). | High | Low–Medium | Pending requests fail with `engine_crash`. The worker restarts and re-boots the folder before the next request. The banner text matches mensagens.md. After 3 crashes in 60 s the restarts stop. No write is replayed twice (idempotency). | Vitest (`transport.test.ts`: crash, restart, stop, done), Playwright (terminate the worker mid-write, pending) | Unit: yes. **Gap:** a real-browser crash during a write, and the folder re-boot after a restart. |
 | R11 | Accessibility of the core flow (keyboard, axe). | Medium | — | Add, undo and the main pages work with the keyboard only. axe finds 0 serious or critical violations. | Playwright + axe | Keyboard add and undo: pass. axe: 0 known defects (QA-D1 fixed in `7fb2451`). |
 
@@ -99,7 +99,7 @@ Read: `test_write_safety.py`, `test_history.py`, `test_cache.py`, `test_ops.py`.
 5. Two tabs: lock, «Usar aqui», handover, no double write.
 6. External change: rewrite `data.xlsx` mid-session; writes are blocked and the backup is taken before «Usar a versão do ficheiro».
 7. Permission prompt on the next visit (P4), a denied permission, a lost folder (state 7) and «Descarregar ficheiro».
-8. Limited mode: open, then edit, then the counter, `beforeunload`, the 3 and 10 min reminders (fake clock), and the download content.
+8. **Done (#141).** Limited mode: open, then edit, then the counter, `beforeunload`, the reminder (fake page clock; at 10 min it only re-renders the same text), and the download content, in Chromium, Firefox and WebKit. In WebKit `page.close({ runBeforeUnload: true })` never closes the page, even with no question pending: the last check navigates instead.
 9. Engine crash mid-write: terminate the worker; the banner appears; no duplicate write after the restart.
 10. **Done (#162).** Year boundary with the browser clock fixed at 31 Dec 23:59 and at 1 Jan 00:01 (worker mode, where "today" comes from the browser). Playwright's `page.clock` does not reach Web Workers: the spec also fixes `Date` inside the engine worker (`page.on('worker')`), which Python in Pyodide reads.
 
@@ -124,3 +124,31 @@ runs only in `prod`). Repeat run (`--repeat-each=3`): 129 passed, 3 skipped, 0 f
 
 Not executed: manual checks in real Safari, Firefox and Edge, and real folders on
 OneDrive or iCloud.
+
+## 8. Manual check before closing Phase 2 (#141)
+
+What automation cannot reach: the browser's own picker and permission prompts, two real windows, a real Excel. Run
+it on the deployed app in a **new folder with a copy of the workbook** (never the only copy). Note the browser and
+version, and any step that differs from the expected result.
+
+**Chrome or Edge, visible window**
+1. *Picker and permission.* «Escolher pasta» → the browser's folder picker, then its question about viewing and
+   saving files: «Permitir». Expected: the app opens; the indicator shows the folder's name and a saved state.
+2. *Next visit.* Close the tab, open the app again. Expected: the browser asks again (unless «Permitir em todas as
+   visitas» was chosen); after allowing, the same folder opens with no new picker. Refusing shows «Tentar outra vez».
+3. *One change, one copy.* Add an expense. Expected: `backups/` in the folder gets one new file; Desfazer brings
+   the file back and the expense disappears.
+4. *Two windows.* Open the app in a second window on the same folder. Expected: one of them shows «Esta pasta está
+   aberta noutra janela» with «Usar aqui»; «Usar aqui» moves the saving to that window and the other one stops
+   saving. A change in either window is never written twice.
+5. *Excel opens it (ADR-0008: read only).* With the app open, open `data.xlsx` in Excel. Expected: Excel reads it
+   with no repair prompt and the totals match the app. Close Excel without saving.
+6. *A change made outside (detected, not supported).* Edit and save a cell in Excel, then go back to the app.
+   Expected: «Alterado fora da app»; «Usar a versão do ficheiro» keeps a copy of the app's state in `backups/` first.
+   Nothing written by the app mixes the two versions.
+7. *Folder on OneDrive or iCloud* (if used): steps 1 and 3 again in a synced folder.
+
+**Firefox and Safari** (automated in Firefox and WebKit, `worker-firefox` and `worker-webkit`; this is the real-browser pass)
+8. Expected: «Modo limitado» on entry. «Continuar em modo limitado» → «Abrir ficheiro de dados» → pick the copy.
+   Add an expense: the indicator says «1 alteração por descarregar». Reload: the browser asks before leaving.
+   «Descarregar ficheiro» saves `data.xlsx` (Safari: in Downloads); open it in Excel and find the expense.

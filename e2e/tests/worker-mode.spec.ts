@@ -12,9 +12,14 @@
 import type { Locator, Page, Worker } from '@playwright/test'
 import { expect, test } from '../fixtures/test'
 import type { MockFolder } from '../fixtures/fsa-mock'
+import { E2E_DIR, REPO_DIR } from '../fixtures/paths'
+import { execFileSync } from 'node:child_process'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 
 const YEAR = 2026 // in the synthetic workbook (years 2025–2027)
 const BOOT_MS = 90_000 // Pyodide downloads and starts once per page
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 test.describe.configure({ timeout: 180_000 })
 
@@ -150,4 +155,65 @@ test('the turn of the year with the browser clock: backups keep their order and 
   await expect(page.getByRole('status').filter({ hasText: 'desfeita' })).toBeVisible()
   await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(afterFirst), { message: 'data.xlsx after the first action' }).toBe(true)
   expect((await xlsxIn(folder, 'backups')).map((p) => p.split('/').at(-1))).toEqual([names[0]])
+})
+
+/** The engine's total for one category in one month of a workbook on disk (scripts/expense_total.py). */
+function expenseTotal(xlsx: string, month: number, category: string): number {
+  const backend = join(REPO_DIR, 'backend')
+  const out = execFileSync(join(backend, '.venv', 'bin', 'python'),
+    [join(E2E_DIR, 'scripts', 'expense_total.py'), xlsx, String(YEAR), String(month), category], { cwd: backend })
+  return Number(out.toString().trim())
+}
+
+test('limited mode (no folder access, as in Firefox and Safari): open a file, change it, a reminder at 3 min, the browser asks before leaving, the download has the change (#141)', async ({ page, syntheticXlsx, browserName }, testInfo) => {
+  // Chromium has the File System Access API, so it is forced off there; Firefox and WebKit have none
+  // (projects worker-firefox and worker-webkit) and must find that out by themselves
+  await page.clock.install() // the page's timers only (the reminder); time still flows, the engine is not touched
+  await page.goto(browserName === 'chromium' ? '/?storage=limited#despesas' : '/#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: 'Modo limitado' })).toBeVisible({ timeout: BOOT_MS })
+  await page.getByRole('button', { name: 'Continuar em modo limitado' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Abrir o ficheiro de dados' })).toBeVisible()
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Abrir ficheiro de dados' }).click({ timeout: BOOT_MS })
+  await (await chooser).setFiles({ name: 'data.xlsx', mimeType: XLSX_TYPE, buffer: syntheticXlsx })
+
+  const pill = page.getByRole('banner').getByRole('button', { name: /: Modo limitado · / })
+  await expect(pill).toHaveAccessibleName(/: Modo limitado · tudo descarregado$/, { timeout: BOOT_MS })
+  const category = await addExpense(page)
+  await expect(pill).toHaveAccessibleName(/: Modo limitado · 1 alteração por descarregar$/)
+
+  // the reminder, 3 minutes after the first change not downloaded
+  const reminder = page.getByRole('status').filter({ hasText: 'Tens 1 alteração por descarregar.' })
+  await page.clock.fastForward('02:50')
+  await expect(reminder).toHaveCount(0)
+  await page.clock.fastForward('00:15')
+  await expect(reminder).toBeVisible()
+
+  // leaving with a change not downloaded: the browser asks; staying turns the indicator to error
+  const asked = new Promise<string>((resolve) => page.once('dialog', (d) => { resolve(d.type()); void d.dismiss() }))
+  await page.close({ runBeforeUnload: true })
+  expect(await asked).toBe('beforeunload')
+  await expect(pill).toHaveAttribute('data-tone', 'error')
+
+  await pill.click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Descarregar ficheiro' }).first().click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('data.xlsx')
+  const saved = testInfo.outputPath('data.xlsx')
+  await file.saveAs(saved)
+  await expect(pill).toHaveAccessibleName(/: Modo limitado · tudo descarregado$/)
+  await expect(reminder).toHaveCount(0)
+
+  // the downloaded file is a workbook the engine reads, with the change; the original is as it was
+  const original = testInfo.outputPath('original.xlsx')
+  await writeFile(original, syntheticXlsx)
+  expect(expenseTotal(saved, 3, category)).toBeCloseTo(expenseTotal(original, 3, category) + 12.34, 2)
+
+  // with everything downloaded, leaving asks nothing (a navigation: WebKit never closes a page through
+  // page.close({ runBeforeUnload: true }), even with no question pending)
+  let askedAgain = false
+  page.on('dialog', (d) => { askedAgain = true; void d.dismiss() })
+  await page.goto('about:blank')
+  expect(askedAgain).toBe(false)
 })
