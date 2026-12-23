@@ -65,3 +65,56 @@ jobs:
       - run: npm run lint
       - run: npm run build   # includes tsc -b
       - run: npm test
+
+  # The built app in worker mode (the target: the Pyodide engine in the browser, no server) in real
+  # Chromium, under the CSP served by vercel.json, on a mocked folder with synthetic workbooks. Fails
+  # on any CSP violation, uncaught page error or request that is not a same-origin static GET (#254:
+  # #246 + #247 broke production in a way only a browser shows, #251).
+  e2e-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.lock
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            backend/pyodide/package-lock.json
+            e2e/package-lock.json
+      # the venv seeds the synthetic workbooks (e2e/scripts/seed_workspace.py runs backend/.venv/bin/python)
+      - name: Backend venv
+        working-directory: backend
+        run: python -m venv .venv && .venv/bin/pip install -r requirements.lock
+      - name: Pyodide and the engine wheels
+        working-directory: backend/pyodide
+        run: npm ci && ./fetch_wheels.sh
+        env:
+          PYTHON: python
+      - working-directory: frontend
+        run: npm ci
+      - working-directory: e2e
+        run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
+      - working-directory: e2e
+        run: npx playwright install --with-deps chromium
+      - working-directory: e2e
+        run: npx playwright test --project=worker
+      # synthetic data only: the report, traces and screenshots come from the generated workbooks
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-worker
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7

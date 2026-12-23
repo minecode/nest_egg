@@ -10,7 +10,7 @@ Status: draft, 2026-12-16. Executed results are in §7. Everything else in this 
 |---|---|---|---|
 | Engine | pytest, native and under Pyodide (`backend/pyodide`) | CI | backend |
 | Frontend units, transport parity | Vitest + Testing Library (jsdom) | CI | frontend |
-| Real browser | Playwright, Chromium (`e2e/`). Projects: `dev` (Vite + FastAPI), `prod` (built app + target CSP), `worker` (built app in worker mode, no server, mocked folder; `tests/worker-mode.spec.ts`, #140) | local; CI next | QA |
+| Real browser | Playwright, Chromium (`e2e/`). Projects: `dev` (Vite + FastAPI), `prod` (built app + target CSP), `worker` (built app in worker mode, no server, mocked folder; `tests/worker-mode.spec.ts`, #140) | CI: `worker` (job `e2e-worker`, #254); `dev` and `prod` local | QA |
 | Manual | Real Chrome/Edge with a real folder (OneDrive/iCloud), Excel, Safari, Firefox | before each release | QA |
 
 **Why the real-browser layer matters here.** In jsdom, FSA, Web Locks, BroadcastChannel, workers, CSP and OPFS are all
