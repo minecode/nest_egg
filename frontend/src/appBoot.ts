@@ -5,6 +5,7 @@ import { AppRoot } from './AppRoot'
 import { emitDataReplaced } from './dataReplaced'
 import { saveFile } from './download'
 import type { EngineClient } from './engine/client'
+import { takeDemoParam } from './storage/demoLink'
 import { FolderStore } from './storage/folderStore'
 import { GatedTransport } from './storage/gatedTransport'
 import { idbHandleStore } from './storage/handles'
@@ -24,6 +25,7 @@ export function bootApp(engine: EngineClient | null): ComponentType {
       locks: navigator.locks ?? null,
       pickDirectory: picker ? () => picker.call(window, { mode: 'readwrite', id: 'pe-de-meia' }) : null,
       forceLimited: new URLSearchParams(location.search).get('storage') === 'limited',
+      startDemo: takeDemoParam(location, history),
       onDataReplaced: emitDataReplaced,
       saveFile,
     })
