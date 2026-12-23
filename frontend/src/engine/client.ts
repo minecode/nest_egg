@@ -12,13 +12,15 @@ export function isWorkerMode(search = typeof location === 'undefined' ? '' : loc
 
 type TrustedTypesLike = { createPolicy(name: string, rules: { createScriptURL(u: string): string }): { createScriptURL(u: string): unknown } }
 let workerPolicy: { createScriptURL(u: string): unknown } | null | undefined
+/** The only Trusted Types policy the app creates: the CSP in vercel.json must name it (`trusted-types`). */
+export const ENGINE_WORKER_POLICY = 'engine-worker'
 
 /** The engine worker's URL, as a TrustedScriptURL where Trusted Types are enforced (CSP
  *  `require-trusted-types-for 'script'; trusted-types engine-worker`). Same-origin only. */
 export function engineWorkerURL(url: URL): string | URL {
   if (workerPolicy === undefined) {
     const tt = (globalThis as { trustedTypes?: TrustedTypesLike }).trustedTypes
-    workerPolicy = tt?.createPolicy('engine-worker', {
+    workerPolicy = tt?.createPolicy(ENGINE_WORKER_POLICY, {
       createScriptURL: (u) => {
         const parsed = new URL(u, location.href)
         if (parsed.origin !== location.origin) throw new TypeError('engine worker must be same-origin')
