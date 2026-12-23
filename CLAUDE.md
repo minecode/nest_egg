@@ -100,11 +100,11 @@ Se encontrares um conflito entre o código e os documentos de design, assinala-o
 ## Roadmap e decisões
 - Decisões de arquitetura versionadas: [docs/adr/](docs/adr/README.md) (ADR-0001..0009). Uma decisão nova ou alterada entra lá.
 - O plano de trabalho (fases, P0–P3, pacotes FE/DW, progresso, decisões do dono) vive fora do repositório, em `~/.claude/plans/pasted-content-id-2945-i-want-toasty-lemur.md`, com uma cópia `.pt.md` que tem de se manter sincronizada. Os IDs P0-x, FE-x e DW-x que aparecem nos commits e nos comentários vêm daí.
-- Não faças commit, push nem PR sem pedido explícito. O `main` está no remoto privado `minecode/nest_egg` (`origin`), com o quadro do plano no GitHub (Project «Pé-de-meia — plano»).
+- Não faças commit, push nem PR sem pedido explícito. O `main` está no remoto público `minecode/nest_egg` (`origin`), com o quadro do plano no GitHub (Project «Pé-de-meia — plano»).
 
 ## Fluxo no GitHub
 - **Tudo em inglês:** issues, commits e PRs.
-- **1 issue → 1 ramo → 1 PR → 1 commit.** O ramo chama-se `<N>-<slug>`. A PR entra no `main` só por **squash and merge** (o repositório só permite este tipo de merge e apaga o ramo depois). Nunca fazer push direto para o `main`: o GitHub não o impede neste plano, por isso a regra é nossa.
+- **1 issue → 1 ramo → 1 PR → 1 commit.** O ramo chama-se `<N>-<slug>`. A PR entra no `main` só por **squash and merge** (o repositório só permite este tipo de merge e apaga o ramo depois). Nunca fazer push direto para o `main`. O ruleset «main: e2e-worker must pass» (decisão do dono de 2026-12-23) exige que o job `e2e-worker` do CI passe antes de qualquer merge no `main`, sem exceções.
 - **O commit e o título da PR começam pelo número da issue:** `#51 Make undo atomic`, no imperativo, com o ID do plano entre parênteses no fim quando existir (`… (P0-4)`). O corpo da PR leva `Closes #N` (conclui) ou `Refs #N` (avança).
 - **Cada item do plano é uma issue**, criada antes do trabalho, com o template `.github/ISSUE_TEMPLATE/plan-item.md`: `## Description`, `## Current behavior`, `## Expected behavior`. Título `<ID do plano> · <título>`.
 - **Agrupamento:** labels `team: DEV|DESIGN|QA|COPY|INFRA` e `domain: backend|frontend` (as duas, se tocar nos dois); o **tipo é o campo nativo da issue** (Feature, Bug ou Task, para melhorias); a **milestone é a fase** do roteiro (`Phase N — …`; o backlog fica sem milestone). No quadro, os campos Team, Domain e Plan ID repetem isto para agrupar.
