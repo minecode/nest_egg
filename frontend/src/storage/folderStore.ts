@@ -84,6 +84,9 @@ export type FolderDeps = {
 
 const LOCK_PREFIX = 'pe-de-meia:pasta:'
 
+/** The engine's backup count in a control answer (sync, reload); 0 when it has none. */
+const backupsIn = (body: unknown) => Number((body as { backups?: unknown } | null)?.backups ?? 0) || 0
+
 export class FolderStore {
   private state: FolderState = { status: 'checking' }
   private readonly listeners = new Set<() => void>()
@@ -248,9 +251,9 @@ export class FolderStore {
     const s = this.state
     if (s.status !== 'external-change') return
     try {
-      await this.d.engine.control({ op: 'reload' })
+      const r = await this.d.engine.control({ op: 'reload' })
       this.d.onDataReplaced?.()
-      this.set({ status: 'ready', name: s.name, ws: s.ws, save: { state: 'saved', at: this.d.now() }, backups: 0 })
+      this.set({ status: 'ready', name: s.name, ws: s.ws, save: { state: 'saved', at: this.d.now() }, backups: backupsIn(r.body) })
     } catch (e) {
       this.onRequestError(e)
     }
@@ -261,8 +264,8 @@ export class FolderStore {
     const s = this.state
     if (!hasData(s) || s.status === 'limited') return
     try {
-      await this.d.engine.control({ op: 'sync' })
-      this.set({ status: 'ready', name: s.name, ws: s.ws, save: { state: 'saved', at: this.d.now() }, backups: s.status === 'ready' ? s.backups : 0 })
+      const r = await this.d.engine.control({ op: 'sync' })
+      this.set({ status: 'ready', name: s.name, ws: s.ws, save: { state: 'saved', at: this.d.now() }, backups: backupsIn(r.body) })
     } catch (e) {
       this.onRequestError(e)
     }
@@ -296,7 +299,7 @@ export class FolderStore {
     const s = this.state
     if (s.status === 'ready') {
       if (e.type === 'saving') this.set({ ...s, save: { state: 'saving' } })
-      else if (e.type === 'saved') this.set({ ...s, save: { state: 'saved', at: e.at }, backups: s.backups + (e.backup ? 1 : 0) })
+      else if (e.type === 'saved') this.set({ ...s, save: { state: 'saved', at: e.at }, backups: e.backups })
       else if (e.type === 'save_failed' && e.code === 'write_failed') this.set({ ...s, save: { state: 'failed', reason: e.reason ?? 'io' } })
       else if (e.type === 'save_failed') this.set({ status: 'lost', name: s.name, ws: s.ws })
     } else if (s.status === 'limited' && e.type === 'changed' && !s.demo) {

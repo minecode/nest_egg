@@ -13,12 +13,12 @@ describe('copyIn', () => {
     })
     const fs = fakeMemFS()
     const c = await copyIn(dir, fs, ROOT)
-    expect(c).toEqual({ hasData: true, otherFiles: true, backups: 1 })
+    expect(c).toEqual({ hasData: true, otherFiles: true })
     expect(fs.files()).toEqual({ '/pasta/data.xlsx': 'livro', '/pasta/backups/data-1.xlsx': 'b1', '/pasta/backups/redo/data-2.xlsx': 'r1' })
   })
 
   it('reports an empty folder', async () => {
-    expect(await copyIn(fakeDirectory('Vazia'), fakeMemFS(), ROOT)).toEqual({ hasData: false, otherFiles: false, backups: 0 })
+    expect(await copyIn(fakeDirectory('Vazia'), fakeMemFS(), ROOT)).toEqual({ hasData: false, otherFiles: false })
   })
 })
 

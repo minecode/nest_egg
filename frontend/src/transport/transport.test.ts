@@ -127,10 +127,10 @@ describe('WorkerTransport', () => {
     await tick()
     const msg = s.made[0].posted[0] as unknown as { id: number; control: unknown }
     expect(msg.control).toEqual({ op: 'sync' })
-    s.reply(0, { event: { type: 'saved', at: 1 } })
+    s.reply(0, { event: { type: 'saved', at: 1, backups: 1 } })
     s.reply(0, { id: msg.id, status: 200, body: { ok: true } })
     await expect(c).resolves.toEqual({ status: 200, body: { ok: true } })
-    expect(events).toEqual([{ type: 'saved', at: 1 }])
+    expect(events).toEqual([{ type: 'saved', at: 1, backups: 1 }])
 
     boot = { op: 'boot' }
     s.crash(0)

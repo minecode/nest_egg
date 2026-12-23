@@ -119,38 +119,36 @@ async function entries(dir: FileSystemDirectoryHandle): Promise<[string, FileSys
   return out
 }
 
-export type FolderContents = { hasData: boolean; otherFiles: boolean; backups: number }
+/** What the folder holds. How many backups it has is the engine's to say (worker.ts backupCount, #270). */
+export type FolderContents = { hasData: boolean; otherFiles: boolean }
 
 /** Copies the app's files from the folder into memory under `root` (emptied first). */
 export async function copyIn(handle: FileSystemDirectoryHandle, fs: MemFS, root: string): Promise<FolderContents> {
   clear(fs, root)
   fs.mkdirTree(root)
-  let hasData = false, otherFiles = false, backups = 0
+  let hasData = false, otherFiles = false
   for (const [name, h] of await entries(handle)) {
     if (name === DATA_FILE && h.kind === 'file') {
       fs.writeFile(`${root}/${DATA_FILE}`, new Uint8Array(await (await (h as FileSystemFileHandle).getFile()).arrayBuffer()))
       hasData = true
     } else if (name === 'backups' && h.kind === 'directory') {
-      backups = await copyDir(h as FileSystemDirectoryHandle, fs, `${root}/backups`)
+      await copyDir(h as FileSystemDirectoryHandle, fs, `${root}/backups`)
     } else if (!name.startsWith('.')) {
       otherFiles = true  // the user's own files: noted for ligar-pasta §3c, never read
     }
   }
-  return { hasData, otherFiles, backups }
+  return { hasData, otherFiles }
 }
 
-async function copyDir(dir: FileSystemDirectoryHandle, fs: MemFS, to: string): Promise<number> {
+async function copyDir(dir: FileSystemDirectoryHandle, fs: MemFS, to: string): Promise<void> {
   fs.mkdirTree(to)
-  let n = 0
   for (const [name, h] of await entries(dir)) {
     if (h.kind === 'file' && managed(name)) {
       fs.writeFile(`${to}/${name}`, new Uint8Array(await (await (h as FileSystemFileHandle).getFile()).arrayBuffer()))
-      n++
     } else if (name === 'redo' && h.kind === 'directory' && to.endsWith('/backups')) {
       await copyDir(h as FileSystemDirectoryHandle, fs, `${to}/redo`)
     }
   }
-  return n
 }
 
 function clear(fs: MemFS, path: string) {

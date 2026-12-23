@@ -107,6 +107,9 @@ def _pdm_boot(folder, name):
 def _pdm_backup(folder):
     storage.backup(Path(folder, "data.xlsx"))
 
+def _pdm_backups(folder):
+    return len(storage.list_backups(Path(folder, "data.xlsx")))
+
 def _pdm_validate(path):
     try:
         validate_template(Path(path))
@@ -148,6 +151,17 @@ const pyCall = (py: Pyodide, fn: string, ...args: unknown[]) => {
     return (r && typeof r === 'object' && 'toJs' in r ? r.toJs({ dict_converter: Object.fromEntries }) : r) as Record<string, unknown> | null
   } finally {
     if (r && typeof r === 'object' && 'destroy' in r) r.destroy()
+  }
+}
+
+/** How many backups Desfazer can use: the engine's own count (storage.list_backups), so a file the user put in
+ *  backups/ by hand is never counted (#270). It runs after a write is already on disk, so it must never fail it:
+ *  on any error it says 0 (Desfazer disabled, never wrongly enabled). */
+const backupCount = (py: Pyodide): number => {
+  try {
+    return Number(pyCall(py, '_pdm_backups', ENGINE_DIR)) || 0
+  } catch {
+    return 0
   }
 }
 
@@ -216,7 +230,7 @@ async function boot(py: Pyodide, source: BootSource): Promise<Omit<WorkerRespons
   const res = bootEngine(py, name)
   if (res.status !== 200) return res
   served = { kind: 'folder', handle, name, synced: snapshot(py.FS, ENGINE_DIR), stamp: await diskStamp(handle).catch(() => null) }
-  return json(200, { ...(res.body as BootResult), backups: contents.backups })
+  return json(200, { ...(res.body as BootResult), backups: backupCount(py) })
 }
 
 function clearDir(fs: MemFS, path: string) {
@@ -256,7 +270,7 @@ async function sync(py: Pyodide): Promise<Omit<WorkerResponseMessage, 'id'> | nu
   }
   served.synced = now
   if (changes.write.includes(DATA_FILE)) served.stamp = await diskStamp(served.handle).catch(() => served!.kind === 'folder' ? served!.stamp : null)
-  emit({ type: 'saved', at: Date.now(), backup: changes.write.some((p) => p.startsWith('backups/')) })
+  emit({ type: 'saved', at: Date.now(), backups: backupCount(py) })
   return null
 }
 
@@ -315,7 +329,7 @@ async function request(py: Pyodide, m: WorkerRequestMessage): Promise<Omit<Worke
 async function control(py: Pyodide, c: ControlMessage): Promise<Omit<WorkerResponseMessage, 'id'>> {
   switch (c.op) {
     case 'boot': return boot(py, c.source)
-    case 'sync': return (await sync(py)) ?? json(200, { ok: true })
+    case 'sync': return (await sync(py)) ?? json(200, { ok: true, backups: backupCount(py) })
     case 'check':
       try {
         return json(200, { changed: await externallyChanged() })

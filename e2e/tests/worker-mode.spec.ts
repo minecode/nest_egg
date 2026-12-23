@@ -89,6 +89,35 @@ test('add, then Desfazer: one save and one backup per action, the undone state i
   expect((await folder.readFile(redo[0])).equals(added), 'backups/redo/ holds the undone state').toBe(true)
 })
 
+test('hand-named files in backups/ are not copies: no count, Desfazer disabled, never touched (#270)', async ({ page, folder, syntheticXlsx }) => {
+  await page.goto('/#despesas')
+  const foreign = ['backups/data-copia.xlsx', 'backups/notas.xlsx', 'backups/redo/data-antes.xlsx']
+  for (const p of foreign) await folder.writeFile(p, syntheticXlsx)
+  await folder.writeFile('data.xlsx', syntheticXlsx)
+  await page.getByRole('button', { name: 'Escolher pasta' }).click({ timeout: BOOT_MS })
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+
+  const undo = page.locator('[data-slot="undo"]')
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const copies = page.getByText(/cópias? de segurança na pasta/)
+  await expect(undo).toHaveAttribute('aria-disabled', 'true')
+  await pill.click()
+  await expect(copies).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  await addExpense(page)
+  await expect(undo).not.toHaveAttribute('aria-disabled', 'true')
+  await pill.click()
+  await expect(copies).toHaveText('1 cópia de segurança na pasta')
+  await page.keyboard.press('Escape')
+
+  await undo.click()
+  await expect(page.getByRole('status').filter({ hasText: 'desfeita' })).toBeVisible()
+  await expect(undo).toHaveAttribute('aria-disabled', 'true')
+  await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(syntheticXlsx), { message: 'data.xlsx is back' }).toBe(true)
+  for (const p of foreign) expect((await folder.readFile(p)).equals(syntheticXlsx), `${p} untouched`).toBe(true)
+})
+
 test('the demo: built with the app, it opens from the folder entry screen (#253)', async ({ page }) => {
   await page.goto('/#dashboard')
   // enabled once the engine is ready; the demo comes from the build (backend/pyodide/make_demo.mjs), not from data/
