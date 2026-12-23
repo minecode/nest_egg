@@ -451,6 +451,25 @@ describe('«Por completar» and the page header (#193)', () => {
     expect(slot.textContent).toMatch(fresh)
   })
 
+  it('folder mode never shows the legacy workspaces dialog, not even when the folder\'s file went away (#139)', async () => {
+    mockData()
+    vi.spyOn(api, 'workspaces').mockResolvedValue({ workspaces: [] } as unknown as Awaited<ReturnType<typeof api.workspaces>>)
+    history.replaceState(null, '', '/#dashboard')
+    renderWithFolder({ status: 'ready', name: 'Casa', ws: 'w1', save: { state: 'idle' }, backups: 1 })
+    await waitFor(() => expect(api.workspaces).toHaveBeenCalled())
+    await screen.findByRole('heading', { level: 1 })
+    // the dialog is a lazy chunk: give it the time it takes to load in the harness case below
+    await expect(screen.findByRole('dialog', { name: 'Pastas', hidden: true }, { timeout: 500 })).rejects.toThrow()
+    expect(within(topBar()).queryByRole('button', { name: 'Gerir pastas', hidden: true })).toBeNull()
+  })
+
+  it('the dev harness with no workspace still opens the workspaces dialog to create one', async () => {
+    vi.spyOn(api, 'workspaces').mockResolvedValue({ workspaces: [] } as unknown as Awaited<ReturnType<typeof api.workspaces>>)
+    history.replaceState(null, '', '/#dashboard')
+    renderApp()
+    expect(await screen.findByRole('dialog', { name: 'Pastas', hidden: true })).toBeTruthy()
+  })
+
   it('the dev harness can undo: Desfazer is enabled', async () => {
     mockData()
     history.replaceState(null, '', '/#planear')
