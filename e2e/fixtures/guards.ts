@@ -8,6 +8,9 @@
  * carry (synthetic, but still) financial values.
  */
 import type { BrowserContext, Page, Request } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { REPO_DIR } from './paths'
 
 export type Mode = 'dev' | 'prod' | 'worker'
 
@@ -90,22 +93,15 @@ export async function cspViolations(page: Page) {
 }
 
 /**
- * The target policy (fundacao-frontend.md §3.6, plan FE-5 and the ADR-002 spike), plus what the
- * engine worker needs: 'wasm-unsafe-eval' for Pyodide, worker-src 'self'. Applied by the e2e suite to
- * the built app's HTML response; the app does not ship a CSP yet (FE-5, phase 5).
+ * The policy the deploy serves: the `Content-Security-Policy` header of the catch-all rule in
+ * vercel.json, its single source (#242). Applied by the e2e suite to the built app's responses.
+ * Besides the target of fundacao-frontend.md §3.6 it allows what the engine worker needs:
+ * 'wasm-unsafe-eval' for Pyodide, worker-src 'self' and the `engine-worker` Trusted Types policy.
  */
-export const TARGET_CSP = [
-  "default-src 'self'",
-  "script-src 'self' 'wasm-unsafe-eval'",
-  "style-src 'self'",
-  "img-src 'self' data:",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "worker-src 'self'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "form-action 'none'",
-  "frame-ancestors 'none'",
-  "require-trusted-types-for 'script'",
-  "trusted-types 'none'",
-].join('; ')
+export const TARGET_CSP: string = (() => {
+  type Rule = { source: string; headers: { key: string; value: string }[] }
+  const { headers } = JSON.parse(readFileSync(join(REPO_DIR, 'vercel.json'), 'utf8')) as { headers: Rule[] }
+  const csp = headers.find((r) => r.source === '/(.*)')?.headers.find((h) => h.key === 'Content-Security-Policy')?.value
+  if (!csp) throw new Error('vercel.json: no Content-Security-Policy header on the "/(.*)" rule')
+  return csp
+})()
