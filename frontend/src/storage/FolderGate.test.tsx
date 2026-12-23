@@ -33,3 +33,16 @@ describe('FolderGate: a data file of another format (ADR-0007)', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Não conseguimos ler o ficheiro de dados desta pasta')
   })
 })
+
+describe('FolderGate: the demo cannot open (#253)', () => {
+  it('the folder entry says so, as an alert', () => {
+    renderGate({ status: 'no-folder', problem: 'demo' })
+    expect(screen.getByRole('alert').textContent).toBe('Os dados de exemplo não estão disponíveis.')
+    expect(screen.getByRole('button', { name: 'Escolher pasta' })).toBeTruthy()
+  })
+
+  it('no alert before the demo is asked for', () => {
+    renderGate({ status: 'no-folder' })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})

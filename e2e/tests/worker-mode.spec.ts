@@ -83,3 +83,12 @@ test('add, then Desfazer: one save and one backup per action, the undone state i
   expect(redo).toHaveLength(1)
   expect((await folder.readFile(redo[0])).equals(added), 'backups/redo/ holds the undone state').toBe(true)
 })
+
+test('the demo: built with the app, it opens from the folder entry screen (#253)', async ({ page }) => {
+  await page.goto('/#dashboard')
+  // enabled once the engine is ready; the demo comes from the build (backend/pyodide/make_demo.mjs), not from data/
+  await page.getByRole('button', { name: 'Experimentar com dados de exemplo' }).click({ timeout: BOOT_MS })
+  await expect(page.getByRole('heading', { level: 1, name: /Visão geral/ })).toBeVisible({ timeout: BOOT_MS })
+  await expect(page.getByText('Estás a ver dados de exemplo.').first()).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})

@@ -242,6 +242,22 @@ describe('FolderStore: limited mode', () => {
     expect(store.getState()).toMatchObject({ dirty: 0, firstDirtyAt: null, leaving: false })
   })
 
+  it('a demo that cannot open is never silent (#253)', async () => {
+    // full mode: the folder entry screen
+    const full = setup()
+    await full.store.init()
+    expect(full.store.getState()).toMatchObject({ status: 'no-folder' })
+    full.engine.bootAnswer = () => Promise.reject(new EngineError('unknown', 'engine asset 404'))
+    await full.store.openDemo()
+    expect(full.store.getState()).toEqual({ status: 'no-folder', problem: 'demo' })
+    // limited mode: the pick screen keeps its own error
+    const limited = setup({ pickDirectory: null })
+    await limited.store.init()
+    limited.engine.bootAnswer = () => Promise.reject(new EngineError('unknown', 'engine asset 404'))
+    await limited.store.openDemo()
+    expect(limited.store.getState()).toEqual({ status: 'limited-pick', error: 'Os dados de exemplo não estão disponíveis.' })
+  })
+
   it('the demo never counts changes', async () => {
     const { store, engine } = setup({ pickDirectory: null })
     await store.init()
