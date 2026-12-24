@@ -37,7 +37,7 @@
         <rect width="32" height="32" rx="10" fill="url(#logo-g)"/>
         <g class="logo-coins"><rect x="7" y="19" width="5" height="6" rx="2.5" opacity=".55"/><rect x="13.5" y="14" width="5" height="11" rx="2.5" opacity=".8"/><rect x="20" y="9" width="5" height="16" rx="2.5"/><circle cx="22.5" cy="6.2" r="1.6"/></g>
       </svg>
-      Nest Egg
+      <span class="brand-name">Nest Egg</span>
     </a>
     <nav class="site-nav" aria-label="Main">
       <a href="#how">How it works</a>
@@ -53,7 +53,7 @@
 <main id="main">
   <section class="hero">
     <div class="wrap">
-      <div>
+      <div class="hero-copy">
         <span class="eyebrow">Household finances</span>
         <h1>Know where your money goes. Keep your numbers to yourself.</h1>
         <p class="hero-lead">Nest Egg brings spending, income, accounts and goals into one clear view. It runs in your browser and saves everything to a folder you choose.</p>
@@ -68,22 +68,19 @@
         </p>
       </div>
 
-      <figure>
-        <div class="preview" role="img" aria-label="Preview of the overview: net worth of €48,250.00, up €3,120.00 in 12 months, with €6,430.00 available and €1,180.00 spent this month out of €1,600.00 planned.">
-          <p class="preview-label">Net worth</p>
-          <p class="preview-big">€48,250.00</p>
-          <p class="preview-delta"><span aria-hidden="true">+</span>€3,120.00 in 12 months</p>
-          <svg class="preview-chart" viewBox="0 0 400 110" aria-hidden="true" focusable="false">
-            <defs><linearGradient id="area-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="chart-area-top"/><stop offset="1" class="chart-area-bottom"/></linearGradient></defs>
-            <path d="M0 88 L36 84 L72 86 L108 76 L144 72 L180 74 L216 62 L252 58 L288 50 L324 44 L360 36 L400 26 L400 110 L0 110 Z" fill="url(#area-g)"/>
-            <path d="M0 88 L36 84 L72 86 L108 76 L144 72 L180 74 L216 62 L252 58 L288 50 L324 44 L360 36 L400 26" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-          </svg>
-          <div class="preview-grid">
-            <div class="glass"><span class="preview-label">Available</span><strong>€6,430.00</strong></div>
-            <div class="glass"><span class="preview-label">Spent this month</span><strong>€1,180.00</strong><span class="preview-label">of €1,600.00</span><div class="meter"><span class="w-74"></span></div></div>
-          </div>
+      <figure class="hero-shot">
+        <div class="shot">
+          <div class="shot-bar" aria-hidden="true"><span class="shot-dots"><span></span><span></span><span></span></span><span class="shot-url">app.nestegg.minecode.io</span></div>
+          <picture>
+            <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/assets/screens/overview-narrow-dark@1x.webp 320w, /assets/screens/overview-narrow-dark@2x.webp 640w" sizes="calc(100vw - 32px)" width="320" height="380">
+            <source media="(max-width: 640px)" srcset="/assets/screens/overview-narrow-light@1x.webp 320w, /assets/screens/overview-narrow-light@2x.webp 640w" sizes="calc(100vw - 32px)" width="320" height="380">
+            <source media="(max-width: 1024px) and (prefers-color-scheme: dark)" srcset="/assets/screens/overview-medium-dark@1x.webp 1280w, /assets/screens/overview-medium-dark@2x.webp 2560w" sizes="calc(100vw - 48px)" width="1280" height="898">
+            <source media="(max-width: 1024px)" srcset="/assets/screens/overview-medium-light@1x.webp 1280w, /assets/screens/overview-medium-light@2x.webp 2560w" sizes="calc(100vw - 48px)" width="1280" height="898">
+            <source media="(prefers-color-scheme: dark)" srcset="/assets/screens/overview-wide-dark@1x.webp 1440w, /assets/screens/overview-wide-dark@2x.webp 2880w" sizes="(min-width: 1248px) 1152px, calc(100vw - 48px)" width="1440" height="898">
+            <img src="/assets/screens/overview-wide-light@1x.webp" srcset="/assets/screens/overview-wide-light@1x.webp 1440w, /assets/screens/overview-wide-light@2x.webp 2880w" sizes="(min-width: 1248px) 1152px, calc(100vw - 48px)" width="1440" height="898" alt="The Nest Egg overview with sample data, including net worth and how it is split." fetchpriority="high" decoding="async">
+          </picture>
         </div>
-        <figcaption class="preview-note">Sample data</figcaption>
+        <figcaption class="shot-note">Sample data</figcaption>
       </figure>
     </div>
   </section>
@@ -103,7 +100,79 @@
     </div>
   </section>
 
-  <section class="section" id="features" aria-labelledby="features-title">
+  <section class="section" id="tour" aria-labelledby="tour-title">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow">Screens</span>
+        <h2 id="tour-title">Inside the app</h2>
+        <p>These screens use sample data. <a href="https://app.nestegg.minecode.io/?demo">Open it</a> and try it yourself.</p>
+      </div>
+      <div class="tour">
+        <article class="tour-row" aria-labelledby="tour-year">
+          <div class="tour-text">
+            <h3 id="tour-year">The whole year in one view</h3>
+            <p>Income and spending month by month, what's left at the end of the year, and what changed since last year.</p>
+          </div>
+          <div class="shot">
+            <div class="shot-bar" aria-hidden="true"><span class="shot-dots"><span></span><span></span><span></span></span><span class="shot-url">app.nestegg.minecode.io</span></div>
+            <picture>
+              <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/assets/screens/year-narrow-dark@1x.webp 588w, /assets/screens/year-narrow-dark@2x.webp 1176w" sizes="calc(100vw - 32px)" width="588" height="471">
+              <source media="(max-width: 640px)" srcset="/assets/screens/year-narrow-light@1x.webp 588w, /assets/screens/year-narrow-light@2x.webp 1176w" sizes="calc(100vw - 32px)" width="588" height="471">
+              <source media="(prefers-color-scheme: dark)" srcset="/assets/screens/year-medium-dark@1x.webp 1020w, /assets/screens/year-medium-dark@2x.webp 2040w" sizes="(min-width: 1248px) 773px, (min-width: 1100px) calc((100vw - 88px) * 2 / 3), calc(100vw - 48px)" width="1020" height="700">
+              <img src="/assets/screens/year-medium-light@1x.webp" srcset="/assets/screens/year-medium-light@1x.webp 1020w, /assets/screens/year-medium-light@2x.webp 2040w" sizes="(min-width: 1248px) 773px, (min-width: 1100px) calc((100vw - 88px) * 2 / 3), calc(100vw - 48px)" width="1020" height="700" alt="A monthly chart of the year's income and spending, with sample data and a forecast for December." loading="lazy" decoding="async">
+            </picture>
+          </div>
+        </article>
+        <article class="tour-row" aria-labelledby="tour-spending">
+          <div class="tour-text">
+            <h3 id="tour-spending">The month, category by category</h3>
+            <p>Each category with what you expected and the difference, plus the month's largest expenses.</p>
+          </div>
+          <div class="shot">
+            <div class="shot-bar" aria-hidden="true"><span class="shot-dots"><span></span><span></span><span></span></span><span class="shot-url">app.nestegg.minecode.io</span></div>
+            <picture>
+              <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/assets/screens/spending-narrow-dark@1x.webp 592w, /assets/screens/spending-narrow-dark@2x.webp 1184w" sizes="calc(100vw - 32px)" width="592" height="200">
+              <source media="(max-width: 640px)" srcset="/assets/screens/spending-narrow-light@1x.webp 592w, /assets/screens/spending-narrow-light@2x.webp 1184w" sizes="calc(100vw - 32px)" width="592" height="200">
+              <source media="(prefers-color-scheme: dark)" srcset="/assets/screens/spending-medium-dark@1x.webp 1080w, /assets/screens/spending-medium-dark@2x.webp 2160w" sizes="(min-width: 1248px) 773px, (min-width: 1100px) calc((100vw - 88px) * 2 / 3), calc(100vw - 48px)" width="1080" height="700">
+              <img src="/assets/screens/spending-medium-light@1x.webp" srcset="/assets/screens/spending-medium-light@1x.webp 1080w, /assets/screens/spending-medium-light@2x.webp 2160w" sizes="(min-width: 1248px) 773px, (min-width: 1100px) calc((100vw - 88px) * 2 / 3), calc(100vw - 48px)" width="1080" height="700" alt="This month's spending by category with sample data: the amount, the expected amount and the difference." loading="lazy" decoding="async">
+            </picture>
+          </div>
+        </article>
+        <article class="tour-row" aria-labelledby="tour-accounts">
+          <div class="tour-text">
+            <h3 id="tour-accounts">Savings and investments over time</h3>
+            <p>How the balances of your savings and investments changed month by month, with your top-ups and returns.</p>
+          </div>
+          <div class="shot">
+            <div class="shot-bar" aria-hidden="true"><span class="shot-dots"><span></span><span></span><span></span></span><span class="shot-url">app.nestegg.minecode.io</span></div>
+            <picture>
+              <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/assets/screens/accounts-narrow-dark@1x.webp 546w, /assets/screens/accounts-narrow-dark@2x.webp 1092w" sizes="calc(100vw - 32px)" width="546" height="424">
+              <source media="(max-width: 640px)" srcset="/assets/screens/accounts-narrow-light@1x.webp 546w, /assets/screens/accounts-narrow-light@2x.webp 1092w" sizes="calc(100vw - 32px)" width="546" height="424">
+              <source media="(prefers-color-scheme: dark)" srcset="/assets/screens/accounts-medium-dark@1x.webp 1020w, /assets/screens/accounts-medium-dark@2x.webp 2040w" sizes="(min-width: 1248px) 773px, (min-width: 1100px) calc((100vw - 88px) * 2 / 3), calc(100vw - 48px)" width="1020" height="524">
+              <img src="/assets/screens/accounts-medium-light@1x.webp" srcset="/assets/screens/accounts-medium-light@1x.webp 1020w, /assets/screens/accounts-medium-light@2x.webp 2040w" sizes="(min-width: 1248px) 773px, (min-width: 1100px) calc((100vw - 88px) * 2 / 3), calc(100vw - 48px)" width="1020" height="524" alt="A chart of how the savings and investment balances changed month by month, with sample data." loading="lazy" decoding="async">
+            </picture>
+          </div>
+        </article>
+        <article class="tour-row" aria-labelledby="tour-goals">
+          <div class="tour-text">
+            <h3 id="tour-goals">Goals with a plan</h3>
+            <p>Set an amount and a date. See how much you need to save each month, how much you've been saving lately and when you'll get there at that pace.</p>
+          </div>
+          <div class="shot">
+            <div class="shot-bar" aria-hidden="true"><span class="shot-dots"><span></span><span></span><span></span></span><span class="shot-url">app.nestegg.minecode.io</span></div>
+            <picture>
+              <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/assets/screens/goals-narrow-dark@1x.webp 489w, /assets/screens/goals-narrow-dark@2x.webp 978w" sizes="calc(100vw - 32px)" width="489" height="184">
+              <source media="(max-width: 640px)" srcset="/assets/screens/goals-narrow-light@1x.webp 489w, /assets/screens/goals-narrow-light@2x.webp 978w" sizes="calc(100vw - 32px)" width="489" height="184">
+              <source media="(prefers-color-scheme: dark)" srcset="/assets/screens/goals-medium-dark@1x.webp 1020w, /assets/screens/goals-medium-dark@2x.webp 2040w" sizes="(min-width: 1248px) 773px, (min-width: 1100px) calc((100vw - 88px) * 2 / 3), calc(100vw - 48px)" width="1020" height="468">
+              <img src="/assets/screens/goals-medium-light@1x.webp" srcset="/assets/screens/goals-medium-light@1x.webp 1020w, /assets/screens/goals-medium-light@2x.webp 2040w" sizes="(min-width: 1248px) 773px, (min-width: 1100px) calc((100vw - 88px) * 2 / 3), calc(100vw - 48px)" width="1020" height="468" alt="A goal with sample data, on track, with how much has been saved and when it will be reached at the current pace." loading="lazy" decoding="async">
+            </picture>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--alt" id="features" aria-labelledby="features-title">
     <div class="wrap">
       <div class="section-head">
         <span class="eyebrow">Features</span>
@@ -145,7 +214,7 @@
     </div>
   </section>
 
-  <section class="section section--alt" id="privacy" aria-labelledby="privacy-title">
+  <section class="section" id="privacy" aria-labelledby="privacy-title">
     <div class="wrap privacy">
       <div>
         <span class="eyebrow">Privacy</span>
@@ -166,7 +235,7 @@
     </div>
   </section>
 
-  <section class="section" id="requirements" aria-labelledby="req-title">
+  <section class="section section--alt" id="requirements" aria-labelledby="req-title">
     <div class="wrap">
       <div class="section-head">
         <span class="eyebrow">What you need</span>
@@ -187,7 +256,7 @@
     </div>
   </section>
 
-  <section class="section section--alt" id="faq" aria-labelledby="faq-title">
+  <section class="section" id="faq" aria-labelledby="faq-title">
     <div class="wrap">
       <div class="section-head">
         <span class="eyebrow">Questions</span>
