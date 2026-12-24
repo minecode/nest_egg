@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run every check CI runs (plus tokens:check), locally. Usage: scripts/check.sh [--fast]
-#   --fast  skip the Pyodide engine suite and the e2e worker project
+#   --fast  skip the Pyodide engine suite and the e2e checks (worker project, phone and tablet sizes)
 # Never downloads anything: if the Pyodide wheels are missing it stops and says how to fetch them.
 set -euo pipefail
 
@@ -47,6 +47,8 @@ if [[ $FAST -eq 0 ]]; then
     exit 1
   fi
   (cd "$ROOT/e2e" && npx playwright test --project=worker)
+  step "e2e: phone and tablet sizes (Playwright, the built app with the FastAPI harness)"
+  (cd "$ROOT/e2e" && npm run test:phones)
 fi
 
 step "all checks passed"

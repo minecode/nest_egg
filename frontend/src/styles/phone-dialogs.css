@@ -140,7 +140,7 @@
 
   /* ── touch targets inside dialogs and panels (§9): follows the pointer, not the width ── */
   @media (pointer: coarse) {
-    :is(.ui-dialog, .ui-side-panel) :is(button, label.button, input[type=file]) { min-block-size: var(--size-target-touch); }
+    :is(.ui-dialog, .ui-side-panel, .ui-popover) :is(button, label.button, .check-inline, .checks label, input[type=file]) { min-block-size: var(--size-target-touch); }
     :is(.ui-dialog, .ui-side-panel) button.link { min-inline-size: var(--size-target-touch); }
     .add-entry-statement a { display: inline-flex; align-items: center; min-block-size: var(--size-target-touch); }
     /* an expense's «Editar · Copiar · Apagar» were dimmed until hovered: there is no hover here */

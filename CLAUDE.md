@@ -37,7 +37,7 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 ## Comandos
 | O quê | Comando |
 |---|---|
-| Tudo o que o CI corre (+ `tokens:check`) | `scripts/check.sh` (`--fast` salta o Pyodide e o e2e `worker`) |
+| Tudo o que o CI corre (+ `tokens:check`) | `scripts/check.sh` (`--fast` salta o Pyodide e os e2e: `worker` e tamanhos de telemóvel e tablet) |
 | Backend: setup | `cd backend && python3.13 -m venv .venv && .venv/bin/pip install -r requirements.lock` |
 | Backend: testes | `cd backend && .venv/bin/python -m pytest -q -rs` (cerca de 12 s) |
 | Motor em Pyodide | `cd backend/pyodide && npm test`; na primeira vez `npm ci && ./fetch_wheels.sh`, que faz downloads |
@@ -55,6 +55,7 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 | leitura de livros (`xlsx_reader`, `legacy_reader`, `structure`) | backend + Pyodide; acrescenta à fixture o caso de livro antigo |
 | `api.py`, `router.py`, `worker_api.py`, `frontend/src/api.ts`, `transport/` | backend + frontend (paridade nos dois lados) |
 | `frontend/src/` | lint + build + test |
+| ecrãs, CSS ou diálogos | `cd e2e && npm run test:phones` (320 a 1024 px, nos dois temas; no CI é o job `e2e-phones`) |
 | datas e períodos | um teste com "hoje" fixado em 31 dez e outro em 1 jan (ver `backend/tests/test_year_rollover.py`) |
 | dependências ou `requirements.lock` | as três suites |
 

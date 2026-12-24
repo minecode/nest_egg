@@ -129,7 +129,8 @@ input:focus, select:focus, button:focus-visible { outline: var(--focus-width) so
 input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 input[type=file] { font-size: 13px; color: var(--text-secondary); }
 .checks { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; }
-.checks label { display: inline-flex; gap: 6px; align-items: center; }
+.checks label { display: inline-flex; gap: 6px; align-items: center; min-block-size: var(--size-target-min); }
+.main summary { padding-block: var(--space-1); }
 .form-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .form-error { color: var(--critical); font-size: 13px; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; padding: 3px; gap: 2px; background: var(--surface-2); flex-wrap: wrap; }
@@ -194,18 +195,21 @@ button.link:disabled { opacity: .4; }
 .current-slip { font-size: 13px; padding: 8px 12px; border: 1px dashed var(--border); border-radius: 8px; margin-bottom: 12px; color: var(--text-secondary); }
 .current-slip b { color: var(--text-primary); }
 .inline { display: flex; gap: 8px; align-items: center; }
-.check-inline { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
+.check-inline { display: inline-flex; gap: 6px; align-items: center; min-block-size: var(--size-target-min); font-size: 13px; }
 
 /* statement import */
 .form-actions.bottom { align-items: flex-end; height: 100%; }
 .card .form-actions .hint { margin-right: auto; align-self: center; }
 table.statement { width: 100%; border-collapse: collapse; font-size: 13px; }
-table.statement th { text-align: left; font-weight: 600; color: var(--text-secondary); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
-table.statement td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+table.statement th { text-align: left; font-weight: 600; color: var(--text-secondary); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: normal; }
+table.statement td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; white-space: normal; }
 table.statement .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 table.statement .num.pos { color: var(--good); }
 table.statement .nowrap { white-space: nowrap; }
-table.statement .desc { max-width: 360px; }
+/* a movement's box to tick: its cell is the target, not only the 13 px box */
+.stmt-tick { display: inline-flex; align-items: center; justify-content: center; min-inline-size: var(--size-target-min); min-block-size: var(--size-target-min); cursor: pointer; }
+table.statement td > input { inline-size: 100%; min-inline-size: 120px; }
+table.statement .desc { max-width: 360px; overflow-wrap: anywhere; }
 table.statement .dest { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 table.statement .dest select { max-width: 220px; }
 table.statement .dest select { width: auto; }
@@ -343,6 +347,8 @@ td.nowrap > button.link + button.link { margin-left: 10px; }
 .insights ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
 .insights li { line-height: 1.5; }
 .analysis-table { width: 100%; }
+/* seven columns fit a tablet upright (telemovel.md §7: no table scrolls sideways) */
+@media (min-width: 768px) and (max-width: 1023px) { .analysis-table :is(th, td) { padding-inline: var(--space-1); } }
 .sort-btn { min-block-size: var(--space-6); min-inline-size: var(--space-6); padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; white-space: nowrap; }
 .sort-btn:hover { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; }
 .sort-btn.on { color: var(--text-primary); }
