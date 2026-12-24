@@ -334,6 +334,77 @@ test('two windows on one folder: the second reads but cannot save, «Usar aqui»
   await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(afterB), { message: 'back to B\'s save' }).toBe(true)
 })
 
+test('a change made outside the app: writes are refused, «Usar a versão do ficheiro» keeps the app\'s version as a copy and serves the file (#109)', async ({ page, folder, syntheticXlsx }, testInfo) => {
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const category = await addExpense(page) // the app's version: the synthetic workbook + 12,34 €
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+  const appVersion = await folder.readFile('data.xlsx')
+
+  // another program saves the file: here, the version from before the app's change (TEST_PLAN R3)
+  await folder.writeFile('data.xlsx', syntheticXlsx)
+
+  // the next save is refused before the engine writes anything
+  await tryExpense(page)
+  await expect(page.getByText('O ficheiro foi alterado noutro programa. Para não perderes nada, vamos usar a versão do ficheiro.').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(pill).toHaveAttribute('data-state', 'external-change')
+  await expect(pill).toHaveAccessibleName(/: Alterado fora da app$/)
+  expect(await xlsxIn(folder, 'backups')).toHaveLength(1)
+  expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx), 'the file from outside is untouched').toBe(true)
+
+  // «Usar a versão do ficheiro»: the app's version becomes the newest copy, data.xlsx is never written
+  await pill.click()
+  await page.getByRole('button', { name: 'Usar a versão do ficheiro' }).click()
+  await expect(pill).toHaveAttribute('data-state', 'ready', { timeout: BOOT_MS })
+  const backups = await xlsxIn(folder, 'backups')
+  expect(backups).toHaveLength(2)
+  expect((await folder.readFile(backups[1])).equals(appVersion), 'the app\'s version is kept as the newest copy').toBe(true)
+  expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx), 'the file from outside is served as it is').toBe(true)
+
+  // the next save starts from the file on disk, not from the app's old grids: one 12,34 € on the original
+  await addExpense(page)
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(3)
+  const original = testInfo.outputPath('original.xlsx')
+  const saved = testInfo.outputPath('saved.xlsx')
+  await writeFile(original, syntheticXlsx)
+  await writeFile(saved, await folder.readFile('data.xlsx'))
+  expect(expenseTotal(saved, 3, category)).toBeCloseTo(expenseTotal(original, 3, category) + 12.34, 2)
+
+  // nothing is lost: Desfazer goes back to the file from outside, then to the app's version
+  const undo = page.locator('[data-slot="undo"]')
+  await undo.click()
+  await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(syntheticXlsx), { message: 'back to the file from outside' }).toBe(true)
+  await undo.click()
+  await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(appVersion), { message: 'back to the app\'s version' }).toBe(true)
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+})
+
+test('a change made outside the app is noticed on coming back to the tab, before any save (#109)', async ({ page, folder, syntheticXlsx }) => {
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  await addExpense(page)
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+
+  const backToTab = () => page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  // coming back with the file unchanged: nothing happens
+  await backToTab()
+  await page.waitForTimeout(500) // the check is asynchronous: give a wrong answer time to show
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+
+  // the file was saved in another program while the tab was hidden
+  await folder.writeFile('data.xlsx', syntheticXlsx)
+  await backToTab()
+  await expect(pill).toHaveAttribute('data-state', 'external-change')
+  expect(await xlsxIn(folder, 'backups')).toHaveLength(1)
+  expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(true)
+})
+
 /** Fill the expense dialog and submit, without expecting it to close (the save may be refused). */
 async function tryExpense(page: Page) {
   await page.getByRole('main').getByRole('button', { name: 'Adicionar despesa', exact: true }).click()
