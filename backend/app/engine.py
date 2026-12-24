@@ -243,10 +243,8 @@ class Workbook:
         return result | tx.result
 
     def remove_person(self, name: str) -> dict:
-        result = ppl.remove_person(self.path, name=name)  # structural: its own save
-        with self.transaction():
-            self._rename_color(("people",), name, None)
-        return result
+        # structural, with the colour of the name removed (as stored) dropped in the same save: one backup, one Desfazer (#137)
+        return ppl.remove_person(self.path, name=name, then=lambda r: self._rename_color(("people",), r["removed"], None))
 
     def update_account_type(self, **fields) -> dict:
         with self.transaction() as tx:
