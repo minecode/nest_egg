@@ -9,9 +9,11 @@ Foundation for the visual redesign (Direção B, Aurora). Plan: `docs/design/red
 | `tokens.css`, `tokens.ts` | **Generated**: `npm run tokens`. `npm test` fails if they are out of date. Themed colours use `light-dark()`. `tokens.ts` has `TokenName`, `cssVar()`, resolved values per theme and `durationMs`. |
 | `aliases.css` | The MVP names (`--bg`, `--surface-1`, `--accent`, `--series-n`…) as `var()` aliases of the Aurora tokens, in `@layer tokens`. Only aliases (tested). Removed in M5. |
 | `motion.css` | `--motion-scale` (1 = full, 0 = reduced) from `<html data-motion>`, and View Transitions cancelled under reduced motion. |
+| `touch.css` | `@layer tokens`: on a touch screen (`pointer: coarse`) the control sizes go up to `--size-target-touch` (44 px; telemovel.md §9). By pointer, never by width. |
 | `base.css` | Global rules that must beat the MVP CSS. |
 | `components.css` | `@layer components`: the styles of the primitives in `src/primitives/` (`ui-*` classes: button, card, dialog, toast, field, number field, money, skeleton, empty state, badge, notice, segmented, tabs, popover/tooltip, stack) and the focus ring. Tokens only (tested). |
 | `shell.css` | `@layer components`: the shell (M3, top bar #173): skip link, sticky top bar with the page links (`aria-current`, sliding pill, icons only below `--breakpoint-compact`), the storage indicator's place and the settings gear, page head, controls, section links, loading skeletons, and the page View Transition classes (`page-enter`/`page-exit`, ≤ 250 ms). |
+| `phone.css` | `@layer components`, after `shell.css` and `storage.css`: phones below `--breakpoint-min` (#282, telemovel.md §2–§3): the 56 px top bar, the bottom navigation (`App` renders it below 768 px, `useMedia(PHONE)`), the page header in rows, the sliding sections with their edge fade, room for the bottom bar and the safe areas. |
 | `charts.css` | `@layer components`: `ChartFrame` (toggle, placeholder, the data table) and the Recharts theming (grid, ticks, labels through tokens). |
 | `splash.css` | `@layer components`: the splash (`Splash.tsx` and its static copy in `index.html`) and its progress bar. |
 | `fonts.css` | `@font-face` for the self-hosted Plus Jakarta Sans (`src/assets/fonts/`), the app font (`--font-body`). The build preloads it (`vite.config.ts`). |

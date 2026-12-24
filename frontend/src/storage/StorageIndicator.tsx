@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useConfirm } from '../primitives/confirmContext'
 import { Popover, Tooltip } from '../primitives/Popover'
 import type { FolderState, FolderStore } from './folderStore'
@@ -81,10 +81,12 @@ const closeFrom = (el: Element) => {
  *  people, the state, what to do, «Mudar de pasta» and the privacy sentence. Colour is never the only
  *  signal (icon + text). Errors are announced with role="alert"; other changes politely, except
  *  routine saves. */
-export function StorageIndicator({ state, store, onDownload, privacy, people }: {
+export function StorageIndicator({ state, store, onDownload, privacy, people, extra }: {
   state: Extract<FolderState, { ws: string }>; store: FolderStore; onDownload: () => void; privacy: string
   /** the names of the people in the file, shown under the folder's name */
   people?: string[]
+  /** right after the state (a phone: the freshness and «Ler o ficheiro outra vez», telemovel.md §3.2) */
+  extra?: ReactNode
 }) {
   const now = useMinuteClock()
   const view = indicatorView(state, now)
@@ -139,6 +141,9 @@ export function StorageIndicator({ state, store, onDownload, privacy, people }: 
             <span className="storage-name">{state.name}</span>
             <span className="storage-label">{view.label}</span>
           </span>
+          {/* a phone from 360 px: the changes to download as a number next to the icon (shape, not colour
+              alone; shell.css); the full state is in the name */}
+          {state.status === 'limited' && state.dirty > 0 && <span className="storage-count" aria-hidden>{state.dirty}</span>}
         </button>
         </Tooltip>
       )}>
@@ -150,6 +155,7 @@ export function StorageIndicator({ state, store, onDownload, privacy, people }: 
             {view.detail && <p>{view.detail}</p>}
           </div>
         </div>
+        {extra}
         <div className="storage-popover-actions">
           {state.status === 'ready' && state.save.state === 'failed' && <>
             <button type="button" className="primary" onClick={act(() => store.retrySave())}>Tentar outra vez</button>
