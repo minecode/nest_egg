@@ -353,28 +353,39 @@ def test_move_negative_expenses_to_income(tmp_path):
 
 
 def test_repeated_writes_keep_cache_flat_and_consistent(tmp_path):
-    """Regression: each commit used to wrap the cached grids in another Overlay (depth = number
-    of writes in the session), so writes got slower and memory grew until a restart."""
-    import time
-    from app.workbook_cache import workbook_grids
+    """Regression (#60): each commit used to wrap the cached grids in another Overlay (depth = number of writes in
+    the session), so writes got slower and memory grew until a restart. Checked on what the cache keeps, never by
+    timing the writes (#314)."""
+    from app import formula, workbook_cache
+
+    def kept() -> dict:
+        """{view: {sheet: (rows, cells)}} of the file's entry, which must be plain dicts of plain lists."""
+        entry = workbook_cache._cache[str(p.resolve())]
+        sizes = {}
+        for name in ("disk", "values", "formulas"):
+            grids = getattr(entry, name)
+            assert type(grids) is dict, name
+            assert all(type(grid) is list and all(type(row) is list for row in grid) for grid in grids.values()), name
+            sizes[name] = {sheet: (len(grid), sum(map(len, grid))) for sheet, grid in grids.items()}
+        return sizes
 
     p = tmp_path / "data.xlsx"
     shutil.copy2(XLSX, p)
-    timings = []
-    for i in range(30):
-        t = time.perf_counter()
-        ops.set_event(p, year=2026, month=12, text=f"Evento {i}")
-        timings.append(time.perf_counter() - t)
-        values, formulas = workbook_grids(p)
-        assert type(values) is dict and type(formulas) is dict
-    assert view(p)["months"][11]["event"] == "Evento 29"
-    # no growth trend: the last writes are not meaningfully slower than the early ones
-    early, late = sorted(timings[2:7])[2], sorted(timings[-5:])[2]
-    assert late < early * 1.5 + 0.05
-    # in-memory state equals a fresh parse of the file
-    a = view(p)
-    forget(p)
-    assert view(p) == a
+    try:
+        formula.TODAY_OVERRIDE = date(2026, 12, 3)
+        for i in range(30):
+            ops.set_event(p, year=2026, month=12, text=f"Evento {i}")
+            if i == 0:
+                first, entries = kept(), len(workbook_cache._cache)
+            assert kept() == first  # nothing grows with the number of writes
+        assert len(workbook_cache._cache) == entries
+        assert view(p)["months"][11]["event"] == "Evento 29"
+        # in-memory state equals a fresh parse of the file
+        a = view(p)
+        forget(p)
+        assert view(p) == a
+    finally:
+        formula.TODAY_OVERRIDE = None
 
 
 def test_net_salary_keeps_the_extras_the_sheet_has(tmp_path):
