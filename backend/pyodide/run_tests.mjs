@@ -25,6 +25,9 @@ for (const w of fs.readdirSync(wheels).filter((f) => f.endsWith(".whl"))) {
 }
 py.FS.mkdir("/backend");
 py.FS.mount(py.FS.filesystems.NODEFS, { root: backend }, "/backend");
+// the setup wizard's copy of the engine's rules, checked against the engine (tests/test_blank_workbook.py)
+py.FS.mkdirTree("/frontend/src/setup");
+py.FS.mount(py.FS.filesystems.NODEFS, { root: path.resolve(backend, "../frontend/src/setup") }, "/frontend/src/setup");
 console.log(`Pyodide ${py.version} ready in ${Math.round(performance.now() - t0)} ms`);
 
 py.globals.set("ARGS", py.toPy(process.argv.slice(2)));

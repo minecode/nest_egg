@@ -20,7 +20,8 @@ import { addActionFor, BACK_LABEL, BACK_NAME, detailParent, detailTitle, isYearl
 import { useFolder } from './storage/folderContext'
 import { StorageNotices } from './storage/StorageNotices'
 import { useTheme } from './themePref'
-import { MAIN_ID, NavLink, SkipLink, TopBar } from './TopBar'
+import { BottomNav, MAIN_ID, NavLink, SkipLink, TopBar } from './TopBar'
+import { PHONE, useMedia } from './useMedia'
 import { useUndo } from './useUndo'
 import { useWorkspace } from './useWorkspace'
 
@@ -111,15 +112,21 @@ export default function App() {
     enabled: !!ws && !!now && !!meta.data?.years.includes(now.year),
   })
   const lastExpense = now && todayIso ? lastExpenseDate(thisYear.data, now.year, now.month, todayIso) : null
+  const fresh = meta.data && readAt ? { today: meta.data.today, readAt, openedAt: opened?.at ?? readAt, limited, demo, lastExpense } : null
+  const refreshProps = { onClick: () => refresh.mutate(), busy: refresh.isPending, disabled: !ws }
+  // a phone (telemovel.md §3): the pages in a bar at the bottom, the freshness and «Ler o ficheiro outra vez» in
+  // the indicator's popover (D3)
+  const phone = useMedia(PHONE)
 
   return (
     <ColorsProvider value={{ map: meta.data?.workspace.settings.colors ?? {}, ws }}>
     {/* while the side panel is open, the page reserves its width (shell.css), so nothing focusable hides under it (WCAG 2.4.11) */}
     <div className="shell">
       <SkipLink />
-      <TopBar page={page} go={go} people={meta.data?.people}
+      <TopBar page={page} go={go} people={meta.data?.people} household={meta.data?.household}
         workspaces={list} ws={ws} onSelectWs={setWs} onManage={() => setDialog('workspaces')}
-        incomplete={incomplete} panelId={panelId} panelOpen={panelOpen} onTogglePanel={() => setPanelOpen((o) => !o)} counterRef={counter} />
+        incomplete={incomplete} panelId={panelId} panelOpen={panelOpen} onTogglePanel={() => setPanelOpen((o) => !o)} counterRef={counter}
+        fresh={fresh} refresh={refreshProps} />
       {/* Keyboard path: the panel comes right after the top bar in the DOM, before <main>. Tab goes
           «Por completar» → «Importar extrato» → folder → Definições → the panel («Fechar», its rows) → the page
           header and content; Shift+Tab goes back the same way. Esc closes it from anywhere. */}
@@ -147,9 +154,9 @@ export default function App() {
           sections={subs && page !== 'definicoes' && !detail ? <SectionNav page={page} sub={sub} title={title} subs={subs} go={go} /> : undefined}
           year={yearly && year != null && meta.data ? { value: year, years: meta.data.years, set: setYear } : undefined}
           action={addAction && { label: addAction.label, onClick: () => { setSalaryEdit(null); setDialog('add') }, disabled: !meta.data }}
-          fresh={meta.data && readAt ? { today: meta.data.today, readAt, openedAt: opened?.at ?? readAt, limited, demo, lastExpense } : null}
+          fresh={phone ? null : fresh}
           undo={{ onClick: undo, busy: undoPending, blocked: undoBlocked }}
-          refresh={{ onClick: () => refresh.mutate(), busy: refresh.isPending, disabled: !ws }} />
+          refresh={phone ? undefined : refreshProps} />
         {/* notices about the folder go under the header, never above it (painel.md §3.5) */}
         <StorageNotices />
 
@@ -166,7 +173,8 @@ export default function App() {
               kinds={salaryEdit ? ['salario'] : addKinds!} initialKind={salaryEdit ? 'salario' : add ?? undefined}
               initialMonth={salaryEdit?.month} initialPerson={salaryEdit?.person}
               onClose={() => setDialog(null)} onDone={notifyWrite}
-              onImportStatement={!salaryEdit && page === 'dashboard' ? () => go('extrato', undefined, null, { focusHeading: true }) : undefined} />
+              // in every «Adicionar» (D2): on a phone it is the way to the statement import, which leaves the top bar
+              onImportStatement={!salaryEdit ? () => go('extrato', undefined, null, { focusHeading: true }) : undefined} />
           )}
           </Suspense>
         </ErrorBoundary>
@@ -196,6 +204,7 @@ export default function App() {
         </div>
         </div>
       </main>
+      {phone && <BottomNav page={page} go={go} />}
 
     </div>
     </ColorsProvider>

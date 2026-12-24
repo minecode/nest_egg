@@ -232,7 +232,8 @@ Pesos: 500 (texto), 600 (rótulos de linha), 700 (botões, números), 800 (títu
 | `--pad-card` | 26px | interior dos cartões |
 | `--pad-hero` | 30px | interior do cartão de destaque |
 | `--pad-page-x` | 32px | margem lateral da página |
-| `--breakpoint-min` | 768px | abaixo: mensagem + demonstração (decisão de produto) |
+| `--breakpoint-nav-labels` | 360px | telemóvel: rótulos na barra inferior, «Adicionar» escrito e número no indicador ([../telemovel/telemovel.md](../telemovel/telemovel.md) §3) |
+| `--breakpoint-min` | 768px | abaixo: layout de telemóvel, com a barra inferior e a barra de topo compacta (ADR-0011, 2026-12-24; antes, mensagem + demonstração) |
 | `--breakpoint-compact` | 1100px | destaque em 2 colunas; navegação só com ícones (nome em texto visualmente escondido + dica visível; ver [barra-topo.md](barra-topo.md) §2); Definições numa coluna |
 | `--breakpoint-wide` | 1280px | barra de topo: nome do produto junto do logótipo (o texto de «Descarregar ficheiro» passou para 2400 px, #193) ([barra-topo.md](barra-topo.md) §2). Decisão do dono, 2026-12-16 |
 | `--breakpoint-xwide` | 1440px | barra de topo: o indicador da pasta mostra o texto do estado (decisão 29; antes, ícones ao lado dos rótulos das páginas, que passaram para `--breakpoint-pagebar-full`). Decisão do dono, 2026-12-16 |
@@ -240,6 +241,11 @@ Pesos: 500 (texto), 600 (rótulos de linha), 700 (botões, números), 800 (títu
 | `--breakpoint-topbar-count` | 1920px | barra de topo: «Por completar» escrito ao lado do número (#193) |
 | `--breakpoint-topbar-full` | 2400px | barra de topo: «Importar extrato» escrito ao lado do ícone e «Descarregar ficheiro» (modo limitado) com texto (#193) |
 | `--size-topbar` | 68px | altura da barra de topo fixa; `scroll-padding-top` (com `--space-4`) e `top` das listas coladas |
+| `--size-topbar-compact` | 56px | barra de topo abaixo de 768 px de largura e de 560 px de altura ([../telemovel/telemovel.md](../telemovel/telemovel.md) §3.2) |
+| `--size-bottomnav` | 64px | barra de navegação inferior no telemóvel, mais `env(safe-area-inset-bottom)`; espaço no fundo de `main` e posição dos toasts |
+| `--size-target-min` | 24px | alvo mínimo com o rato (WCAG 2.5.8) |
+| `--size-target-touch` | 44px | alvo mínimo no toque (`pointer: coarse`); `touch.css` sobe os tamanhos dos controlos para ele |
+| `--size-sheet-max` | 85dvh | altura máxima da folha inferior no telemóvel |
 | `--size-pagebar` | 52px | cabeçalho da página numa só linha ([painel/painel.md](painel/painel.md) §3.7, #193) |
 | `--size-year` / `--size-year-step` | 40px / 34px | pílula do Ano no centro do cabeçalho e os seus botões redondos ‹ › |
 | `--size-side-panel` | 440px | largura mínima do painel lateral; cresce com o conteúdo até 60vw, sem scroll lateral (#206, §5.1 do painel) |

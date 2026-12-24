@@ -101,13 +101,15 @@ def test_every_page_loads_on_a_blank_workbook(tmp_path, monkeypatch):
     api.store.cache_clear()
     try:
         with today_is(TODAY):
-            assert worker_api.create(str(folder), json.dumps(answers()), "Casa") == {"ws_id": "pasta", "name": "Casa"}
+            made = worker_api.create(str(folder), json.dumps(answers()), "Casa")
+            assert made == {"ws_id": "pasta", "name": "Casa", "household": "Casa do Teste", "previous_backups": 0}
             paths = [r.path for r in api.router.routes if r.method == "GET" and r.path.startswith("/api/w/")]
             for p in paths:
                 out = worker_api.handle("GET", p.replace("{ws_id}", "pasta").replace("{year}", "2026"))
                 assert out["status"] == 200, p
             meta = json.loads(worker_api.handle("GET", "/api/w/pasta/meta")["body"])
             assert meta["years"] == list(range(2026, 2037))
+            assert meta["household"] == "Casa do Teste"  # shown in the folder indicator (owner, 2026-12-24)
             assert json.loads(worker_api.handle("GET", "/api/w/pasta/summary/2027")["body"])["warnings"] == []
     finally:
         api.store.cache_clear()
@@ -181,54 +183,110 @@ def test_it_never_writes_over_an_existing_file(book):
     assert book.read_bytes() == before
 
 
-@pytest.mark.parametrize("over, code", [
-    ({"household": "  "}, "validation"),
-    ({"people": []}, "validation"),
-    ({"people": [{"name": "Ana"}, {"name": "ana "}]}, "conflict"),
-    ({"people": [{"name": "Ana (mãe)"}]}, "validation"),
-    ({"people": [{"name": "=1+1"}]}, "validation"),
-    ({"people": [{"name": "Ana", "net": -1}]}, "validation"),
-    ({"people": [{"name": "Ana", "net": float("nan")}]}, "validation"),
-    ({"people": [{"name": f"P{i}"} for i in range(7)]}, "validation"),
-    ({"start_year": 2028}, "validation"),
-    ({"start_year": 1999}, "validation"),  # 'Despesas 99' would read as 2099
-    ({"people": [{"name": "An\u0001a"}]}, "validation"),
-    ({"people": [{"name": "\ud800"}]}, "validation"),
-    ({"people": [{"name": 12}]}, "validation"),
-    ({"people": {"name": "Ana"}}, "validation"),
-    ({"people": ["Ana"]}, "validation"),
-    ({"groups": [["Casa", ["Luz"]]]}, "validation"),
-    ({"groups": [{"name": "Casa", "categories": "Luz"}]}, "validation"),
-    ({"groups": [{"name": "Casa", "categories": ["Despesas temporárias da casa", "Luz"]}]}, "validation"),
-    ({"groups": [{"name": f"G{i}", "categories": ["C" + str(i)]} for i in range(31)]}, "validation"),
-    ({"accounts": ["Conta"]}, "validation"),
-    ({"accounts": [{"name": f"C{i}", "type": "Investimento"} for i in range(101)]}, "validation"),
-    ({"start_month": 13}, "validation"),
-    ({"start_month": "12"}, "validation"),
-    ({"groups": []}, "validation"),
-    ({"groups": [{"name": "Casa", "categories": []}]}, "validation"),
-    ({"groups": [{"name": "Casa", "categories": ["Luz", "luz"]}]}, "conflict"),
-    ({"groups": [{"name": "Casa", "categories": ["Casa"]}]}, "conflict"),
-    ({"groups": [{"name": "Casa", "categories": ["Total"]}]}, "validation"),
-    ({"accounts": [{"name": "X", "type": "Cofre"}]}, "validation"),
-    ({"accounts": [{"name": "X", "type": "Investimento"}, {"name": "x", "type": "Investimento"}]}, "conflict"),
+@pytest.mark.parametrize("over, code, field, rule, extra", [
+    ({"household": "  "}, "validation", "household", "required", {}),
+    ({"people": []}, "validation", "people", "required", {}),
+    ({"people": [{"name": "Ana"}, {"name": "ana "}]}, "conflict", "people.1.name", "duplicate", {}),
+    ({"people": [{"name": "Ana (mãe)"}]}, "validation", "people.0.name", "parentheses", {}),
+    ({"people": [{"name": "=1+1"}]}, "validation", "people.0.name", "leading_char", {"char": "="}),
+    ({"people": [{"name": "Ana", "net": -1}]}, "validation", "people.0.net", "negative", {}),
+    ({"people": [{"name": "Ana", "net": float("nan")}]}, "validation", "people.0.net", "not_number", {}),
+    ({"people": [{"name": f"P{i}"} for i in range(7)]}, "validation", "people", "too_many", {"max": 6}),
+    ({"start_year": 2028}, "validation", "start_year", "out_of_range", {"min": 2000, "max": 2027}),
+    ({"start_year": 1999}, "validation", "start_year", "out_of_range", {"min": 2000, "max": 2027}),  # 'Despesas 99' would read as 2099
+    ({"people": [{"name": "An\u0001a"}]}, "validation", "people.0.name", "invalid_chars", {}),
+    ({"people": [{"name": "\ud800"}]}, "validation", "people.0.name", "invalid_chars", {}),
+    ({"people": [{"name": 12}]}, "validation", "people.0.name", "not_text", {}),
+    ({"people": {"name": "Ana"}}, "validation", "people", "invalid", {}),
+    ({"people": ["Ana"]}, "validation", "people.0", "invalid", {}),
+    ({"groups": [["Casa", ["Luz"]]]}, "validation", "groups.0", "invalid", {}),
+    ({"groups": [{"name": "Casa", "categories": "Luz"}]}, "validation", "groups.0.categories", "invalid", {}),
+    ({"groups": [{"name": "Casa", "categories": ["Despesas temporárias da casa", "Luz"]}]}, "validation",
+     "groups.0.categories.0", "reserved", {}),
+    ({"groups": [{"name": f"G{i}", "categories": ["C" + str(i)]} for i in range(31)]}, "validation", "groups",
+     "too_many", {"max": 30, "items": "groups"}),
+    ({"accounts": ["Conta"]}, "validation", "accounts.0", "invalid", {}),
+    ({"accounts": [{"name": f"C{i}", "type": "Investimento"} for i in range(101)]}, "validation", "accounts",
+     "too_many", {"max": 100}),
+    ({"start_month": 13}, "validation", "start_month", "out_of_range", {"min": 1, "max": 12}),
+    ({"start_month": "12"}, "validation", "start_month", "invalid", {"min": 1, "max": 12}),
+    ({"groups": []}, "validation", "groups", "required", {}),
+    ({"groups": [{"name": "Casa", "categories": []}]}, "validation", "groups.0.categories", "required", {}),
+    ({"groups": [{"name": "Casa", "categories": ["Luz", "luz"]}]}, "conflict", "groups.0.categories.1", "duplicate", {}),
+    ({"groups": [{"name": "Casa", "categories": ["Casa"]}]}, "conflict", "groups.0.categories.0", "duplicate", {}),
+    ({"groups": [{"name": "Casa", "categories": ["Total"]}]}, "validation", "groups.0.categories.0", "reserved", {}),
+    ({"accounts": [{"name": "X", "type": "Cofre"}]}, "validation", "accounts.0.type", "invalid", {}),
+    ({"accounts": [{"name": "X", "type": "Investimento"}, {"name": "x", "type": "Investimento"}]}, "conflict",
+     "accounts.1.name", "duplicate", {}),
+    # more paths and rules (#276: the engine says the field and the rule, the app words the message)
+    ({"household": None}, "validation", "household", "required", {}),
+    ({"household": "x" * 61}, "validation", "household", "too_long", {"max": 60}),
+    ({"start_year": "2026"}, "validation", "start_year", "invalid", {"min": 2000, "max": 2027}),
+    ({"groups": [{"name": "Fixas", "categories": ["Luz"]}, {"name": "luz", "categories": ["Água"]}]}, "conflict",
+     "groups.1.name", "duplicate", {}),  # the shared namespace: the later of the two is the group's name
+    ({"groups": [{"name": "Fixas", "categories": ["Luz"]}, {"name": "Casa", "categories": ["+Água"]}]}, "validation",
+     "groups.1.categories.0", "leading_char", {"char": "+"}),
+    ({"groups": [{"name": " ", "categories": ["Luz"]}]}, "validation", "groups.0.name", "required", {}),
+    ({"groups": [{"name": "Outras receitas", "categories": ["Luz"]}]}, "validation", "groups.0.name", "reserved", {}),
+    ({"groups": [{"name": f"G{i}", "categories": [f"C{i}.{j}" for j in range(11)]} for i in range(20)]},
+     "validation", "groups", "too_many", {"max": 200, "items": "categories"}),
+    ({"accounts": {"name": "X"}}, "validation", "accounts", "invalid", {}),
+    ({"accounts": [{"name": "", "type": "Investimento"}]}, "validation", "accounts.0.name", "required", {}),
+    ({"accounts": [{"name": "X", "type": "Investimento", "balance": "10"}]}, "validation", "accounts.0.balance",
+     "not_number", {}),
 ])
-def test_answers_that_cannot_make_a_workbook_are_refused_and_nothing_is_written(tmp_path, over, code):
+def test_answers_that_cannot_make_a_workbook_are_refused_and_nothing_is_written(tmp_path, over, code, field, rule,
+                                                                                extra):
     path = tmp_path / "data.xlsx"
     with pytest.raises(ops.OpError) as e:
         with today_is(TODAY):
             bw.create(path, answers(**over))
     assert e.value.code == code
+    assert e.value.params == {"field": field, "rule": rule, **extra}
+    assert str(e.value)  # the pt-PT text stays, as the support detail
     assert not path.exists()
+
+
+def test_a_negative_balance_is_allowed():
+    p = bw.clean(answers(accounts=[{"name": "Cartão", "type": "Conta à ordem", "balance": -20}]), TODAY)
+    assert p["accounts"][0]["balance"] == -20
 
 
 def test_the_worker_route_answers_with_a_code_and_leaves_the_folder_as_it_was(tmp_path):
     from app import worker_api
     folder = tmp_path / "pasta"
     folder.mkdir()
-    assert worker_api.create(str(folder), "not json")["code"] == "validation"
-    assert worker_api.create(str(folder), json.dumps(answers(people=[])))["code"] == "validation"
+    assert worker_api.create(str(folder), "not json") == {"code": "validation",
+                                                         "detail": "Faltam os dados para criar o ficheiro"}
+    assert worker_api.create(str(folder), json.dumps(answers(people=[]))) == {
+        "code": "validation", "detail": "Falta pelo menos uma pessoa", "params": {"field": "people", "rule": "required"}}
+    out = worker_api.create(str(folder), json.dumps(answers(people=[{"name": "Ana"}, {"name": "ANA"}])))
+    assert out["code"] == "conflict" and out["params"] == {"field": "people.1.name", "rule": "duplicate"}
     assert list(folder.iterdir()) == []
+
+
+def test_the_worker_create_says_the_household_and_how_many_copies_were_set_aside(tmp_path, monkeypatch):
+    from app import api, worker_api
+    monkeypatch.setattr(api, "_folder", None)
+    api.store.cache_clear()
+    try:
+        empty = tmp_path / "vazia"
+        empty.mkdir()
+        with today_is(TODAY):
+            assert worker_api.create(str(empty), json.dumps(answers()), "Casa") == {
+                "ws_id": "pasta", "name": "Casa", "household": "Casa do Teste", "previous_backups": 0}
+        again = tmp_path / "recomecar"
+        old = storage.backups_dir(again / "data.xlsx")
+        old.mkdir(parents=True)
+        for n in ("data-20261201-100000-000000.xlsx", "data-20261202-100000-000000.xlsx",
+                  "data-20261203-100000-000000.xlsx"):
+            (old / n).write_bytes(b"old")
+        with today_is(TODAY):
+            out = worker_api.create(str(again), json.dumps(answers(household="  Casa   Nova ")), "Casa")
+        assert out["previous_backups"] == 3 and out["household"] == "Casa Nova"
+    finally:
+        api._folder = None
+        api.store.cache_clear()
 
 
 def test_years_after_the_start_are_shown_up_to_the_horizon(book):
@@ -249,14 +307,29 @@ def test_people_can_be_added_and_removed_later(book):
         assert repo(book).income(2026).people == ["Ana", "Inês"]
 
 
-def test_a_redo_left_by_a_file_that_was_here_before_is_dropped(tmp_path):
-    """The user deleted data.xlsx to start again: Refazer must not bring the old file back."""
+def test_a_redo_left_by_a_file_that_was_here_before_is_set_aside_too(tmp_path):
+    """The user deleted data.xlsx to start again: Refazer must not bring the old file back, but its latest version
+    may be only in backups/redo/ (after a Desfazer), so it is kept with the other copies (#276 review)."""
     path = tmp_path / "data.xlsx"
     storage.redo_dir(path).mkdir(parents=True)
     (storage.redo_dir(path) / "data-20261201-100000-000000.xlsx").write_bytes(b"old")
     with today_is(TODAY):
-        bw.create(path, answers())
+        assert bw.create(path, answers())["previous_backups"] == 1
     assert storage.list_redo(path) == []
+    assert (storage.backups_dir(path) / "anteriores" / "data-20261201-100000-000000.xlsx").read_bytes() == b"old"
+
+
+def test_setting_aside_again_after_a_try_that_stopped_halfway_duplicates_nothing(tmp_path):
+    """The copy is already in backups/anteriores/ but its original was not removed yet: same bytes, no second copy."""
+    path = tmp_path / "data.xlsx"
+    aside = storage.backups_dir(path) / "anteriores"
+    aside.mkdir(parents=True)
+    name = "data-20261201-100000-000000.xlsx"
+    (storage.backups_dir(path) / name).write_bytes(b"old")
+    (aside / name).write_bytes(b"old")
+    assert storage.set_aside(path) == 1
+    assert [p.name for p in aside.iterdir()] == [name]
+    assert (aside / name).read_bytes() == b"old" and storage.list_backups(path) == []
 
 
 def test_the_worker_route_never_crashes_on_unexpected_answers(tmp_path, monkeypatch):
@@ -303,3 +376,21 @@ def test_copies_of_a_file_that_was_here_before_are_set_aside_never_deleted(tmp_p
     assert aside == sorted([names[0], "data-20261201-100000-000000-1.xlsx", names[1]])
     assert (old / "anteriores" / names[0]).read_bytes() == b"older"
     assert (old / "a-minha-copia.xlsx").read_bytes() == b"mine"
+
+
+def test_the_wizard_rules_file_matches_the_engine():
+    """frontend/src/setup/engineRules.json: the rules the setup checks before calling create (#276). Generated
+    from the engine; if the engine's values change, change the file too (its shape is what the frontend imports)."""
+    from pathlib import Path
+    from app.parsing import normalize
+    rules = json.loads((Path(__file__).resolve().parents[2] / "frontend/src/setup/engineRules.json").read_text())
+    assert rules["groups"] == [{"name": g, "categories": cats} for g, cats in bw.DEFAULT_GROUPS]
+    assert rules["accountTypes"] == [t for t, _ in bw.ACCOUNT_TYPES]
+    assert sorted(rules["reserved"]) == sorted(bw._RESERVED)
+    assert rules["reservedPrefix"] == bw.RESERVED_PREFIX
+    assert rules["limits"] == {"people": bw.MAX_PEOPLE, "name": bw.MAX_NAME, "firstYear": bw.FIRST_YEAR,
+                               "groups": bw.MAX_GROUPS, "categories": bw.MAX_CATEGORIES, "accounts": bw.MAX_ACCOUNTS}
+    assert rules["forbiddenFirst"] == bw.FORBIDDEN_FIRST == "=+-@"
+    assert rules["normalizeCases"]
+    for raw, normalized in rules["normalizeCases"]:
+        assert normalize(raw) == normalized, raw

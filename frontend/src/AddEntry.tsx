@@ -26,7 +26,7 @@ function num(text: string): number | null {
 export function AddEntryDialog({ ws, meta, initialYear, kinds, initialKind, initialMonth, initialPerson, onClose, onDone, onImportStatement }: {
   ws: string; meta: Meta; initialYear?: number; kinds: Kind[]; initialKind?: Kind; initialMonth?: number; initialPerson?: number
   onClose: () => void; onDone: (message: string) => void
-  /** Visão geral: «Importar extrato» next to the type choice; it opens the statement page (#extrato) */
+  /** «Importar extrato» next to the type choice (every «Adicionar»: on a phone it is the way to the import, D2); it opens the statement page (#extrato) */
   onImportStatement?: () => void
 }) {
   const [start] = useState(() => defaultEntryPeriod(meta.today, meta.years, { year: initialYear, month: initialMonth }))
@@ -60,7 +60,7 @@ export function AddEntryDialog({ ws, meta, initialYear, kinds, initialKind, init
         </p>
       )}
       {kind === 'extrato' && <div style={{ marginTop: 14 }}><StatementImport ws={ws} onDone={(msg) => { onDone(msg); onClose() }} /></div>}
-      {kind !== 'extrato' && <div className="row-2" style={{ marginTop: 14 }}>
+      {kind !== 'extrato' && <div className="row-2 row-pair" style={{ marginTop: 14 }}>
         <Field label="Ano">
           <select value={year} onChange={(e) => setYear(Number(e.target.value))}>
             {entryYearOptions(meta.years, start.year).map((y) => (
@@ -142,7 +142,7 @@ function ExpenseForm({ ws, year, month, onDone }: { ws: string; year: number; mo
       </Field>
       {category === '__new__' && <Field label="Nome da nova categoria"><input value={newCat} onChange={(e) => setNewCat(e.target.value)} required /></Field>}
       <div className="row-2">
-        <Field label="Valor (€)" hint="Negativo para reembolsos."><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" required autoFocus data-autofocus /></Field>
+        <Field label="Valor (€)" hint="Negativo para reembolsos."><input inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" required autoFocus data-autofocus /></Field>
         <Field label="Nota (opcional)" hint={<>Fica na folha como <code>+N("nota")</code>, sem mudar o total.</>}>
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="ex.: Pingo Doce" />
         </Field>
@@ -236,7 +236,7 @@ function SalaryForm({ ws, meta, year, month, initialPerson, onDone }: { ws: stri
       {scope === 'a_partir' && <p className="hint">Grava o mesmo vencimento em cada mês do intervalo. Nos meses seguintes, os subsídios e outros valores do recibo que já lá estejam somam-se a ele. «Já recebido» só se aplica ao primeiro mês.</p>}
 
       <Field label="Vencimento líquido (€)" hint="O total do mês, com os subsídios e os outros valores do recibo.">
-        <input inputMode="decimal" value={net} onChange={(e) => setNet(e.target.value)} required autoFocus data-autofocus />
+        <input inputMode="decimal" autoComplete="off" value={net} onChange={(e) => setNet(e.target.value)} required autoFocus data-autofocus />
       </Field>
       <div className="checks"><label><input type="checkbox" checked={recebido} onChange={(e) => setRecebido(e.target.checked)} /> Já recebido{scope === 'a_partir' ? ` (${MONTH_SHORT[month - 1]} ${year})` : ''}</label></div>
       <ErrorText error={m.error} />
@@ -261,7 +261,7 @@ function OtherIncomeForm({ ws, year, month, onDone }: { ws: string; year: number
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); m.mutate() }}>
       <div className="row-3">
-        <Field label="Valor (€)" hint="Negativo para acertos."><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus data-autofocus /></Field>
+        <Field label="Valor (€)" hint="Negativo para acertos."><input inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus data-autofocus /></Field>
         <Field label="Categoria">
           <input list="income-cats" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="ex.: Reembolsos" />
           <datalist id="income-cats">{(history.data?.categories ?? []).map((c) => <option key={c} value={c} />)}</datalist>

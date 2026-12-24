@@ -62,7 +62,7 @@ export function Reconciliation({ ws, year, onDone }: { ws: string; year: number;
                     <td>{MONTH_SHORT[r.month - 1]}</td>
                     <td>{fmt.eur(r.sheet)}</td>
                     <td className={drafts[r.month] !== undefined ? 'dirty' : ''}>
-                      <input inputMode="decimal" value={text} placeholder="—" style={{ width: 120 }}
+                      <input inputMode="decimal" autoComplete="off" value={text} placeholder="—" style={{ width: 120 }}
                         aria-label={`Saldo no banco ${MONTH_SHORT[r.month - 1]}`} onChange={(e) => setDrafts((x) => ({ ...x, [r.month]: e.target.value }))} />
                     </td>
                     <td>{diff == null ? <span className="muted">—</span> : Math.abs(diff) < 0.005

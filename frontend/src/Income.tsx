@@ -152,7 +152,7 @@ function OtherPanel({ ws, h, year, it, onDone, onClose }: {
       {formula && <p className="dash-foot">Este valor é uma conta ({it.expr.replace(/^=/, '')}). Ao guardar, fica só o resultado.</p>}
       {/* noValidate: an untouched date may sit outside the new month's bounds; the engine decides (and says so) */}
       <form className="rec-panel__form" noValidate onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
-        <label>Valor<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} data-autofocus /></label>
+        <label>Valor<input inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} data-autofocus /></label>
         <label>Categoria
           <select value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="">Sem categoria</option>

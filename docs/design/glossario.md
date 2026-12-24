@@ -12,6 +12,12 @@
 ---
 
 
+> **Decisões do dono do produto (2026-12-24, assistente de início, #276, [assistente/assistente.md](assistente/assistente.md) §15–16)**: prevalecem sobre as propostas abaixo e sobre as decisões anteriores:
+> - **Disponível** (§3): «O que sobra de cada mês, já descontadas as despesas e o que puseste de parte. Num ficheiro novo, começa em 0,00 €.» Sai «o que tens na conta principal»: um ficheiro novo abre o Disponível a 0,00 € e o saldo de uma «Conta à ordem» conta para o Património. Quando o motor aceitar um saldo inicial do Disponível (issue a abrir), a definição é revista.
+> - **Tipo de conta** (§4): os tipos que aparecem são os do ficheiro, **«Conta à ordem»**, **«Conta poupança»** e **«Investimento»**, com estes nomes em todo o lado (assistente e página Contas). Saem «conta como» e «Outra». No assistente, o tipo por omissão é «Conta poupança».
+> - **Cópias de um ficheiro anterior** (§1, termo novo): as cópias que ficam em `backups/anteriores/`. Na UI diz-se «cópias de segurança de um ficheiro anterior»; a pasta é «uma pasta chamada «anteriores», dentro da pasta das cópias de segurança». «backups» continua a evitar-se, mesmo para ajudar a encontrar a pasta no computador: «anteriores» é o nome que se procura e já está em português.
+> - **Nome da casa**: aparece no indicador da pasta, na barra de topo (o nome da pasta fica no popover). Sem nome da casa, o indicador mostra o nome da pasta, como até aqui.
+
 > **Decisões do dono do produto (2026-12-21, o ficheiro deixa de funcionar sozinho no Excel, #227, [ADR-0008](../adr/0008-livro-deixa-de-funcionar-sozinho.md))**: prevalecem sobre as propostas abaixo e sobre as de 2026-12-15:
 > - O **ficheiro de dados** é onde a app guarda os teus dados. Abre no Excel **para ler**, mas a app já não garante que funcione como folha de cálculo no Excel ou no Google Sheets. Editá-lo à mão não é suportado.
 > - Definição de «ficheiro de dados»: «O ficheiro onde ficam todos os teus números. Podes abri-lo no Excel para os consultar.»
@@ -50,6 +56,7 @@ Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o
 | Conjunto de dados de um agregado (antes "workspace") | **pasta** (mostrar o nome do agregado: "Casa Silva") | workspace, espaço de trabalho, projeto, conta, base de dados | A pasta do teu computador onde estão os dados de uma casa. | Dica, no seletor |
 | `data.xlsx` | **ficheiro de dados** | data.xlsx (no texto por omissão), livro, folha, folha de cálculo, xlsx, template, fonte de dados | O ficheiro onde ficam todos os teus números. Podes abri-lo no Excel para os consultar. | Dica |
 | `backups/` e cada ficheiro lá dentro | **cópias de segurança** / **uma cópia** | backups, snapshots, versões, .trash | Cópias automáticas do ficheiro de dados, feitas antes de cada alteração, na mesma pasta. | Glossário (dizer que ficam no mesmo disco) |
+| `backups/anteriores/` e as cópias lá dentro (2026-12-24) | **cópias de um ficheiro anterior** / **cópias de segurança de um ficheiro anterior**; a pasta: **uma pasta chamada «anteriores», dentro da pasta das cópias de segurança** | backups, arquivo, cópias antigas, histórico | Cópias de segurança de um ficheiro que esteve nesta pasta antes. Ficam guardadas à parte e não aparecem nas cópias do ficheiro atual. | — |
 | Escolher a pasta (`showDirectoryPicker`) | **Escolher pasta** / **Criar pasta nova** | ligar, montar, importar workspace, upload | — | — |
 | Retirar a pasta da app | **Esquecer esta pasta** | Apagar workspace, remover, eliminar | A app deixa de a mostrar. Os ficheiros ficam onde estão. | Dica obrigatória: "Não apaga nada do teu computador." |
 | Autorização do navegador para a pasta | **dar acesso à pasta** / **autorizar** | permissão FSA, handle, re-grant | O navegador pergunta se o Pé-de-meia pode abrir e guardar ficheiros nesta pasta. | — |
@@ -101,7 +108,7 @@ Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o
 | Métrica do objetivo | **o que queres acompanhar** (património, poupança…) | métrica | — | — |
 | Previsão / projeção | **previsão** (meses futuros); **projeção** só no gráfico de longo prazo | projeção da folha, extrapolação, fim da folha | Uma estimativa feita a partir dos últimos 12 meses. | Dica |
 | Fim dos dados registados (`sheet_end`) | **até onde vão os teus dados** | fim da folha, última linha do Sumário | — | — |
-| Disponível | **Disponível** | "Disponível" do Sumário | O que tens na conta principal, já descontadas despesas e o que puseste de parte. | Glossário |
+| Disponível | **Disponível** | "Disponível" do Sumário | O que sobra de cada mês, já descontadas as despesas e o que puseste de parte. Num ficheiro novo, começa em 0,00 €. (2026-12-24) | Glossário |
 | Património | **Património** | Sumário, colunas do Sumário | Tudo o que tens: conta principal + poupanças + investimentos. | Dica |
 | Alertas "por nomear" | **por descrever** / **sem categoria** | sem nota, por nomear | — | — |
 
@@ -110,7 +117,7 @@ Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o
 | Conceito | Usar | Evitar | Definição simples | Ajuda |
 |---|---|---|---|---|
 | Conta principal | **conta principal** | Disponível do Sumário, conta à ordem principal | A conta onde recebes o vencimento e de onde pagas o dia a dia. | Dica |
-| Tipo de conta + "Agrega em" | **tipo** + **conta como**: Poupança · Investimento · Outra | Agrega em, bucket, coluna do Sumário | Diz em que total do património entra esta conta. | Dica |
+| Tipo de conta + "Agrega em" | **tipo**: «Conta à ordem» · «Conta poupança» · «Investimento» (os tipos do ficheiro; 2026-12-24) | Agrega em, conta como, Outra, Outras contas (como escolha), bucket, coluna do Sumário | Diz em que parte do Património entra esta conta. | Dica |
 | Reforço | **reforço** (coluna "Reforço") — *decidido pelo dono, 2026-12-15* | aporte, depósito, "posto" | Dinheiro que passaste da conta principal para esta conta. | Glossário |
 | Rendimento (de uma conta) | **rendimento** (coluna "Rendimento") — *decidido pelo dono, 2026-12-15* | ganhos, juros (só quando são juros), valorização | Juros, dividendos ou valorização no mês. Negativo se perdeu valor. | Glossário |
 | Liquidação | **tirar dinheiro** (ação "Tirar dinheiro da conta"; registo: **saída**) | liquidação, liquidar, resgate, levantamento direto | Dinheiro que saiu desta conta. Dizes para onde foi, para os totais ficarem certos. | Glossário |

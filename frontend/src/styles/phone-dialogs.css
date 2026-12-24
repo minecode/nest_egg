@@ -1,0 +1,149 @@
+/* Dialogs, side panels and forms on phones (telemovel.md §4–§5, #283; ADR-0011). Tokens only.
+
+   Below 768 px wide, or below 560 px high (a phone on its side, D10):
+   - confirmations (`ui-dialog--sm`) are a bottom sheet, up to --size-sheet-max high (D5);
+   - every other dialog is full screen, over the top bar too (the <dialog> top layer);
+   - both: the head and the foot stay put and the body scrolls; the footer's buttons share the row.
+   Side panels are full screen under the compact top bar below 768 px (D4), and never wider than the window
+   from 768 to 1023 px. Full-screen heights use --viewport-block (100dvh, or what viewport.ts measures: the
+   part above the iPhone's keyboard).
+
+   Media queries cannot read custom properties, so they repeat the token values: --breakpoint-min 768px,
+   480px (one form column below it, §5), 1024px (--breakpoint-lg). Imported after phone.css: same layer. */
+@layer components {
+  /* the visible height: viewport.ts writes it on <html> (an inline style, so it wins over this default) */
+  :root { --viewport-block: 100dvh; }
+
+  @media (max-width: 767px), (max-height: 559px) {
+    /* ── both kinds: a fixed head and foot, a body that scrolls on its own ── */
+    .ui-dialog { inline-size: 100vw; max-inline-size: none; }
+    .ui-dialog .ui-dialog__card { overflow: hidden; gap: var(--space-4); }
+    .ui-dialog .ui-dialog__head, .ui-dialog .ui-dialog__foot { flex: none; }
+    .ui-dialog .ui-dialog__body {
+      flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain;
+      /* room for the focus ring of the controls at the edges, and a field brought into view clears the
+         actions pinned below it */
+      margin-inline: calc(-1 * var(--space-2)); padding-inline: var(--space-2);
+      scroll-padding-block: var(--space-4) calc(var(--size-target-touch) + var(--space-6));
+    }
+    .ui-dialog .ui-dialog__head .ui-icon-button { min-inline-size: var(--size-target-touch); min-block-size: var(--size-target-touch); }
+
+    /* the footer: Cancelar and the main action in equal halves (DOM order: main last, on the right); a label
+       that does not fit puts them in a column, full width, in the same order */
+    .ui-dialog .ui-dialog__foot { justify-content: stretch; }
+    .ui-dialog .ui-dialog__foot > :is(.ui-button, button),
+    .ui-dialog .ui-dialog__body .form-actions > :is(.ui-button, button) { flex: 1 1 0; min-inline-size: max-content; }
+    /* a form's actions inside the body (Modal forms): pinned to the bottom of the body, over the fields */
+    .ui-dialog .ui-dialog__body .form > .form-actions:last-child {
+      position: sticky; inset-block-end: 0; flex-wrap: wrap; justify-content: stretch;
+      margin-block-start: auto; padding-block: var(--space-3) var(--space-1);
+      background: var(--color-surface-raised);
+    }
+
+    /* ── forms and content: full screen (§4.1) ── */
+    .ui-dialog:not(.ui-dialog--sm) {
+      inset: 0; margin: 0; block-size: var(--viewport-block); max-block-size: none;
+    }
+    .ui-dialog:not(.ui-dialog--sm) .ui-dialog__card {
+      block-size: 100%; max-block-size: none; border-radius: 0; box-shadow: none;
+      padding:
+        calc(var(--space-4) + env(safe-area-inset-top)) max(var(--space-4), env(safe-area-inset-right))
+        calc(var(--space-4) + env(safe-area-inset-bottom)) max(var(--space-4), env(safe-area-inset-left));
+    }
+    /* «Adicionar» with kinds: full screen is already one height for every kind (decision 39) */
+    .ui-dialog.add-entry-dialog--kinds { margin: 0; }
+    .add-entry-dialog--kinds .ui-dialog__card { block-size: 100%; }
+    /* the kinds in a 2 × 2 grid of touch-sized buttons, without a sideways scroll */
+    .add-entry-dialog--kinds .ui-dialog__body > .ui-seg:first-child {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); inline-size: 100%;
+    }
+    .add-entry-dialog--kinds .ui-dialog__body > .ui-seg:first-child [role=radio] { min-block-size: var(--size-target-touch); }
+    /* the emergency fund's dialog; its conditional «Remover fundo» on a row of its own above, on the left */
+    .fund-dialog .ui-dialog__card { block-size: 100%; }
+    .fund-dialog .ui-dialog__foot > .fund-dialog__remove { flex: none; }
+    .fund-dialog .fund-dialog__spacer { flex: 1 0 100%; block-size: 0; }
+
+    /* enter: up and in, no spring (a large surface, movimento.md §1.2); reduced: opacity only (motion-scale 0) */
+    /* only the easing changes: the durations stay with components.css, which shortens them when reduced */
+    .ui-dialog[open] { transition-timing-function: linear, var(--motion-easing-enter), ease, ease; }
+    @starting-style {
+      .ui-dialog:not(.ui-dialog--sm)[open] { transform: translateY(calc(var(--space-6) * var(--motion-scale))); }
+    }
+
+    /* ── confirmations: a bottom sheet (§4.1) ── */
+    .ui-dialog--sm {
+      inset: auto 0 0; margin: 0; max-block-size: var(--size-sheet-max);
+      transform: translateY(calc(100% * var(--motion-scale)));
+    }
+    .ui-dialog--sm .ui-dialog__card {
+      max-block-size: var(--size-sheet-max); border-end-start-radius: 0; border-end-end-radius: 0;
+      padding:
+        var(--space-6) max(var(--space-4), env(safe-area-inset-right))
+        calc(var(--space-4) + env(safe-area-inset-bottom)) max(var(--space-4), env(safe-area-inset-left));
+    }
+    @starting-style {
+      .ui-dialog--sm[open] { transform: translateY(calc(100% * var(--motion-scale))); }
+    }
+  }
+
+  /* ── side panels ── */
+  @media (max-width: 767px) {
+    /* full screen under the compact top bar, which stays usable (D4); covers the bottom bar */
+    .ui-side-panel-scrim { inset: calc(var(--size-topbar-compact) + env(safe-area-inset-top)) 0 0 0; }
+    .ui-side-panel {
+      inset: calc(var(--size-topbar-compact) + env(safe-area-inset-top)) 0 auto 0;
+      block-size: calc(var(--viewport-block) - var(--size-topbar-compact) - env(safe-area-inset-top));
+      inline-size: auto; min-inline-size: 0; max-inline-size: none;
+      padding:
+        var(--space-4) max(var(--space-4), env(safe-area-inset-right))
+        calc(var(--space-4) + env(safe-area-inset-bottom)) max(var(--space-4), env(safe-area-inset-left));
+      border-radius: 0; box-shadow: none;
+    }
+    .ui-side-panel__head .ui-icon-button { min-inline-size: var(--size-target-touch); min-block-size: var(--size-target-touch); }
+    .ui-side-panel__body { overscroll-behavior: contain; }
+    /* a category's expenses: «Adicionar despesa» stays at the bottom of the panel (§4.2) */
+    .desp-panel .ui-side-panel__body > .ui-button:last-child { position: sticky; inset-block-end: 0; background: var(--color-surface-raised); }
+  }
+  @media (max-width: 479px) {
+    /* a panel's table with four columns does not fit a phone: the row's name on a line of its own, its three
+       values below it, under their headings; nothing is hidden */
+    .ui-side-panel .dash-table tr:has(> :nth-child(4)) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .ui-side-panel .dash-table tr:has(> :nth-child(4)) > :first-child { grid-column: 1 / -1; padding-block-end: 0; border-block-end: 0; }
+  }
+  @media (min-width: 768px) and (max-width: 1023px) {
+    /* on the right as on a computer, never past the window */
+    .ui-side-panel {
+      inset-inline-end: var(--space-4);
+      min-inline-size: min(var(--size-side-panel), calc(100vw - 2 * var(--space-4)));
+      max-inline-size: min(var(--size-side-panel), calc(100vw - 2 * var(--space-4)));
+    }
+  }
+
+  /* ── forms (§5) ── */
+  /* one column below 480 px (the MVP's rule said 640); short pairs read together stay side by side */
+  @media (min-width: 480px) and (max-width: 640px) {
+    .row-2 { grid-template-columns: 1fr 1fr; }
+    .row-3 { grid-template-columns: 1fr 1fr 1fr; }
+  }
+  .row-2.row-pair { grid-template-columns: 1fr 1fr; }
+  /* 16 px text in fields below 768 px or on touch: with less, Safari on the iPhone zooms in on focus */
+  @media (max-width: 767px), (pointer: coarse) {
+    :is(input:not([type=checkbox], [type=radio], [type=file], [type=range], [type=color]), select, textarea),
+    .ui-input--sm {
+      font-size: var(--text-body-size);
+    }
+    /* the touch height, in forms and dialogs (the tables' grids are #284) */
+    :is(.form, .ui-dialog, .ui-side-panel) :is(input:not([type=checkbox], [type=radio], [type=file], [type=range], [type=color]), select):not(.ui-input--sm) {
+      min-block-size: var(--size-control);
+    }
+  }
+
+  /* ── touch targets inside dialogs and panels (§9): follows the pointer, not the width ── */
+  @media (pointer: coarse) {
+    :is(.ui-dialog, .ui-side-panel) :is(button, label.button, input[type=file]) { min-block-size: var(--size-target-touch); }
+    :is(.ui-dialog, .ui-side-panel) button.link { min-inline-size: var(--size-target-touch); }
+    .add-entry-statement a { display: inline-flex; align-items: center; min-block-size: var(--size-target-touch); }
+    /* an expense's «Editar · Copiar · Apagar» were dimmed until hovered: there is no hover here */
+    .item-list .actions { opacity: 1; }
+  }
+}

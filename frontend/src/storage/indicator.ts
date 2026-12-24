@@ -56,6 +56,13 @@ export function indicatorView(s: FolderState, now: number): IndicatorView | null
       return { label: 'Só leitura', tone: 'warning', icon: 'eye', announce: 'polite', title: 'Só leitura', detail: 'Podes ver e descarregar tudo, mas não fazer alterações.' }
     case 'limited':
       if (s.demo) return { label: 'Nada é guardado', tone: 'neutral', icon: 'folder', announce: 'none', title: 'Estás a ver dados de exemplo.', detail: 'Nada é guardado.' }
+      // a new file from the setup, never downloaded (assistente.md §16 P7): until its first change
+      if (s.dirty === 0 && s.fresh) {
+        return {
+          label: 'Modo limitado · ficheiro por descarregar', tone: s.leaving ? 'error' : 'warning', icon: 'download',
+          announce: s.leaving ? 'alert' : 'polite', title: 'Ficheiro por descarregar', detail: FRESH_DETAIL,
+        }
+      }
       if (s.dirty === 0) return { label: 'Modo limitado · tudo descarregado', tone: 'neutral', icon: 'download', announce: 'polite', title: 'Modo limitado', detail: 'As alterações ficam só nesta janela até descarregares o ficheiro.' }
       return {
         label: `Modo limitado · ${alteracoes(s.dirty)} por descarregar`, tone: s.leaving ? 'error' : 'warning', icon: 'download',
@@ -69,6 +76,27 @@ export function indicatorView(s: FolderState, now: number): IndicatorView | null
     default:
       return null
   }
+}
+
+/** The new file of limited mode exists only in this window (assistente.md §16 P7). */
+export const FRESH_DETAIL = 'O ficheiro novo só existe nesta janela. Descarrega-o para não o perderes.'
+
+/** The indicator while the setup runs, before the file exists (assistente.md §3.3, §16 P7): folder mode
+ *  («Ficheiro por criar») and limited mode («Modo limitado · ficheiro por criar»), both neutral. */
+export function pendingView(s: FolderState): IndicatorView | null {
+  if (s.status === 'empty') {
+    return {
+      label: 'Ficheiro por criar', tone: 'neutral', icon: 'folder', announce: 'none', title: 'Ficheiro por criar',
+      detail: `A pasta «${s.name}» ainda não tem um ficheiro de dados. Só o criamos no último passo, quando carregares em «Criar ficheiro de dados».`,
+    }
+  }
+  if (s.status === 'limited-pick' || s.status === 'unsupported') {
+    return {
+      label: 'Modo limitado · ficheiro por criar', tone: 'neutral', icon: 'download', announce: 'none', title: 'Ficheiro por criar',
+      detail: 'Criamos o ficheiro de dados nesta janela, no último passo. Depois, descarrega-o para o guardares.',
+    }
+  }
+  return null
 }
 
 const LIST = new Intl.ListFormat('pt-PT', { type: 'conjunction' })

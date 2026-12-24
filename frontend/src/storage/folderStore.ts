@@ -7,7 +7,7 @@
  *  Plain TypeScript (no React) so every state can be reached in unit tests. */
 import { EngineError, isEngineError, type EngineFile } from '../transport'
 import type { EngineClient } from '../engine/client'
-import type { EngineEvent, FolderEmptyBody } from '../engine/protocol'
+import type { EngineEvent, FolderEmptyBody, SetupBody } from '../engine/protocol'
 import type { HandleStore, SavedFolder } from './handles'
 import { hasUnsaved } from './indicator'
 
@@ -29,8 +29,8 @@ export type FolderState =
   | { status: 'no-folder'; problem?: 'denied' | 'demo' }
   | { status: 'needs-permission'; name: string; problem?: 'demo' }
   | { status: 'opening'; name: string }
-  /** the folder has no data.xlsx (§3a empty, §3c other files) */
-  | { status: 'empty'; name: string; otherFiles: boolean; error?: string }
+  /** the folder has no data.xlsx (§3a empty, §3c other files); `backups`: copies of a previous file in it */
+  | { status: 'empty'; name: string; otherFiles: boolean; backups: number; error?: string }
   /** data.xlsx is not a workbook we can read (§3d); `format`: it is one, of another format (ADR-0007) */
   | { status: 'unreadable'; name: string; format?: 'old' | 'newer' }
   | { status: 'ready'; name: string; ws: string; save: SaveState; backups: number }
@@ -40,7 +40,11 @@ export type FolderState =
   | { status: 'external-change'; name: string; ws: string; unsaved?: boolean }
   /** subscription ended or a newer file (§4.6): no engine signal yet, kept for the indicator */
   | { status: 'read-only'; name: string; ws: string; reason: 'subscription' | 'newer-file' }
-  | { status: 'limited'; name: string; ws: string; demo: boolean; dirty: number; firstDirtyAt: number | null; leaving: boolean }
+  /** `fresh`: created here by the setup (P0-1) and never downloaded: it exists only in this window */
+  | { status: 'limited'; name: string; ws: string; demo: boolean; dirty: number; firstDirtyAt: number | null; leaving: boolean; fresh?: boolean }
+
+/** Limited mode with something only this window has: changes, or a new file never downloaded. */
+export const notDownloaded = (s: FolderState) => s.status === 'limited' && !s.demo && (s.dirty > 0 || !!s.fresh)
 
 /** States in which the app shows data (the pages render under the indicator). */
 export const hasData = (s: FolderState): s is Extract<FolderState, { ws: string }> => 'ws' in s
@@ -136,6 +140,7 @@ export class FolderStore {
 
   /** [Escolher pasta] / [Usar outra pasta] (a user gesture: the picker needs one). */
   async choose(): Promise<void> {
+    if (this.creating) return  // the file goes to the folder on screen: it does not change under it (P0-1)
     let handle: FileSystemDirectoryHandle
     try {
       handle = await this.d.pickDirectory!()
@@ -143,6 +148,7 @@ export class FolderStore {
       if (e instanceof DOMException && e.name === 'AbortError') return  // cancelled: not an error (§2)
       return this.set({ status: 'no-folder', problem: 'denied' })
     }
+    if (this.creating) return
     const same = this.saved && await this.saved.handle.isSameEntry(handle).catch(() => false)
     this.releaseLock()
     this.saved = { id: same ? this.saved!.id : this.d.newId(), handle, name: handle.name }
@@ -198,7 +204,7 @@ export class FolderStore {
       if (isEngineError(e) && e.code === 'folder_empty') {
         const p = e.params as FolderEmptyBody['params'] | undefined
         this.releaseLock()
-        return this.set({ status: 'empty', name: saved.name, otherFiles: !!p?.other_files })
+        return this.set({ status: 'empty', name: saved.name, otherFiles: !!p?.other_files, backups: Number(p?.backups) || 0 })
       }
       this.releaseLock()
       throw e
@@ -207,6 +213,60 @@ export class FolderStore {
     if (!mine) return this.set({ status: 'locked-elsewhere', name: result.name, ws: result.ws_id })
     this.set({ status: 'ready', name: result.name, ws: result.ws_id, save: { state: 'saved', at: this.d.now() }, backups: result.backups ?? 0 })
     if (byUser) this.d.onOpened?.(result.name)
+  }
+
+  // ------------------------------------------------------------ a new file (P0-1, the setup)
+  /** «Criar ficheiro de dados»: the engine creates data.xlsx from the answers, in the empty folder (§3a) or, in
+   *  limited mode (L1), in memory. Then the file is open (no toast: the setup's last screen says where it is).
+   *  On failure the state does not move and the EngineError is thrown for the setup to show. Returns how many
+   *  copies of a previous file were set aside (backups/anteriores/). */
+  create(answers: SetupBody): Promise<{ previousBackups: number }> {
+    // one at a time: a second click gets the first one's answer (never a second creation over the new file)
+    this.creating ??= this.createFile(answers).finally(() => { this.creating = null })
+    return this.creating
+  }
+  private creating: Promise<{ previousBackups: number }> | null = null
+
+  private async createFile(answers: SetupBody): Promise<{ previousBackups: number }> {
+    const s = this.state
+    if (s.status === 'empty' && this.saved) {
+      const saved = this.saved
+      // the lock is held only where the folder is open with a data file: another window has one now
+      const had = !!this.lock  // by this window, opening something here: not this call's to release
+      if (!(await this.acquireLock(false))) throw new EngineError('conflict', 'Esta pasta já tem um ficheiro de dados.', { status: 409 })
+      let r
+      try {
+        r = await this.d.engine.create({ kind: 'folder', handle: saved.handle, name: saved.name }, answers)
+      } catch (e) {
+        if (!had) this.releaseLock()
+        throw e
+      }
+      this.d.onDataReplaced?.()
+      this.set({ status: 'ready', name: r.name, ws: r.ws_id, save: { state: 'saved', at: this.d.now() }, backups: r.backups ?? 0 })
+      // after a try that stopped once the copies were already aside, the engine finds none: say what the folder had
+      return { previousBackups: Math.max(r.previous_backups ?? 0, s.backups) }
+    }
+    if (s.status === 'limited-pick' || s.status === 'unsupported') {
+      const r = await this.d.engine.create({ kind: 'memory', name: answers.household }, answers)
+      this.limitedFile = { name: 'data.xlsx', bytes: r.bytes ?? new ArrayBuffer(0) }
+      this.d.onDataReplaced?.()
+      // the reminders to download (§5.4) count from the creation
+      this.set({ status: 'limited', name: r.name, ws: r.ws_id, demo: false, dirty: 0, firstDirtyAt: this.d.now(), leaving: false, fresh: true })
+      return { previousBackups: 0 }
+    }
+    throw new EngineError('precondition', 'Ainda não há uma pasta aberta.', { status: 409 })
+  }
+
+  /** «Abrir o ficheiro desta pasta» (the setup found a data file created meanwhile): open it like any folder. */
+  reopen(): Promise<void> {
+    return this.saved ? this.open(true) : Promise.resolve()
+  }
+
+  /** «Dar acesso outra vez» in the setup (the folder is still empty): asks the browser again. True when given. */
+  async regrant(): Promise<boolean> {
+    if (!this.saved) return false
+    const perm = await (this.saved.handle as PermissionHandle).requestPermission?.({ mode: 'readwrite' }).catch(() => 'denied' as const) ?? 'granted'
+    return perm === 'granted'
   }
 
   // ------------------------------------------------------------ one writer per folder (Web Locks)
@@ -369,12 +429,12 @@ export class FolderStore {
     if (s.status !== 'limited' || !this.limitedFile) return
     const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     this.d.saveFile?.({ name: this.limitedFile.name, type, blob: new Blob([this.limitedFile.bytes], { type }) })
-    this.set({ ...s, dirty: 0, firstDirtyAt: null, leaving: false })
+    this.set({ ...s, dirty: 0, firstDirtyAt: null, leaving: false, fresh: false })
   }
 
   /** beforeunload with changes not downloaded: the indicator turns to error (§5.4). */
   markLeaving(): void {
     const s = this.state
-    if (s.status === 'limited' && s.dirty > 0 && !s.leaving) this.set({ ...s, leaving: true })
+    if (notDownloaded(s) && s.status === 'limited' && !s.leaving) this.set({ ...s, leaving: true })
   }
 }

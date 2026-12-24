@@ -5,6 +5,13 @@
 > Texto: [glossário](../glossario.md), [voz](../voz.md), [mensagens](../mensagens.md), [privacidade](../privacidade.md) (§6 priming e §7 estados, que este documento **substitui na parte visual** e completa). Coerente com [../redesign/direcao-b.html](../redesign/direcao-b.html) e [../redesign/ultimas-alteracoes.md](../redesign/ultimas-alteracoes.md).
 > Critério de sucesso (plano, DW-3): **≥ 4 em 5** pessoas de teste ligam uma pasta sem ajuda **e** sabem dizer onde estão os dados.
 
+> **Decisões do dono (2026-12-24): assistente de início** (#276, [../assistente/assistente.md](../assistente/assistente.md)). Prevalecem sobre o resto deste documento.
+> - **3a «Pasta pronta para começar»** passa a ter **[Começar do zero]** (abre o assistente) e [Abrir ficheiro de dados]. O campo «Nome desta casa» sai do 3a e passa para o primeiro passo do assistente. Se a pasta só tem cópias de um ficheiro anterior (o motor conta-as), o 3a avisa logo, sem ação para as repor nesta versão.
+> - **L1**: [Começar um ficheiro novo] passa a **[Começar do zero]**, o mesmo nome nos dois modos.
+> - **Indicador** (§7): o rótulo mostra o **nome da casa** quando o ficheiro de dados o tem, e o nome da pasta quando não tem (ou ainda não há ficheiro). O popover mostra também o nome da pasta. Linha nova **1c** com os estados «Ficheiro por criar», «Modo limitado · ficheiro por criar» e «Modo limitado · ficheiro por descarregar».
+> - **Toast** «Pasta «X» pronta. …» (§3): só para quem abre um ficheiro que já tinha (3b). Depois do assistente não há toast: o ecrã «Pronto» já diz onde está o ficheiro.
+> - O protótipo `ligar-pasta.html` não foi atualizado com estas decisões; o do assistente é `../assistente/assistente.html`.
+
 > **Decisão do dono (2026-12-24): a app funciona nos telemóveis** ([ADR-0011](../../adr/0011-telemoveis.md), layouts em [../telemovel/telemovel.md](../telemovel/telemovel.md)). Prevalece sobre o resto deste documento. Sai o ecrã [T]. O modo depende do browser, não da largura: iPhone e iPad em modo limitado; Android em modo de pasta se a verificação num aparelho o confirmar. No telemóvel, o modo limitado ganha uma cópia de recuperação local das alterações por descarregar. O protótipo `ligar-pasta.html` ainda mostra o ecrã [T] e não foi atualizado.
 
 > **Decisões do dono do produto (2026-12-16), barra de topo (#173, #175)**: prevalecem sobre o resto deste documento. Detalhe em [../redesign/barra-topo.md](../redesign/barra-topo.md) §2–4.
@@ -63,13 +70,13 @@ A app lê a pasta (só nomes de ficheiros e, se existir, o `data.xlsx`). Nunca a
 
 | Caso | Como se deteta | Ecrã | Ações |
 |---|---|---|---|
-| **3a Pasta vazia** | sem ficheiros (ou só ficheiros ocultos do sistema) | **"Pasta pronta para começar"** — "Vamos criar aqui o ficheiro de dados e uma pasta para as cópias de segurança." + campo **Nome desta casa** (por omissão o nome da pasta) | **[Criar ficheiro de dados]** · [Escolher outra pasta] |
+| **3a Pasta vazia** | sem ficheiros (ou só ficheiros ocultos do sistema, ou só `backups/` com cópias de um ficheiro anterior) | **«Pasta pronta para começar»**: «A pasta «Casa Ferreira» ainda não tem um ficheiro de dados. Podes começar do zero, respondendo a umas perguntas, ou abrir um ficheiro de dados que já tenhas.» Nota: «Só criamos o ficheiro de dados no fim. Até lá, não mudamos nada na pasta.» Só com cópias de um ficheiro anterior, aviso: «Esta pasta tem 7 cópias de segurança de um ficheiro anterior. Se começares do zero, ficam guardadas à parte.» (1: «tem 1 cópia … fica guardada à parte»). O nome da casa pergunta-se no assistente (2026-12-24, [../assistente/assistente.md](../assistente/assistente.md) §4.0) | **[Começar do zero]** (assistente) · [Abrir ficheiro de dados] · [Escolher outra pasta] |
 | **3b Tem um ficheiro de dados** | `data.xlsx` legível e reconhecido | **"Encontrámos os teus dados"** — resumo: «Casa Ferreira» · dados de 2024 a 2026 · 2 pessoas · última alteração a 12 dez às 09:05 · 7 cópias de segurança | **[Abrir]** · [Escolher outra pasta] |
 | **3c Tem outros ficheiros** (sem `data.xlsx`) | há ficheiros que não são da app | **"Esta pasta já tem outros ficheiros"** — "Podemos criar o ficheiro de dados aqui. Não mexemos nos outros ficheiros. Para manter tudo arrumado, sugerimos uma pasta só para o Pé-de-meia." | **[Criar pasta nova]** (abre o seletor; dica: usa "Nova pasta" na janela) · [Usar esta pasta mesmo assim] |
 | **3d Não se consegue ler** | `data.xlsx` danificado, protegido por palavra-passe, de outra app, ou erro de leitura | **"Não conseguimos ler o ficheiro de dados desta pasta"** — "O ficheiro pode estar danificado ou ter sido criado por outro programa. Não alterámos nada." + se houver cópias: "Encontrámos 7 cópias de segurança nesta pasta." | **[Abrir a cópia mais recente]** (se houver) · [Escolher outra pasta] · ligação "O que posso fazer?" |
 | **3e Ficheiro de versão mais recente** | `data.xlsx` preparado por versão nova da app | Abre em **Só leitura** (§4.6, motivo "ficheiro mais recente") | [Recarregar] |
 
-Depois de 3a/3b: entra na app com o estado **Guardado agora mesmo** e um toast único: "Pasta «Casa Ferreira» pronta. Os teus dados ficam guardados nesta pasta." (critério de sucesso: a pessoa sabe onde estão os dados).
+Depois de 3b (ou de 3a com «Abrir ficheiro de dados»): entra na app com o estado **Guardado agora mesmo** e um toast único: "Pasta «Casa Ferreira» pronta. Os teus dados ficam guardados nesta pasta." (critério de sucesso: a pessoa sabe onde estão os dados). Depois do assistente («Começar do zero») não há toast: o ecrã «Pronto» já o diz (2026-12-24).
 
 ## 4. Visitas seguintes e problemas
 
@@ -89,7 +96,7 @@ Depois de 3a/3b: entra na app com o estado **Guardado agora mesmo** e um toast �
 ## 5. Modo limitado (Safari, Firefox, iPhone, iPad)
 
 1. **[L0] Explicação** (antes de entrar): "Neste navegador, o Pé-de-meia funciona em modo limitado. Podes abrir o teu ficheiro e fazer alterações, mas no fim tens de o **descarregar** para não as perderes. As cópias de segurança automáticas não funcionam. Para guardar diretamente na tua pasta, usa o Chrome ou o Edge num computador." [**Continuar em modo limitado**] [Como instalar o Chrome] [Ver os dados de exemplo]
-2. **[L1] Abrir**: [**Abrir ficheiro de dados**] (seletor de ficheiro `.xlsx`) · [Começar um ficheiro novo] · [Ver os dados de exemplo].
+2. **[L1] Abrir**: [**Abrir ficheiro de dados**] (seletor de ficheiro `.xlsx`) · [Começar do zero] (assistente; 2026-12-24) · [Ver os dados de exemplo]. Por baixo: «Se começares do zero, respondes a umas perguntas e criamos o ficheiro nesta janela. No fim, descarrega-o para o guardares.»
 3. **Na app**: indicador **Modo limitado · tudo descarregado** (neutro) → depois da 1.ª alteração **Modo limitado · 3 alterações por descarregar** (aviso, persistente) + botão **Descarregar ficheiro** sempre visível na barra de topo (abaixo de 1280 px só com o ícone, o nome acessível e uma dica visível; 2026-12-16). O ficheiro descarregado tem o mesmo nome (`data.xlsx`); o navegador pode juntar "(1)" — a ajuda diz para substituir o antigo.
 4. **Fechar o separador com alterações por descarregar**: `beforeunload` mostra a **pergunta genérica do navegador** ("Sair do site? As alterações que fizeste podem não ser guardadas.") — o texto não é personalizável. Por isso avisamos **antes**: aos 3 e aos 10 minutos sem descarregar, faixa "Tens 3 alterações por descarregar. [Descarregar ficheiro]"; e o indicador passa a **erro** se a pessoa tentar sair com alterações. Sem alterações por descarregar, fechar não pergunta nada.
 5. Se a pessoa sair na mesma: no computador, as alterações perdem-se (não há cópia). Na próxima visita não há nada a recuperar — dizer isto em L0 ("no fim tens de o descarregar").
@@ -101,7 +108,7 @@ Desde 2026-12-24 não há ecrã [T]: o telemóvel usa o modo de pasta ou o modo 
 
 ## 7. Tabela de estados do indicador
 
-Indicador = botão na **barra de topo fixa** (pílula em B), sempre visível e **nunca só com o ícone**, com **ícone + nome da pasta + rótulo curto**. Abre um popover com, por esta ordem: nome da pasta e nomes das pessoas; estado, detalhe e ações; as 3 últimas alterações; «Mudar de pasta» (pastas recentes e «Escolher outra pasta», sem esta secção na demonstração e no modo limitado, com `Confirm` quando há alterações por guardar); a frase curta de privacidade (2026-12-16, [../redesign/barra-topo.md](../redesign/barra-topo.md) §3–4). Cor nunca é o único sinal. Tokens de B ([tokens-proposta.md](../redesign/tokens-proposta.md)).
+Indicador = botão na **barra de topo fixa** (pílula em B), sempre visível e **nunca só com o ícone**, com **ícone + nome da casa + rótulo curto** (2026-12-24: o nome da casa que está no ficheiro de dados; sem ele, ou antes de haver ficheiro, o nome da pasta). Abre um popover com, por esta ordem: nome da casa, nome da pasta (quando é diferente) e nomes das pessoas; estado, detalhe e ações; as 3 últimas alterações; «Mudar de pasta» (pastas recentes e «Escolher outra pasta», sem esta secção na demonstração e no modo limitado, com `Confirm` quando há alterações por guardar); a frase curta de privacidade (2026-12-16, [../redesign/barra-topo.md](../redesign/barra-topo.md) §3–4). Cor nunca é o único sinal. Tokens de B ([tokens-proposta.md](../redesign/tokens-proposta.md)).
 
 **Tons** (como em `direcao-b.html`):
 - **ok** — ícone `--color-positive` sobre `--color-positive-soft`; contorno `--color-border`.
@@ -115,6 +122,7 @@ Indicador = botão na **barra de topo fixa** (pílula em B), sempre visível e *
 |---|---|---|---|---|---|---|---|---|---|
 | 1 | `no-folder` | Sem pasta | pasta | neutro | **Escolher pasta** | Dados de exemplo | sim (até escolher) | polite | — |
 | 1b | demonstração | Dados de exemplo | pasta | neutro | **Começar com os meus dados** | — | sim | — (a faixa diz) | em memória |
+| 1c | assistente: ficheiro por criar (2026-12-24) | Ficheiro por criar · Modo limitado · ficheiro por criar · Modo limitado · ficheiro por descarregar | pasta / descarregar | neutro (por criar) / aviso (por descarregar) | Pasta: **Escolher outra pasta** (as respostas ficam). Limitado, por descarregar: **Descarregar ficheiro** | — | sim (até criar / descarregar) | — / polite ao passar a «por descarregar» | nenhuma até «Criar ficheiro de dados» |
 | 2 | `needs-permission` | Pasta por autorizar | pasta com chave | aviso | **Abrir pasta** | Usar outra pasta | sim | polite | bloqueada (motivo no botão) |
 | 3 | `ready` · a guardar | A guardar… | setas a rodar (estático em reduzido) | neutro | — | — | não | — | — |
 | 4 | `ready` · guardado | Guardado agora mesmo → Guardado há 3 min → Guardado às 14:05 → Guardado ontem às 18:20 | pasta com visto (desenha-se) | ok | Ver cópias de segurança | Mostrar a pasta¹ | não (estado normal) | polite (só o 1.º "Guardado" depois de um erro ou de abrir) | ok |
@@ -131,6 +139,11 @@ Indicador = botão na **barra de topo fixa** (pílula em B), sempre visível e *
 
 ¹ Só se o navegador o permitir; senão omitir.
 
+**Popovers da linha 1c** (2026-12-24, [../assistente/assistente.md](../assistente/assistente.md) §3.3 e §4.9):
+- «Ficheiro por criar» (pasta): título «Ficheiro por criar»; detalhe «A pasta «{pasta}» ainda não tem um ficheiro de dados. Só o criamos no último passo, quando carregares em «Criar ficheiro de dados».»; ação «Escolher outra pasta»; a frase curta de privacidade. Sem «Últimas alterações».
+- «Modo limitado · ficheiro por criar»: título «Ficheiro por criar»; detalhe «Criamos o ficheiro de dados nesta janela, no último passo. Depois, descarrega-o para o guardares.»
+- «Modo limitado · ficheiro por descarregar»: título «Ficheiro por descarregar»; detalhe «O ficheiro novo só existe nesta janela. Descarrega-o para não o perderes.»; ação «Descarregar ficheiro». Depois da primeira alteração, volta às contagens da linha 10.
+
 **Regras comuns**
 - Nunca um cadeado. Estado normal = pasta com visto.
 - "Guardado há X" atualiza a cada minuto; depois de 1 h passa à hora exata.
@@ -141,7 +154,7 @@ Indicador = botão na **barra de topo fixa** (pílula em B), sempre visível e *
 ## 8. Texto — o que não muda e o que é novo
 
 - Termos: **pasta**, **ficheiro de dados**, **cópias de segurança**, **Escolher pasta**, **dar acesso / autorizar**, **Guardar/guardado**, **Descarregar ficheiro**, **modo limitado**, **só leitura**, **Esquecer esta pasta** (nunca "apagar", "remover", "workspace", "upload", "download").
-- Novos textos deste documento (para juntar ao catálogo de [mensagens.md](../mensagens.md)): 3a "Pasta pronta para começar"; 3b "Encontrámos os teus dados"; 3c "Esta pasta já tem outros ficheiros"; 3d "Não conseguimos ler o ficheiro de dados desta pasta"; toast "Pasta «X» pronta. Os teus dados ficam guardados nesta pasta."; faixa da demonstração; aviso periódico do modo limitado; "Fecha o ficheiro no Excel e tenta outra vez."; estado "Dados de exemplo".
+- Novos textos deste documento (para juntar ao catálogo de [mensagens.md](../mensagens.md)): 3a "Pasta pronta para começar" (texto de 2026-12-24 no catálogo, §4); 3b "Encontrámos os teus dados"; 3c "Esta pasta já tem outros ficheiros"; 3d "Não conseguimos ler o ficheiro de dados desta pasta"; toast "Pasta «X» pronta. Os teus dados ficam guardados nesta pasta."; faixa da demonstração; aviso periódico do modo limitado; "Fecha o ficheiro no Excel e tenta outra vez."; estado "Dados de exemplo".
 - Tu, sem pontos de exclamação, sem alarmismo; consequência antes da ação.
 
 ## 9. Testes com utilizadores (DW-3)

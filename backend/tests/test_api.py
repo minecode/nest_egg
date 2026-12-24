@@ -896,3 +896,25 @@ def test_years_still_to_come_are_shown_and_the_first_write_creates_them(client):
         assert client.put(f"/api/w/{ws['id']}/year-horizon", json={"years": 51}).status_code == 422
     finally:
         formula.TODAY_OVERRIDE = None
+
+
+def test_error_body_carries_the_params_of_a_user_error_only_when_it_has_them():
+    """#276: the engine says the field and the rule, the app words the message (mensagens.md)."""
+    from app import workbook_ops as ops
+    from app.router import error_body, user_error_body
+    assert error_body(400, "x", "validation") == {"detail": "x", "code": "validation"}
+    assert error_body(400, "x", "conflict", {"field": "people.1.name", "rule": "duplicate"}) == {
+        "detail": "x", "code": "conflict", "params": {"field": "people.1.name", "rule": "duplicate"}}
+    assert user_error_body(ops.OpError("x")) == {"detail": "x", "code": "validation"}
+    assert user_error_body(ops.OpError("x", "conflict", params={"field": "household", "rule": "required"})) == {
+        "detail": "x", "code": "conflict", "params": {"field": "household", "rule": "required"}}
+
+
+def test_meta_says_the_household_name(client):
+    """#276 (owner, 2026-12-24): the household's name is shown in the folder indicator; None when the file has none."""
+    from app import api, app_settings
+    with XLSX.open("rb") as fh:
+        wid = client.post("/api/workspaces", data={"name": "Casa"}, files={"file": ("data.xlsx", fh)}).json()["id"]
+    assert client.get(f"/api/w/{wid}/meta").json()["household"] is None
+    app_settings.write(api.store().file(wid), household="Casa do Teste")
+    assert client.get(f"/api/w/{wid}/meta").json()["household"] == "Casa do Teste"
