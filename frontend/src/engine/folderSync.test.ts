@@ -123,6 +123,17 @@ describe('diskStamp', () => {
     expect(sameStamp(a, await diskStamp(dir))).toBe(false)
     expect(await diskStamp(fakeDirectory('Vazia'))).toBeNull()
   })
+
+  it('a folder that is gone (moved, deleted, disk unplugged) is an error, not a missing data file (#109)', async () => {
+    const notFound = () => new DOMException('gone', 'NotFoundError')
+    const gone = {
+      getFileHandle: async () => { throw notFound() },
+      entries: () => ({ [Symbol.asyncIterator]: () => ({ next: async () => { throw notFound() } }) }),
+    } as unknown as FileSystemDirectoryHandle
+    const err = await diskStamp(gone).catch((e: unknown) => e)
+    expect(err).toMatchObject({ name: 'NotFoundError' })
+    expect(classify(err)).toEqual({ code: 'permission_lost', reason: 'not_found' })
+  })
 })
 
 describe('classify', () => {

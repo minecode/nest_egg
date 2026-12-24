@@ -101,13 +101,19 @@ export async function writeChanges(handle: FileSystemDirectoryHandle, fs: MemFS,
   }
 }
 
+/** data.xlsx's size and date on disk; null when the folder has no data file. A folder that is gone itself
+ *  (moved, deleted, disk unplugged) throws NotFoundError, which classify() reads as permission_lost: that is
+ *  «Sem acesso à pasta», not a change made in another program (ligar-pasta.md §4.1, #109). */
 export async function diskStamp(handle: FileSystemDirectoryHandle): Promise<DiskStamp> {
   try {
     const f = await (await handle.getFileHandle(DATA_FILE)).getFile()
     return { size: f.size, lastModified: f.lastModified }
   } catch (e) {
-    if (e instanceof DOMException && (e.name === 'NotFoundError' || e.name === 'TypeMismatchError')) return null
-    throw e
+    if (!(e instanceof DOMException)) throw e
+    if (e.name === 'TypeMismatchError') return null
+    if (e.name !== 'NotFoundError') throw e
+    await entries(handle) // the folder still there? if not, this throws
+    return null
   }
 }
 

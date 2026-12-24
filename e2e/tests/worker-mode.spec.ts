@@ -405,6 +405,98 @@ test('a change made outside the app is noticed on coming back to the tab, before
   expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(true)
 })
 
+test('the next visit asks before opening the folder: nothing is read or written until «Abrir pasta» (#109)', async ({ page, folder, syntheticXlsx }) => {
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  await addExpense(page)
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+  const saved = await folder.readFile('data.xlsx')
+
+  await folder.configure({ permission: 'prompt' }) // what Chrome answers for a saved folder on a new visit
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'Continuar com «Casa Teste»?' })).toBeVisible({ timeout: BOOT_MS })
+  expect((await folder.calls()).filter((c) => c.op === 'requestPermission'), 'no permission asked without a click').toEqual([])
+  expect((await folder.readFile('data.xlsx')).equals(saved)).toBe(true)
+
+  await page.getByRole('button', { name: 'Abrir pasta' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+  const asked = (await folder.calls()).filter((c) => c.op === 'requestPermission')
+  expect(asked).toEqual([{ op: 'requestPermission', detail: 'readwrite', activated: true }])
+  // opening wrote nothing, and the copy from the last visit is still there for Desfazer
+  expect((await folder.readFile('data.xlsx')).equals(saved)).toBe(true)
+  expect(await xlsxIn(folder, 'backups')).toHaveLength(1)
+  await expect(page.locator('[data-slot="undo"]')).not.toHaveAttribute('aria-disabled', 'true')
+})
+
+test('a denied permission on the next visit: back to the folder choice, with the reason, and the file untouched (#109)', async ({ page, folder, syntheticXlsx }) => {
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  await folder.configure({ permission: 'prompt', requestResult: 'denied' })
+  await page.reload()
+  await page.getByRole('button', { name: 'Abrir pasta' }).click({ timeout: BOOT_MS })
+  await expect(page.getByRole('heading', { level: 1, name: 'Onde queres guardar os teus dados?' })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'Sem acesso à pasta, não conseguimos guardar os teus dados.' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tentar outra vez' })).toBeVisible()
+  expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(true)
+  expect(await xlsxIn(folder, 'backups')).toEqual([])
+})
+
+test('access taken away while the tab was hidden: «Sem acesso à pasta», writes refused, «Dar acesso outra vez» saves again (#109)', async ({ page, folder, syntheticXlsx }) => {
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  await addExpense(page)
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+  const saved = await folder.readFile('data.xlsx')
+
+  await folder.configure({ permission: 'prompt', requestResult: 'granted' })
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(pill).toHaveAttribute('data-state', 'lost')
+  await expect(pill).toHaveAccessibleName(/: Sem acesso à pasta$/)
+  await tryExpense(page)
+  await expect(page.getByText('Sem acesso à pasta «Casa Teste». As alterações que ainda não foram guardadas continuam aqui.').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  expect((await folder.readFile('data.xlsx')).equals(saved)).toBe(true)
+
+  await pill.click()
+  await page.getByRole('button', { name: 'Dar acesso outra vez' }).click()
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+  await addExpense(page)
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(2)
+})
+
+test('the folder is deleted mid-session: «Sem acesso à pasta», and «Descarregar ficheiro» gives the data in the app (#109)', async ({ page, folder, syntheticXlsx }, testInfo) => {
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const category = await addExpense(page)
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+
+  await folder.loseFolder()
+  await tryExpense(page)
+  await expect(page.getByText('Sem acesso à pasta «Casa Teste». As alterações que ainda não foram guardadas continuam aqui.').first()).toBeVisible()
+  await expect(pill).toHaveAttribute('data-state', 'lost') // not «Alterado fora da app»: there is no file to use
+  await expect(pill).toHaveAccessibleName(/: Sem acesso à pasta$/)
+  await page.keyboard.press('Escape')
+
+  await pill.click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Descarregar ficheiro' }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toMatch(/\.xlsx$/)
+  const got = testInfo.outputPath('downloaded.xlsx')
+  const original = testInfo.outputPath('original.xlsx')
+  await file.saveAs(got)
+  await writeFile(original, syntheticXlsx)
+  // the saved expense; the one refused when the folder was gone never reached the engine
+  expect(expenseTotal(got, 3, category)).toBeCloseTo(expenseTotal(original, 3, category) + 12.34, 2)
+})
+
 /** Fill the expense dialog and submit, without expecting it to close (the save may be refused). */
 async function tryExpense(page: Page) {
   await page.getByRole('main').getByRole('button', { name: 'Adicionar despesa', exact: true }).click()
