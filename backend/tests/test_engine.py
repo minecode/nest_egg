@@ -70,6 +70,57 @@ def test_person_rename_and_removal_follow_settings(wb):
     assert wb.settings()["colors"]["people"] == {}
 
 
+@pytest.mark.parametrize("coloured", [True, False])
+def test_person_removal_is_one_save_and_one_undo(wb, coloured):
+    """#137 (F1.6): removing a person (a structural change) and dropping their colour is one action: one backup,
+    and one Desfazer brings back both the person and the colour."""
+    if coloured:
+        wb.set_color("people", "Bruno", "#00aa00")
+    before = wb.repo.people()
+    colors = wb.settings().get("colors", {}).get("people", {})
+    n = backups(wb)
+    r = wb.remove_person("Bruno")
+    assert r["removed"] == "Bruno" and r["backup"]
+    assert backups(wb) == n + 1
+    forget(wb.path)
+    assert wb.repo.people() == [p for p in before if p != "Bruno"]
+    assert "Bruno" not in wb.settings().get("colors", {}).get("people", {})
+    wb.undo()
+    forget(wb.path)
+    assert wb.repo.people() == before
+    assert wb.settings().get("colors", {}).get("people", {}) == colors
+
+
+def test_person_removal_drops_the_colour_of_the_stored_name(wb):
+    """#137: the person is found ignoring case and accents, so the colour dropped is the one of the stored name."""
+    wb.set_color("people", "Bruno", "#00aa00")
+    assert wb.remove_person("bruno")["removed"] == "Bruno"
+    forget(wb.path)
+    assert "Bruno" not in wb.settings().get("colors", {}).get("people", {})
+
+
+def test_person_removal_failing_on_the_colour_leaves_the_file_as_it_was(wb, monkeypatch):
+    """#137: if dropping the colour fails, the structural change is rolled back too: the file, the backups and the
+    redo history are as they were, and the app still reads the person and the colour."""
+    wb.set_color("people", "Bruno", "#00aa00")
+    wb.set_color("people", "Ana", "#0000aa")
+    wb.undo()  # one step to redo, which a failed action must not clear
+    data = wb.path.read_bytes()
+    n, redo = backups(wb), storage.list_redo(wb.path)
+    assert redo
+
+    def boom(*a, **k):
+        raise RuntimeError("settings write failed")
+
+    monkeypatch.setattr(app_settings, "write", boom)
+    with pytest.raises(RuntimeError):
+        wb.remove_person("Bruno")
+    monkeypatch.undo()
+    assert wb.path.read_bytes() == data and backups(wb) == n
+    assert storage.list_redo(wb.path) == redo
+    assert "Bruno" in wb.repo.people() and wb.settings()["colors"]["people"]["Bruno"] == "#00aa00"
+
+
 def test_timeline_and_goals(wb):
     tl = wb.timeline()
     assert tl["rows"] and not any(r["extrapolated"] for r in tl["rows"])

@@ -185,10 +185,13 @@ def _commit(path: Path, edit, make_backup: bool = True) -> dict:
     return {**tx.result, **result}
 
 
-def _commit_structural(path: Path, edit) -> dict:
+def _commit_structural(path: Path, edit, then=None) -> dict:
     """For edits that move rows: apply edit(doc, ctx) to the raw file, save, then reload the
     grids from disk and recalculate everything (one backup, so Desfazer restores the original).
-    Can't join a transaction: it needs the file saved and re-read halfway."""
+    Can't join a transaction: it needs the file saved and re-read halfway. `then(result)`, when given,
+    runs in the transaction of that recalculation, after the reload: the follow-up writes of the
+    same action (a colour in '_app', #137) go into the same save and the same backup, and if it
+    raises, the structural change is rolled back with it."""
     path = Path(path)
     if _current.get() is not None:
         raise RuntimeError("Alterações estruturais não podem correr dentro de uma transação")
@@ -202,11 +205,16 @@ def _commit_structural(path: Path, edit) -> dict:
             if hasattr(grids, "load_all"):
                 grids.load_all()
                 grids.close()
+        def follow_up(_doc, _ctx) -> dict:  # inside the recalculation's transaction: then's writes join it
+            if then is not None:
+                then(result)
+            return {}
+
         def write(saved: Path) -> dict:
             try:
                 doc.save(path)
                 forget(path)
-                return _commit(path, lambda d, c: {}, make_backup=False)
+                return _commit(path, follow_up, make_backup=False)
             except Exception:
                 storage.atomic_copy(saved, path)  # never leave a half-done structural change behind
                 forget(path)

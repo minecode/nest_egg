@@ -163,7 +163,8 @@ def add_person(path: Path, *, name: str) -> dict:
     return _ops()._commit_structural(path, edit)
 
 
-def remove_person(path: Path, *, name: str) -> dict:
+def remove_person(path: Path, *, name: str, then=None) -> dict:
+    """Remove a person's columns (structural). `then(result)` runs in the same save (see _commit_structural)."""
     from .structure import remap_cols
 
     def edit(doc, ctx):
@@ -228,4 +229,4 @@ def remove_person(path: Path, *, name: str) -> dict:
         for c in people[idx][1]:
             doc.set_value(SUMMARY, cell_ref(1, c), None)
         return {"removed": people[idx][0]}
-    return _ops()._commit_structural(path, edit)
+    return _ops()._commit_structural(path, edit, then)

@@ -194,6 +194,38 @@ def test_interrupt_after_a_structural_save_keeps_the_backup(book, monkeypatch):
     assert book.read_bytes() == before
 
 
+def test_structural_follow_up_joins_the_same_save(book):
+    """#137: `then(result)` runs after the structural save, in the same save: one backup, one Desfazer for both."""
+    from app import app_settings
+
+    before = book.read_bytes()
+    n = len(storage.list_backups(book))
+    seen = []
+
+    def then(result):
+        seen.append(result)
+        app_settings.write(book, colors={"people": {"Ana": "#123456"}})
+
+    r = ops._commit_structural(book, lambda doc, ctx: doc.set_value(next(iter(ctx.values)), "Z99", "x") or {"k": 1}, then)
+    assert seen == [{"k": 1}] and r["k"] == 1 and r["backup"]
+    assert len(storage.list_backups(book)) == n + 1
+    assert app_settings.read(workbook_grids(book)[0])["colors"] == {"people": {"Ana": "#123456"}}
+    ops.undo(book)
+    assert book.read_bytes() == before
+
+
+def test_failed_structural_follow_up_rolls_everything_back(book):
+    """#137: if `then` raises, the structural change is rolled back too; no backup is added and redo is kept."""
+    ops.set_event(book, year=2026, month=12, text="A")
+    ops.undo(book)
+    before, backups, redo = book.read_bytes(), storage.list_backups(book), storage.list_redo(book)
+    with pytest.raises(RuntimeError):
+        ops._commit_structural(book, lambda doc, ctx: doc.set_value(next(iter(ctx.values)), "Z99", "x"), _boom)
+    assert book.read_bytes() == before
+    assert storage.list_backups(book) == backups and storage.list_redo(book) == redo
+    assert no_temp_files(book)
+
+
 def test_failed_rotation_does_not_fail_the_saved_action(book, monkeypatch):
     ops.set_event(book, year=2026, month=12, text="A")
     ops.undo(book)
