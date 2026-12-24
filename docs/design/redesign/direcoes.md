@@ -16,6 +16,8 @@
 
 > **Decisões do dono do produto (2026-12-16), barra de topo (#173)**: prevalecem sobre o protótipo B e sobre o resto deste documento. A navegação de `direcao-b.html` (Visão geral · Objetivos · Receitas · Despesas · Contas · Definições, todas na pílula) foi substituída por **Visão geral · Despesas · Receitas · Contas · Planear**, com as Definições num ícone no fim da barra. O tema não aparece na barra: muda-se só em Definições › Aparência. A barra tem sempre uma linha e só mostra ícones abaixo de 1100 px. O protótipo B continua a ser a referência visual (pílula, indicador, cartões). A estrutura e a barra estão em [barra-topo.md](barra-topo.md) e [barra-topo.html](barra-topo.html).
 
+> **Decisão do dono do produto (2026-12-24), gravação que falha (#304)**: prevalece sobre os protótipos. Quando não é possível guardar, o diálogo **fecha** e a página mostra a alteração, que já está feita na app. O erro aparece no indicador e num toast que fica até a alteração estar guardada, com **Tentar outra vez** ([mensagens.md](../mensagens.md) §3, `write_failed`). Com o diálogo aberto, submeter outra vez fazia a mesma alteração duas vezes.
+
 ---
 
 ## 0. Como experimentar os protótipos
@@ -26,7 +28,7 @@ Percurso sugerido (igual nas três):
 1. **Visão geral**: os números contam a partir do valor da "última visita"; o gráfico desenha-se; passar o rato ou usar as setas no gráfico mostra cada mês; "Ver como tabela" mostra os mesmos dados em tabela.
 2. **Adicionar despesa** → submeter vazio (erro no campo) → escrever `42,30` → Adicionar. O botão passa por "A guardar…" e "Adicionada"; o indicador da pasta passa a "A guardar…" e depois "Guardado agora mesmo"; o movimento entra no topo da lista; os números atualizam; aparece o toast com **Desfazer** (10 s, pára com o rato ou o foco; também `Ctrl`+`Z`).
 3. **Despesas**: grelha categoria × mês. `Tab` entra, setas movem, `Enter` abre "Adicionar despesa" já com categoria e mês. A célula alterada e os totais acendem.
-4. Marcar "A próxima gravação falha" e repetir: o diálogo mostra o erro sem perder o que escreveste; o indicador passa a "Erro ao guardar" (persistente, anunciado com `role="alert"`).
+4. Marcar "A próxima gravação falha" e repetir: no protótipo, o diálogo fica aberto e mostra o erro; o indicador passa a "Erro ao guardar" (persistente, anunciado com `role="alert"`). **Na app o diálogo fecha** e o erro fica no indicador e num toast (decisão de 2026-12-24, no topo).
 5. Ligar "Movimento reduzido" e repetir tudo: nada se desloca, nada conta, nada desenha; só há trocas de opacidade curtas e realces estáticos.
 
 Agregado de demonstração: **Casa Ferreira — Ana e Bruno**, em **vencimento líquido** (a definição permanente das Definições › Vencimento). Por isso não há nenhuma tabela, campo ou coluna de IRS nos protótipos; as receitas aparecem como "vencimentos líquidos e subsídio de Natal". Todos os valores são inventados.
