@@ -489,7 +489,8 @@ test('the setup with copies of a previous file: a warning before; a write that f
     .toEqual(['Supermercado', 'Água, luz e gás', 'Renda ou prestação', 'Internet e telemóvel'])
   // and remove one with the mouse, then Desfazer
   await casa.getByRole('button', { name: 'Remover Internet e telemóvel' }).click()
-  await expect(page.getByText('Categoria «Internet e telemóvel» removida.')).toBeVisible()
+  // in the group: the same words are also announced in a live region elsewhere on the page
+  await expect(casa.getByText('Categoria «Internet e telemóvel» removida.')).toBeVisible()
   await page.getByRole('button', { name: 'Desfazer' }).click()
   await expect(casa.getByRole('textbox', { name: 'Categoria em Casa' })).toHaveCount(4)
   await page.getByRole('button', { name: 'Continuar', exact: true }).click()
@@ -659,7 +660,7 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('region', { name: 'Grupo Lazer' }).getByRole('textbox', { name: 'Categoria em Lazer' })).toHaveCount(4)
     await page.getByRole('button', { name: 'Mais ações para Farmácia' }).tap()
     await page.getByRole('menuitem', { name: /^Remover categoria/ }).tap()
-    await expect(page.getByText('Categoria «Farmácia» removida.')).toBeVisible()
+    await expect(page.getByRole('region', { name: /^Grupo / }).getByText('Categoria «Farmácia» removida.')).toBeVisible()
     await fits('step 3, undo')
     await next('Continuar')
     await fits('step 4')

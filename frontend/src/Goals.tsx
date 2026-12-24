@@ -142,7 +142,7 @@ function GoalForm({ ws, goal, onDone, autoFocus = false }: { ws: string; goal?: 
     <form className="form goal-form" onSubmit={(e) => { e.preventDefault(); mut.mutate() }} onClick={(e) => e.stopPropagation()}>
       <div className="row-3">
         <Field label="Nome"><input ref={first} value={name} onChange={(e) => setName(e.target.value)} required placeholder="ex.: Entrada da casa" /></Field>
-        <Field label="Valor objetivo (€)"><input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} required /></Field>
+        <Field label="Valor objetivo (€)"><input inputMode="decimal" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} required /></Field>
         <Field label="Medido em">
           <select value={metric} onChange={(e) => setMetric(e.target.value as GoalMetric)}>
             <option value="total">Património total</option>

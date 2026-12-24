@@ -72,7 +72,7 @@ export function AccountsPage({ ws, year, onDone }: { ws: string; year: number; o
     const e = edits[key]?.[field]
     return (
       <td key={m} className={`${e !== undefined ? 'dirty' : ''} ${isFuture(m) ? 'future' : ''}`}>
-        <input inputMode="decimal" aria-label={`${field === 'reforco' ? 'Reforço' : 'Rendimento'} ${a} ${MONTH_SHORT[m - 1]}`}
+        <input inputMode="decimal" autoComplete="off" aria-label={`${field === 'reforco' ? 'Reforço' : 'Rendimento'} ${a} ${MONTH_SHORT[m - 1]}`}
           value={e ?? (cur ? String(cur).replace('.', ',') : '')} placeholder="0"
           onChange={(ev) => setEdit(key, field, ev.target.value)} />
       </td>
