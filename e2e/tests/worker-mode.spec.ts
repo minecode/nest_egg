@@ -458,6 +458,8 @@ test('a save that fails: «Erro ao guardar», the file on disk unchanged, the ch
     const toast = page.locator('.ui-toast').filter({ hasText: `Não foi possível guardar. ${c.detail} As tuas alterações continuam aqui.` })
     await expect(toast, `${label}: the toast says it`).toHaveCount(1)
     await expect(page.getByRole('status').filter({ hasText: 'Despesa de' })).toHaveCount(0)
+    // the change is made, so it can be undone, even the first one ever (no copy in the folder yet)
+    await expect(page.locator('[data-slot="undo"]'), `${label}: Desfazer is enabled`).not.toHaveAttribute('aria-disabled', 'true')
 
     // the folder: data.xlsx as it was; no new copy (or, if only data.xlsx failed, the file before the save)
     expect((await folder.readFile('data.xlsx')).equals(before), `${label}: data.xlsx unchanged`).toBe(true)
@@ -697,8 +699,12 @@ test('data.xlsx saved but a copy not deleted: the retry finishes the job and is 
   await expect.poll(refused, { message: 'a read repeated the save' }).toBeGreaterThan(refusedBefore)
   await expect(page.getByRole('heading', { level: 1, name: /Receitas/ })).toBeVisible()
   expect(await written(), 'data.xlsx was not written again').toBe(at)
-  let last = -1
-  await expect.poll(async () => { const was = last; last = await refused(); return last === was }, { intervals: [700] }).toBe(true)
+  /** no read under way still repeating the save */
+  const settled = async () => {
+    let last = -1
+    await expect.poll(async () => { const was = last; last = await refused(); return last === was }, { intervals: [700] }).toBe(true)
+  }
+  await settled()
 
   await failWrites(page, 'removals', null)
   await pill.click()
@@ -714,6 +720,21 @@ test('data.xlsx saved but a copy not deleted: the retry finishes the job and is 
   await addExpense(page)
   await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(false)
   await expect(pill).toHaveAttribute('data-state', 'ready')
+
+  // the same failure, and this time the file is saved outside the app before the retry: only the deletion is
+  // missing, but the folder is not «Guardado» with a version the app has not read, and the copy stays (#304)
+  const outside = await folder.readFile('data.xlsx')
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+  await failWrites(page, 'removals', 'NoModificationAllowedError')
+  await page.locator('[data-slot="undo"]').click()
+  await expect(pill).toHaveAttribute('data-save', 'failed')
+  await settled()
+  await folder.writeFile('data.xlsx', outside)
+  await failWrites(page, 'removals', null)
+  await page.goto('/#receitas')
+  await expect(pill).toHaveAttribute('data-state', 'external-change')
+  expect((await folder.readFile('data.xlsx')).equals(outside), 'the outside version is still there').toBe(true)
+  expect(await xlsxIn(folder, 'backups'), 'the copy was not deleted').toHaveLength(1)
 })
 
 /** The engine's total for one category in one month of a workbook on disk (scripts/expense_total.py). */

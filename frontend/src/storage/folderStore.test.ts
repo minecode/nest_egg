@@ -205,6 +205,38 @@ describe('FolderStore: saving and problems', () => {
     expect(hasUnsaved(store.getState())).toBe(true)
   })
 
+  it('«Dar acesso outra vez» clicked twice, the disk is full: the second answer does not open the folder again over the change (#304)', async () => {
+    const { store, engine, handles, deps } = await ready()
+    engine.emit({ type: 'save_failed', code: 'permission_lost' })
+    engine.controlAnswer = async () => { throw new EngineError('write_failed', 'x', { status: 500, params: { reason: 'disk_full' } }) }
+    const answers: ((p: PermissionState) => void)[] = []
+    const handle = handles.value!.handle as unknown as { requestPermission: () => Promise<PermissionState> }
+    handle.requestPermission = () => new Promise((r) => { answers.push(r) })
+    vi.mocked(deps.onDataReplaced!).mockClear()
+    engine.booted.length = 0
+    const clicks = [store.grant(), store.grant()]
+    answers[0]('granted')
+    await clicks[0]
+    expect(store.getState()).toMatchObject({ status: 'ready', save: { state: 'failed' } })
+    answers[1]('granted')
+    await clicks[1]
+    expect(engine.booted).toEqual([])
+    expect(deps.onDataReplaced).not.toHaveBeenCalled()
+    expect(hasUnsaved(store.getState())).toBe(true)
+  })
+
+  it('a save that fails says how many copies there are too: the change just made can be undone (#304)', async () => {
+    const { store, engine } = await ready()
+    engine.emit({ type: 'saved', at: 2_000, backups: 0 })
+    engine.emit({ type: 'save_failed', code: 'write_failed', reason: 'busy', backups: 1 })
+    expect(store.getState()).toMatchObject({ save: { state: 'failed' }, backups: 1 })
+    // the access is lost and given back, and the save fails again: the count is not lost on the way
+    engine.emit({ type: 'save_failed', code: 'permission_lost', backups: 1 })
+    engine.controlAnswer = async () => { throw new EngineError('write_failed', 'x', { status: 500, params: { reason: 'disk_full', backups: 1 } }) }
+    await store.grant()
+    expect(store.getState()).toMatchObject({ status: 'ready', save: { state: 'failed' }, backups: 1 })
+  })
+
   it('a change made in Excel blocks writes until "Usar a versão do ficheiro"', async () => {
     const { store, engine, deps } = await ready()
     store.onRequestError(new EngineError('external_change', 'x', { status: 409 }))

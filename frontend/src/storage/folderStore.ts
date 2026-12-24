@@ -165,6 +165,9 @@ export class FolderStore {
       return
     }
     if (this.state.status === 'lost') return this.retrySave()
+    // the answer to a second click, after the first one was acted on: opening again would read the file over a
+    // change that is still only in memory
+    if (hasData(this.state) || this.state.status === 'opening') return
     return this.open(false)
   }
 
@@ -354,9 +357,10 @@ export class FolderStore {
     if (!hasData(s) || s.status === 'limited') return
     if (e.code === 'external_change') this.set({ status: 'external-change', name: s.name, ws: s.ws, unsaved: hasUnsaved(s) })
     else if (e.code === 'permission_lost') this.set({ status: 'lost', name: s.name, ws: s.ws })
-    // access is back but the disk is full, say: not «Sem acesso» any more (the count of copies comes with the next save)
+    // access is back but the disk is full, say: not «Sem acesso» any more
     else if (e.code === 'write_failed' && (s.status === 'ready' || s.status === 'lost')) {
-      this.set({ status: 'ready', name: s.name, ws: s.ws, save: { state: 'failed', reason: String(e.params?.reason ?? 'io') }, backups: s.status === 'ready' ? s.backups : 0 })
+      this.set({ status: 'ready', name: s.name, ws: s.ws, save: { state: 'failed', reason: String(e.params?.reason ?? 'io') },
+        backups: Number(e.params?.backups ?? (s.status === 'ready' ? s.backups : 0)) || 0 })
     }
   }
 
@@ -365,7 +369,7 @@ export class FolderStore {
     if (s.status === 'ready') {
       if (e.type === 'saving') this.set({ ...s, save: { state: 'saving' } })
       else if (e.type === 'saved') this.set({ ...s, save: { state: 'saved', at: e.at }, backups: e.backups })
-      else if (e.type === 'save_failed' && e.code === 'write_failed') this.set({ ...s, save: { state: 'failed', reason: e.reason ?? 'io' } })
+      else if (e.type === 'save_failed' && e.code === 'write_failed') this.set({ ...s, save: { state: 'failed', reason: e.reason ?? 'io' }, backups: e.backups ?? s.backups })
       else if (e.type === 'save_failed' && e.code === 'external_change') this.set({ status: 'external-change', name: s.name, ws: s.ws, unsaved: true })
       else if (e.type === 'save_failed') this.set({ status: 'lost', name: s.name, ws: s.ws })
     } else if (s.status === 'limited' && e.type === 'changed' && !s.demo) {

@@ -65,8 +65,9 @@ export type EngineEvent =
   /** The folder on disk now matches the engine. `at` = epoch ms; `backups` = how many Desfazer can use now. */
   | { type: 'saved'; at: number; backups: number }
   /** Writing to the folder failed, or was refused because data.xlsx changed outside the app; the change is still in memory.
-   *  Comes before the answer to the request, which is the engine's own unless the file changed outside the app. */
-  | { type: 'save_failed'; code: 'permission_lost' | 'write_failed' | 'external_change'; reason?: string }
+   *  Comes before the answer to the request, which is the engine's own unless the file changed outside the app.
+   *  `backups`: how many Desfazer can use now, the copy of that change included (also in the params of a failed `sync`). */
+  | { type: 'save_failed'; code: 'permission_lost' | 'write_failed' | 'external_change'; reason?: string; backups?: number }
   /** Limited mode: the workbook changed in memory; `bytes` is the new data.xlsx (to download, or to boot a restarted worker). */
   | { type: 'changed'; bytes: ArrayBuffer; at: number }
 

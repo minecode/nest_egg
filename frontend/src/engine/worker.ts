@@ -357,12 +357,13 @@ async function sync(py: Pyodide, asked = false): Promise<Omit<WorkerResponseMess
   const changes = diff(target.synced, now)
   if (!changes.write.length && !changes.remove.length) return null
   // Never over a version this app has not read: between a failed save and its retry the file may have been saved in
-  // Excel. Checked before anything is written, and again when data.xlsx is about to be replaced (the copies take time).
+  // Excel. Checked before anything is touched, even when only a copy is left to delete (the folder is not «Guardado»
+  // with a version not read here), and again when data.xlsx is about to be replaced (the copies take time).
   const check = async (rel: string) => {
     if (rel === DATA_FILE && await changedOutside(target.handle, target.stamp)) throw new OutsideChange()
   }
   try {
-    if (changes.write.includes(DATA_FILE)) await check(DATA_FILE)
+    await check(DATA_FILE)
     const since = target.failed && diff(target.failed, now)
     if (asked || !since || since.write.length || since.remove.length) emit({ type: 'saving' })
     await writeChanges(target.handle, py.FS, ENGINE_DIR, changes, {
@@ -381,10 +382,11 @@ async function sync(py: Pyodide, asked = false): Promise<Omit<WorkerResponseMess
       return fail(409, 'external_change', EXTERNAL_TEXT)
     }
     const { code, reason } = classify(e)
-    emit({ type: 'save_failed', code, reason })
+    const backups = backupCount(py)  // the change is made, in memory: Desfazer can undo it
+    emit({ type: 'save_failed', code, reason, backups })
     return code === 'permission_lost'
-      ? fail(403, code, permissionText(target.name), { reason })
-      : fail(500, code, writeFailedText(reason), { reason })
+      ? fail(403, code, permissionText(target.name), { reason, backups })
+      : fail(500, code, writeFailedText(reason), { reason, backups })
   }
   target.synced = now
   target.failed = undefined
