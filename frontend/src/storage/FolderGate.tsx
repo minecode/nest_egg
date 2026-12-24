@@ -5,6 +5,7 @@ import { Splash } from '../Splash'
 import { useToast } from '../toastContext'
 import { DEMO_UNAVAILABLE, hasData, type FolderState, type FolderStore } from './folderStore'
 import { FolderContext, PRIVACY } from './folderContext'
+import { hasUnsaved, indicatorView } from './indicator'
 
 function useFolderState(store: FolderStore): FolderState {
   return useSyncExternalStore(store.subscribe, store.getState)
@@ -31,6 +32,22 @@ export function FolderGate({ store, engine, children }: { store: FolderStore; en
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [store])
+
+  // a change that is not in the folder yet: the indicator says so, and so does a toast that stays, with what to do
+  // (mensagens.md §3, write_failed and permission_lost). The pages go on as after any change: it is made (QA-D11).
+  const trouble = hasUnsaved(state) ? indicatorView(state, 0) : null
+  const problem = trouble && `${trouble.title} ${trouble.detail}`
+  const { status } = state
+  useEffect(() => {
+    if (!problem) return
+    toast.show({
+      key: 'storage', tone: 'error', message: problem,
+      action: status === 'lost' ? { label: 'Dar acesso outra vez', run: () => void store.grant() }
+        : status === 'external-change' ? { label: 'Usar a versão do ficheiro', run: () => void store.useFileVersion() }
+          : { label: 'Tentar outra vez', run: () => void store.retrySave() },
+    })
+    return () => toast.dismiss('storage')
+  }, [problem, status, store, toast])
 
   // limited mode: the browser's own question when leaving with changes not downloaded (§5.4)
   const dirty = state.status === 'limited' && !state.demo && state.dirty > 0

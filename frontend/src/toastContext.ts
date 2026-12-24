@@ -8,11 +8,16 @@ export type ToastInput = {
   tone: ToastTone
   /** Shown as "Desfazer" only on success toasts, and only on the newest one (see ToastProvider). */
   onUndo?: () => void
+  /** What to do about it («Tentar outra vez»). The toast stays: it may not work, and whoever showed it takes it
+   *  away (`key`) when there is nothing left to do. */
+  action?: { label: string; run: () => void }
+  /** One toast per key: a new one takes the place of the one on screen, and `dismiss(key)` closes it. */
+  key?: string
 }
 export type ToastApi = {
   show: (t: ToastInput) => void
-  /** Closes every toast. */
-  dismiss: () => void
+  /** Closes every toast, or only the one with this key. */
+  dismiss: (key?: string) => void
 }
 
 /** How long a toast with "Desfazer" (and an error) stays, not counting the time it is hovered or

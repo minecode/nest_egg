@@ -191,6 +191,15 @@ describe('FolderStore: saving and problems', () => {
     expect(store.getState()).toMatchObject({ status: 'ready', backups: 5 })  // not lost while access was gone
   })
 
+  it('access given back but the disk is full: says the save failed, not «Sem acesso» again (QA-D11)', async () => {
+    const { store, engine } = await ready()
+    engine.emit({ type: 'save_failed', code: 'permission_lost' })
+    engine.controlAnswer = async () => { throw new EngineError('write_failed', 'x', { status: 500, params: { reason: 'disk_full' } }) }
+    await store.grant()
+    expect(store.getState()).toMatchObject({ status: 'ready', save: { state: 'failed', reason: 'disk_full' } })
+    expect(hasUnsaved(store.getState())).toBe(true)
+  })
+
   it('a change made in Excel blocks writes until "Usar a versão do ficheiro"', async () => {
     const { store, engine, deps } = await ready()
     store.onRequestError(new EngineError('external_change', 'x', { status: 409 }))

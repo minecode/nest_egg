@@ -49,7 +49,9 @@ export function indicatorView(s: FolderState, now: number): IndicatorView | null
     case 'lost':
       return { label: 'Sem acesso à pasta', tone: 'error', icon: 'folder-x', announce: 'alert', title: `Sem acesso à pasta «${s.name}».`, detail: 'As alterações que ainda não foram guardadas continuam aqui.' }
     case 'external-change':
-      return { label: 'Alterado fora da app', tone: 'warning', icon: 'file-edit', announce: 'polite', title: 'O ficheiro foi alterado noutro programa.', detail: 'Para não perderes nada, vamos usar a versão do ficheiro.' }
+      return { label: 'Alterado fora da app', tone: 'warning', icon: 'file-edit', announce: 'polite', title: 'O ficheiro foi alterado noutro programa.', detail: s.unsaved
+        ? 'Para não perderes nada, a tua versão vai para uma cópia de segurança. Depois de usares a versão do ficheiro, «Desfazer» volta à tua.'
+        : 'Para não perderes nada, vamos usar a versão do ficheiro.' }
     case 'locked-elsewhere':
       return { label: 'Aberto noutra janela', tone: 'warning', icon: 'windows', announce: 'polite', title: 'Esta pasta está aberta noutra janela.', detail: 'Só uma janela pode guardar de cada vez.' }
     case 'read-only':

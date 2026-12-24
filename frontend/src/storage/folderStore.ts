@@ -294,7 +294,10 @@ export class FolderStore {
     if (!hasData(s) || s.status === 'limited') return
     if (e.code === 'external_change') this.set({ status: 'external-change', name: s.name, ws: s.ws, unsaved: hasUnsaved(s) })
     else if (e.code === 'permission_lost') this.set({ status: 'lost', name: s.name, ws: s.ws })
-    else if (e.code === 'write_failed' && s.status === 'ready') this.set({ ...s, save: { state: 'failed', reason: String(e.params?.reason ?? 'io') } })
+    // access is back but the disk is full, say: not «Sem acesso» any more (the count of copies comes with the next save)
+    else if (e.code === 'write_failed' && (s.status === 'ready' || s.status === 'lost')) {
+      this.set({ status: 'ready', name: s.name, ws: s.ws, save: { state: 'failed', reason: String(e.params?.reason ?? 'io') }, backups: s.status === 'ready' ? s.backups : 0 })
+    }
   }
 
   private onEngineEvent(e: EngineEvent) {

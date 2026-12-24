@@ -4,9 +4,9 @@
  *  - Loading starts as soon as the worker exists ('loading' / 'ready' events), before any folder is chosen.
  *  - Messages are handled one at a time, in order: a request never sees a half-synced folder.
  *  - Folder mode: the folder's app files are copied into memory (ENGINE_DIR) at boot; after every request
- *    the changed files are written back to the folder BEFORE the answer is posted. If that fails, the answer
- *    is an error (permission_lost / write_failed) for a write, and the change stays in memory until a later sync
- *    works; a read still gets its answer (from memory).
+ *    the changed files are written back to the folder BEFORE the answer is posted. If that fails, the change
+ *    stays in memory until a later sync works, the save_failed event says so, and the request still gets the
+ *    engine's answer: the change was made, only not saved yet (QA-D11).
  *  - Before every write request, and again before data.xlsx is written (a retry, or a read that repeats a failed
  *    save, comes later), data.xlsx on disk is compared with what was last read or written: a difference (edited
  *    in Excel) refuses the write with external_change.
@@ -143,7 +143,7 @@ const hasPdf = (files: Record<string, WireFile> | undefined) =>
 
 // ---------------------------------------------------------------- state
 type Served =
-  | { kind: 'folder'; handle: FileSystemDirectoryHandle; name: string; synced: Snapshot; stamp: DiskStamp }
+  | { kind: 'folder'; handle: FileSystemDirectoryHandle; name: string; synced: Snapshot; stamp: DiskStamp; failed?: Snapshot }
   | { kind: 'memory'; name: string; demo: boolean; last: Snapshot }
 let served: Served | null = null
 
@@ -257,8 +257,10 @@ const EXTERNAL_TEXT = 'O ficheiro foi alterado noutro programa. Para não perder
 /** data.xlsx on disk is a version this app has not read: writing would lose it (QA-D9). */
 class OutsideChange extends Error {}
 
-/** Writes memory → folder. Returns an error answer, or null when the folder matches memory. */
-async function sync(py: Pyodide): Promise<Omit<WorkerResponseMessage, 'id'> | null> {
+/** Writes memory → folder. Returns an error answer, or null when the folder matches memory. After a failed save, a
+ *  request that changed nothing repeats it in silence: «A guardar…» and the same error again would be announced
+ *  once per read. `asked`: the person chose to try again, so they see it happen. */
+async function sync(py: Pyodide, asked = false): Promise<Omit<WorkerResponseMessage, 'id'> | null> {
   if (served?.kind !== 'folder') return null
   const target = served
   const now = snapshot(py.FS, ENGINE_DIR)
@@ -271,13 +273,15 @@ async function sync(py: Pyodide): Promise<Omit<WorkerResponseMessage, 'id'> | nu
   }
   try {
     if (changes.write.includes(DATA_FILE)) await check(DATA_FILE)
-    emit({ type: 'saving' })
+    const since = target.failed && diff(target.failed, now)
+    if (asked || !since || since.write.length || since.remove.length) emit({ type: 'saving' })
     await writeChanges(target.handle, py.FS, ENGINE_DIR, changes, {
       beforeCommit: check,
       // the stamp follows data.xlsx itself: if a later step fails, the retry must not take our own save for an outside one
       onWritten: async (rel) => { if (rel === DATA_FILE) target.stamp = await diskStamp(target.handle).catch(() => target.stamp) },
     })
   } catch (e) {
+    target.failed = now
     if (e instanceof OutsideChange) {
       emit({ type: 'save_failed', code: 'external_change' })
       return fail(409, 'external_change', EXTERNAL_TEXT)
@@ -289,6 +293,7 @@ async function sync(py: Pyodide): Promise<Omit<WorkerResponseMessage, 'id'> | nu
       : fail(500, code, writeFailedText(reason), { reason })
   }
   target.synced = now
+  target.failed = undefined
   emit({ type: 'saved', at: Date.now(), backups: backupCount(py) })
   return null
 }
@@ -306,7 +311,8 @@ function toPyFiles(py: Pyodide, files: Record<string, WireFile> | undefined) {
 
 async function request(py: Pyodide, m: WorkerRequestMessage): Promise<Omit<WorkerResponseMessage, 'id'>> {
   if (!served) return fail(409, 'precondition', 'Ainda não há uma pasta aberta.')
-  if (served.kind === 'folder' && MUTATING.has(m.method)) {
+  const writes = MUTATING.has(m.method)
+  if (served.kind === 'folder' && writes) {
     try {
       if (await externallyChanged()) return fail(409, 'external_change', EXTERNAL_TEXT)
     } catch (e) {
@@ -332,10 +338,13 @@ async function request(py: Pyodide, m: WorkerRequestMessage): Promise<Omit<Worke
     args.forEach((a) => a.destroy())
   }
   if (served.kind === 'folder') {
-    // A read still answers when the folder cannot be written (#164): its answer comes from memory, the
-    // save_failed event keeps the indicator in error, and «Descarregar ficheiro» is how the change gets out.
+    // When the folder cannot be written, the answer is still the engine's: the change is made, in memory, and stays
+    // there until a save works; the save_failed event is what says it is not in the folder yet, and «Descarregar
+    // ficheiro» gets it out (#164). An error here left the form open and the old list on screen, so the next click
+    // made the same change twice, or deleted the row below (QA-D11).
+    // Not when the file changed outside the app (409): the person will take the file's version, without this change.
     const failed = await sync(py)
-    if (failed && MUTATING.has(m.method)) return failed
+    if (failed?.status === 409 && writes) return failed
   } else if (!served.demo) {
     const now = snapshot(py.FS, ENGINE_DIR)
     if (now.get(DATA_FILE) !== served.last.get(DATA_FILE)) {
@@ -350,7 +359,7 @@ async function request(py: Pyodide, m: WorkerRequestMessage): Promise<Omit<Worke
 async function control(py: Pyodide, c: ControlMessage): Promise<Omit<WorkerResponseMessage, 'id'>> {
   switch (c.op) {
     case 'boot': return boot(py, c.source)
-    case 'sync': return (await sync(py)) ?? json(200, { ok: true, backups: backupCount(py) })
+    case 'sync': return (await sync(py, true)) ?? json(200, { ok: true, backups: backupCount(py) })
     case 'check':
       try {
         return json(200, { changed: await externallyChanged() })
