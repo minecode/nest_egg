@@ -5,12 +5,14 @@
  *  - Messages are handled one at a time, in order: a request never sees a half-synced folder.
  *  - Folder mode: the folder's app files are copied into memory (ENGINE_DIR) at boot; after every request
  *    the changed files are written back to the folder BEFORE the answer is posted. If that fails, the answer
- *    is an error (permission_lost / write_failed) and the change stays in memory until a later sync works.
- *  - Before every write request, data.xlsx on disk is compared with what was last read or written: a
- *    difference (edited in Excel) refuses the write with external_change.
+ *    is an error (permission_lost / write_failed) for a write, and the change stays in memory until a later sync
+ *    works; a read still gets its answer (from memory).
+ *  - Before every write request, and again before data.xlsx is written (a retry, or a read that repeats a failed
+ *    save, comes later), data.xlsx on disk is compared with what was last read or written: a difference (edited
+ *    in Excel) refuses the write with external_change.
  *  - Static assets are fetched from this origin only (public/engine/, built by `npm run engine`). */
 import type { WireFile, WorkerControlMessage, WorkerEventMessage, WorkerRequestMessage, WorkerResponseMessage } from '../transport/worker'
-import { classify, copyIn, DATA_FILE, diff, diskStamp, sameStamp, snapshot, writeChanges, type DiskStamp, type MemFS, type Snapshot } from './folderSync'
+import { changedOutside, classify, copyIn, DATA_FILE, diff, diskStamp, sameStamp, snapshot, writeChanges, type DiskStamp, type MemFS, type Snapshot } from './folderSync'
 import { ENGINE_DIR, type BootResult, type BootSource, type ControlMessage, type EngineEvent } from './protocol'
 import { engineBaseURL } from './paths'
 
@@ -252,24 +254,41 @@ const writeFailedText = (reason: string) => reason === 'disk_full'
 const EXTERNAL_TEXT = 'O ficheiro foi alterado noutro programa. Para não perderes nada, vamos usar a versão do ficheiro.'
 
 // ---------------------------------------------------------------- folder sync
+/** data.xlsx on disk is a version this app has not read: writing would lose it (QA-D9). */
+class OutsideChange extends Error {}
+
 /** Writes memory → folder. Returns an error answer, or null when the folder matches memory. */
 async function sync(py: Pyodide): Promise<Omit<WorkerResponseMessage, 'id'> | null> {
   if (served?.kind !== 'folder') return null
+  const target = served
   const now = snapshot(py.FS, ENGINE_DIR)
-  const changes = diff(served.synced, now)
+  const changes = diff(target.synced, now)
   if (!changes.write.length && !changes.remove.length) return null
-  emit({ type: 'saving' })
+  // Never over a version this app has not read: between a failed save and its retry the file may have been saved in
+  // Excel. Checked before anything is written, and again when data.xlsx is about to be replaced (the copies take time).
+  const check = async (rel: string) => {
+    if (rel === DATA_FILE && await changedOutside(target.handle, target.stamp)) throw new OutsideChange()
+  }
   try {
-    await writeChanges(served.handle, py.FS, ENGINE_DIR, changes)
+    if (changes.write.includes(DATA_FILE)) await check(DATA_FILE)
+    emit({ type: 'saving' })
+    await writeChanges(target.handle, py.FS, ENGINE_DIR, changes, {
+      beforeCommit: check,
+      // the stamp follows data.xlsx itself: if a later step fails, the retry must not take our own save for an outside one
+      onWritten: async (rel) => { if (rel === DATA_FILE) target.stamp = await diskStamp(target.handle).catch(() => target.stamp) },
+    })
   } catch (e) {
+    if (e instanceof OutsideChange) {
+      emit({ type: 'save_failed', code: 'external_change' })
+      return fail(409, 'external_change', EXTERNAL_TEXT)
+    }
     const { code, reason } = classify(e)
     emit({ type: 'save_failed', code, reason })
     return code === 'permission_lost'
-      ? fail(403, code, permissionText(served.name), { reason })
+      ? fail(403, code, permissionText(target.name), { reason })
       : fail(500, code, writeFailedText(reason), { reason })
   }
-  served.synced = now
-  if (changes.write.includes(DATA_FILE)) served.stamp = await diskStamp(served.handle).catch(() => served!.kind === 'folder' ? served!.stamp : null)
+  target.synced = now
   emit({ type: 'saved', at: Date.now(), backups: backupCount(py) })
   return null
 }
@@ -313,8 +332,10 @@ async function request(py: Pyodide, m: WorkerRequestMessage): Promise<Omit<Worke
     args.forEach((a) => a.destroy())
   }
   if (served.kind === 'folder') {
+    // A read still answers when the folder cannot be written (#164): its answer comes from memory, the
+    // save_failed event keeps the indicator in error, and «Descarregar ficheiro» is how the change gets out.
     const failed = await sync(py)
-    if (failed) return failed
+    if (failed && MUTATING.has(m.method)) return failed
   } else if (!served.demo) {
     const now = snapshot(py.FS, ENGINE_DIR)
     if (now.get(DATA_FILE) !== served.last.get(DATA_FILE)) {

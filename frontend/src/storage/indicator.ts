@@ -77,6 +77,7 @@ export const peopleText = (people: string[]) => LIST.format(people)
 
 export const STORAGE_HINT = 'Estado da pasta. Carrega para ver os detalhes ou mudar de pasta.'
 
-/** Changes that would be lost by leaving this folder: the last save failed, or access to the folder
- *  was lost (what was not saved yet stays only in this window). */
+/** Changes that would be lost by leaving this folder: the last save failed (also when the file was then changed
+ *  outside the app), or access to the folder was lost (what was not saved yet stays only in this window). */
 export const hasUnsaved = (s: FolderState) => (s.status === 'ready' && s.save.state === 'failed') || s.status === 'lost'
+  || (s.status === 'external-change' && !!s.unsaved)

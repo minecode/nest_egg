@@ -80,6 +80,22 @@ describe('StorageIndicator', () => {
     expect(peopleText(['Ana', 'Bruno', 'Carla'])).toBe('Ana, Bruno e Carla')
   })
 
+  it('changed outside the app: leaving asks only while a change made here is not saved (QA-D9)', async () => {
+    const user = userEvent.setup()
+    for (const unsaved of [true, false]) {
+      const forget = vi.fn()
+      const ask = vi.fn().mockResolvedValue(false)
+      const { unmount } = render(<ConfirmContext value={ask}>
+        <StorageIndicator state={{ status: 'external-change', name: 'Casa Teste', ws: 'pasta', unsaved }}
+          store={{ forget } as unknown as FolderStore} onDownload={() => {}} privacy={PRIVACY} />
+      </ConfirmContext>)
+      await user.click(screen.getByRole('button', { name: 'Esquecer esta pasta', hidden: true }))
+      expect(ask).toHaveBeenCalledTimes(unsaved ? 1 : 0)
+      expect(forget).toHaveBeenCalledTimes(unsaved ? 0 : 1)
+      unmount()
+    }
+  })
+
   it('access lost: «Escolher outra pasta» and «Esquecer esta pasta» ask first; «no» changes nothing and refocuses the indicator', async () => {
     const user = userEvent.setup()
     const choose = vi.fn(), forget = vi.fn()

@@ -76,8 +76,11 @@ async function dirFor(root: FileSystemDirectoryHandle, rel: string, create: bool
   return [dir, name]
 }
 
-/** Writes `changes` from memory to the folder. Throws the first DOMException (nothing after it is attempted). */
-export async function writeChanges(handle: FileSystemDirectoryHandle, fs: MemFS, root: string, changes: Changes): Promise<void> {
+/** Writes `changes` from memory to the folder. Throws the first DOMException (nothing after it is attempted).
+ *  `beforeCommit` runs with the content ready and the file on disk not replaced yet: throwing there leaves it as it is.
+ *  `onWritten` runs as soon as each file is on disk, so the caller knows what landed even if a later step fails. */
+export async function writeChanges(handle: FileSystemDirectoryHandle, fs: MemFS, root: string, changes: Changes,
+  hooks: { beforeCommit?: (rel: string) => Promise<void>; onWritten?: (rel: string) => Promise<void> } = {}): Promise<void> {
   for (const rel of changes.write) {
     const [dir, name] = await dirFor(handle, rel, true)
     const file = await dir.getFileHandle(name, { create: true })
@@ -85,11 +88,13 @@ export async function writeChanges(handle: FileSystemDirectoryHandle, fs: MemFS,
     try {
       // A copy: the FS buffer can move when Python grows memory while the write is pending.
       await w.write(fs.readFile(`${root}/${rel}`).slice())
+      await hooks.beforeCommit?.(rel)
       await w.close()
     } catch (e) {
       await w.abort().catch(() => {})
       throw e
     }
+    await hooks.onWritten?.(rel)
   }
   for (const rel of changes.remove) {
     try {
@@ -112,6 +117,13 @@ export async function diskStamp(handle: FileSystemDirectoryHandle): Promise<Disk
 }
 
 export const sameStamp = (a: DiskStamp, b: DiskStamp) => a === b || (!!a && !!b && a.size === b.size && a.lastModified === b.lastModified)
+
+/** Would writing data.xlsx now replace a version this app has not read? A missing file, or an empty one (what a
+ *  failed first write leaves), has nothing to lose. */
+export async function changedOutside(handle: FileSystemDirectoryHandle, known: DiskStamp): Promise<boolean> {
+  const disk = await diskStamp(handle)
+  return !!disk && disk.size > 0 && !sameStamp(disk, known)
+}
 
 async function entries(dir: FileSystemDirectoryHandle): Promise<[string, FileSystemHandle][]> {
   const out: [string, FileSystemHandle][] = []

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fakeDirectory, fakeMemFS } from '../test/fakeFolder'
-import { classify, copyIn, diff, diskStamp, sameStamp, snapshot, writeChanges } from './folderSync'
+import { changedOutside, classify, copyIn, diff, diskStamp, sameStamp, snapshot, writeChanges } from './folderSync'
 
 const enc = (s: string) => new TextEncoder().encode(s)
 const ROOT = '/pasta'
@@ -66,6 +66,48 @@ describe('snapshot + diff + writeChanges', () => {
 })
 
 describe('QA cases', () => {
+  it('says which files landed even when a later step fails: a retry must not take the app\'s own save for an outside one (QA-D9)', async () => {
+    const dir = fakeDirectory('Casa Teste', { 'data.xlsx': 'v1', 'backups/data-1.xlsx': 'old' })
+    const fs = fakeMemFS()
+    await copyIn(dir, fs, ROOT)
+    const before = snapshot(fs, ROOT)
+    fs.writeFile(`${ROOT}/backups/data-2.xlsx`, enc('v1'))
+    fs.unlink(`${ROOT}/backups/data-1.xlsx`)
+    fs.writeFile(`${ROOT}/data.xlsx`, enc('v2'))
+    const landed: string[] = []
+    const run = writeChanges(dir, fs, ROOT, diff(before, snapshot(fs, ROOT)), {
+      onWritten: async (rel) => {
+        landed.push(`${rel}=${dir.files()[rel]}`)
+        if (rel === 'data.xlsx') dir.failNext = new DOMException('ocupado', 'NoModificationAllowedError')  // the removal fails
+      },
+    })
+    await expect(run).rejects.toMatchObject({ name: 'NoModificationAllowedError' })
+    expect(landed).toEqual(['backups/data-2.xlsx=v1', 'data.xlsx=v2'])
+  })
+
+  it('a refusal right before data.xlsx is replaced leaves it as it is, with the copies already written (QA-D9)', async () => {
+    const dir = fakeDirectory('Casa Teste', { 'data.xlsx': 'v1' })
+    const fs = fakeMemFS()
+    await copyIn(dir, fs, ROOT)
+    const before = snapshot(fs, ROOT)
+    fs.mkdirTree(`${ROOT}/backups`)
+    fs.writeFile(`${ROOT}/backups/data-2.xlsx`, enc('v1'))
+    fs.writeFile(`${ROOT}/data.xlsx`, enc('v2'))
+    const beforeCommit = async (rel: string) => { if (rel === 'data.xlsx') throw new Error('outside') }
+    await expect(writeChanges(dir, fs, ROOT, diff(before, snapshot(fs, ROOT)), { beforeCommit })).rejects.toThrow('outside')
+    expect(dir.files()).toEqual({ 'data.xlsx': 'v1', 'backups/data-2.xlsx': 'v1' })
+  })
+
+  it('changedOutside: another version on disk, never a missing or an empty data.xlsx (QA-D9)', async () => {
+    const dir = fakeDirectory('Casa Teste', { 'data.xlsx': 'v1' })
+    const known = await diskStamp(dir)
+    expect(await changedOutside(dir, known)).toBe(false)
+    expect(await changedOutside(fakeDirectory('Casa Teste', { 'data.xlsx': 'saved in Excel' }), known)).toBe(true)
+    expect(await changedOutside(fakeDirectory('Casa Teste', { 'data.xlsx': 'x' }), null)).toBe(true)  // appeared since
+    expect(await changedOutside(fakeDirectory('Casa Teste', { 'data.xlsx': '' }), known)).toBe(false)  // our own failed first write
+    expect(await changedOutside(fakeDirectory('Casa Teste'), known)).toBe(false)
+  })
+
   it('same mtime, same size, same inode but different bytes is still a change', async () => {
     const fs = fakeMemFS()
     fs.mkdirTree(ROOT)
