@@ -86,11 +86,13 @@ def _stamp(name: str, named: re.Pattern[str]) -> datetime | None:
 def _snapshots(folder: Path, path: Path) -> list[Path]:
     """The app's own snapshots, oldest first. Only names the app writes count: a file the user
     put there by hand (data-copia.xlsx, data-1.xlsx) or a temp file is never rotated out,
-    restored by Desfazer or cleared with redo (#163)."""
+    restored by Desfazer or cleared with redo (#163). Nor does an empty file: a window closed while the browser
+    wrote a new copy leaves it created and empty (its content only lands when the write is committed), and it would
+    block Desfazer as damaged (#164). It is left where it is, never deleted blindly."""
     if not folder.is_dir():
         return []
     named = _named(path)
-    return sorted(p for p in folder.iterdir() if _stamp(p.name, named) and p.is_file())
+    return sorted(p for p in folder.iterdir() if _stamp(p.name, named) and p.is_file() and p.stat().st_size > 0)
 
 
 def _snapshot_name(path: Path, folder: Path) -> Path:
@@ -157,6 +159,17 @@ def _same_bytes(a: Path, b: Path) -> bool:
         return filecmp.cmp(a, b, shallow=False)
     except OSError:
         return False
+
+
+def drop_identical(path: Path, snapshots: list[Path]) -> list[Path]:
+    """Delete the newest snapshots that are byte-identical to the live file and return the rest. A save interrupted
+    after its copy and before the file (#164) leaves one: restoring it would be a Desfazer that changes nothing, and
+    left on top it would come back out of order later. Deleting it loses nothing: the file holds the same bytes. A save that wrote the same bytes as the one before it is skipped the
+    same way, so that Desfazer goes back to the last copy that differs: it changes what the user sees."""
+    rest = list(snapshots)
+    while rest and _same_bytes(path, rest[-1]):
+        rest.pop().unlink(missing_ok=True)
+    return rest
 
 
 def list_backups(path: Path) -> list[Path]:

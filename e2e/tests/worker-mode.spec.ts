@@ -206,6 +206,178 @@ test('a new year: the first expense in it creates it, with one backup, and Desfa
   await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(before), { message: 'data.xlsx as before' }).toBe(true)
 })
 
+test('the window closed in the middle of a save: the file is the old or the new version, it opens, and the copies match it (#164)', async ({ page, context, folder, syntheticXlsx }, testInfo) => {
+  test.setTimeout(600_000)
+  // close at several points of the save (TEST_PLAN §5.4): right away, after a few delays, and as soon as the
+  // indicator says «a guardar» (the worker is writing to the folder). Each round is checked from a new window.
+  const points: (number | 'saving')[] = [0, 'saving', 30, 120, 250]
+  const total = async (bytes: Buffer, name: string) => {
+    const f = testInfo.outputPath(name)
+    await writeFile(f, bytes)
+    return expenseTotal(f, 3, category)
+  }
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  let p: Page = page
+  let f: MockFolder = folder
+  let category = ''
+  const findings: string[] = []
+  for (const [i, at] of points.entries()) {
+    await expect(p.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+    await expect(p.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })).toHaveAttribute('data-state', 'ready')
+    const before = await f.readFile('data.xlsx')
+    const backupsBefore = await xlsxIn(f, 'backups')
+
+    // fill the dialog, submit, and close the window at the chosen point
+    await p.getByRole('main').getByRole('button', { name: 'Adicionar despesa', exact: true }).click()
+    const dialog = p.getByRole('dialog', { name: 'Adicionar' })
+    await dialog.getByRole('combobox', { name: 'Ano', exact: true }).selectOption(String(YEAR))
+    await dialog.getByRole('combobox', { name: 'Mês', exact: true }).selectOption('3')
+    const cat = dialog.getByRole('combobox', { name: /^Categoria/ })
+    await expect(cat).toBeEnabled()
+    category ||= await cat.inputValue()
+    expect(await cat.inputValue()).toBe(category)
+    await dialog.getByRole('textbox', { name: /^Valor/ }).fill('12,34')
+    await dialog.getByRole('textbox', { name: /^Nota/ }).press('Enter')
+    if (at === 'saving') await p.locator('[data-save="saving"]').waitFor({ state: 'attached', timeout: 10_000 }).catch(() => {})
+    else if (at > 0) await p.waitForTimeout(at)
+    await p.close() // no beforeunload: like a crash or the window closed
+
+    // a new window opens the saved folder by itself (permission granted)
+    p = await context.newPage()
+    f = await MockFolder.install(p)
+    await p.goto('/#despesas')
+    await expect(p.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+    await expect(p.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })).toHaveAttribute('data-state', 'ready')
+
+    const after = await f.readFile('data.xlsx')
+    const backupsAfter = await xlsxIn(f, 'backups')
+    const added = (await total(after, `after-${i}.xlsx`)) - (await total(before, `before-${i}.xlsx`))
+    const saved = !after.equals(before)
+    expect(saved ? [12.34] : [0], `round ${i} (${at}): the old or the new version`).toContainEqual(Math.round(added * 100) / 100)
+    const root = (await f.list('')).map((e) => e.path)
+    expect(root, 'data.xlsx is there').toContain('data.xlsx')
+    expect(root.filter((x) => x !== 'data.xlsx' && x !== 'backups'), 'nothing else in the folder').toEqual([])
+    expect((await f.list('backups')).filter((e) => e.kind === 'file' && !e.path.endsWith('.xlsx')), 'no temp files in backups/').toEqual([])
+    const fresh = backupsAfter.filter((b) => !backupsBefore.includes(b))
+    if (saved) {
+      expect(fresh, `round ${i} (${at}): one copy for the save`).toHaveLength(1)
+      expect((await f.readFile(fresh[0])).equals(before), 'the copy is the file before the save').toBe(true)
+    } else {
+      expect(fresh.length, `round ${i} (${at}): at most one copy`).toBeLessThanOrEqual(1)
+      if (fresh.length) {
+        const left = await f.readFile(fresh[0])
+        // closed before the copy's close(): Chrome leaves the file empty (QA-D7), and the engine ignores it
+        if (left.length === 0) findings.push(`round ${i} (${at}): an empty copy was left behind`)
+        else {
+          expect(left.equals(before), 'a copy left by an unfinished save is the file as it is').toBe(true)
+          findings.push(`round ${i} (${at}): a copy identical to data.xlsx was left behind`)
+        }
+      }
+    }
+    findings.push(`round ${i} (${at}): ${saved ? 'saved' : 'not saved'}`)
+  }
+  testInfo.annotations.push({ type: 'rounds', description: findings.join('; ') })
+  console.log(findings.join('\n'))
+})
+
+/** Inside the engine worker: hold the next writable for a file that matches, at `write()` (nothing written yet)
+ *  or at `close()` (written, not committed), as if the window closed right then. Returns how many are held. */
+async function holdWrites(page: Page, match: 'data.xlsx' | 'backup', stage: 'write' | 'close') {
+  const patch = (w: Worker) => w.evaluate(([m, st]) => {
+    const g = self as unknown as { __pdmHold?: string[]; __pdmHeld?: number; __pdmHoldPatched?: boolean }
+    g.__pdmHold = [m, st]
+    g.__pdmHeld = 0
+    if (g.__pdmHoldPatched) return
+    g.__pdmHoldPatched = true
+    const FH = (self as unknown as { FileSystemFileHandle: { prototype: Record<string, unknown> } }).FileSystemFileHandle.prototype
+    const WS = (self as unknown as { FileSystemWritableFileStream: { prototype: Record<string, unknown> } }).FileSystemWritableFileStream.prototype
+    const create = FH.createWritable as (this: FileSystemFileHandle, o?: unknown) => Promise<Record<string, unknown>>
+    FH.createWritable = async function (this: FileSystemFileHandle, o?: unknown) {
+      const w = await create.call(this, o)
+      w.__pdmName = this.name
+      return w
+    }
+    const hit = (n: string, at: string) => {
+      const [want, wantAt] = g.__pdmHold ?? []
+      if (at !== wantAt) return false
+      return want === 'data.xlsx' ? n === 'data.xlsx' : /^data-\d{8}-\d{6}-\d{6}\.xlsx$/.test(n)
+    }
+    for (const at of ['write', 'close'] as const) {
+      const orig = WS[at] as (this: unknown, ...a: unknown[]) => Promise<void>
+      WS[at] = function (this: { __pdmName?: string }, ...a: unknown[]) {
+        if (hit(this.__pdmName ?? '', at)) { g.__pdmHeld = (g.__pdmHeld ?? 0) + 1; return new Promise<void>(() => {}) }
+        return orig.apply(this, a)
+      }
+    }
+  }, [match, stage] as const)
+  await Promise.all(page.workers().map(patch))
+  return () => Promise.all(page.workers().map((w) => w.evaluate(() => (self as unknown as { __pdmHeld?: number }).__pdmHeld ?? 0))).then((n) => n.reduce((a, b) => a + b, 0))
+}
+
+test('the window closed while a copy or data.xlsx is being written: always a whole version, and Desfazer undoes a real save (#164)', async ({ page, context, folder, syntheticXlsx }, testInfo) => {
+  test.setTimeout(400_000)
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const category = await addExpense(page) // a real save, so Desfazer always has something to undo
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+  const total = async (bytes: Buffer, name: string) => {
+    const file = testInfo.outputPath(name)
+    await writeFile(file, bytes)
+    return expenseTotal(file, 3, category)
+  }
+  const reopen = async () => {
+    const np = await context.newPage()
+    const nf = await MockFolder.install(np)
+    await np.goto('/#despesas')
+    await expect(np.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+    // the engine opened it: a whole, valid workbook
+    await expect(np.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })).toHaveAttribute('data-state', 'ready')
+    return { p: np, f: nf }
+  }
+  let p: Page = page
+  let f: MockFolder = folder
+  const seen: string[] = []
+  const cases = [['backup', 'write'], ['backup', 'close'], ['data.xlsx', 'write'], ['data.xlsx', 'close']] as const
+  for (const [match, stage] of cases) {
+    const label = `${match} held at ${stage}()`
+    const before = await f.readFile('data.xlsx')
+    const copiesBefore = await xlsxIn(f, 'backups')
+    const held = await holdWrites(p, match, stage)
+    await tryExpense(p)
+    await expect.poll(held, { message: `${label}: the write is held` }).toBe(1)
+    await p.close() // no beforeunload: like the window closed or the browser stopped
+    ;({ p, f } = await reopen())
+
+    const after = await f.readFile('data.xlsx')
+    const added = Math.round(((await total(after, 'after.xlsx')) - (await total(before, 'before.xlsx'))) * 100) / 100
+    expect([0, 12.34], `${label}: data.xlsx is the old or the new version`).toContain(added)
+    expect(added === 0, `${label}: unchanged bytes when nothing was added`).toBe(after.equals(before))
+    // a new copy is the file before the save, or an empty file (created, never committed) that is not a copy
+    const fresh = (await f.backups()).filter((b) => !copiesBefore.includes(b.path))
+    expect(fresh.length, `${label}: at most one new file in backups/`).toBeLessThanOrEqual(1)
+    for (const c of fresh) {
+      if (c.size === 0) continue
+      expect((await f.readFile(c.path)).equals(before), `${label}: a new copy is the file before the save`).toBe(true)
+    }
+    // the app counts only real copies (QA-D7): an empty file is not one
+    const real = (await f.backups()).filter((b) => (b.size ?? 0) > 0).length
+    const pill = p.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+    await pill.click()
+    await expect(p.getByText(/cópias? de segurança na pasta/)).toHaveText(`${real} ${real === 1 ? 'cópia' : 'cópias'} de segurança na pasta`)
+    await p.keyboard.press('Escape')
+    seen.push(`${label}: ${added ? 'saved' : 'not saved'}, ${fresh.map((c) => (c.size ? 'a copy' : 'an empty file')).join('') || 'no new file'}`)
+  }
+  testInfo.annotations.push({ type: 'cases', description: seen.join('; ') })
+  console.log(seen.join('\n'))
+
+  // Desfazer, after all that, undoes a real save: the file changes (never an «undo» to an identical copy, never
+  // stuck on an empty one)
+  const current = await f.readFile('data.xlsx')
+  await p.locator('[data-slot="undo"]').click()
+  await expect(p.getByRole('status').filter({ hasText: 'desfeita' })).toBeVisible()
+  await expect.poll(async () => !(await f.readFile('data.xlsx')).equals(current), { message: 'Desfazer changed the file' }).toBe(true)
+})
+
 /** The engine's total for one category in one month of a workbook on disk (scripts/expense_total.py). */
 function expenseTotal(xlsx: string, month: number, category: string, year = YEAR): number {
   const backend = join(REPO_DIR, 'backend')

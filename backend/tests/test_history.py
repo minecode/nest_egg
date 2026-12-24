@@ -49,6 +49,64 @@ def test_undo_then_redo_round_trip(book):
     assert no_temp_files(book)
 
 
+def _left_behind(folder: Path, book: Path, content: bytes) -> Path:
+    """A copy with a name the app writes, newer than every other, as an interrupted save leaves it (#164)."""
+    newest = storage._snapshot_name(book, folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    newest.write_bytes(content)
+    return newest
+
+
+def test_an_empty_copy_is_not_a_copy(book):
+    """#164 (QA-D7): a window closed while the browser writes a new copy leaves the file created but empty. It is not
+    counted, never restored, never rotated out: Desfazer undoes the last real save."""
+    original = event(book)
+    ops.set_event(book, year=2026, month=12, text="A")
+    empty = _left_behind(storage.backups_dir(book), book, b"")
+    assert empty not in storage.list_backups(book) and len(storage.list_backups(book)) == 1
+    ops.undo(book)
+    assert event(book) == original
+    assert empty.exists() and empty.read_bytes() == b""  # left as it is: nothing in the folder is deleted blindly
+    empty_redo = _left_behind(storage.redo_dir(book), book, b"")
+    assert storage.list_redo(book) and empty_redo not in storage.list_redo(book)
+    ops.redo(book)
+    assert event(book) == "A"
+
+
+def test_undo_skips_a_copy_identical_to_the_file(book):
+    """#164: a window closed after the copy and before data.xlsx leaves a copy identical to the file. Desfazer drops
+    it (no information is lost) and undoes the last real save, so the user never sees an undo that changes nothing."""
+    original = event(book)
+    ops.set_event(book, year=2026, month=12, text="A")
+    real = storage.list_backups(book)
+    twin = _left_behind(storage.backups_dir(book), book, book.read_bytes())
+    assert storage.list_backups(book) == real + [twin]
+    ops.undo(book)
+    assert event(book) == original
+    assert not twin.exists() and storage.list_backups(book) == []
+    assert len(storage.list_redo(book)) == 1
+
+
+def test_redo_skips_a_copy_identical_to_the_file(book):
+    """#164: the same for redo (an undo interrupted after saving the current state into backups/redo/)."""
+    ops.set_event(book, year=2026, month=12, text="A")
+    ops.undo(book)
+    original = event(book)
+    twin = _left_behind(storage.redo_dir(book), book, book.read_bytes())
+    ops.redo(book)
+    assert event(book) == "A" and event(book) != original
+    assert not twin.exists() and storage.list_redo(book) == []
+
+
+def test_only_identical_copies_left_means_nothing_to_undo(book):
+    twin = _left_behind(storage.backups_dir(book), book, book.read_bytes())
+    data = book.read_bytes()
+    with pytest.raises(ops.OpError) as err:
+        ops.undo(book)
+    assert err.value.code == "nothing_to_undo"
+    assert book.read_bytes() == data and not twin.exists()
+
+
 def test_new_write_clears_redo(book):
     ops.set_event(book, year=2026, month=12, text="A")
     ops.undo(book)

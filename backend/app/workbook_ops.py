@@ -248,7 +248,7 @@ def undo(path: Path) -> str:
     goes to backups/redo/, so redo() can bring it back."""
     path = Path(path)
     with _lock(path):
-        backups = storage.list_backups(path)
+        backups = storage.drop_identical(path, storage.list_backups(path))
         if not backups:
             raise OpError("Não há alterações para desfazer", "nothing_to_undo")
         return _restore(path, backups[-1], storage.redo_dir(path))
@@ -258,7 +258,7 @@ def redo(path: Path) -> str:
     """Reapply the last undone write. Any new write clears the redo history."""
     path = Path(path)
     with _lock(path):
-        redos = storage.list_redo(path)
+        redos = storage.drop_identical(path, storage.list_redo(path))
         if not redos:
             raise OpError("Não há alterações para refazer", "nothing_to_undo")
         return _restore(path, redos[-1], storage.backups_dir(path))
