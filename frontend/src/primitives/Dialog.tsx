@@ -6,12 +6,24 @@ export type DialogSize = 'sm' | 'md' | 'lg' | 'xl'
 
 const FOCUSABLE = 'input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
 
+/** Text fields: the controls that open the on-screen keyboard when focused. */
+const TEXT_FIELD = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=button]):not([type=submit]):not([type=reset]):not([type=range]):not([type=color]):not([disabled]), textarea:not([disabled])'
+
 /** Where focus goes when the dialog opens: `initialFocus`, else an element marked autofocus /
  *  data-autofocus (React's autoFocus fires before the dialog is shown, so dialogs mark the field with
- *  data-autofocus too), else the first control of the body, else the close button. */
+ *  data-autofocus too), else the first control of the body, else the close button.
+ *  On touch (telemovel.md §4.3, D7) the dialog does not open the keyboard by itself: without
+ *  `initialFocus`, focus goes to the title (announced by screen readers), unless the dialog has a single
+ *  text field marked autofocus (naming a folder: there, typing is the point). */
 function focusInitial(dialog: HTMLDialogElement, initial?: RefObject<HTMLElement | null>) {
-  const target = initial?.current
-    ?? dialog.querySelector<HTMLElement>('[autofocus], [data-autofocus]')
+  if (initial?.current) { initial.current.focus(); return }
+  const marked = dialog.querySelector<HTMLElement>('[autofocus], [data-autofocus]')
+  if (window.matchMedia?.('(pointer: coarse)').matches) {
+    const single = marked?.matches(TEXT_FIELD) && dialog.querySelectorAll(TEXT_FIELD).length === 1
+    const title = dialog.querySelector<HTMLElement>('.ui-dialog__title')
+    if (!single && title) { title.focus(); return }
+  }
+  const target = marked
     ?? dialog.querySelector<HTMLElement>(`.ui-dialog__body :is(${FOCUSABLE}), .ui-dialog__foot :is(${FOCUSABLE})`)
     ?? dialog.querySelector<HTMLElement>(FOCUSABLE)
   target?.focus()
@@ -101,7 +113,7 @@ export function Dialog({ open = true, onClose, title, description, children, foo
       <div className="ui-dialog__card">
         <div className="ui-dialog__head">
           <div className="ui-dialog__titles">
-            <h2 className="ui-dialog__title" id={titleId}>{title}</h2>
+            <h2 className="ui-dialog__title" id={titleId} tabIndex={-1}>{title}</h2>
             {description && <div className="ui-dialog__desc" id={descId}>{description}</div>}
           </div>
           <IconButton icon="close" label={closeLabel} size="sm" onClick={() => onCloseRef.current()} />

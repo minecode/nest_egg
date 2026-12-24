@@ -840,3 +840,354 @@ async function tryExpense(page: Page): Promise<string> {
   await dialog.getByRole('textbox', { name: /^Nota/ }).press('Enter')
   return chosen
 }
+
+// ---------------------------------------------------------------- the setup in an empty folder (P0-1, #276)
+
+const SETUP_STEP = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
+
+/** Focus a control and press a key: the keyboard path, without counting Tab presses. */
+async function press(target: Locator, key = 'Enter') {
+  await target.focus()
+  await target.press(key)
+}
+
+/** Steps 1 to 6 with the fewest answers: one person, the suggested expenses, nothing else. */
+async function minimalAnswers(page: Page, household?: string) {
+  await expect(SETUP_STEP(page, 'A tua casa')).toBeVisible()
+  if (household != null) await page.getByRole('textbox', { name: /^Nome da casa/ }).fill(household)
+  await page.getByRole('textbox', { name: 'Nome da pessoa 1' }).fill('Ana')
+  await press(page.getByRole('button', { name: 'Continuar', exact: true }))
+  await expect(SETUP_STEP(page, 'Em que mês começas?')).toBeVisible()
+  await press(page.getByRole('button', { name: 'Continuar', exact: true }))
+  await expect(SETUP_STEP(page, 'As despesas da casa')).toBeVisible()
+  await press(page.getByRole('button', { name: 'Continuar', exact: true }))
+  await press(page.getByRole('button', { name: 'Continuar sem vencimentos' }))
+  await press(page.getByRole('button', { name: 'Continuar sem contas' }))
+  await expect(SETUP_STEP(page, 'Confirma antes de criar')).toBeVisible()
+}
+
+test('the setup, keyboard only with reduced motion: an empty folder, six steps, «Pronto», the app under the household\'s name (P0-1)', async ({ page, folder, axeCheck }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await press(page.getByRole('button', { name: 'Escolher pasta' }), 'Enter')
+  await expect(SETUP_STEP(page, 'Pasta pronta para começar')).toBeVisible({ timeout: BOOT_MS })
+  await expect(page.getByText(/cópias? de segurança de um ficheiro anterior/)).toHaveCount(0)
+  await axeCheck(page, 'setup 3a')
+
+  await press(page.getByRole('button', { name: 'Começar do zero' }))
+  const h1 = SETUP_STEP(page, 'A tua casa')
+  await expect(h1).toBeFocused()
+  await expect(page).toHaveTitle(/^Passo 1 de 6: A casa/)
+  // only the brand and the indicator in the top bar; the folder's name until the file exists
+  await expect(page.getByRole('banner').getByRole('button')).toHaveCount(1)
+  await expect(page.getByRole('banner').getByRole('button', { name: /^Casa Teste: Ficheiro por criar$/ })).toBeVisible()
+  const household = page.getByRole('textbox', { name: /^Nome da casa/ })
+  await expect(household).toHaveValue('Casa Teste')
+  await household.focus()
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.type('Casa E2E')
+  // «Continuar» with the person's name missing: the field says so and takes the focus
+  await press(page.getByRole('button', { name: 'Continuar', exact: true }))
+  const person = page.getByRole('textbox', { name: 'Nome da pessoa 1' })
+  await expect(person).toBeFocused()
+  await expect(page.getByText('Escreve o nome da pessoa.')).toBeVisible()
+  await axeCheck(page, 'setup step 1 with an error')
+  await page.keyboard.type('Ana')
+  await page.keyboard.press('Enter')  // Enter adds the next person
+  await expect(page.getByRole('textbox', { name: 'Nome da pessoa 2' })).toBeFocused()
+  await page.keyboard.type('Bruno')
+  await press(page.getByRole('button', { name: 'Continuar', exact: true }))
+
+  await expect(SETUP_STEP(page, 'Em que mês começas?')).toBeFocused()
+  // the browser's Back goes to the previous step with the answers kept, Forward comes back
+  await page.goBack()
+  await expect(SETUP_STEP(page, 'A tua casa')).toBeFocused()
+  await expect(page.getByRole('textbox', { name: 'Nome da pessoa 2' })).toHaveValue('Bruno')
+  await page.goForward()
+  await expect(SETUP_STEP(page, 'Em que mês começas?')).toBeFocused()
+  await press(page.getByRole('button', { name: 'Continuar', exact: true }))
+
+  // the category editor: Alt+↓ moves the first category one place down and keeps the focus on it
+  await expect(SETUP_STEP(page, 'As despesas da casa')).toBeFocused()
+  const first = page.getByRole('region', { name: 'Grupo Casa' }).getByRole('textbox', { name: 'Categoria em Casa' })
+  await expect(first.nth(0)).toHaveValue('Renda ou prestação')
+  await first.nth(0).focus()
+  await page.keyboard.press('Alt+ArrowDown')
+  await expect(first.nth(1)).toHaveValue('Renda ou prestação')
+  await expect(first.nth(1)).toBeFocused()
+  await axeCheck(page, 'setup step 3')
+  await press(page.getByRole('button', { name: 'Continuar', exact: true }))
+
+  await expect(SETUP_STEP(page, 'Vencimentos')).toBeFocused()
+  await page.getByRole('textbox', { name: /^Vencimento líquido de Ana/ }).focus()
+  await page.keyboard.type('1234,5')
+  await press(page.getByRole('button', { name: 'Continuar', exact: true }))
+  await expect(SETUP_STEP(page, 'Contas')).toBeFocused()
+  await press(page.getByRole('button', { name: 'Continuar sem contas' }))
+
+  await expect(SETUP_STEP(page, 'Confirma antes de criar')).toBeFocused()
+  await axeCheck(page, 'setup step 6')
+  expect(await folder.list(''), 'the folder unchanged before «Criar ficheiro de dados»').toEqual([])
+  await press(page.getByRole('button', { name: 'Criar ficheiro de dados' }))
+
+  await expect(SETUP_STEP(page, 'Está tudo pronto')).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa E2E: / })
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+  await expect(pill).toHaveAccessibleName('Casa E2E: Guardado agora mesmo')
+  expect(await folder.exists('data.xlsx')).toBe(true)
+  expect(await xlsxIn(folder, 'backups')).toEqual([])
+  await axeCheck(page, 'setup done')
+  await press(page.getByRole('button', { name: 'Começar a usar' }))
+  await expect(page.getByRole('heading', { level: 1, name: /Visão geral/ })).toBeVisible()
+  await expect(pill).toBeVisible()
+  // no toast after the setup (Q5)
+  await expect(page.getByRole('status').filter({ hasText: /pronta/ })).toHaveCount(0)
+})
+
+test('the setup with copies of a previous file: a warning before; a write that fails half way loses none; the copies end in backups/anteriores/ (P0-1, Q3)', async ({ page, folder, syntheticXlsx }) => {
+  // the engine writes the folder from its Web Worker, where the folder mock's failures do not reach: the
+  // worker's own data.xlsx writes are made to fail (a full disk) after the copies are already in place
+  page.on('worker', (w) => void w.evaluate(() => {
+    const g = self as unknown as { __pdmFailData?: boolean; __pdmPatched?: boolean }
+    if (g.__pdmPatched) return
+    g.__pdmPatched = true
+    g.__pdmFailData = true
+    const create = FileSystemFileHandle.prototype.createWritable
+    FileSystemFileHandle.prototype.createWritable = function (this: FileSystemFileHandle, ...a: Parameters<typeof create>) {
+      if (g.__pdmFailData && this.name === 'data.xlsx') return Promise.reject(new DOMException('Simulated', 'QuotaExceededError'))
+      return create.apply(this, a)
+    }
+  }))
+  await page.goto('/')
+  const copy = 'backups/data-20261201-101010-000001.xlsx'
+  await folder.writeFile(copy, syntheticXlsx)
+  await page.getByRole('button', { name: 'Escolher pasta' }).click({ timeout: BOOT_MS })
+  await expect(SETUP_STEP(page, 'Pasta pronta para começar')).toBeVisible({ timeout: BOOT_MS })
+  await expect(page.getByText('Esta pasta tem 1 cópia de segurança de um ficheiro anterior. Se começares do zero, fica guardada à parte.')).toBeVisible()
+  await page.getByRole('button', { name: 'Começar do zero' }).click()
+
+  // the editor with the mouse only: drag «Renda ou prestação» by its handle to below «Água, luz e gás»
+  await expect(SETUP_STEP(page, 'A tua casa')).toBeVisible()
+  await page.getByRole('textbox', { name: 'Nome da pessoa 1' }).fill('Ana')
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click()
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click()
+  await expect(SETUP_STEP(page, 'As despesas da casa')).toBeVisible()
+  const casa = page.getByRole('region', { name: 'Grupo Casa' })
+  const rows = casa.locator('[data-cat]')
+  const from = (await rows.nth(0).locator('.setup-handle').boundingBox())!
+  const to = (await rows.nth(3).boundingBox())!
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(from.x + from.width / 2, to.y + 2, { steps: 12 })
+  await page.mouse.up()
+  await expect.poll(() => casa.getByRole('textbox', { name: 'Categoria em Casa' }).evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value)))
+    .toEqual(['Supermercado', 'Água, luz e gás', 'Renda ou prestação', 'Internet e telemóvel'])
+  // and remove one with the mouse, then Desfazer
+  await casa.getByRole('button', { name: 'Remover Internet e telemóvel' }).click()
+  // in the group: the same words are also announced in a live region elsewhere on the page
+  await expect(casa.getByText('Categoria «Internet e telemóvel» removida.')).toBeVisible()
+  await page.getByRole('button', { name: 'Desfazer' }).click()
+  await expect(casa.getByRole('textbox', { name: 'Categoria em Casa' })).toHaveCount(4)
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click()
+  await page.getByRole('button', { name: 'Continuar sem vencimentos' }).click()
+  await page.getByRole('button', { name: 'Continuar sem contas' }).click()
+  await expect(SETUP_STEP(page, 'Confirma antes de criar')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Criar ficheiro de dados' }).click()
+  const failed = page.getByRole('alert').filter({ hasText: 'Não foi possível criar o ficheiro de dados' })
+  await expect(failed).toBeVisible({ timeout: BOOT_MS })
+  await expect(failed).toContainText('O disco está cheio. As tuas respostas continuam aqui.')
+  // stopped before data.xlsx: the copy is already in its new place, so it was not lost
+  expect(await folder.exists('data.xlsx')).toBe(false)
+  const all = [...await xlsxIn(folder, 'backups'), ...await xlsxIn(folder, 'backups/anteriores')]
+  expect(all).toContain('backups/anteriores/data-20261201-101010-000001.xlsx')
+  expect((await folder.readFile('backups/anteriores/data-20261201-101010-000001.xlsx')).equals(syntheticXlsx), 'the copy, byte for byte').toBe(true)
+
+  for (const w of page.workers()) await w.evaluate(() => { (self as unknown as { __pdmFailData?: boolean }).__pdmFailData = false })
+  await failed.getByRole('button', { name: 'Tentar outra vez' }).click()
+  await expect(SETUP_STEP(page, 'Está tudo pronto')).toBeVisible({ timeout: BOOT_MS })
+  // the first try had already put the copy aside: it is still told, and there is only one of it
+  await expect(page.getByText(/Esta pasta tinha 1 cópia de segurança de um ficheiro anterior\./)).toBeVisible()
+  expect(await folder.exists('data.xlsx')).toBe(true)
+  expect(await xlsxIn(folder, 'backups')).toEqual([])
+  expect(await xlsxIn(folder, 'backups/anteriores')).toEqual(['backups/anteriores/data-20261201-101010-000001.xlsx'])
+  expect((await folder.readFile('backups/anteriores/data-20261201-101010-000001.xlsx')).equals(syntheticXlsx)).toBe(true)
+})
+
+test('the setup with copies of a previous file, the undone one too: «Pronto» says where they went (P0-1, Q3)', async ({ page, folder, syntheticXlsx }) => {
+  await page.goto('/')
+  await folder.writeFile('backups/data-20261201-101010-000001.xlsx', syntheticXlsx)
+  await folder.writeFile('backups/redo/data-20261202-101010-000001.xlsx', syntheticXlsx)  // the version a Desfazer took back
+  await page.getByRole('button', { name: 'Escolher pasta' }).click({ timeout: BOOT_MS })
+  await expect(page.getByText('Esta pasta tem 2 cópias de segurança de um ficheiro anterior. Se começares do zero, ficam guardadas à parte.')).toBeVisible({ timeout: BOOT_MS })
+  await page.getByRole('button', { name: 'Começar do zero' }).click()
+  await minimalAnswers(page)
+  await page.getByRole('button', { name: 'Criar ficheiro de dados' }).click()
+  await expect(SETUP_STEP(page, 'Está tudo pronto')).toBeVisible({ timeout: BOOT_MS })
+  await expect(page.getByText(/Esta pasta tinha 2 cópias de segurança de um ficheiro anterior\. Guardámo-las à parte/)).toBeVisible()
+  expect(await xlsxIn(folder, 'backups')).toEqual([])
+  expect(await xlsxIn(folder, 'backups/redo')).toEqual([])
+  expect(await xlsxIn(folder, 'backups/anteriores')).toEqual(['backups/anteriores/data-20261201-101010-000001.xlsx', 'backups/anteriores/data-20261202-101010-000001.xlsx'])
+})
+
+test('the setup where a creation was cut short: the empty data.xlsx it left is no data file, and is written over (P0-1)', async ({ page, folder }) => {
+  await page.goto('/')
+  await folder.writeFile('data.xlsx', Buffer.alloc(0))
+  await folder.writeFile('backups/data-copia.xlsx', Buffer.from('minha'))  // the person's own file: not a copy of the app's
+  await page.getByRole('button', { name: 'Escolher pasta' }).click({ timeout: BOOT_MS })
+  await expect(SETUP_STEP(page, 'Pasta pronta para começar')).toBeVisible({ timeout: BOOT_MS })
+  await page.getByRole('button', { name: 'Começar do zero' }).click()
+  await minimalAnswers(page)
+  await page.getByRole('button', { name: 'Criar ficheiro de dados' }).click()
+  await expect(SETUP_STEP(page, 'Está tudo pronto')).toBeVisible({ timeout: BOOT_MS })
+  expect((await folder.readFile('data.xlsx')).length).toBeGreaterThan(1000)
+  expect((await folder.readFile('backups/data-copia.xlsx')).toString()).toBe('minha')
+  // and it is a workbook the engine opens again
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: /Visão geral/ })).toBeVisible({ timeout: BOOT_MS })
+})
+
+test('an empty data.xlsx next to copies of the app\'s is a damaged file, not an empty folder: nothing is offered over it (P0-1)', async ({ page, folder, syntheticXlsx }) => {
+  await page.goto('/')
+  await folder.writeFile('data.xlsx', Buffer.alloc(0))
+  await folder.writeFile('backups/data-20261201-101010-000001.xlsx', syntheticXlsx)
+  await page.getByRole('button', { name: 'Escolher pasta' }).click({ timeout: BOOT_MS })
+  await expect(SETUP_STEP(page, 'Não conseguimos ler o ficheiro de dados desta pasta')).toBeVisible({ timeout: BOOT_MS })
+  await expect(page.getByRole('button', { name: 'Começar do zero' })).toHaveCount(0)
+})
+
+test('the setup: an answer the engine refuses leads to its field, nothing is written, and the next try creates the file (P0-1, P3)', async ({ page, folder }) => {
+  // the browser checks the same rules, so the engine is made to see a reserved name once, on the way to the worker
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage
+    let once = true
+    Worker.prototype.postMessage = function (this: Worker, msg: unknown, ...rest: unknown[]) {
+      const c = (msg as { control?: { op?: string; answers?: { groups: { categories: string[] }[] } } })?.control
+      if (once && c?.op === 'create' && c.answers) { once = false; c.answers.groups[0].categories[1] = 'Total' }
+      return (post as (...a: unknown[]) => void).call(this, msg, ...rest)
+    } as typeof Worker.prototype.postMessage
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Escolher pasta' }).click({ timeout: BOOT_MS })
+  await expect(SETUP_STEP(page, 'Pasta pronta para começar')).toBeVisible({ timeout: BOOT_MS })
+  await page.getByRole('button', { name: 'Começar do zero' }).click()
+  await minimalAnswers(page)
+  await page.getByRole('button', { name: 'Criar ficheiro de dados' }).click()
+
+  const alert = page.getByRole('alert').filter({ hasText: 'Há um campo por corrigir' })
+  await expect(alert).toBeVisible({ timeout: BOOT_MS })
+  await expect(alert).toContainText('Supermercado: A app já usa «Supermercado» para outra coisa.')
+  expect(await folder.exists('data.xlsx'), 'a refusal writes nothing').toBe(false)
+  await alert.getByRole('button', { name: 'Ir para Despesas' }).click()
+  await expect(SETUP_STEP(page, 'As despesas da casa')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Categoria em Casa' }).nth(1)).toBeFocused()
+  await expect(page.getByRole('textbox', { name: 'Categoria em Casa' }).nth(1)).toHaveValue('Supermercado')
+  // the refusal stays on the field until it changes; «Voltar à revisão» stops on it
+  await page.getByRole('button', { name: 'Voltar à revisão' }).click()
+  await expect(SETUP_STEP(page, 'As despesas da casa')).toBeVisible()
+  await page.getByRole('textbox', { name: 'Categoria em Casa' }).nth(1).fill('Mercearia')
+  await expect(page.getByText('A app já usa «Supermercado» para outra coisa.', { exact: false })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Voltar à revisão' }).click()
+  await page.getByRole('button', { name: 'Criar ficheiro de dados' }).click()
+  await expect(SETUP_STEP(page, 'Está tudo pronto')).toBeVisible({ timeout: BOOT_MS })
+  expect(await folder.exists('data.xlsx')).toBe(true)
+})
+
+test('the setup in limited mode: the file is made in this window and the download is a workbook the engine reads (P0-1)', async ({ page }, testInfo) => {
+  await page.goto('/?storage=limited')
+  await expect(page.getByRole('heading', { level: 1, name: 'Modo limitado' })).toBeVisible({ timeout: BOOT_MS })
+  await page.getByRole('button', { name: 'Continuar em modo limitado' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Abrir o ficheiro de dados' })).toBeVisible()
+  await page.getByRole('button', { name: 'Começar do zero' }).click()
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Modo limitado · ficheiro por criar' })).toBeVisible()
+  await minimalAnswers(page, 'Casa Limitada')
+  await page.getByRole('button', { name: 'Criar ficheiro de dados' }).click()
+
+  await expect(SETUP_STEP(page, 'O ficheiro de dados está criado')).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Limitada: Modo limitado · / })
+  await expect(pill).toHaveAccessibleName('Casa Limitada: Modo limitado · ficheiro por descarregar')
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Descarregar ficheiro' }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('data.xlsx')
+  const saved = testInfo.outputPath('data.xlsx')
+  await file.saveAs(saved)
+  await expect(pill).toHaveAccessibleName('Casa Limitada: Modo limitado · tudo descarregado')
+  // the engine reads it: the year the setup started in, with no expenses yet
+  const year = await page.evaluate(() => new Date().getFullYear())
+  expect(expenseTotal(saved, 1, 'Supermercado', year)).toBe(0)
+
+  await page.getByRole('button', { name: 'Começar a usar' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Visão geral/ })).toBeVisible()
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true, contextOptions: { reducedMotion: 'reduce' } })
+
+  test('the setup on a phone (320 px, touch): every step fits the screen, the row menu does it all, and no answer is kept in the browser (P0-1, ADR-0011)', async ({ page }) => {
+    /** nothing sticks out sideways (the page would scroll, or widen, on a phone) */
+    const fits = async (what: string) => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), what).toBeLessThanOrEqual(320)
+      const out = await page.locator('button:visible, input:visible, select:visible').evaluateAll((els) => els
+        .filter((el) => { const r = el.getBoundingClientRect(); return r.right > 321 || r.left < -1 }).map((el) => el.getAttribute('aria-label') ?? el.textContent))
+      expect(out, what).toEqual([])
+    }
+    const next = async (name: string) => page.getByRole('button', { name, exact: true }).tap()
+
+    await page.goto('/?storage=limited')
+    await page.getByRole('button', { name: 'Continuar em modo limitado' }).tap({ timeout: BOOT_MS })
+    await next('Começar do zero')
+    await expect(SETUP_STEP(page, 'A tua casa')).toBeVisible()
+    await page.getByRole('textbox', { name: /^Nome da casa/ }).fill('Casa Pequena')
+    await page.getByRole('textbox', { name: 'Nome da pessoa 1' }).fill('Zulmira')
+    await fits('step 1')
+    await next('Continuar')
+    await fits('step 2')
+    await next('Continuar')
+    await expect(SETUP_STEP(page, 'As despesas da casa')).toBeVisible()
+    await fits('step 3')
+    // no handle and no × here: the row's menu moves (its groups open inside it) and removes
+    await page.getByRole('button', { name: 'Mais ações para Supermercado' }).tap()
+    await page.getByRole('menuitem', { name: /^Mover para outro grupo/ }).tap()
+    await fits('step 3, menu')
+    await page.getByRole('menuitem', { name: 'Lazer', exact: true }).tap()
+    await expect(page.getByRole('region', { name: 'Grupo Lazer' }).getByRole('textbox', { name: 'Categoria em Lazer' })).toHaveCount(4)
+    await page.getByRole('button', { name: 'Mais ações para Farmácia' }).tap()
+    await page.getByRole('menuitem', { name: /^Remover categoria/ }).tap()
+    await expect(page.getByRole('region', { name: /^Grupo / }).getByText('Categoria «Farmácia» removida.')).toBeVisible()
+    await fits('step 3, undo')
+    await next('Continuar')
+    await fits('step 4')
+    await next('Continuar sem vencimentos')
+    await fits('step 5')
+    await next('Adicionar conta')
+    await page.getByRole('textbox', { name: 'Nome da conta' }).fill('Conta Azul')
+    await fits('step 5, an account')
+    await next('Continuar')
+    await expect(SETUP_STEP(page, 'Confirma antes de criar')).toBeVisible()
+    await fits('step 6')
+
+    // the answers have names and amounts: only in this page's memory (assistente.md §11, §13.14)
+    const kept = await page.evaluate(async () => {
+      const out = [JSON.stringify(localStorage), JSON.stringify(sessionStorage), JSON.stringify(history.state), document.cookie, location.href]
+      for (const { name } of await indexedDB.databases()) {
+        const db = await new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open(name!); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) })
+        for (const store of db.objectStoreNames) {
+          out.push(JSON.stringify(await new Promise((ok, no) => { const r = db.transaction(store).objectStore(store).getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) })))
+        }
+        db.close()
+      }
+      return out.join('\n')
+    })
+    for (const answer of ['Casa Pequena', 'Zulmira', 'Conta Azul']) expect(kept).not.toContain(answer)
+
+    await next('Criar ficheiro de dados')
+    await expect(SETUP_STEP(page, 'O ficheiro de dados está criado')).toBeVisible({ timeout: BOOT_MS })
+    await fits('done')
+    await next('Continuar sem descarregar')
+    await expect(page.getByRole('heading', { level: 1, name: /Visão geral/ })).toBeVisible()
+    // the whole navigation is back
+    await expect(page.getByRole('navigation', { name: 'Páginas' }).getByRole('link')).toHaveCount(5)
+  })
+})

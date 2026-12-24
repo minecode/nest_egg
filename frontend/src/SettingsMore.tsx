@@ -150,7 +150,7 @@ export function AvailableLimitSettings({ ws, onDone }: { ws: string; onDone: (ms
       <p className="hint">Quando o Disponível passar deste valor, a Visão geral avisa-te de que podes passar o resto para a poupança. Sem limite, não há aviso.</p>
       <form className="inline-edit rule-form" onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(parsed) }}>
         <label className="check-inline">Limite
-          <input inputMode="decimal" value={value} onChange={(e) => setText(e.target.value)} /> <span aria-hidden>€</span>
+          <input inputMode="decimal" autoComplete="off" value={value} onChange={(e) => setText(e.target.value)} /> <span aria-hidden>€</span>
         </label>
         <button type="submit" className="primary" disabled={text == null || !valid || save.isPending}>{save.isPending ? 'A guardar…' : 'Guardar limite'}</button>
       </form>

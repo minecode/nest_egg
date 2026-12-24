@@ -2,7 +2,7 @@
  *  Worker mode is chosen with `?engine=worker` in the URL or VITE_ENGINE=worker at build time
  *  (default: the FastAPI dev server through FetchTransport). */
 import { EngineError, WorkerTransport, type EngineResult, type RequestOptions } from '../transport'
-import type { BootResult, BootSource, ControlMessage, EngineEvent } from './protocol'
+import type { BootResult, BootSource, ControlMessage, CreateResult, CreateTarget, EngineEvent, SetupBody } from './protocol'
 
 export function isWorkerMode(search = typeof location === 'undefined' ? '' : location.search): boolean {
   const q = new URLSearchParams(search).get('engine')
@@ -40,6 +40,8 @@ export interface EngineClient {
   subscribeLoad(fn: () => void): () => void
   onEvent(fn: (e: EngineEvent) => void): () => void
   boot(source: BootSource, opts?: RequestOptions): Promise<BootResult>
+  /** Create data.xlsx from the setup's answers and serve it (P0-1). In memory, `bytes` is the new file. */
+  create(target: CreateTarget, answers: SetupBody): Promise<CreateResult & { bytes?: ArrayBuffer }>
   control(c: ControlMessage): Promise<EngineResult>
 }
 
@@ -78,6 +80,21 @@ export function createEngineClient(createWorker: () => Worker): EngineClient {
       source = next.kind === 'file' ? { ...next, bytes: next.bytes.slice(0) } : next
       if (!r.body) throw new EngineError('unknown', 'Resposta vazia do motor')
       return r.body as BootResult
+    },
+    async create(target, answers) {
+      source = null
+      const r = await transport.control({ op: 'create', target, answers })
+      if (!r.body) throw new EngineError('unknown', 'Resposta vazia do motor')
+      const made = r.body as CreateResult
+      if (target.kind === 'memory') {
+        if (!r.file) throw new EngineError('unknown', 'Resposta vazia do motor')
+        const bytes = await r.file.blob.arrayBuffer()
+        // a restarted worker opens the new file like an opened one (its later changes come with 'changed')
+        source = { kind: 'file', name: r.file.name, bytes: bytes.slice(0) }
+        return { ...made, bytes }
+      }
+      source = { kind: 'folder', handle: target.handle, name: target.name }
+      return made
     },
     control: (c) => transport.control(c),
   }

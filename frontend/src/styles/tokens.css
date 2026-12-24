@@ -156,6 +156,11 @@
   --size-control-sm: 36px;
   --size-nav-item: 40px;
   --size-topbar: 68px;
+  --size-topbar-compact: 56px;
+  --size-bottomnav: 64px;
+  --size-target-min: 24px;
+  --size-target-touch: 44px;
+  --size-sheet-max: 85dvh;
   --size-pagebar: 52px;
   --size-year: 40px;
   --size-year-step: 34px;
@@ -182,6 +187,7 @@
   --pad-card: 26px;
   --pad-hero: 30px;
   --pad-page-x: 32px;
+  --breakpoint-nav-labels: 360px;
   --breakpoint-min: 768px;
   --breakpoint-compact: 1100px;
   --breakpoint-wide: 1280px;

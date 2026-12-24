@@ -66,6 +66,8 @@ const ADD_ACTION: Partial<Record<Page, { label: string; kinds: Kind[] }>> = {
 /** Every label the main action can have: its box is as wide as the widest one, so it keeps one size
  *  on every page where it shows (painel.md §3.5). */
 export const ADD_LABELS = [...new Set(Object.values(ADD_ACTION).map((a) => a.label))]
+/** The visible text of the main action on a phone (telemovel.md §3.4, D9): the accessible name stays the full label. */
+export const ADD_SHORT = 'Adicionar'
 /** The add action of a page and section: none in a detail page. */
 export const addActionFor = (page: Page, sub: string) =>
   detailTitle(page, sub) ? undefined : ADD_ACTION[page]

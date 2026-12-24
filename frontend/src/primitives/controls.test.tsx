@@ -158,7 +158,7 @@ describe('NumberField', () => {
     await userEvent.clear(input)
     await userEvent.type(input, '12,345')
     // before the fix the parent kept 12.34 (the last valid prefix) while the screen said 12,345
-    expect(onValue).toHaveBeenLastCalledWith(null, { invalid: true })
+    expect(onValue).toHaveBeenLastCalledWith(null, { invalid: true, text: '12,345' })
     expect(screen.getByRole('status', { name: 'lido' }).textContent).toBe('vazio')
     await userEvent.type(input, '{Backspace}')
     expect(onValue).toHaveBeenLastCalledWith(12.34, { invalid: false })

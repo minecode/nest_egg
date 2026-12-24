@@ -1,18 +1,10 @@
-import { useEffect, useId, useState, type ReactNode, type Ref } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react'
+import { motionIsFull } from './motion'
+import { useMinute } from './useMinute'
 import { freshnessText } from './pageHeadText'
 import { Button, IconButton } from './primitives/Button'
-import { ADD_LABELS, IN_PREPARATION, type Go, type Page } from './routing'
+import { ADD_LABELS, ADD_SHORT, IN_PREPARATION, type Go, type Page } from './routing'
 import { NavLink } from './TopBar'
-
-/** «às 14:05» becomes «ontem às 14:05» after midnight without a new read. */
-function useMinute(): Date {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 60_000)
-    return () => clearInterval(t)
-  }, [])
-  return now
-}
 
 function Freshness({ today, readAt, openedAt, limited, demo, lastExpense }: NonNullable<PageHeadProps['fresh']>) {
   const now = useMinute()
@@ -55,8 +47,9 @@ function YearPicker({ year, years, setYear }: { year: number; years: number[]; s
 /** The sections of a page as links (tabs). The bold width of each label is reserved (`data-label`,
  *  shell.css), so the current one never pushes the next ones. */
 export function SectionNav({ page, sub, title, subs, go }: { page: Page; sub: string; title: string; subs: [string, string][]; go: Go }) {
+  const nav = useSectionScroll(sub)
   return (
-    <nav className="subnav" aria-label={`Secções de ${title}`}>
+    <nav ref={nav} className="subnav" aria-label={`Secções de ${title}`}>
       {subs.map(([k, l]) => (
         // a section not built yet: a text tag, and «Simular, em preparação» as its name (the visible
         // name comes first: WCAG 2.5.3)
@@ -69,6 +62,42 @@ export function SectionNav({ page, sub, title, subs, go }: { page: Page; sub: st
     </nav>
   )
 }
+
+/**
+ * Where the sections slide sideways (phones, and below 1100 px), they show which side has more: `data-more`
+ * («start», «end» or both) fades that edge (shell.css), and the next item shows half. On arrival the current
+ * section is brought into view (smooth with full motion, telemovel.md §10).
+ */
+function useSectionScroll(sub: string) {
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const mark = () => {
+      const more = [el.scrollLeft > 1 && 'start', el.scrollLeft + el.clientWidth < el.scrollWidth - 1 && 'end'].filter(Boolean).join(' ')
+      if (more) el.setAttribute('data-more', more); else el.removeAttribute('data-more')
+    }
+    mark()
+    el.addEventListener('scroll', mark, { passive: true })
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(mark)
+    ro?.observe(el)
+    return () => { el.removeEventListener('scroll', mark); ro?.disconnect() }
+  }, [])
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || el.scrollWidth <= el.clientWidth) return
+    const cur = el.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!cur) return
+    // only the list scrolls, never the page (scrollIntoView would move the window too)
+    const left = cur.offsetLeft - el.offsetLeft
+    const right = left + cur.offsetWidth
+    const to = left < el.scrollLeft ? left : right > el.scrollLeft + el.clientWidth ? right - el.clientWidth : null
+    if (to != null) el.scrollTo?.({ left: to, behavior: motionIsFull() ? 'smooth' : 'auto' })
+  }, [sub])
+  return ref
+}
+
+export type RefreshProps = { onClick: () => void; busy: boolean; disabled: boolean }
 
 export type PageHeadProps = {
   title: string
@@ -84,7 +113,8 @@ export type PageHeadProps = {
   /** `lastExpense`: the most recent date of the current month's expenses (#189), «Despesas até …» */
   fresh: { today: string; readAt: number; openedAt: number; limited: boolean; demo: boolean; lastExpense?: string | null } | null
   undo: { onClick: () => void; busy: boolean; blocked: string | null }
-  refresh: { onClick: () => void; busy: boolean; disabled: boolean }
+  /** none on a phone, where it lives in the storage indicator's popover (D3) */
+  refresh?: RefreshProps
 }
 
 /**
@@ -121,6 +151,8 @@ export function PageHead({ title, headingRef, back, sections, year, action, fres
                 ? <span key={l} className="page-action-label">{l}</span>
                 : <span key={l} className="page-action-ghost" aria-hidden>{l}</span>)}
             </span>
+            {/* phones from 360 px: «Adicionar» written (shell.css); the name keeps the full label, which contains it */}
+            <span className="page-action-short" aria-hidden>{ADD_SHORT}</span>
           </Button>
         )}
         {fresh && <Freshness {...fresh} />}
@@ -128,8 +160,8 @@ export function PageHead({ title, headingRef, back, sections, year, action, fres
           aria-disabled={!!undo.blocked || undo.busy || undefined} aria-describedby={undo.blocked ? undoWhy : undefined}
           onClick={undo.onClick} />
         {undo.blocked && <span className="sr-only" id={undoWhy}>{undo.blocked}</span>}
-        <IconButton icon="refresh" label="Ler o ficheiro outra vez" data-slot="refresh" className={refresh.busy ? 'spinning' : undefined}
-          aria-disabled={refresh.disabled || refresh.busy || undefined} onClick={refresh.onClick} />
+        {refresh && <IconButton icon="refresh" label="Ler o ficheiro outra vez" data-slot="refresh" className={refresh.busy ? 'spinning' : undefined}
+          aria-disabled={refresh.disabled || refresh.busy || undefined} onClick={refresh.onClick} />}
       </div>
     </header>
   )

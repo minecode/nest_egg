@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useFolder } from './folderContext'
 import type { FolderState, FolderStore } from './folderStore'
+import { FRESH_DETAIL } from './indicator'
 
 const REMIND_AT_MIN = [3, 10]
 
@@ -32,9 +33,11 @@ function LimitedReminder({ state, store }: { state: Extract<FolderState, { statu
   }, [state.firstDirtyAt])
   if (state.firstDirtyAt == null || now - state.firstDirtyAt < REMIND_AT_MIN[0] * 60_000) return null
   const n = state.dirty
+  if (n === 0 && !state.fresh) return null
   return (
     <p className="storage-notice storage-notice--warning" role="status">
-      <span>Tens {n} {n === 1 ? 'alteração' : 'alterações'} por descarregar.</span>
+      {/* a new file never downloaded and not changed yet: it exists only here (assistente.md §4.9) */}
+      <span>{n === 0 ? FRESH_DETAIL : `Tens ${n} ${n === 1 ? 'alteração' : 'alterações'} por descarregar.`}</span>
       <button type="button" onClick={() => store.download()}>Descarregar ficheiro</button>
     </p>
   )

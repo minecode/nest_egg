@@ -1,16 +1,17 @@
 # Assistente de início — P0-1 (#275)
 
-> Para: frontend, motor, dono do produto e copywriter. Estado: **proposta para revisão do dono** (texto revisto pelo copywriter a 2026-12-24). Direção visual: **B — Aurora** ([../redesign/tokens-proposta.md](../redesign/tokens-proposta.md)).
+> Para: frontend, motor, dono do produto e copywriter. Estado: **decidido pelo dono (2026-12-24)**, pronto para implementar (texto revisto pelo copywriter a 2026-12-24). Direção visual: **B — Aurora** ([../redesign/tokens-proposta.md](../redesign/tokens-proposta.md)).
 > Protótipo: [assistente.html](assistente.html) (abrir no Chrome/Edge, sem servidor e sem rede; a barra preta muda de ecrã, estado, modo, largura, tema e animações e não faz parte do produto).
 > Assenta em: [../ligar-pasta/ligar-pasta.md](../ligar-pasta/ligar-pasta.md) (ecrã 3a «Pasta vazia», §5 modo limitado L1, §7 indicador), [../redesign/barra-topo.md](../redesign/barra-topo.md) (linha «Assistente de início»), [../redesign/movimento.md](../redesign/movimento.md), [../voz.md](../voz.md), [../glossario.md](../glossario.md), [../mensagens.md](../mensagens.md), [../privacidade.md](../privacidade.md). Motor: `backend/app/blank_workbook.py` (`clean()`, `DEFAULT_GROUPS`, `ACCOUNT_TYPES`, limites) e `backend/app/worker_api.py` (`create`), PR #287.
 
-> **Texto revisto pelo copywriter (2026-12-24).** O texto de interface deste documento e do protótipo é o final, salvo o que depende das perguntas da §15 e das propostas da §16 (decisões pendentes do dono). A lista do texto novo está na §14.
+> **Texto revisto pelo copywriter (2026-12-24).** O texto de interface deste documento e do protótipo é o final. As perguntas da §15 e as propostas da §16 foram decididas pelo dono a 2026-12-24 e já estão nos documentos canónicos ([../glossario.md](../glossario.md), [../mensagens.md](../mensagens.md), [../ligar-pasta/ligar-pasta.md](../ligar-pasta/ligar-pasta.md)). A lista do texto novo está na §14.
 
 > **Decisões do dono do produto que este desenho segue (2026-12-23/24)**
 > - A primeira versão pergunta: nome da casa (por omissão, o nome da pasta) e pessoas; ano e mês de início (por omissão, o mês atual); categorias de despesa base, editáveis (mudar o nome, acrescentar, remover e reordenar grupos e categorias); contas e o vencimento líquido de cada pessoa, ambos opcionais («podes preencher depois na app»).
 > - Aurora e as primitivas existentes; teclado e foco visível em tudo; sem `confirm`/`alert`/`prompt` nativos; WCAG 2.2; nunca só a cor; respeitar «Animações».
 > - Cobre o modo pasta (pasta vazia, 3a) e o modo limitado (L1 «Começar um ficheiro novo»).
-> - As cópias de um ficheiro anterior passam para `backups/anteriores/` e nunca são apagadas (2026-12-24).
+> - As cópias de um ficheiro anterior, incluindo as versões desfeitas, passam para `backups/anteriores/` e nunca são apagadas (2026-12-24).
+> - **2026-12-24, perguntas e propostas deste documento (§15, §16), todas como recomendado:** o Disponível de um ficheiro novo abre a 0,00 € e a nota do passo «Contas» explica-o (Q1; uma issue nova deixará o motor aceitar um saldo inicial); tipo de conta por omissão «Conta poupança» (Q2); o 3a avisa quando a pasta só tem cópias de um ficheiro anterior, sem ação de repor (Q3); sem atalho «janeiro do ano seguinte» (Q4); sem toast ao entrar na app (Q5); «Recomeçar» sem pergunta, com «Respostas apagadas. [Desfazer]» (Q6); o motor envia `params.field` e `params.rule` e a app escolhe o texto no catálogo (P3); o nome da casa aparece no indicador da pasta (P5).
 
 ## 0. Factos em que assenta
 
@@ -18,11 +19,11 @@
 |---|---|
 | O motor cria o ficheiro só no fim, de uma vez (`create`): esqueleto, recálculo, verificação e publicação atómica. Nunca por cima de um `data.xlsx` que exista (`conflict`). | **Nada é escrito antes do último passo.** Sair a meio não deixa nada na pasta. O assistente guarda as respostas só em memória. |
 | `clean()` valida: casa; 1 a 6 pessoas, sem parênteses, nomes únicos; ano de 2000 ao ano atual + 1; mês 1–12; ≤ 30 grupos e ≤ 200 categorias, cada grupo com ≥ 1 categoria; nomes únicos entre grupos e categorias (sem contar maiúsculas, acentos e espaços); nomes reservados; nomes que não começam por `=` `+` `-` `@`; ≤ 60 caracteres; ≤ 100 contas, tipo ∈ «Investimento», «Conta poupança», «Conta à ordem»; vencimento ≥ 0; saldo pode ser negativo. | O assistente repete estas regras no navegador e mostra-as junto ao campo (§6). O erro do motor fica como rede de segurança. |
-| Os erros voltam como `{code: validation | conflict | engine_crash, detail}`. O `detail` não diz qual é o campo. | Validação no cliente para quase tudo; para o resto, mensagem no passo «Rever» (§4.7). Pedido ao motor na §12. |
+| Os erros voltam como `{code: validation | conflict | engine_crash, detail}`. O `detail` não diz qual é o campo. | Validação no cliente para quase tudo; para o resto, mensagem no passo «Rever» (§4.7). **Decidido (P3):** o motor passa a enviar `params.field` e `params.rule` (§12.3). |
 | O motor devolve `previous_backups` (n cópias de um ficheiro anterior postas em `backups/anteriores/`). **Mas** `worker_api.create` devolve o resultado de `boot()` e perde esse número. | O ecrã final diz quando n > 0 (§4.9). **Falta passar o número até ao frontend** (§12, bloqueante para esse ecrã). |
-| A pasta com só `backups/` (o `data.xlsx` foi apagado) conta como vazia: `folder_empty` com `other_files: false`. | É exatamente o caso em que n > 0. O ecrã 3a não sabe isto antes de criar (§12, pedido opcional). |
+| A pasta com só `backups/` (o `data.xlsx` foi apagado) conta como vazia: `folder_empty` com `other_files: false`. | É exatamente o caso em que n > 0. **Decidido (Q3):** o motor passa a contar essas cópias e o 3a avisa antes de criar (§4.0, §12.4). |
 | Meses antes do mês de início: sem vencimento; todas as categorias a 0. Do mês de início em diante: o vencimento de cada pessoa (se o deu), por receber. | O passo «Primeiro mês» e o passo «Vencimentos» dizem-no por palavras (§4.3, §4.5). |
-| O Disponível do ficheiro novo abre a 0. O saldo de uma «Conta à ordem» conta em «Outras contas» (no Património), não no Disponível. | Explicado no passo «Contas» numa frase (§4.6). **Conflito com o glossário** («Disponível = o que tens na conta principal»): ver pergunta Q1. |
+| O Disponível do ficheiro novo abre a 0. O saldo de uma «Conta à ordem» conta em «Outras contas» (no Património), não no Disponível. | Explicado no passo «Contas» numa frase (§4.5). **Decidido (Q1):** fica assim na primeira versão; o glossário mudou a definição do Disponível (P1). |
 | Os anos seguintes aparecem sozinhos (primeira escrita, `years.py`). Não há «Preparar 2027». | O assistente pergunta só o início; diz que os anos seguintes aparecem sozinhos. |
 | `DEFAULT_GROUPS`: Casa (4), Transportes (3), Saúde (2), Lazer (3), Outras (4) = 5 grupos, 16 categorias. Vivem só no motor. | É a lista sugerida no passo «Despesas». O frontend precisa de a ler (§12). |
 | O motor carrega em ~1,5 s com cache e ~5,6 MB na primeira visita (ligar-pasta §0). | O assistente não espera pelo motor: preenche-se enquanto carrega. Só «Criar ficheiro de dados» precisa dele. |
@@ -114,7 +115,7 @@ pasta mesmo assim» (3c)                                       ├─ Abrir fich
 - Só a marca e o indicador (barra-topo.md §2). A marca **não é ligação** durante o assistente (não há para onde ir).
 - **Estado novo do indicador: «Ficheiro por criar».** Tom neutro, ícone pasta. Popover: título «Ficheiro por criar»; detalhe «A pasta «{pasta}» ainda não tem um ficheiro de dados. Só o criamos no último passo, quando carregares em «Criar ficheiro de dados».»; ação «Escolher outra pasta» (as respostas ficam); a frase curta de privacidade. Sem «Últimas alterações» (não há).
 - **Modo limitado:** «Modo limitado · ficheiro por criar», neutro. Popover: título «Ficheiro por criar»; detalhe «Criamos o ficheiro de dados nesta janela, no último passo. Depois, descarrega-o para o guardares.»
-- Estes rótulos entram na tabela de ligar-pasta §7 como linha 1c (proposta na §16).
+- Estes rótulos estão na tabela de ligar-pasta §7, linha 1c (decidido, P7). Antes de haver ficheiro, o indicador mostra o nome da pasta; o nome da casa só aparece depois de «Criar» (P5).
 
 ### 3.4 Motor a carregar
 
@@ -133,7 +134,9 @@ pasta mesmo assim» (3c)                                       ├─ Abrir fich
 - Texto: «A pasta «Casa Ferreira» ainda não tem um ficheiro de dados. Podes começar do zero, respondendo a umas perguntas, ou abrir um ficheiro de dados que já tenhas.»
 - Ações: **[Começar do zero]** (primária) · [Abrir ficheiro de dados] (secundária; o fluxo atual de `seed`, com o texto atual «O ficheiro original fica como está.» por baixo) · «Escolher outra pasta» (ligação).
 - Nota em `--text-sm-size`: «Só criamos o ficheiro de dados no fim. Até lá, não mudamos nada na pasta.»
-- Com respostas em memória (voltou do passo 1): o botão primário passa a **[Continuar onde ficaste]** e aparece «Recomeçar» (ligação) ao lado, que limpa as respostas sem perguntar (nada se perde no disco; ver Q6).
+- **Pasta só com cópias de um ficheiro anterior** (o motor conta-as, §12.4; Q3): `Notice tone="info"` por cima das ações, sem título: «Esta pasta tem 7 cópias de segurança de um ficheiro anterior. Se começares do zero, ficam guardadas à parte.» (n = 1: «Esta pasta tem 1 cópia de segurança de um ficheiro anterior. Se começares do zero, fica guardada à parte.»). Sem ação para repor a cópia nesta versão. Com 0 cópias não aparece nada.
+- Com respostas em memória (voltou do passo 1): o botão primário passa a **[Continuar onde ficaste]** e aparece «Recomeçar» (ligação) ao lado.
+- **«Recomeçar»** (Q6) limpa as respostas sem perguntar (nada se perde no disco) e fica na entrada: o botão volta a **[Começar do zero]** e, no sítio da ligação, aparece a linha de desfazer (§5.5) «Respostas apagadas. [Desfazer]», com o foco no **Desfazer**. **Desfazer** repõe as respostas e o passo onde a pessoa ia, e o foco vai para **[Continuar onde ficaste]**. A linha fica até a pessoa carregar noutro botão da entrada. O mesmo em L1.
 - O campo «Nome desta casa» que ligar-pasta previa no 3a **passa para o passo 1** do assistente.
 - Depois de 3c «Usar esta pasta mesmo assim», chega-se aqui.
 
@@ -144,7 +147,7 @@ pasta mesmo assim» (3c)                                       ├─ Abrir fich
 ### 4.1 Passo 1 — A casa
 
 - `h1` «A tua casa»; apoio: «Dá um nome a esta casa e diz quem vive nela.»
-- **Nome da casa** (`Field` + `Input`, obrigatório). Por omissão: o nome da pasta, com a ajuda «Sugerimos o nome da pasta. Podes mudá-lo.» Modo limitado: vazio, com a ajuda «Por exemplo, o apelido da família.» (sem placeholder: o texto de exemplo fica na ajuda, que não desaparece ao escrever).
+- **Nome da casa** (`Field` + `Input`, obrigatório). Por omissão: o nome da pasta, com a ajuda «Sugerimos o nome da pasta. Podes mudá-lo. Aparece no topo da app.» Modo limitado: vazio, com a ajuda «Por exemplo, o apelido da família. Aparece no topo da app.» (sem placeholder: o texto de exemplo fica na ajuda, que não desaparece ao escrever). O nome da casa aparece no indicador da pasta, na barra de topo (P5, decidido 2026-12-24; ligar-pasta §7).
 - **Pessoas** (`<fieldset>` com `<legend>` «Quem vive nesta casa»). Ajuda: «Até 6 pessoas. Cada uma pode ter o seu vencimento.»
   - Começa com **uma** linha vazia. Ao chegar ao passo, o foco vai para o `h1` (§7); o nome da casa e a primeira pessoa são os campos seguintes no Tab.
   - Cada linha: campo «Nome» (nome acessível «Nome da pessoa 1») e botão de ícone **Remover** (`IconButton`, `trash`, nome acessível «Remover Ana» ou «Remover pessoa 2» se o nome estiver vazio). Com uma só pessoa, o botão fica escondido (não há nada a remover; sempre precisa de uma).
@@ -161,7 +164,7 @@ pasta mesmo assim» (3c)                                       ├─ Abrir fich
   - «Começas em dezembro de 2026.»
   - Se o mês de início não é janeiro: «Os meses de janeiro a novembro de 2026 ficam vazios.» (janeiro: frase omitida; um só mês: «O mês de janeiro de 2026 fica vazio.»)
   - Sempre: «Os anos seguintes aparecem sozinhos quando lá chegares.»
-  - Início num mês que ainda não chegou: «Este mês ainda não chegou.» (Ver Q4 e §16, P4: o que a app mostra até lá não está decidido, por isso o texto não o promete.)
+  - Início num mês que ainda não chegou: «Este mês ainda não chegou.» (P4, decidido 2026-12-24: até esse mês chegar, a app mostra o ano de início vazio; o texto não promete mais do que isto. Sem atalho «janeiro do ano seguinte», Q4.)
 - Não há erros possíveis com os `Select` (o intervalo já é o do motor). O ano atual vem do relógio do navegador; o motor usa o seu `today`. Nos testes, fixar «hoje» a 31 dez e a 1 jan (`test_year_rollover`): a 31 dez, o ano seguinte já é escolha válida.
 
 ### 4.3 Passo 3 — Despesas
@@ -185,11 +188,11 @@ pasta mesmo assim» (3c)                                       ├─ Abrir fich
 ### 4.5 Passo 5 — Contas (opcional)
 
 - `h1` «Contas»; apoio: «Onde tens dinheiro além do dia a dia: poupanças, investimentos ou outras contas. Podes preencher depois na app.»
-- **Nota sobre o Disponível** (`Notice tone="info"`, sem título, visível sempre neste passo): «O Disponível começa em 0,00 € e mostra o que sobra de cada mês a partir de dezembro de 2026. O saldo das contas que acrescentares aqui conta para o Património, mesmo o da conta onde recebes o vencimento.» (ver Q1; a segunda parte diz às claras a diferença que a Q1 descreve)
+- **Nota sobre o Disponível** (`Notice tone="info"`, sem título, visível sempre neste passo): «O Disponível começa em 0,00 € e mostra o que sobra de cada mês a partir de dezembro de 2026. O saldo das contas que acrescentares aqui conta para o Património, mesmo o da conta onde recebes o vencimento.» (Q1, decidido 2026-12-24; a segunda parte diz às claras porque o Disponível começa a 0,00 €)
 - Sem contas: estado vazio curto: «Ainda não acrescentaste contas.» + [Adicionar conta] (primário dentro do cartão). Botão principal da barra: **«Continuar sem contas»**.
 - Cada conta é uma linha (≥ 1024 px: grelha `nome | tipo | saldo | remover`; abaixo: nome numa linha, tipo e saldo na seguinte):
   - **Nome da conta** (`Input`, obrigatório se a linha existe).
-  - **Tipo** (`Segmented`, rótulo «Tipo»): «Conta à ordem» · «Conta poupança» · «Investimento». Por omissão: «Conta poupança» (ver Q2). Estes três nomes são os tipos de conta do ficheiro e aparecem iguais na página Contas.
+  - **Tipo** (`Segmented`, rótulo «Tipo»): «Conta à ordem» · «Conta poupança» · «Investimento». Por omissão: «Conta poupança» (Q2, decidido 2026-12-24). Estes três nomes são os tipos de conta do ficheiro e aparecem iguais na página Contas (P2, glossário §4).
   - **Saldo no início de dezembro de 2026** (`NumberField`, sufixo «€», negativo permitido; vazio = 0,00 €). Ajuda (uma vez, por baixo da lista): «Quanto tinhas na conta nesse dia. Se deixares vazio, fica 0,00 €.»
   - **Remover** (`IconButton trash`, nome acessível «Remover a conta Poupança»; sem nome, «Remover a conta 2»), com a linha de desfazer (§5.5).
 - [Adicionar conta] por baixo da lista; põe uma linha com o foco no nome. Com 100 contas: `aria-disabled` e «Podes ter até 100 contas.»
@@ -210,8 +213,11 @@ pasta mesmo assim» (3c)                                       ├─ Abrir fich
 
 ### 4.7 Validação no motor que escapou ao cliente
 
-Não devia acontecer (§6 repete as regras). Se acontecer (`validation` ou `conflict` sobre nomes):
-- `Notice tone="negative" role="alert"` no topo do passo «Rever»: título «Há um campo por corrigir» (o genérico de `validation` no catálogo), texto = o `detail` do motor (conflito com mensagens.md §3, ver §16, P3) (só repete nomes que a pessoa escreveu, nunca valores, CLAUDE.md), e uma ligação **«Ir para {passo}»** se o frontend conseguir saber o passo (ver §12, `params.field`); senão, sem ligação.
+Não devia acontecer (§6 repete as regras). Se acontecer (`validation`, ou `conflict` sobre nomes repetidos):
+- O motor envia `params.rule` e `params.field` (P3, decidido 2026-12-24; §12.3). A app escolhe o texto no catálogo ([../mensagens.md](../mensagens.md) §3.1), que são os textos da §6; os nomes no texto vêm das respostas que a app tem, não do motor.
+- `Notice tone="negative" role="alert"` no topo do passo «Rever»: título «Há um campo por corrigir» (o genérico de `validation`), texto «{nome do campo}: {mensagem}», no formato do resumo da §6 («Supermercado: já existe «Supermercado» no grupo «Casa»»), e uma ligação **«Ir para {passo}»** que abre o passo com o erro junto ao campo e o botão «Voltar à revisão».
+- Sem `params.field`, ou com uma regra que a app não conhece: só o título genérico, sem texto e sem ligação.
+- O `detail` do motor nunca aparece no ecrã: só em «Detalhes para o suporte» (mensagens.md §3).
 - Foco no `Notice` (título com `tabIndex=-1`).
 
 ### 4.8 Erros ao criar
@@ -234,7 +240,7 @@ A barra continua em modo «assistente» (só a marca e o indicador), mas o fiche
 - Ícone grande de pasta com visto (o mesmo do estado «Guardado»; o visto desenha-se em 300 ms, já desenhado em reduzido).
 - `h1` «Está tudo pronto»
 - «O ficheiro de dados está na pasta «Casa Ferreira». A partir de agora, cada alteração fica guardada lá, com uma cópia de segurança.»
-- **Se `previous_backups` = n > 0** (`Notice tone="info"`, título «Cópias de um ficheiro anterior»): «Esta pasta tinha {n} cópias de segurança de um ficheiro anterior. Guardámo-las à parte, numa pasta chamada «anteriores», dentro da pasta das cópias de segurança. Não apagámos nada.» (n = 1: «tinha 1 cópia de segurança … Guardámo-la à parte …»). Sem n > 0, não aparece nada.
+- **Se `previous_backups` = n > 0** (`Notice tone="info"`, título «Cópias de um ficheiro anterior»): «Esta pasta tinha {n} cópias de segurança de um ficheiro anterior. Guardámo-las à parte, numa pasta chamada «anteriores», dentro da pasta das cópias de segurança. Não apagámos nada.» (n = 1: «tinha 1 cópia de segurança … Guardámo-la à parte …»). Sem n > 0, não aparece nada. Fica «dentro da pasta das cópias de segurança», sem «backups» (P9, decidido 2026-12-24): o glossário evita «backups», e «anteriores» já é o nome que a pessoa procura no computador.
 - **Para começar** (lista de 2–3 itens, só texto, sem ligações para não abrir caminhos antes de entrar):
   - «Acrescenta a primeira despesa em Despesas.»
   - Se deu vencimentos: «Quando o vencimento chegar, marca-o como recebido em Receitas.»
@@ -253,9 +259,9 @@ A barra continua em modo «assistente» (só a marca e o indicador), mas o fiche
 
 - Visão geral, com a navegação completa e as Definições na barra (a barra deixa o modo «assistente»). O foco vai para o `h1` da página, como em qualquer mudança de página.
 - **Indicador:** já mudou no ecrã «Pronto» (§4.9); aqui não volta a ser anunciado. Modo pasta: «Guardado agora mesmo» (ou «Guardado há 1 min»). Modo limitado: o estado em que ficou.
-- **Sem toast.** O toast «Pasta «X» pronta. Os teus dados ficam guardados nesta pasta.» de ligar-pasta §3 serve quem abre um ficheiro que já tinha (3b). No assistente, o ecrã «Pronto» já disse onde está o ficheiro; repetir num toast seria ruído (ver Q5).
+- **Sem toast.** O toast «Pasta «X» pronta. Os teus dados ficam guardados nesta pasta.» de ligar-pasta §3 serve quem abre um ficheiro que já tinha (3b). No assistente, o ecrã «Pronto» já disse onde está o ficheiro; repetir num toast seria ruído (Q5, decidido 2026-12-24).
 - A visão geral de um ficheiro novo mostra os seus estados vazios (fora do âmbito deste documento; ver painel/). As contagens a partir de 0 valem como sempre (Património a partir de 0 até ao saldo das contas).
-- O popover do indicador mostra o nome da casa e as pessoas, como em qualquer pasta.
+- O indicador mostra agora o nome da casa (P5); o popover mostra o nome da casa, o nome da pasta e as pessoas, como em qualquer pasta (ligar-pasta §7).
 
 ## 5. Editor de categorias
 
@@ -331,7 +337,8 @@ A barra continua em modo «assistente» (só a marca e o indicador), mas o fiche
   - sem nome: «Categoria sem nome removida.», «Grupo «sem nome» removido, …», «Pessoa sem nome removida.», «Conta sem nome removida.»
   - O substantivo vem sempre à frente para a concordância não depender do nome («Bruno removida» estaria errado).
 - A linha de desfazer tem altura de uma linha, fundo `--color-surface-sunken`, ícone `undo`, texto `--color-text-muted` e o botão **Desfazer** (`Button variant="ghost" size="sm"`). **Não tem tempo** (não é um toast: evita o limite de tempo da WCAG 2.2.1 e o problema de chegar ao toast com o teclado). Fica até a pessoa remover outra coisa (passa a valer a remoção nova; a anterior fica definitiva), mudar de passo, ou carregar em Desfazer.
-- **Desfazer** repõe o item no mesmo sítio (mesmo grupo e posição; se o grupo foi removido entretanto, o desfazer do grupo traz o grupo inteiro) e põe o foco no nome reposto.
+- **Desfazer** repõe o item no mesmo sítio (mesmo grupo e posição; se o grupo foi removido entretanto, o desfazer do grupo traz o grupo inteiro) e põe o foco no nome reposto. Se entretanto a lista chegou ao limite, o botão fica `aria-disabled` e a linha diz porquê («Podes ter até 6 pessoas.»), até haver lugar.
+- O foco vai para **Desfazer** uma só vez, quando algo é removido. A linha muda de sítio quando a lista cresce, mas nunca volta a tirar o foco do campo onde a pessoa está a escrever.
 - Porque não o toast da app: o toast desfaz uma ação **guardada** no ficheiro (`useUndo`); aqui nada está guardado e a lista é local. Um padrão diferente para uma situação diferente, mas com o mesmo verbo e o mesmo ícone.
 
 ### 5.6 Acrescentar e mudar o nome
@@ -388,6 +395,7 @@ A barra continua em modo «assistente» (só a marca e o indicador), mas o fiche
 | Mover (Alt+setas, menu, arrastar) | fica no nome do item movido | `polite`: «Supermercado: posição 2 de 4 em Casa.» / «Farmácia passou para o grupo Casa, posição 5 de 5.» / «Grupo Casa: posição 2 de 5.»; no limite: «Já é a primeira.» / «Já é a última.» / «Já é o primeiro grupo.» / «Já é o último grupo.» |
 | Menu fecha sem ação | `[⋯]` que o abriu | — |
 | «Repor a lista sugerida» | botão Desfazer da linha de desfazer | `polite`: «Lista sugerida reposta.»; ao desfazer: «A tua lista voltou.» |
+| «Recomeçar» (entrada 3a ou L1) | botão Desfazer da linha «Respostas apagadas.» | `polite`: «Respostas apagadas.»; ao desfazer: «Respostas repostas.», foco em «Continuar onde ficaste» |
 | A criar | fica no botão (agora «A criar…», `aria-disabled`) | `polite`: «A criar o ficheiro de dados…» |
 | Erro ao criar | título do `Notice` | `role="alert"` |
 | Pronto | `h1` «Está tudo pronto» | o `h1`; o indicador anuncia «Guardado agora mesmo» (`polite`, primeiro «Guardado» depois de abrir, regra de ligar-pasta §7) |
@@ -417,13 +425,15 @@ Segue movimento.md; nada novo nos tokens.
 
 ## 9. Larguras
 
-O assistente segue a regra da app: ≥ 768 px; abaixo, o ecrã [T] de ligar-pasta §6 (nunca se chega aqui num telemóvel).
+O assistente funciona a partir de 320 px (ADR-0011, decisão do dono de 2026-12-24; antes dizia «≥ 768 px»). Num iPhone, o modo limitado e «Começar do zero» são o caminho normal de entrada.
 
 | Largura | Mudanças |
 |---|---|
 | ≥ 1280 | coluna 720 px (840 no passo Despesas); indicador de passos com os 6 nomes; contas em grelha de uma linha |
 | 1024–1279 | igual, com o `--pad-page-x` de 1024 |
 | 768–1023 | indicador de passos só com a linha «Passo 3 de 6 · Despesas» e os segmentos; contas em duas linhas (nome; tipo + saldo); mês e ano lado a lado continuam; o resumo do «Rever» numa coluna; o `Segmented` do tipo de conta pode partir em duas linhas sem cortar texto |
+| < 768 | uma coluna, com cartões mais justos; no editor, o nome ocupa a linha: sem pega, sem × e sem contagem por grupo (mover e remover ficam no menu ⋯, que abre os grupos dentro dele); a barra de ações sem a nota «Este passo é opcional.», e o botão principal parte em duas linhas se for preciso |
+| Toque (`pointer: coarse`) | alvos de 44 px, incluindo os segmentos do indicador de passos e as ligações; sem a dica nem os atalhos de teclado |
 | Zoom 200 % e texto a 200 % (WCAG 1.4.4/1.4.10) | a barra de ações deixa de ser colada ao fundo se a altura útil for < 480 px (passa para o fim do cartão), para não tapar metade do ecrã |
 
 ## 10. Acessibilidade
@@ -449,11 +459,12 @@ O assistente segue a regra da app: ≥ 768 px; abaixo, o ecrã [T] de ligar-past
 
 1. **Bloqueante para §4.9:** `worker_api.create` devolve `boot(folder, name)` e perde o `previous_backups` de `blank_workbook.create`. Juntar o número à resposta (por exemplo `{..., previous_backups: n}`), e o `WorkerTransport`/`folderStore` levá-lo até ao ecrã «Pronto». Precisa de teste (motor e paridade no frontend).
 2. **A lista sugerida vive só no motor** (`DEFAULT_GROUPS`). O frontend precisa dela antes de o motor estar pronto (o passo 3 pode chegar antes). Proposta: constante no frontend com um teste de paridade que compara com o motor (como o snapshot de paridade das chamadas), em vez de uma chamada ao motor. Decisão para o Software Architect.
-3. **Erros com o campo (opcional):** `clean()` podia juntar `params: {field: "groups[2].categories[1]"}` (ou `step`) ao `OpError`, para a §4.7 levar ao passo certo. Sem isto, mostra-se o `detail` sem ligação.
-4. **Pasta só com cópias (opcional):** se `folder_empty` trouxesse `backups: n`, o ecrã 3a podia avisar antes: «Esta pasta tem 7 cópias de segurança de um ficheiro anterior. Se começares do zero, ficam guardadas à parte.» (1: «tem 1 cópia … fica guardada à parte»; ver Q3).
+3. **Erros com o campo (decidido, P3):** `clean()` junta `params: {field, rule}` ao `OpError` (por exemplo `{field: "groups.2.categories.1", rule: "duplicate"}`; pontos e índices a partir de 0), com as regras de mensagens.md §3.1 (`required`, `not_text`, `invalid_chars`, `too_long`, `leading_char`, `parentheses`, `not_number`, `negative`, `duplicate`, `reserved`, `too_many`, `out_of_range`, `invalid`). A app escolhe o texto (§4.7); o `detail` fica para «Detalhes para o suporte». Precisa de teste (motor e paridade no frontend).
+4. **Pasta só com cópias (decidido, Q3):** `folder_empty` passa a trazer o número de cópias de um ficheiro anterior (por exemplo `backups: n`), e o ecrã 3a avisa antes (§4.0). Sem ação para repor nesta versão.
 5. **Normalização dos nomes:** o frontend implementa `normalize` como `parsing.normalize` (NFKD, sem marcas combinantes, espaços juntos, minúsculas) e a lista de nomes reservados; teste de paridade com os casos de `test_blank_workbook`.
 6. **Modo limitado:** `create` corre no sistema de ficheiros em memória do worker; o ficheiro descarregado é o `data.xlsx` desse diretório, como em «Descarregar ficheiro». `previous_backups` é sempre 0.
-7. **Estado novo do indicador:** «Ficheiro por criar» (pasta) e «Modo limitado · ficheiro por criar» / «Modo limitado · ficheiro por descarregar»; juntar à tabela de ligar-pasta §7 (proposta na §16).
+7. **Estado novo do indicador:** «Ficheiro por criar» (pasta) e «Modo limitado · ficheiro por criar» / «Modo limitado · ficheiro por descarregar»; estão na tabela de ligar-pasta §7, linha 1c (P7).
+10. **Nome da casa no indicador (P5):** o indicador mostra o nome da casa que está em `_app` quando o ficheiro o tem, e o nome da pasta quando não tem; o popover mostra os dois. Hoje o frontend não lê o nome da casa: falta trazê-lo do motor.
 8. **Envio ao motor:** pessoas sem vencimento vão com `net: null`; contas sem saldo com `balance: 0`; os `groups` vão sempre explícitos (mesmo iguais à sugestão), para o que se viu ser o que se cria.
 9. **Testes:** «hoje» fixado a 31 dez e a 1 jan no passo 2 (ano por omissão, ano seguinte permitido); e2e do assistente nos dois modos, em movimento reduzido (regra da app).
 
@@ -473,10 +484,13 @@ O assistente segue a regra da app: ≥ 768 px; abaixo, o ecrã [T] de ligar-past
 12. «Reduzidas»: nada se desloca, nada abana, os vistos aparecem desenhados.
 13. Sem `confirm`/`alert`/`prompt`; sem cores fora dos tokens; sem texto de folha (separador, célula, fórmula, Sumário) por omissão.
 14. Nenhum pedido de rede novo; nenhuma resposta guardada no navegador.
+15. Numa pasta só com cópias de um ficheiro anterior, o 3a mostra o aviso com o singular e o plural certos; sem cópias, não mostra nada.
+16. «Recomeçar» limpa as respostas sem pergunta e mostra «Respostas apagadas. [Desfazer]»; «Desfazer» repõe as respostas e o passo.
+17. Um erro de validação do motor (forçado nos testes) mostra o texto do catálogo pela regra e leva ao passo do campo; o `detail` não aparece no ecrã.
 
 ## 14. Texto novo (revisto pelo copywriter, 2026-12-24)
 
-Todo o texto deste documento e do protótipo está final e igual nos dois ficheiros. O que ainda depende do dono está marcado na §15 (perguntas) e na §16 (propostas para os documentos canónicos). O que mudou na revisão, em resumo:
+Todo o texto deste documento e do protótipo está final e igual nos dois ficheiros. As perguntas da §15 e as propostas da §16 foram decididas pelo dono a 2026-12-24. O que mudou na revisão, em resumo:
 
 - **Uma só ação para começar:** «Começar do zero» nos dois modos (Q7). Com respostas em memória: «Continuar onde ficaste» e «Recomeçar». Evita «assistente» no texto visível, que não está no glossário.
 - **Entrada 3a:** título «Pasta pronta para começar» (o de ligar-pasta), com o nome da pasta no texto.
@@ -488,33 +502,36 @@ Todo o texto deste documento e do protótipo está final e igual nos dois fichei
 - **Pronto:** «Guardámo-la / Guardámo-las à parte» com singular e plural; «Ficheiro descarregado. … é este o mais recente.» (o «(1)» é uma cópia nova, não «o mesmo ficheiro»).
 - **Barra de ações dos passos opcionais:** «Este passo é opcional.», para não repetir o «Podes preencher depois na app.» do texto de apoio.
 - **Contas:** a nota do Disponível diz às claras que o saldo da conta do vencimento conta para o Património (Q1); «0,00 €» com cêntimos, como nos formulários.
-- **Nome da casa:** sai «Aparece no topo da app.» (não confirmado: hoje o nome da casa fica em `_app`, e o indicador mostra o nome da pasta; ver §16, P5).
+- **Nome da casa:** volta «Aparece no topo da app.» (P5, decidido 2026-12-24: o nome da casa aparece no indicador da pasta).
+- **Decisões de 2026-12-24 (texto novo):** aviso das cópias de um ficheiro anterior no 3a (Q3); «Respostas apagadas. [Desfazer]» e «Respostas repostas.» (Q6); o aviso do motor no «Rever» com o texto do catálogo (P3).
 - «Remover» está certo em todo o assistente (voz.md §5: tira de uma lista; nada é apagado de um ficheiro). «Apagar» só em «Respostas apagadas.» (Q6), porque aí se perdem dados que a pessoa escreveu.
 
-## 15. Perguntas abertas (para o dono do produto)
+## 15. Perguntas ao dono do produto (decididas a 2026-12-24)
 
-| # | Pergunta | Proposta |
+Todas decididas pelo dono a 2026-12-24, como recomendado (Q7 pelo copywriter).
+
+| # | Pergunta | Decisão |
 |---|---|---|
-| Q1 | **Disponível vs. conta principal.** O ficheiro novo abre o Disponível a 0 e põe o saldo de uma «Conta à ordem» em «Outras contas». O glossário define o Disponível como «o que tens na conta principal». Quem acrescentar a conta onde recebe o vencimento vê o saldo no Património, mas o Disponível começa em 0. Aceitamos esta diferença na primeira versão (com a nota da §4.5) ou o motor passa a perguntar «Saldo da conta principal» e a abrir o Disponível com esse valor? | Primeira versão com a nota; abrir uma issue para o motor aceitar um saldo inicial do Disponível e acrescentar então um campo «Quanto tens hoje na conta onde recebes o vencimento?» no passo 5. Rever a definição do glossário em qualquer dos casos. |
-| Q2 | Tipo de conta por omissão: «Conta poupança» (a razão mais comum para acrescentar uma conta aqui, dado que o dia a dia é o Disponível) ou nenhum (obrigar a escolher)? | «Conta poupança». |
-| Q3 | Pasta com só cópias de um ficheiro anterior (o `data.xlsx` foi apagado): basta dizer no fim (pedido de 2026-12-24) ou também avisar antes, no 3a, e oferecer «Abrir a cópia mais recente»? | Avisar antes (§12.4), sem a ação de repor na primeira versão. |
-| Q4 | Em dezembro, o mês por omissão é dezembro. Sugerimos também «janeiro do ano seguinte» como atalho, para quem quer começar o ano limpo? | Não na primeira versão: os dois `Select` chegam e o texto da pré-visualização explica. Rever com os testes. |
-| Q5 | Sem toast ao entrar na app depois do assistente (o ecrã «Pronto» já diz onde está o ficheiro). Concordas que o toast de ligar-pasta §3 fica só para quem abre um ficheiro que já tinha? | Sim. |
-| Q6 | «Recomeçar» na entrada limpa as respostas sem perguntar (nada no disco se perde, mas perdem-se minutos de respostas). Pedimos confirmação com o `Confirm`? | Sem pergunta, mas com a linha de desfazer na entrada («Respostas apagadas. [Desfazer]»). Se preferires, `Confirm`. |
-| Q7 | Nome da ação: «Começar do zero» (modo pasta) e «Começar um ficheiro novo» (L1) ou o mesmo nos dois? | **Decidido pelo copywriter (2026-12-24): «Começar do zero» nos dois modos.** Já está no catálogo aprovado (`file_invalid`, «Começa do zero ou abre um ficheiro de dados do Pé-de-meia.») e no P0 de `Workspaces.tsx`; ao lado de «Abrir ficheiro de dados», diz bem a diferença. Falta alinhar ligar-pasta §5.2 (§16, P6). |
+| Q1 | **Disponível vs. conta principal.** O ficheiro novo abre o Disponível a 0 e põe o saldo de uma «Conta à ordem» em «Outras contas» (Património). O glossário definia o Disponível como «o que tens na conta principal». | **Decidido (dono, 2026-12-24):** fica assim na primeira versão, com a nota da §4.5. Abre-se uma issue para o motor aceitar um saldo inicial do Disponível; nessa altura, o passo 5 ganha «Quanto tens hoje na conta onde recebes o vencimento?». Glossário revisto (P1). |
+| Q2 | Tipo de conta por omissão: «Conta poupança» ou nenhum (obrigar a escolher)? | **Decidido (dono, 2026-12-24):** «Conta poupança». |
+| Q3 | Pasta só com cópias de um ficheiro anterior: dizer só no fim, ou avisar já no 3a e oferecer «Abrir a cópia mais recente»? | **Decidido (dono, 2026-12-24):** avisar já no 3a (o motor passa a contar as cópias, §12.4), sem a ação de repor nesta versão. Texto na §4.0. |
+| Q4 | Em dezembro, sugerir «janeiro do ano seguinte» como atalho? | **Decidido (dono, 2026-12-24):** não na primeira versão. Rever com os testes. |
+| Q5 | Sem toast ao entrar na app depois do assistente; o toast de ligar-pasta §3 fica só para quem abre um ficheiro que já tinha? | **Decidido (dono, 2026-12-24):** sim, sem toast. |
+| Q6 | «Recomeçar» limpa as respostas sem perguntar, ou pede confirmação com o `Confirm`? | **Decidido (dono, 2026-12-24):** sem pergunta, com a linha de desfazer «Respostas apagadas. [Desfazer]» (§4.0). |
+| Q7 | Nome da ação: o mesmo nos dois modos? | **Decidido (copywriter, 2026-12-24):** «Começar do zero» nos dois modos (já está no catálogo, `file_invalid`). ligar-pasta §5.2 alinhado (P6). |
 
-## 16. Propostas para os documentos canónicos (decisões pendentes do dono)
+## 16. Propostas para os documentos canónicos (decididas a 2026-12-24)
 
-O copywriter não alterou `glossario.md`, `voz.md`, `mensagens.md` nem `ligar-pasta.md`. Estas entradas ficam à espera de decisão datada do dono.
+Decididas pelo dono a 2026-12-24 e aplicadas como decisões datadas no topo de cada documento.
 
-| # | Onde | Proposta | Porquê |
+| # | Onde | Decisão (dono, 2026-12-24) | Estado |
 |---|---|---|---|
-| P1 | glossario.md §4, «Disponível» | Com a Q1 decidida, rever a definição. Se fica a primeira versão: «O que sobra de cada mês, já descontadas as despesas e o que puseste de parte. Num ficheiro novo, começa em 0,00 €.» Se o motor passar a aceitar o saldo da conta principal, a definição atual mantém-se. | A definição atual («o que tens na conta principal») não bate com um ficheiro novo, que abre o Disponível a 0 e põe a conta à ordem no Património. |
-| P2 | glossario.md §4, «Tipo de conta» (e mensagens.md, linha `accounts.py:382`) | Confirmar que os tipos visíveis são os do ficheiro: «Conta à ordem», «Conta poupança», «Investimento». O glossário ainda fala em «tipo + conta como: Poupança · Investimento · Outra». | O assistente usa os nomes de `ACCOUNT_TYPES` do motor; o glossário descreve outro modelo. **Conflito por resolver.** |
-| P3 | mensagens.md §3 (`validation`) e contrato `EngineError` | Aceitar, só no assistente, mostrar o `detail` do motor no texto da §4.7 (o `clean()` escreve-o em pt-PT e só repete nomes escritos pela pessoa), **ou** pedir ao motor `params.rule` + `params.field` e escolher o texto no frontend, como manda o catálogo. Recomendação: a segunda, com a §12.3. | O catálogo diz que o `detail` só aparece em «Detalhes para o suporte». **Conflito por resolver.** |
-| P4 | assistente §4.2 | Decidir o que a app mostra entre hoje e um mês de início que ainda não chegou (ano seguinte em dezembro, ou mês seguinte). Só depois o texto pode dizê-lo. | O texto anterior («Até lá, a app mostra este ano vazio.») não está confirmado no motor: o ficheiro novo só tem o ano de início. |
-| P5 | assistente §4.1 | Decidir onde aparece o nome da casa. Se aparecer no indicador ou na barra, voltar a ajuda «Aparece no topo da app.». | Hoje o frontend não lê o nome da casa, e o indicador mostra o nome da pasta. |
-| P6 | ligar-pasta §3 (3a) e §5.2 (L1) | 3a passa a ter [Começar do zero] e [Abrir ficheiro de dados] (o campo «Nome desta casa» passa para o passo 1); L1 troca [Começar um ficheiro novo] por [Começar do zero]. | Coerência com Q7 e com este desenho. |
-| P7 | ligar-pasta §7, linha nova 1c | Pasta: rótulo «Ficheiro por criar», neutro, ícone pasta; popover título «Ficheiro por criar», detalhe «A pasta «{pasta}» ainda não tem um ficheiro de dados. Só o criamos no último passo, quando carregares em «Criar ficheiro de dados».», ação «Escolher outra pasta». Modo limitado: «Modo limitado · ficheiro por criar», neutro, detalhe «Criamos o ficheiro de dados nesta janela, no último passo. Depois, descarrega-o para o guardares.»; e «Modo limitado · ficheiro por descarregar», aviso, título «Ficheiro por descarregar», detalhe «O ficheiro novo só existe nesta janela. Descarrega-o para não o perderes.», ação «Descarregar ficheiro». | Estados novos do indicador; seguem a forma de «Pasta por autorizar» e «Modo limitado · …». |
-| P8 | mensagens.md (catálogo) | Juntar como texto novo: as entradas 3a e L1 (§4.0), os erros ao criar (§4.8), as linhas de desfazer (§5.5), a tabela de validação (§6), o aviso das cópias anteriores (§4.9) e «Ficheiro descarregado. …». Nenhum código de erro novo. | Catálogo único de mensagens. |
-| P9 | glossario.md §1 | Juntar «cópias de um ficheiro anterior» (as que ficam em `backups/anteriores/`): «Cópias de segurança de um ficheiro que esteve nesta pasta antes. Ficam guardadas à parte e não aparecem nas cópias do ficheiro atual.» Confirmar se o ecrã «Pronto» pode citar o nome real da pasta («backups»), para a pessoa a encontrar no computador; hoje diz «dentro da pasta das cópias de segurança», porque o glossário evita «backups». | Termo novo; a pessoa pode querer encontrar estas cópias. |
+| P1 | glossario.md §3, «Disponível» | Definição nova: «O que sobra de cada mês, já descontadas as despesas e o que puseste de parte. Num ficheiro novo, começa em 0,00 €.» Revê-se quando o motor aceitar um saldo inicial (Q1). | Feito |
+| P2 | glossario.md §4, «Tipo de conta»; mensagens.md, linha `accounts.py:382` (hoje `:200`) | Os tipos visíveis são os do ficheiro: «Conta à ordem», «Conta poupança», «Investimento». Saem «conta como» e «Outra». Texto do erro: «Escolhe o tipo da conta: Conta à ordem, Conta poupança ou Investimento.» | Feito |
+| P3 | mensagens.md §3 e §3.1; §4.7 e §12.3 deste documento | O motor envia `params.field` + `params.rule`; a app escolhe o texto no catálogo (§3.1, por regra); o `detail` fica só em «Detalhes para o suporte». Sem código novo. | Feito no texto; falta o motor e o frontend |
+| P4 | §4.2 deste documento | A app mostra o ano de início vazio até o primeiro mês chegar. O texto «Este mês ainda não chegou.» chega e não promete mais. | Feito |
+| P5 | §4.1 deste documento e o protótipo; ligar-pasta §7 | O nome da casa aparece no indicador da pasta (o popover mostra também a pasta). Volta a ajuda «Aparece no topo da app.». | Feito no texto; falta o frontend (§12.10) |
+| P6 | ligar-pasta §3 (3a) e §5 (L1) | 3a com [Começar do zero] e [Abrir ficheiro de dados] e o aviso das cópias anteriores; o nome da casa passa para o passo 1. L1 com [Começar do zero]. | Feito |
+| P7 | ligar-pasta §7, linha 1c | «Ficheiro por criar», «Modo limitado · ficheiro por criar» e «Modo limitado · ficheiro por descarregar», com os popovers da §3.3 e da §4.9. | Feito |
+| P8 | mensagens.md §4 | Textos novos do assistente no catálogo (entradas, cópias anteriores, desfazer, erros ao criar, «Pronto», indicador). Nenhum código de erro novo. | Feito |
+| P9 | glossario.md §1 | Termo novo «cópias de um ficheiro anterior». O ecrã «Pronto» mantém «dentro da pasta das cópias de segurança»: o glossário continua a evitar «backups», e «anteriores» é o nome que a pessoa procura no computador. | Feito |
