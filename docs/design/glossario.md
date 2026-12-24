@@ -13,7 +13,7 @@
 
 
 > **Decisões do dono do produto (2026-12-24, assistente de início, #276, [assistente/assistente.md](assistente/assistente.md) §15–16)**: prevalecem sobre as propostas abaixo e sobre as decisões anteriores:
-> - **Disponível** (§3): «O que sobra de cada mês, já descontadas as despesas e o que puseste de parte. Num ficheiro novo, começa em 0,00 €.» Sai «o que tens na conta principal»: um ficheiro novo abre o Disponível a 0,00 € e o saldo de uma «Conta à ordem» conta para o Património. Quando o motor aceitar um saldo inicial do Disponível (issue a abrir), a definição é revista.
+> - **Disponível** (§3): «O que sobra de cada mês, já descontadas as despesas e o que puseste de parte. Num ficheiro novo, começa em 0,00 €.» Sai «o que tens na conta principal»: um ficheiro novo abre o Disponível a 0,00 € e o saldo de uma «Conta à ordem» conta para o Património. Quando o motor aceitar um saldo inicial do Disponível (issue a abrir), a definição é revista. **Revista na #298 (decisão do dono, 2026-12-24):** um ficheiro novo pergunta o saldo da conta principal e o Disponível começa nele, por isso a definição volta a falar da conta principal (§3), e a de «conta principal» diz que podem ser várias, somadas (§4).
 > - **Tipo de conta** (§4): os tipos que aparecem são os do ficheiro, **«Conta à ordem»**, **«Conta poupança»** e **«Investimento»**, com estes nomes em todo o lado (assistente e página Contas). Saem «conta como» e «Outra». No assistente, o tipo por omissão é «Conta poupança».
 > - **Cópias de um ficheiro anterior** (§1, termo novo): as cópias que ficam em `backups/anteriores/`. Na UI diz-se «cópias de segurança de um ficheiro anterior»; a pasta é «uma pasta chamada «anteriores», dentro da pasta das cópias de segurança». «backups» continua a evitar-se, mesmo para ajudar a encontrar a pasta no computador: «anteriores» é o nome que se procura e já está em português.
 > - **Nome da casa**: aparece no indicador da pasta, na barra de topo (o nome da pasta fica no popover). Sem nome da casa, o indicador mostra o nome da pasta, como até aqui.
@@ -108,7 +108,7 @@ Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o
 | Métrica do objetivo | **o que queres acompanhar** (património, poupança…) | métrica | — | — |
 | Previsão / projeção | **previsão** (meses futuros); **projeção** só no gráfico de longo prazo | projeção da folha, extrapolação, fim da folha | Uma estimativa feita a partir dos últimos 12 meses. | Dica |
 | Fim dos dados registados (`sheet_end`) | **até onde vão os teus dados** | fim da folha, última linha do Sumário | — | — |
-| Disponível | **Disponível** | "Disponível" do Sumário | O que sobra de cada mês, já descontadas as despesas e o que puseste de parte. Num ficheiro novo, começa em 0,00 €. (2026-12-24) | Glossário |
+| Disponível | **Disponível** | "Disponível" do Sumário | O que tens na conta principal: o saldo com que começaste mais o que sobra de cada mês, já descontadas as despesas e o que puseste de parte. Se não indicaste um saldo, começou em 0,00 €. (#298) | Glossário |
 | Património | **Património** | Sumário, colunas do Sumário | Tudo o que tens: conta principal + poupanças + investimentos. | Dica |
 | Alertas "por nomear" | **por descrever** / **sem categoria** | sem nota, por nomear | — | — |
 
@@ -116,7 +116,7 @@ Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o
 
 | Conceito | Usar | Evitar | Definição simples | Ajuda |
 |---|---|---|---|---|
-| Conta principal | **conta principal** | Disponível do Sumário, conta à ordem principal | A conta onde recebes o vencimento e de onde pagas o dia a dia. | Dica |
+| Conta principal | **conta principal** | Disponível do Sumário, conta à ordem principal | A conta, ou a soma das contas, onde recebes o vencimento e de onde pagas o dia a dia. (#298) | Dica |
 | Tipo de conta + "Agrega em" | **tipo**: «Conta à ordem» · «Conta poupança» · «Investimento» (os tipos do ficheiro; 2026-12-24) | Agrega em, conta como, Outra, Outras contas (como escolha), bucket, coluna do Sumário | Diz em que parte do Património entra esta conta. | Dica |
 | Reforço | **reforço** (coluna "Reforço") — *decidido pelo dono, 2026-12-15* | aporte, depósito, "posto" | Dinheiro que passaste da conta principal para esta conta. | Glossário |
 | Rendimento (de uma conta) | **rendimento** (coluna "Rendimento") — *decidido pelo dono, 2026-12-15* | ganhos, juros (só quando são juros), valorização | Juros, dividendos ou valorização no mês. Negativo se perdeu valor. | Glossário |

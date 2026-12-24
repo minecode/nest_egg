@@ -11,7 +11,7 @@
 > - Aurora e as primitivas existentes; teclado e foco visível em tudo; sem `confirm`/`alert`/`prompt` nativos; WCAG 2.2; nunca só a cor; respeitar «Animações».
 > - Cobre o modo pasta (pasta vazia, 3a) e o modo limitado (L1 «Começar um ficheiro novo»).
 > - As cópias de um ficheiro anterior, incluindo as versões desfeitas, passam para `backups/anteriores/` e nunca são apagadas (2026-12-24).
-> - **2026-12-24, perguntas e propostas deste documento (§15, §16), todas como recomendado:** o Disponível de um ficheiro novo abre a 0,00 € e a nota do passo «Contas» explica-o (Q1; uma issue nova deixará o motor aceitar um saldo inicial); tipo de conta por omissão «Conta poupança» (Q2); o 3a avisa quando a pasta só tem cópias de um ficheiro anterior, sem ação de repor (Q3); sem atalho «janeiro do ano seguinte» (Q4); sem toast ao entrar na app (Q5); «Recomeçar» sem pergunta, com «Respostas apagadas. [Desfazer]» (Q6); o motor envia `params.field` e `params.rule` e a app escolhe o texto no catálogo (P3); o nome da casa aparece no indicador da pasta (P5).
+> - **2026-12-24, perguntas e propostas deste documento (§15, §16), todas como recomendado:** o Disponível de um ficheiro novo abre a 0,00 € e a nota do passo «Contas» explica-o (Q1; a #298 substituiu isto: o passo pergunta o saldo da conta principal e o Disponível começa nele, §4.5); tipo de conta por omissão «Conta poupança» (Q2); o 3a avisa quando a pasta só tem cópias de um ficheiro anterior, sem ação de repor (Q3); sem atalho «janeiro do ano seguinte» (Q4); sem toast ao entrar na app (Q5); «Recomeçar» sem pergunta, com «Respostas apagadas. [Desfazer]» (Q6); o motor envia `params.field` e `params.rule` e a app escolhe o texto no catálogo (P3); o nome da casa aparece no indicador da pasta (P5).
 
 ## 0. Factos em que assenta
 
@@ -23,7 +23,7 @@
 | O motor devolve `previous_backups` (n cópias de um ficheiro anterior postas em `backups/anteriores/`). **Mas** `worker_api.create` devolve o resultado de `boot()` e perde esse número. | O ecrã final diz quando n > 0 (§4.9). **Falta passar o número até ao frontend** (§12, bloqueante para esse ecrã). |
 | A pasta com só `backups/` (o `data.xlsx` foi apagado) conta como vazia: `folder_empty` com `other_files: false`. | É exatamente o caso em que n > 0. **Decidido (Q3):** o motor passa a contar essas cópias e o 3a avisa antes de criar (§4.0, §12.4). |
 | Meses antes do mês de início: sem vencimento; todas as categorias a 0. Do mês de início em diante: o vencimento de cada pessoa (se o deu), por receber. | O passo «Primeiro mês» e o passo «Vencimentos» dizem-no por palavras (§4.3, §4.5). |
-| O Disponível do ficheiro novo abre a 0. O saldo de uma «Conta à ordem» conta em «Outras contas» (no Património), não no Disponível. | Explicado no passo «Contas» numa frase (§4.5). **Decidido (Q1):** fica assim na primeira versão; o glossário mudou a definição do Disponível (P1). |
+| O Disponível do ficheiro novo abre no saldo da conta principal (`opening_available`, #298; sem resposta, 0). O saldo de uma «Conta à ordem» conta em «Outras contas» (no Património), não no Disponível. A app não tem onde mudar o saldo inicial da conta principal depois. | O passo «Contas» pergunta-o à parte da lista, e a ajuda diz para não pôr a mesma conta nos dois sítios e que o valor não se muda depois (§4.5). |
 | Os anos seguintes aparecem sozinhos (primeira escrita, `years.py`). Não há «Preparar 2027». | O assistente pergunta só o início; diz que os anos seguintes aparecem sozinhos. |
 | `DEFAULT_GROUPS`: Casa (4), Transportes (3), Saúde (2), Lazer (3), Outras (4) = 5 grupos, 16 categorias. Vivem só no motor. | É a lista sugerida no passo «Despesas». O frontend precisa de a ler (§12). |
 | O motor carrega em ~1,5 s com cache e ~5,6 MB na primeira visita (ligar-pasta §0). | O assistente não espera pelo motor: preenche-se enquanto carrega. Só «Criar ficheiro de dados» precisa dele. |
@@ -108,7 +108,7 @@ pasta mesmo assim» (3c)                                       ├─ Abrir fich
 - `<nav aria-label="Passos para começar">` com `<ol>` de 6 itens. Visualmente: 6 segmentos de 4 px de altura e 1 linha de texto «Passo 3 de 6 · Despesas».
 - Cada segmento: **feito** = preenchido `--color-primary` + visto no rótulo; **atual** = preenchido `--color-primary` + 8 px de altura + `aria-current="step"`; **por fazer** = contorno 1 px `--color-border-strong`, vazio. Forma e altura distinguem os estados, não só a cor.
 - A partir de 1024 px, os nomes dos 6 passos aparecem por baixo dos segmentos (texto `--text-xs-size`); abaixo, só a linha de texto.
-- Os passos **já visitados** são ligações (`<a href>` com o passo; `Enter` salta). Os futuros são texto, sem foco. Os opcionais levam «(opcional)» no nome acessível e «opcional» visível a partir de 1024 px.
+- Os passos **já visitados** são ligações (`<a href>` com o passo; `Enter` salta). Os futuros são texto, sem foco. Os opcionais levam «(opcional)» no nome acessível e «opcional» visível a partir de 1024 px. Abaixo de 768 px, a linha de texto diz «Passo 5 de 6 · Contas (opcional)», porque a barra de ações não tem lugar para a nota (#298).
 
 ### 3.3 Barra de topo e indicador da pasta durante o assistente
 
@@ -182,15 +182,16 @@ pasta mesmo assim» (3c)                                       ├─ Abrir fich
 - `h1` «Vencimentos»; apoio: «Quanto recebe cada pessoa por mês, já líquido? Podes preencher depois na app.»
 - Um `NumberField` por pessoa, `allowNegative={false}`, sufixo «€», rótulo «Vencimento líquido de Ana», ajuda partilhada por baixo de todos: «O valor que chega à conta. Fica em cada mês a partir de dezembro de 2026, como «Por receber». Quando o receberes, marca-o como recebido na app.»
 - Sem pessoas com nome (impossível: o passo 1 obriga) — não há estado vazio.
-- Botão principal: «Continuar» se há pelo menos um valor; **«Continuar sem vencimentos»** se estão todos vazios. Não há botão «Saltar» à parte: um só botão, que diz o que vai acontecer. Na barra de ações dos passos 4 e 5, ao centro: «Este passo é opcional.» (o «Podes preencher depois na app.» já está no texto de apoio; não se repete).
+- Botão principal: «Continuar» se há pelo menos um valor; **«Continuar sem vencimentos»** se estão todos vazios. Não há botão «Saltar» à parte: um só botão, que diz o que vai acontecer. Na barra de ações dos passos 4 e 5, ao centro: «Este passo é opcional.» (no passo 4, o «Podes preencher depois na app.» já está no texto de apoio; não se repete).
 - Escrever `0` conta como valor (fica 0,00 €). Vazio = não preenchido.
 
 ### 4.5 Passo 5 — Contas (opcional)
 
-- `h1` «Contas»; apoio: «Onde tens dinheiro além do dia a dia: poupanças, investimentos ou outras contas. Podes preencher depois na app.»
-- **Nota sobre o Disponível** (`Notice tone="info"`, sem título, visível sempre neste passo): «O Disponível começa em 0,00 € e mostra o que sobra de cada mês a partir de dezembro de 2026. O saldo das contas que acrescentares aqui conta para o Património, mesmo o da conta onde recebes o vencimento.» (Q1, decidido 2026-12-24; a segunda parte diz às claras porque o Disponível começa a 0,00 €)
-- Sem contas: estado vazio curto: «Ainda não acrescentaste contas.» + [Adicionar conta] (primário dentro do cartão). Botão principal da barra: **«Continuar sem contas»**.
-- Cada conta é uma linha (≥ 1024 px: grelha `nome | tipo | saldo | remover`; abaixo: nome numa linha, tipo e saldo na seguinte):
+- `h1` «Contas»; apoio: «Com quanto dinheiro começas e em que contas está.»
+- **Saldo da conta principal no início de dezembro de 2026** (`NumberField`, sufixo «€», negativo permitido, opcional; vazio = 0,00 €), antes da lista e fora dela (#298). O Disponível do ficheiro novo começa neste valor. Ajuda em dois blocos: «A conta onde recebes o vencimento e de onde pagas o dia a dia. Se forem várias, soma os saldos.» e «Escreve o saldo antes do vencimento e das despesas desse mês. Se deixares vazio, fica 0,00 €. Não podes mudar este valor depois na app.» `Enter` não avança o passo, como nos outros campos daqui.
+- **Poupanças e outras contas** (`fieldset`): «Poupanças, investimentos ou outras contas à ordem. Não ponhas aqui o que já contaste na conta principal, para não contar duas vezes. Podes acrescentar mais depois na app.» Não se chama «Outras contas»: na app, esse nome já é a parte do Património sem poupanças nem investimentos.
+- Sem contas: estado vazio curto: «Ainda não acrescentaste contas.» + [Adicionar conta] (primário dentro do cartão). Botão principal da barra: **«Continuar sem preencher»** quando também não há saldo da conta principal; com um dos dois, «Continuar».
+- Cada conta ocupa duas linhas a partir de 768 px (`nome | remover`, depois `tipo | saldo`); abaixo, uma por campo. A linha única com os quatro (prevista a partir de 1024 px) não cabe na largura do cartão (corrigido na #298):
   - **Nome da conta** (`Input`, obrigatório se a linha existe).
   - **Tipo** (`Segmented`, rótulo «Tipo»): «Conta à ordem» · «Conta poupança» · «Investimento». Por omissão: «Conta poupança» (Q2, decidido 2026-12-24). Estes três nomes são os tipos de conta do ficheiro e aparecem iguais na página Contas (P2, glossário §4).
   - **Saldo no início de dezembro de 2026** (`NumberField`, sufixo «€», negativo permitido; vazio = 0,00 €). Ajuda (uma vez, por baixo da lista): «Quanto tinhas na conta nesse dia. Se deixares vazio, fica 0,00 €.»
@@ -206,7 +207,7 @@ pasta mesmo assim» (3c)                                       ├─ Abrir fich
   - **Primeiro mês** dezembro de 2026
   - **Despesas** 5 grupos, 16 categorias. Por baixo, os grupos com as suas categorias numa lista compacta, em duas colunas a partir de 1024 px (sem contagem a partir de 0 nem animação).
   - **Vencimentos** Ana: 1 234,50 € por mês · Bruno: por preencher (um por linha). Todos vazios: «Por preencher. Podes acrescentar na app.»
-  - **Contas** «Poupança» (Conta poupança) 2 000,00 € · … Sem contas: «Nenhuma. Podes acrescentar na app.»
+  - **Contas** «Saldos no início de dezembro de 2026» (mudar o primeiro mês muda o que os valores querem dizer), e por baixo: Conta principal 1 234,50 € · «Poupança» (Conta poupança) 2 000,00 € · … A conta principal aparece sempre, mesmo a 0,00 €, porque depois não se pode mudar. Sem mais contas: «Sem outras contas. Podes acrescentar na app.» Um valor que não é número (o indicador de passos deixa chegar aqui sem o corrigir) aparece como «por corrigir», nunca como 0,00 €; «Criar ficheiro de dados» volta a ele.
 - Botão principal: **[Criar ficheiro de dados]**. «Voltar» à esquerda, como sempre.
 - **A criar**: o botão passa a «A criar…» com o indicador giratório (estático em reduzido); os «Alterar» e «Voltar» ficam `aria-disabled`; `aria-busy="true"` no cartão. Duração esperada: < 2 s. Se passar de 5 s, aparece por baixo «Ainda a criar. Não feches esta janela.»
 - Erros: §4.8.
@@ -360,7 +361,7 @@ A barra continua em modo «assistente» (só a marca e o indicador), mas o fiche
 
 **Como:** `Field` com `error`: contorno 2 px `--color-negative`, ícone de erro e texto por baixo, ligados por `aria-describedby` e `aria-invalid="true"`. Abanão de 3 px uma vez, só em «Completas» e só no «Continuar» (movimento.md #6).
 
-**Ao «Continuar» com erros:** não avança; aparece no topo do cartão um resumo (`Notice tone="negative"`, título com `tabIndex=-1` e foco): «Há {n} campos por corrigir.» (n ≥ 2) com uma lista de ligações, uma por erro, no formato «{nome}: {mensagem}» («Supermercado: já existe «Supermercado» no grupo «Casa»»; sem nome: «Categoria sem nome», «Grupo sem nome», «Pessoa sem nome», «Conta sem nome»; «Nome da casa»; «Vencimento de Ana»), que levam o foco ao campo. Com um só erro, o foco vai direto ao campo e não há resumo.
+**Ao «Continuar» com erros:** não avança; aparece no topo do cartão um resumo (`Notice tone="negative"`, título com `tabIndex=-1` e foco): «Há {n} campos por corrigir.» (n ≥ 2) com uma lista de ligações, uma por erro, no formato «{nome}: {mensagem}» («Supermercado: já existe «Supermercado» no grupo «Casa»»; sem nome: «Categoria sem nome», «Grupo sem nome», «Pessoa sem nome», «Conta sem nome»; «Nome da casa»; «Vencimento de Ana»; «Saldo da conta principal»), que levam o foco ao campo. Com um só erro, o foco vai direto ao campo e não há resumo.
 
 | Regra (motor) | Onde | Mensagem junto ao campo |
 |---|---|---|
@@ -376,7 +377,7 @@ A barra continua em modo «assistente» (só a marca e o indicador), mas o fiche
 | Nenhum grupo | editor | o estado vazio da §4.3 e, no «Continuar», «Precisas de pelo menos um grupo com uma categoria.» |
 | > 6 pessoas, > 30 grupos, > 200 categorias, > 100 contas | botões de adicionar | impedido antes (§4.1, §5.7, §4.5) |
 | Vencimento negativo | vencimento | impedido pelo `NumberField` (`allowNegative=false`); colar «-50»: «O vencimento não pode ser negativo.» |
-| Valor que não é número | vencimento, saldo | a mensagem do `NumberField`: «Escreve um número, por exemplo 12,50.» |
+| Valor que não é número | vencimento, saldo da conta principal, saldo | a mensagem do `NumberField`: «Escreve um número, por exemplo 12,50.» |
 | Nomes de contas repetidos | conta (a segunda) | «Já tens uma conta com este nome.» |
 
 - A comparação de nomes repetidos usa a mesma normalização do motor (`parsing.normalize`: minúsculas, sem acentos, espaços juntos). Implementar uma vez no frontend, com teste de paridade contra casos do motor.
@@ -429,10 +430,10 @@ O assistente funciona a partir de 320 px (ADR-0011, decisão do dono de 2026-12-
 
 | Largura | Mudanças |
 |---|---|
-| ≥ 1280 | coluna 720 px (840 no passo Despesas); indicador de passos com os 6 nomes; contas em grelha de uma linha |
+| ≥ 1280 | coluna 720 px (840 no passo Despesas); indicador de passos com os 6 nomes; contas em duas linhas (nome; tipo + saldo) |
 | 1024–1279 | igual, com o `--pad-page-x` de 1024 |
 | 768–1023 | indicador de passos só com a linha «Passo 3 de 6 · Despesas» e os segmentos; contas em duas linhas (nome; tipo + saldo); mês e ano lado a lado continuam; o resumo do «Rever» numa coluna; o `Segmented` do tipo de conta pode partir em duas linhas sem cortar texto |
-| < 768 | uma coluna, com cartões mais justos; no editor, o nome ocupa a linha: sem pega, sem × e sem contagem por grupo (mover e remover ficam no menu ⋯, que abre os grupos dentro dele); a barra de ações sem a nota «Este passo é opcional.», e o botão principal parte em duas linhas se for preciso |
+| < 768 | uma coluna, com cartões mais justos; no editor, o nome ocupa a linha: sem pega, sem × e sem contagem por grupo (mover e remover ficam no menu ⋯, que abre os grupos dentro dele); a barra de ações sem a nota «Este passo é opcional.» (diz-se na linha do passo, §3.2), e o botão principal parte em duas linhas se for preciso |
 | Toque (`pointer: coarse`) | alvos de 44 px, incluindo os segmentos do indicador de passos e as ligações; sem a dica nem os atalhos de teclado |
 | Zoom 200 % e texto a 200 % (WCAG 1.4.4/1.4.10) | a barra de ações deixa de ser colada ao fundo se a altura útil for < 480 px (passa para o fim do cartão), para não tapar metade do ecrã |
 
@@ -465,7 +466,7 @@ O assistente funciona a partir de 320 px (ADR-0011, decisão do dono de 2026-12-
 6. **Modo limitado:** `create` corre no sistema de ficheiros em memória do worker; o ficheiro descarregado é o `data.xlsx` desse diretório, como em «Descarregar ficheiro». `previous_backups` é sempre 0.
 7. **Estado novo do indicador:** «Ficheiro por criar» (pasta) e «Modo limitado · ficheiro por criar» / «Modo limitado · ficheiro por descarregar»; estão na tabela de ligar-pasta §7, linha 1c (P7).
 10. **Nome da casa no indicador (P5):** o indicador mostra o nome da casa que está em `_app` quando o ficheiro o tem, e o nome da pasta quando não tem; o popover mostra os dois. Hoje o frontend não lê o nome da casa: falta trazê-lo do motor.
-8. **Envio ao motor:** pessoas sem vencimento vão com `net: null`; contas sem saldo com `balance: 0`; os `groups` vão sempre explícitos (mesmo iguais à sugestão), para o que se viu ser o que se cria.
+8. **Envio ao motor:** pessoas sem vencimento vão com `net: null`; contas sem saldo com `balance: 0`; o saldo da conta principal em `opening_available` (vazio: 0); os `groups` vão sempre explícitos (mesmo iguais à sugestão), para o que se viu ser o que se cria.
 9. **Testes:** «hoje» fixado a 31 dez e a 1 jan no passo 2 (ano por omissão, ano seguinte permitido); e2e do assistente nos dois modos, em movimento reduzido (regra da app).
 
 ## 13. Critérios de aceitação
@@ -473,7 +474,7 @@ O assistente funciona a partir de 320 px (ADR-0011, decisão do dono de 2026-12-
 1. Numa pasta vazia, «Começar do zero» abre o passo 1 com o nome da pasta no nome da casa; em L1, «Começar do zero» abre o passo 1 com o nome vazio.
 2. Até «Criar ficheiro de dados», a pasta não muda (nenhum ficheiro novo, nenhuma pasta nova); verificável com o `FileSystemDirectoryHandle` falso dos testes.
 3. Os 6 passos navegam com «Continuar», «Voltar», o indicador de passos (só visitados), «Alterar» + «Voltar à revisão» e o botão «Recuar» do navegador, sem perder respostas.
-4. Os passos 4 e 5 vazios mostram «Continuar sem vencimentos» / «Continuar sem contas» e o resultado não tem vencimentos / contas.
+4. Os passos 4 e 5 vazios mostram «Continuar sem vencimentos» / «Continuar sem preencher» e o resultado não tem vencimentos / contas; o Disponível começa em 0,00 €.
 5. O editor permite mudar o nome, acrescentar, remover (com desfazer) e reordenar grupos e categorias, e mudar uma categoria de grupo, **só com o teclado** e **só com o rato**, com os anúncios da §7.
 6. Todas as regras da §6 aparecem junto ao campo antes de qualquer pedido ao motor; com dados válidos do cliente, o motor nunca responde `validation` nos testes (teste de propriedade com nomes gerados).
 7. Com o motor ainda a carregar, os passos 1–5 funcionam e «Criar» diz «A preparar a app… N%».
@@ -500,8 +501,8 @@ Todo o texto deste documento e do protótipo está final e igual nos dois fichei
 - **Validação:** cada nome vazio diz qual é («Escreve o nome do grupo.»); o resumo diz «Há {n} campos por corrigir.», como o genérico de `validation` no catálogo; os limites dizem todos «Podes ter até …».
 - **Erros ao criar:** títulos do catálogo («Sem acesso à pasta «{pasta}»», «Não foi possível criar o ficheiro de dados»); «Não ficou nada na pasta» só onde o motor o garante (falha antes de publicar).
 - **Pronto:** «Guardámo-la / Guardámo-las à parte» com singular e plural; «Ficheiro descarregado. … é este o mais recente.» (o «(1)» é uma cópia nova, não «o mesmo ficheiro»).
-- **Barra de ações dos passos opcionais:** «Este passo é opcional.», para não repetir o «Podes preencher depois na app.» do texto de apoio.
-- **Contas:** a nota do Disponível diz às claras que o saldo da conta do vencimento conta para o Património (Q1); «0,00 €» com cêntimos, como nos formulários.
+- **Barra de ações dos passos opcionais:** «Este passo é opcional.», para não repetir o «Podes preencher depois na app.» do texto de apoio do passo 4.
+- **Contas** (revisto na #298): a ajuda da conta principal pede o saldo **antes** do vencimento e das despesas do primeiro mês, e não o de hoje, que os contaria duas vezes; não fala do Disponível, um termo que a pessoa ainda não viu. «Não podes mudar este valor depois na app.» sai quando a app o permitir. «0,00 €» com cêntimos, como nos formulários.
 - **Nome da casa:** volta «Aparece no topo da app.» (P5, decidido 2026-12-24: o nome da casa aparece no indicador da pasta).
 - **Decisões de 2026-12-24 (texto novo):** aviso das cópias de um ficheiro anterior no 3a (Q3); «Respostas apagadas. [Desfazer]» e «Respostas repostas.» (Q6); o aviso do motor no «Rever» com o texto do catálogo (P3).
 - «Remover» está certo em todo o assistente (voz.md §5: tira de uma lista; nada é apagado de um ficheiro). «Apagar» só em «Respostas apagadas.» (Q6), porque aí se perdem dados que a pessoa escreveu.
@@ -512,7 +513,7 @@ Todas decididas pelo dono a 2026-12-24, como recomendado (Q7 pelo copywriter).
 
 | # | Pergunta | Decisão |
 |---|---|---|
-| Q1 | **Disponível vs. conta principal.** O ficheiro novo abre o Disponível a 0 e põe o saldo de uma «Conta à ordem» em «Outras contas» (Património). O glossário definia o Disponível como «o que tens na conta principal». | **Decidido (dono, 2026-12-24):** fica assim na primeira versão, com a nota da §4.5. Abre-se uma issue para o motor aceitar um saldo inicial do Disponível; nessa altura, o passo 5 ganha «Quanto tens hoje na conta onde recebes o vencimento?». Glossário revisto (P1). |
+| Q1 | **Disponível vs. conta principal.** O ficheiro novo abre o Disponível a 0 e põe o saldo de uma «Conta à ordem» em «Outras contas» (Património). O glossário definia o Disponível como «o que tens na conta principal». | **Decidido (dono, 2026-12-24):** fica assim na primeira versão, com a nota da §4.5. Abre-se uma issue para o motor aceitar um saldo inicial do Disponível; nessa altura, o passo 5 ganha «Quanto tens hoje na conta onde recebes o vencimento?». Glossário revisto (P1). **Feito na #298**, com o saldo no início do primeiro mês em vez do de hoje (§4.5; confirmado pelo dono, 2026-12-24). |
 | Q2 | Tipo de conta por omissão: «Conta poupança» ou nenhum (obrigar a escolher)? | **Decidido (dono, 2026-12-24):** «Conta poupança». |
 | Q3 | Pasta só com cópias de um ficheiro anterior: dizer só no fim, ou avisar já no 3a e oferecer «Abrir a cópia mais recente»? | **Decidido (dono, 2026-12-24):** avisar já no 3a (o motor passa a contar as cópias, §12.4), sem a ação de repor nesta versão. Texto na §4.0. |
 | Q4 | Em dezembro, sugerir «janeiro do ano seguinte» como atalho? | **Decidido (dono, 2026-12-24):** não na primeira versão. Rever com os testes. |
@@ -526,7 +527,7 @@ Decididas pelo dono a 2026-12-24 e aplicadas como decisões datadas no topo de c
 
 | # | Onde | Decisão (dono, 2026-12-24) | Estado |
 |---|---|---|---|
-| P1 | glossario.md §3, «Disponível» | Definição nova: «O que sobra de cada mês, já descontadas as despesas e o que puseste de parte. Num ficheiro novo, começa em 0,00 €.» Revê-se quando o motor aceitar um saldo inicial (Q1). | Feito |
+| P1 | glossario.md §3, «Disponível» | Definição nova: «O que sobra de cada mês, já descontadas as despesas e o que puseste de parte. Num ficheiro novo, começa em 0,00 €.» Revê-se quando o motor aceitar um saldo inicial (Q1). | Feito; revista na #298 |
 | P2 | glossario.md §4, «Tipo de conta»; mensagens.md, linha `accounts.py:382` (hoje `:200`) | Os tipos visíveis são os do ficheiro: «Conta à ordem», «Conta poupança», «Investimento». Saem «conta como» e «Outra». Texto do erro: «Escolhe o tipo da conta: Conta à ordem, Conta poupança ou Investimento.» | Feito |
 | P3 | mensagens.md §3 e §3.1; §4.7 e §12.3 deste documento | O motor envia `params.field` + `params.rule`; a app escolhe o texto no catálogo (§3.1, por regra); o `detail` fica só em «Detalhes para o suporte». Sem código novo. | Feito no texto; falta o motor e o frontend |
 | P4 | §4.2 deste documento | A app mostra o ano de início vazio até o primeiro mês chegar. O texto «Este mês ainda não chegou.» chega e não promete mais. | Feito |

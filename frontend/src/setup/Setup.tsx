@@ -256,12 +256,13 @@ function Wizard({ store, engine, state, session, setSession, onExit, onOpenExist
   // ------------------------------------------------------------ render
   const optional = step === 4 || step === 5
   const nothingNet = step === 4 && answers.people.every((p) => p.net == null && !p.netInvalid)
-  const nothingAccount = step === 5 && !toBody(answers).body.accounts.length && !answers.accounts.some((x) => x.balanceInvalid)
+  const nothingAccount = step === 5 && answers.opening == null && !answers.openingInvalid
+    && !toBody(answers).body.accounts.length && !answers.accounts.some((x) => x.balanceInvalid)
   const pct = loadPercent(load)
   const primary = step === 6
     ? (creating ? 'A criar…' : ready ? 'Criar ficheiro de dados' : preparingText(pct))
     : session.fromReview ? 'Voltar à revisão'
-      : nothingNet ? 'Continuar sem vencimentos' : nothingAccount ? 'Continuar sem contas' : 'Continuar'
+      : nothingNet ? 'Continuar sem vencimentos' : nothingAccount ? 'Continuar sem preencher' : 'Continuar'
   const errs = summary ? stepErrors() : []
 
   if (problem?.kind === 'conflict') {
@@ -346,7 +347,7 @@ function lead(step: Step, limited: boolean, folder: string): string {
     case 2: return 'Escolhe o primeiro mês que queres registar na app.'
     case 3: return 'Sugerimos estes grupos e categorias. Muda os nomes, acrescenta, remove e põe tudo pela ordem que preferires.'
     case 4: return 'Quanto recebe cada pessoa por mês, já líquido? Podes preencher depois na app.'
-    case 5: return 'Onde tens dinheiro além do dia a dia: poupanças, investimentos ou outras contas. Podes preencher depois na app.'
+    case 5: return 'Com quanto dinheiro começas e em que contas está.'
     case 6: return limited
       ? 'Vamos criar o ficheiro de dados nesta janela. No fim, descarrega-o para o guardares.'
       : `Vamos criar o ficheiro de dados na pasta «${folder}», com uma pasta lá dentro para as cópias de segurança.`
@@ -425,7 +426,7 @@ const fieldLabelText = (p: Extract<CreateProblem, { kind: 'field' }>) => (p.labe
 function StepNav({ step, reached, onGo, disabled }: { step: Step; reached: Step; onGo: (n: Step) => void; disabled: boolean }) {
   return (
     <nav className="setup-steps" aria-label="Passos para começar">
-      <p className="setup-steps__now">Passo {step} de {STEP_COUNT} · {STEPS[step - 1]}</p>
+      <p className="setup-steps__now">Passo {step} de {STEP_COUNT} · {STEPS[step - 1]}{(step === 4 || step === 5) && <span className="setup-steps__now-opt"> (opcional)</span>}</p>
       <ol>
         {STEPS.map((name, i) => {
           const n = (i + 1) as Step

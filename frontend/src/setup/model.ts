@@ -3,7 +3,7 @@
 import type { SetupBody } from '../engine/protocol'
 import { ACCOUNT_TYPES, SUGGESTED_GROUPS, tidy } from './rules'
 
-/** `netText`, `balanceText`: what was typed when it is not a number, so that it is there, with its message, when
+/** `netText`, `balanceText`, `openingText`: what was typed when it is not a number, so that it is there, with its message, when
  *  the person comes back to the step (the amount itself is null). */
 export type Person = { id: string; name: string; net: number | null; netInvalid: boolean; netText?: string }
 export type Category = { id: string; name: string }
@@ -18,6 +18,10 @@ export type Answers = {
   year: number
   month: number
   groups: Group[]
+  /** the main account's balance when the first month begins (it is not one of `accounts`): the Disponível opens at it */
+  opening: number | null
+  openingInvalid: boolean
+  openingText?: string
   accounts: Account[]
 }
 
@@ -55,6 +59,7 @@ export function initialAnswers(folderName: string | null, today: Date): Answers 
     people: [newPerson()],
     ...defaultStart(today),
     groups: suggestedGroups(),
+    opening: null, openingInvalid: false,
     accounts: [],
   }
 }
@@ -62,7 +67,7 @@ export function initialAnswers(folderName: string | null, today: Date): Answers 
 /** The same answers, ignoring ids (for «did anything change?»). */
 export const answersKey = (a: Answers): string => JSON.stringify([
   a.household, a.people.map((p) => [p.name, p.net, p.netText]), a.year, a.month,
-  a.groups.map((g) => [g.name, g.categories.map((c) => c.name)]), a.accounts.map((x) => [x.name, x.type, x.balance, x.balanceText]),
+  a.groups.map((g) => [g.name, g.categories.map((c) => c.name)]), a.opening, a.openingText, a.accounts.map((x) => [x.name, x.type, x.balance, x.balanceText]),
 ])
 
 /** Same groups and categories as the suggestion (names as they would be kept). */
@@ -76,8 +81,8 @@ export const ignoredAccount = (a: Account): boolean => !tidy(a.name) && a.balanc
 /** Which local item each index of the body is, to find the field of an engine error (§12.3). */
 export type SentIndex = { people: string[]; groups: string[]; categories: string[][]; accounts: string[] }
 
-/** The engine's body (§12.8): people without a salary go with net null, accounts without a balance with 0, and
- *  the groups always explicit, so what was seen is what is created. */
+/** The engine's body (§12.8): people without a salary go with net null, balances left empty with 0, and the
+ *  groups always explicit, so what was seen is what is created. */
 export function toBody(a: Answers): { body: SetupBody; index: SentIndex } {
   const accounts = a.accounts.filter((x) => !ignoredAccount(x))
   return {
@@ -87,6 +92,7 @@ export function toBody(a: Answers): { body: SetupBody; index: SentIndex } {
       start_year: a.year,
       start_month: a.month,
       groups: a.groups.map((g) => ({ name: tidy(g.name), categories: g.categories.map((c) => tidy(c.name)) })),
+      opening_available: a.opening ?? 0,
       accounts: accounts.map((x) => ({ name: tidy(x.name), type: ACCOUNT_TYPES.includes(x.type) ? x.type : DEFAULT_ACCOUNT_TYPE, balance: x.balance ?? 0 })),
     },
     index: {

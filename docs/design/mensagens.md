@@ -296,7 +296,7 @@ Contrato proposto para FE-1 (`EngineError`): `{ code, params?, field?, detail? }
 
 ### 3.1 Regras de `validation` com campo (2026-12-24, #276)
 
-O motor envia `params.rule` e `params.field` (o caminho do campo nas respostas, com pontos e índices a partir de 0: `household`, `people.0.name`, `people.0.net`, `start_year`, `start_month`, `groups.2.name`, `groups.2.categories.1`, `groups.2.categories` (grupo sem categorias), `accounts.0.name`, `accounts.0.type`, `accounts.0.balance`, ou a lista: `people`, `groups`, `accounts`). Em `too_many`, `params.max` dá o limite e, em `groups`, `params.items` diz se são grupos ou categorias. A app escolhe o texto por regra e pelo tipo de campo. Os nomes e números entre chavetas vêm das respostas que a app já tem, nunca do `detail`. Os textos são os da validação no navegador ([assistente.md](assistente/assistente.md) §6): o erro do motor é só a rede de segurança.
+O motor envia `params.rule` e `params.field` (o caminho do campo nas respostas, com pontos e índices a partir de 0: `household`, `people.0.name`, `people.0.net`, `start_year`, `start_month`, `groups.2.name`, `groups.2.categories.1`, `groups.2.categories` (grupo sem categorias), `accounts.0.name`, `accounts.0.type`, `accounts.0.balance`, `opening_available` (o saldo da conta principal, #298), ou a lista: `people`, `groups`, `accounts`). Em `too_many`, `params.max` dá o limite e, em `groups`, `params.items` diz se são grupos ou categorias. A app escolhe o texto por regra e pelo tipo de campo. Os nomes e números entre chavetas vêm das respostas que a app já tem, nunca do `detail`. Os textos são os da validação no navegador ([assistente.md](assistente/assistente.md) §6): o erro do motor é só a rede de segurança.
 
 | `params.rule` | Campo | Texto junto ao campo |
 |---|---|---|
@@ -309,7 +309,7 @@ O motor envia `params.rule` e `params.field` (o caminho do campo nas respostas, 
 | `too_long` | qualquer nome | «Usa até 60 caracteres. Tens {n}.» |
 | `leading_char` | qualquer nome | «O nome não pode começar por «{carácter}».» |
 | `parentheses` | pessoa | «O nome não pode ter parênteses.» |
-| `not_number` | vencimento · saldo | «Escreve um número, por exemplo 12,50.» |
+| `not_number` | vencimento · saldo da conta principal · saldo | «Escreve um número, por exemplo 12,50.» |
 | `negative` | vencimento | «O vencimento não pode ser negativo.» |
 | `duplicate` | pessoa | «Já há uma pessoa com este nome.» |
 | `duplicate` | grupo · categoria | «Já existe «{nome}» no grupo «{grupo}».» · «Já existe «{nome}» como nome de grupo.» |

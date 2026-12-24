@@ -138,8 +138,10 @@ async function entries(dir: FileSystemDirectoryHandle): Promise<[string, FileSys
 /** What the folder holds. How many backups it has is the engine's to say (worker.ts backupCount, #270).
  *  `empty`: data.xlsx is there with 0 bytes, which is what a creation cut short leaves (the browser creates the
  *  file before its content arrives; the window closed or the access went away in between). The worker decides
- *  whether it counts (worker.ts readFolder). */
-export type FolderContents = { hasData: boolean; otherFiles: boolean; empty?: true }
+ *  whether it counts (worker.ts readFolder).
+ *  `stamp` is of the data.xlsx that was read, taken from the same File as its content: a save made outside the app
+ *  while the rest is copied is a different stamp (QA-D10). */
+export type FolderContents = { hasData: boolean; otherFiles: boolean; stamp: DiskStamp; empty?: true }
 
 /** Copies the app's files from the folder into memory under `root` (emptied first). `previous`: also the copies
  *  of a previous file (backups/anteriores/), so that the engine, when it sets this folder's copies aside, sees
@@ -148,11 +150,14 @@ export async function copyIn(handle: FileSystemDirectoryHandle, fs: MemFS, root:
   clear(fs, root)
   fs.mkdirTree(root)
   let hasData = false, otherFiles = false, empty = false
+  let stamp: DiskStamp = null
   for (const [name, h] of await entries(handle)) {
     if (name === DATA_FILE && h.kind === 'file') {
-      const bytes = new Uint8Array(await (await (h as FileSystemFileHandle).getFile()).arrayBuffer())
+      const file = await (h as FileSystemFileHandle).getFile()
+      const bytes = new Uint8Array(await file.arrayBuffer())
       fs.writeFile(`${root}/${DATA_FILE}`, bytes)
       hasData = true
+      stamp = { size: file.size, lastModified: file.lastModified }
       empty = !bytes.length
     } else if (name === 'backups' && h.kind === 'directory') {
       await copyDir(h as FileSystemDirectoryHandle, fs, `${root}/backups`, !!opts.previous)
@@ -160,7 +165,7 @@ export async function copyIn(handle: FileSystemDirectoryHandle, fs: MemFS, root:
       otherFiles = true  // the user's own files: noted for ligar-pasta §3c, never read
     }
   }
-  return { hasData, otherFiles, ...(empty ? { empty: true as const } : {}) }
+  return { hasData, otherFiles, stamp, ...(empty ? { empty: true as const } : {}) }
 }
 
 async function copyDir(dir: FileSystemDirectoryHandle, fs: MemFS, to: string, previous = false): Promise<void> {
