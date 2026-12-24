@@ -264,6 +264,115 @@ describe('FolderStore: saving and problems', () => {
     expect(deps.onDataReplaced).toHaveBeenCalled()
   })
 
+  describe('«Usar a versão do ficheiro» that cannot read the file (QA-D13)', () => {
+    async function changedOutside() {
+      const t = await ready()
+      t.engine.emit({ type: 'save_failed', code: 'external_change' })
+      t.engine.booted.length = 0
+      return t
+    }
+    const err = (code: 'file_invalid' | 'file_old_format' | 'folder_empty' | 'permission_lost' | 'write_failed' | 'precondition' | 'external_change', params?: Record<string, unknown>) =>
+      new EngineError(code, 'x', { status: 409, params })
+    const closed = { closed: true }
+
+    it('the folder is opened again, and the screen says what happened', async () => {
+      const cases = [
+        [err('file_invalid'), { status: 'unreadable', name: 'Casa Teste' }],
+        [err('write_failed', { reason: 'io' }), { status: 'unreadable', name: 'Casa Teste' }],
+        [err('file_old_format'), { status: 'unreadable', format: 'old' }],
+        [err('permission_lost'), { status: 'needs-permission', name: 'Casa Teste' }],
+        [err('folder_empty', { other_files: false, backups: 2 }), { status: 'empty', backups: 2 }],
+      ] as const
+      for (const [e, screen] of cases) {
+        const { store, engine } = await changedOutside()
+        engine.controlAnswer = () => Promise.reject(err(e.code as 'file_invalid', { ...e.params, ...closed }))
+        engine.bootAnswer = () => Promise.reject(e)
+        await store.useFileVersion()
+        expect(store.getState(), e.code).toMatchObject(screen)
+        // and trying again from there works once the file can be read
+        engine.bootAnswer = () => Promise.resolve({ ws_id: 'pasta', name: 'Casa Teste', backups: 3 })
+        await store.reopen()
+        expect(store.getState(), e.code).toMatchObject({ status: 'ready', save: { state: 'saved' }, backups: 3 })
+      }
+    })
+
+    it('a file that was only being written is read by that second opening', async () => {
+      const { store, engine, deps } = await changedOutside()
+      vi.mocked(deps.onDataReplaced!).mockClear()
+      engine.controlAnswer = () => Promise.reject(err('write_failed', { reason: 'io', ...closed }))
+      await store.useFileVersion()
+      expect(engine.booted).toHaveLength(1)
+      expect(store.getState()).toMatchObject({ status: 'ready', backups: 2 })
+      expect(deps.onDataReplaced).toHaveBeenCalled()
+    })
+
+    it('two clicks are one', async () => {
+      const { store, engine } = await changedOutside()
+      engine.controlAnswer = () => Promise.reject(err('file_invalid', closed))
+      engine.bootAnswer = () => Promise.reject(err('file_invalid'))
+      await Promise.all([store.useFileVersion(), store.useFileVersion()])
+      expect(engine.controls).toEqual([{ op: 'reload' }])
+      expect(engine.booted).toHaveLength(1)
+    })
+
+    it('the copy of the app\'s version could not be written: the folder stays open, never read over it, and says why', async () => {
+      const { store, engine } = await changedOutside()
+      engine.controlAnswer = () => Promise.reject(err('write_failed', { reason: 'disk_full' }))
+      await store.useFileVersion()
+      expect(engine.booted).toEqual([])
+      // still an outside change (writes stay blocked), and the app's version is only in this window now
+      expect(store.getState()).toMatchObject({ status: 'external-change', unsaved: true, failed: 'disk_full' })
+      expect(writeBlock(store.getState())?.code).toBe('external_change')
+      engine.controlAnswer = () => Promise.resolve({ status: 200, body: { backups: 3 } })
+      await store.useFileVersion()
+      expect(store.getState()).toMatchObject({ status: 'ready', save: { state: 'saved' }, backups: 3 })
+    })
+
+    it('another request that fails to look at the file does not hide the outside change', async () => {
+      const { store } = await changedOutside()
+      store.onRequestError(err('write_failed', { reason: 'io' }))
+      expect(store.getState().status).toBe('external-change')
+    })
+
+    it('no folder open in the engine (it restarted and could not read the file): never «Guardado», the folder is opened again, once', async () => {
+      const lost = err('precondition', closed)
+      const by: [string, (t: Awaited<ReturnType<typeof ready>>) => Promise<unknown>][] = [
+        ['a request', async ({ store }) => { store.onRequestError(lost); store.onRequestError(lost); await tick() }],
+        ['back on the tab', ({ store }) => store.recheck()],
+        ['«Tentar outra vez», twice', ({ store }) => Promise.all([store.retrySave(), store.retrySave()])],
+      ]
+      for (const [what, act] of by) {
+        const t = await ready()
+        t.engine.emit({ type: 'save_failed', code: 'write_failed', reason: 'io' })
+        t.engine.booted.length = 0
+        t.engine.controlAnswer = () => Promise.reject(lost)
+        t.engine.bootAnswer = () => Promise.reject(err('file_invalid'))
+        await act(t)
+        await tick()
+        expect(t.engine.booted, what).toHaveLength(1)
+        expect(t.store.getState(), what).toEqual({ status: 'unreadable', name: 'Casa Teste' })
+      }
+      // the engine uses the same code for a step missing in a form: the folder is fine
+      const { store, engine } = await ready()
+      engine.booted.length = 0
+      store.onRequestError(err('precondition'))
+      expect(engine.booted).toEqual([])
+      expect(store.getState().status).toBe('ready')
+    })
+
+    it('the folder was forgotten meanwhile: a late answer does not bring it back', async () => {
+      for (const answer of [() => Promise.resolve({ status: 200, body: {} }), () => Promise.reject(err('file_invalid', closed)), () => Promise.reject(err('write_failed', { reason: 'io' }))]) {
+        const { store, engine } = await changedOutside()
+        engine.controlAnswer = answer
+        const pending = store.useFileVersion()
+        await store.forget()
+        await pending
+        expect(store.getState()).toEqual({ status: 'no-folder' })
+        expect(engine.booted).toEqual([])
+      }
+    })
+  })
+
   it('back on the tab: a changed file is noticed', async () => {
     const { store, engine } = await ready()
     engine.controlAnswer = async () => ({ status: 200, body: { changed: true } })

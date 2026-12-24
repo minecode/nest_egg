@@ -46,6 +46,9 @@ const emit = (event: EngineEvent) => scope.postMessage({ event } satisfies Worke
 const json = (status: number, body: unknown): Omit<WorkerResponseMessage, 'id'> => ({ status, body })
 const fail = (status: number, code: string, detail: string, params?: Record<string, unknown>) =>
   json(status, params ? { detail, code, params } : { detail, code })
+/** No folder is open here (also after a restart that could not read the file): `closed` tells the page to open it
+ *  again (QA-D13). The code alone does not: the engine answers `precondition` for its own reasons too. */
+const noFolder = () => fail(409, 'precondition', 'Ainda não há uma pasta aberta.', { closed: true })
 
 // ---------------------------------------------------------------- loading
 async function fetchBytes(rel: string, cache: RequestCache = 'default'): Promise<ArrayBuffer> {
@@ -110,7 +113,10 @@ def _pdm_create(folder, body, name):
     return worker_api.create(folder, body, name)
 
 def _pdm_backup(folder):
-    storage.backup(Path(folder, "data.xlsx"))
+    path = Path(folder, "data.xlsx")
+    copies = storage.list_backups(path)
+    if not copies or copies[-1].read_bytes() != path.read_bytes():  # one copy, however many tries (QA-D13)
+        storage.backup(path)
 
 def _pdm_backups(folder):
     return len(storage.list_backups(Path(folder, "data.xlsx")))
@@ -365,7 +371,9 @@ async function sync(py: Pyodide, asked = false): Promise<Omit<WorkerResponseMess
     if (rel === DATA_FILE && await changedOutside(target.handle, target.stamp)) throw new OutsideChange()
   }
   try {
-    await check(DATA_FILE)
+    if (changes.write.includes(DATA_FILE)) await check(DATA_FILE)
+    // the file on disk is meant to be the one here: also not when it is gone (the copy alone is not «Guardado»)
+    else if (await externallyChanged()) throw new OutsideChange()
     const since = target.failed && diff(target.failed, now)
     if (asked || !since || since.write.length || since.remove.length) emit({ type: 'saving' })
     await writeChanges(target.handle, py.FS, ENGINE_DIR, changes, {
@@ -401,6 +409,16 @@ async function externallyChanged(): Promise<boolean> {
   return !sameStamp(await diskStamp(served.handle), served.stamp)
 }
 
+/** The answer when data.xlsx on disk is not the version known here, or cannot be looked at; null when it is. */
+async function outsideChange(name: string): Promise<Omit<WorkerResponseMessage, 'id'> | null> {
+  try {
+    return await externallyChanged() ? fail(409, 'external_change', EXTERNAL_TEXT) : null
+  } catch (e) {
+    const { code, reason } = classify(e)
+    return code === 'permission_lost' ? fail(403, code, permissionText(name), { reason }) : fail(500, code, writeFailedText(reason), { reason })
+  }
+}
+
 // ---------------------------------------------------------------- requests
 function toPyFiles(py: Pyodide, files: Record<string, WireFile> | undefined) {
   if (!files) return undefined
@@ -408,15 +426,11 @@ function toPyFiles(py: Pyodide, files: Record<string, WireFile> | undefined) {
 }
 
 async function request(py: Pyodide, m: WorkerRequestMessage): Promise<Omit<WorkerResponseMessage, 'id'>> {
-  if (!served) return fail(409, 'precondition', 'Ainda não há uma pasta aberta.')
+  if (!served) return noFolder()
   const writes = MUTATING.has(m.method)
   if (served.kind === 'folder' && writes) {
-    try {
-      if (await externallyChanged()) return fail(409, 'external_change', EXTERNAL_TEXT)
-    } catch (e) {
-      const { code, reason } = classify(e)
-      return code === 'permission_lost' ? fail(403, code, permissionText(served.name), { reason }) : fail(500, code, writeFailedText(reason), { reason })
-    }
+    const problem = await outsideChange(served.name)
+    if (problem) return problem
   }
   if (hasPdf(m.files)) await loadPdf(py)
   const handle = py.pyimport('app.worker_api').handle
@@ -458,8 +472,12 @@ async function control(py: Pyodide, c: ControlMessage): Promise<Omit<WorkerRespo
   switch (c.op) {
     case 'boot': return boot(py, c.source)
     case 'create': return create(py, c.target, c.answers)
-    case 'sync': return (await sync(py, true)) ?? json(200, { ok: true, backups: backupCount(py) })
+    case 'sync':
+      if (served?.kind !== 'folder') return noFolder()
+      // «Guardado» is said of the file on disk: with nothing to write, it may still have changed
+      return (await sync(py, true)) ?? (await outsideChange(served.name)) ?? json(200, { ok: true, backups: backupCount(py) })
     case 'check':
+      if (served?.kind !== 'folder') return noFolder()
       try {
         return json(200, { changed: await externallyChanged() })
       } catch (e) {
@@ -467,7 +485,7 @@ async function control(py: Pyodide, c: ControlMessage): Promise<Omit<WorkerRespo
         return fail(code === 'permission_lost' ? 403 : 500, code, served?.kind === 'folder' ? permissionText(served.name) : writeFailedText(reason), { reason })
       }
     case 'reload': {
-      if (served?.kind !== 'folder') return fail(409, 'precondition', 'Ainda não há uma pasta aberta.')
+      if (served?.kind !== 'folder') return noFolder()
       const { handle, name } = served
       // Keep the app's version as the newest backup, then take the file from disk. Never write data.xlsx here.
       pyCall(py, '_pdm_backup', ENGINE_DIR)
@@ -478,7 +496,12 @@ async function control(py: Pyodide, c: ControlMessage): Promise<Omit<WorkerRespo
         const { code, reason } = classify(e)
         return fail(code === 'permission_lost' ? 403 : 500, code, code === 'permission_lost' ? permissionText(name) : writeFailedText(reason), { reason })
       }
-      return boot(py, { kind: 'folder', handle, name })
+      // From here on the app's version is a copy in the folder, and this worker lets go of it: if the file cannot be
+      // read (damaged, being written, no access), the page has to open the folder again (QA-D13).
+      const out = await boot(py, { kind: 'folder', handle, name })
+      if (out.status === 200) return out
+      const body = out.body as { params?: Record<string, unknown> }
+      return { ...out, body: { ...body, params: { ...body.params, closed: true } } }
     }
   }
 }
