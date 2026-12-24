@@ -13,6 +13,7 @@
 @import './tokens.css' layer(tokens);
 @import './aliases.css' layer(tokens);
 @import './motion.css' layer(tokens);
+@import './touch.css' layer(tokens);
 @import '../index.css' layer(legacy);
 @import './base.css' layer(base);
 @import './components.css';
@@ -21,5 +22,6 @@
 @import './dashboard.css';
 @import './splash.css';
 @import './storage.css';
+@import './phone.css';
 @import './fonts.css';
 @import './statement.css';

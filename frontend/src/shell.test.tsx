@@ -8,6 +8,8 @@ import type { EngineClient, EngineLoad } from './engine/client'
 import { QueryState } from './QueryState'
 import { fromKeyboard, hrefOf } from './routing'
 import { Splash } from './Splash'
+import { mockMediaQueries } from './test/mediaQuery'
+import { PHONE } from './useMedia'
 import { FolderContext, type FolderContextValue } from './storage/folderContext'
 import type { FolderStore } from './storage/folderStore'
 import { ToastProvider } from './Toast'
@@ -213,8 +215,10 @@ describe('top bar (#173)', () => {
   it('?add=despesa on Despesas still opens the add dialog', async () => {
     history.replaceState(null, '', '/?add=despesa#despesas')
     renderApp()
-    expect(await screen.findByRole('dialog', { name: 'Adicionar', hidden: true })).toBeTruthy()
+    const dialog = await screen.findByRole('dialog', { name: 'Adicionar', hidden: true })
     expect(location.search).toBe('')
+    // «Importar extrato» is in every «Adicionar» (D2: on a phone it leaves the top bar)
+    expect(within(dialog).getByRole('link', { name: 'Importar extrato', hidden: true }).getAttribute('href')).toBe('#extrato')
   })
 
   it('dev harness with no folder open keeps «Gerir pastas» in the bar (review P3-5)', async () => {
@@ -392,7 +396,9 @@ describe('«Por completar» and the page header (#193)', () => {
     expect(head.querySelector('p:not([data-slot])')).toBeNull()
     // the action keeps the width of its widest label: the others are in it, hidden, out of its name
     const action = within(head).getByRole('button', { name: 'Adicionar despesa' })
-    expect([...action.querySelectorAll('span[aria-hidden]')].map((el) => el.textContent)).toEqual(['Adicionar', 'Adicionar receita'])
+    expect([...action.querySelectorAll('.page-action-ghost')].map((el) => el.textContent)).toEqual(['Adicionar', 'Adicionar receita'])
+    // the phone's short text («Adicionar», telemovel.md §3.4) is out of the name too: the name keeps the full label
+    expect(action.querySelector('.page-action-short[aria-hidden]')!.textContent).toBe('Adicionar')
     expect(head.querySelector('[data-slot=fresh]')!.textContent).toMatch(/^Despesas de junho · ficheiro lido às \d\d:\d\d/)
     expect(within(head).getByRole('button', { name: 'Ler o ficheiro outra vez' })).toBeTruthy()
     // the sections reserve their bold width
@@ -476,6 +482,74 @@ describe('«Por completar» and the page header (#193)', () => {
     renderApp()
     await within(topBar()).findByRole('group', { name: 'Despesas e receitas' })
     expect(screen.getByRole('button', { name: 'Desfazer' }).getAttribute('aria-disabled')).toBeNull()
+  })
+})
+
+describe('on a phone (#282, telemovel.md §3)', () => {
+  let media: ReturnType<typeof mockMediaQueries>
+  beforeEach(() => {
+    localStorage.clear()
+    media = mockMediaQueries({ [PHONE]: true })
+    window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
+    vi.spyOn(api, 'workspaces').mockResolvedValue({ workspaces: [ws] } as Awaited<ReturnType<typeof api.workspaces>>)
+    vi.spyOn(api, 'meta').mockResolvedValue(meta)
+    for (const k of ['summary', 'incomeHistory', 'income', 'categories', 'expenses', 'timeline', 'goals', 'accounts', 'analytics', 'alerts'] as const) {
+      if (k in api) vi.spyOn(api as unknown as Record<string, () => unknown>, k).mockReturnValue(pending())
+    }
+  })
+  afterEach(() => { vi.restoreAllMocks(); media.restore() })
+
+  it('the five pages are one <nav> at the bottom, after <main>, with aria-current; none in the top bar', async () => {
+    history.replaceState(null, '', '/#despesas')
+    renderApp()
+    const navs = screen.getAllByRole('navigation', { name: 'Páginas' })
+    expect(navs).toHaveLength(1)
+    const pages = navs[0]
+    expect(pages.classList.contains('bottomnav')).toBe(true)
+    expect(topBar().contains(pages)).toBe(false)
+    // Tab order: top bar → content → pages
+    const main = document.querySelector('main')!
+    expect(main.compareDocumentPosition(pages) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(pages).getAllByRole('link').map((a) => a.textContent)).toEqual(['Visão geral', 'Despesas', 'Receitas', 'Contas', 'Planear'])
+    expect(within(pages).getByRole('link', { name: 'Despesas' }).getAttribute('aria-current')).toBe('page')
+    expect(within(pages).getByRole('link', { name: 'Receitas' }).getAttribute('aria-current')).toBeNull()
+    // Definições stays the gear in the top bar
+    expect(within(topBar()).getByRole('link', { name: 'Definições' })).toBeTruthy()
+  })
+
+  it('the top bar: brand, the folder first, no «Importar extrato» (D2)', async () => {
+    history.replaceState(null, '', '/#despesas')
+    renderApp()
+    const pill = await within(topBar()).findByRole('button', { name: /^Casa: Guardado/ })
+    const focusable = [...topBar().querySelectorAll<HTMLElement>('a[href], button')]
+    expect(focusable.indexOf(pill)).toBe(1)
+    expect(within(topBar()).queryByRole('link', { name: /Importar extrato/ })).toBeNull()
+  })
+
+  it('the freshness and «Ler o ficheiro outra vez» leave the page header for the folder popover (D3)', async () => {
+    history.replaceState(null, '', '/#despesas')
+    renderApp()
+    const head = (await screen.findByRole('heading', { level: 1, name: /Despesas/ })).closest('header')!
+    const pill = await within(topBar()).findByRole('button', { name: /^Casa: Guardado/ })
+    const pop = document.getElementById(pill.getAttribute('popovertarget')!)!
+    await waitFor(() => expect(pop.querySelector('[data-slot=fresh]')).toBeTruthy())
+    expect(pop.querySelector('[data-slot=fresh]')!.textContent).toMatch(/ficheiro lido às \d\d:\d\d/)
+    expect(within(pop).getByRole('button', { name: 'Ler o ficheiro outra vez', hidden: true })).toBeTruthy()
+    expect(head.querySelector('[data-slot=fresh]')).toBeNull()
+    expect(head.querySelector('[data-slot=refresh]')).toBeNull()
+    // Desfazer and the main action stay in the header
+    expect(head.querySelector('[data-slot=undo]')).toBeTruthy()
+    expect(within(head).getByRole('button', { name: 'Adicionar despesa' })).toBeTruthy()
+  })
+
+  it('back to a wide window: the pages return to the top bar, the bottom bar goes', async () => {
+    history.replaceState(null, '', '/#receitas')
+    renderApp()
+    expect(screen.getByRole('navigation', { name: 'Páginas' }).classList.contains('bottomnav')).toBe(true)
+    act(() => media.set(PHONE, false))
+    const pages = screen.getByRole('navigation', { name: 'Páginas' })
+    expect(topBar().contains(pages)).toBe(true)
+    expect(document.querySelector('.bottomnav')).toBeNull()
   })
 })
 

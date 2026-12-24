@@ -26,7 +26,7 @@ function num(text: string): number | null {
 export function AddEntryDialog({ ws, meta, initialYear, kinds, initialKind, initialMonth, initialPerson, onClose, onDone, onImportStatement }: {
   ws: string; meta: Meta; initialYear?: number; kinds: Kind[]; initialKind?: Kind; initialMonth?: number; initialPerson?: number
   onClose: () => void; onDone: (message: string) => void
-  /** Visão geral: «Importar extrato» next to the type choice; it opens the statement page (#extrato) */
+  /** «Importar extrato» next to the type choice (every «Adicionar»: on a phone it is the way to the import, D2); it opens the statement page (#extrato) */
   onImportStatement?: () => void
 }) {
   const [start] = useState(() => defaultEntryPeriod(meta.today, meta.years, { year: initialYear, month: initialMonth }))
