@@ -325,7 +325,28 @@ def test_a_year_that_cannot_be_created_is_year_missing_and_nothing_is_written(bo
         with pytest.raises(ops.OpError) as e:
             ops.add_expense(book, year=year, month=1, category="Supermercados", amount=10)
     assert e.value.code == "year_missing"
+    # the app shows this text as it is: the year, without the file's sheets (#195)
+    assert str(e.value) == f"O ficheiro não tem o ano {year}"
     assert book.read_bytes() == before
+
+
+def test_a_file_that_starts_next_january_made_on_24_december(tmp_path):
+    """#195: the start wizard accepts it. The years start at 2027, December 2026 cannot be written (and nothing
+    changes in the file), and January 2027 can."""
+    from app import blank_workbook
+    from .test_blank_workbook import answers
+    path = tmp_path / "data.xlsx"
+    with today_is(date(2026, 12, 24)):
+        blank_workbook.create(path, answers(start_year=2027, start_month=1))
+        before = path.read_bytes()
+        for write in (lambda: ops.add_expense(path, year=2026, month=12, category="Supermercado", amount=10),
+                      lambda: ops.add_other_income(path, year=2026, month=12, amount=10, category="Outros", note="x")):
+            with pytest.raises(ops.OpError) as e:
+                write()
+            assert (e.value.code, str(e.value)) == ("year_missing", "O ficheiro não tem o ano 2026")
+            assert path.read_bytes() == before
+        ops.add_expense(path, year=2027, month=1, category="Supermercado", amount=10)
+    assert path.read_bytes() != before
 
 
 @pytest.mark.parametrize("today", [DEC_31_2026, JAN_01_2027], ids=str)

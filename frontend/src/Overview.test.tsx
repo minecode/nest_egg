@@ -387,7 +387,7 @@ describe('Visão geral › Geral (#197)', () => {
     expect(within(cat).getByText(sp(`Últimos 12 meses · previsto 61,67${NB}€ por mês`))).toBeTruthy()
   })
 
-  it('1 January before the year is prepared, with the app\'s projection in January: real months only; Autonomia without a forecast', async () => {
+  it('1 January with a file that does not have the year, with the app\'s projection in January: real months only; Autonomia without a forecast', async () => {
     const t = tl()
     t.today = '2027-01-01'
     // the projection after the end of the file (projection.extend): never a figure of the overview
@@ -395,7 +395,7 @@ describe('Visão geral › Geral (#197)', () => {
     vi.spyOn(api, 'timeline').mockResolvedValue(t)
     vi.spyOn(api, 'analytics').mockResolvedValue({ ...an(), today: '2027-01-01' })
     renderPage(<OverviewGeneral ws="w1" meta={{ ...meta, today: '2027-01-01', years: [2025, 2026] }} go={vi.fn()} />)
-    expect(await screen.findByText('2027 ainda não está preparado.')).toBeTruthy()
+    expect(await screen.findByText('O ficheiro não tem o ano 2027.')).toBeTruthy()
     expect(api.summary).not.toHaveBeenCalled()
     const disp = screen.getByRole('region', { name: 'Disponível agora' })
     expect((await within(disp).findAllByText(sp(`4${NB}300,00${NB}€`))).length).toBeGreaterThan(0)

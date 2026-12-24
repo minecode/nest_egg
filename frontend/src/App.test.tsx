@@ -29,9 +29,9 @@ describe('App shell (smoke)', () => {
   })
   afterEach(() => { vi.restoreAllMocks() })
 
-  it('shows the last year with a notice when the current year has no tab', async () => {
+  it('shows the last year with a notice when the file does not have the current year', async () => {
     renderApp()
-    expect(await screen.findByText(/O ano 2027 ainda não existe no ficheiro: estás a ver 2026/)).toBeTruthy()
+    expect(await screen.findByText('O ficheiro não tem o ano 2027. Estás a ver 2026.')).toBeTruthy()
     // the year in the header (#193): «‹ 2026 ›»; no next year in the file, so «›» says why it is disabled
     const year = screen.getByRole('group', { name: 'Ano' })
     expect(within(year).getByText('2026')).toBeTruthy()
@@ -40,6 +40,14 @@ describe('App shell (smoke)', () => {
     expect(document.getElementById(next.getAttribute('aria-describedby')!)?.textContent).toBe('Só vês os anos até 2026. Podes mostrar mais em Definições › Projeção.')
     fireEvent.click(within(year).getByRole('button', { name: 'Ano anterior' }))
     expect(await within(year).findByText('2025')).toBeTruthy()
+  })
+
+  it('a file that starts after today (#195): the first year, and the notice says when the data starts', async () => {
+    vi.spyOn(api, 'meta').mockResolvedValue({ ...meta, years: [2027, 2028], today: '2026-12-24' })
+    renderApp()
+    expect(await screen.findByText('Os teus dados começam em 2027.')).toBeTruthy()
+    expect(within(screen.getByRole('group', { name: 'Ano' })).getByText('2027')).toBeTruthy()
+    expect(screen.queryByText(/separador/)).toBeNull()
   })
 
   it('Despesas (#221): a past year opens on December; «Ano inteiro» cells are buttons that open the cell panel', async () => {

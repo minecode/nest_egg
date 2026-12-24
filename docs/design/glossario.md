@@ -12,6 +12,8 @@
 ---
 
 
+> **Decisão do dono do produto (2026-12-23, [ADR-0010](../adr/0010-anos-e-livro-em-branco-pelo-motor.md); textos de 2026-12-24, #195)**: o utilizador nunca prepara um ano. Saem os termos «Preparar {ano}» e «ainda não está preparado» (§1 e estados da importação). Quando o ficheiro começa depois de hoje, diz-se «Os teus dados começam em {ano}.»
+
 > **Decisões do dono do produto (2026-12-24, assistente de início, #276, [assistente/assistente.md](assistente/assistente.md) §15–16)**: prevalecem sobre as propostas abaixo e sobre as decisões anteriores:
 > - **Disponível** (§3): «O que sobra de cada mês, já descontadas as despesas e o que puseste de parte. Num ficheiro novo, começa em 0,00 €.» Sai «o que tens na conta principal»: um ficheiro novo abre o Disponível a 0,00 € e o saldo de uma «Conta à ordem» conta para o Património. Quando o motor aceitar um saldo inicial do Disponível (issue a abrir), a definição é revista. **Revista na #298 (decisão do dono, 2026-12-24):** um ficheiro novo pergunta o saldo da conta principal e o Disponível começa nele, por isso a definição volta a falar da conta principal (§3), e a de «conta principal» diz que podem ser várias, somadas (§4).
 > - **Tipo de conta** (§4): os tipos que aparecem são os do ficheiro, **«Conta à ordem»**, **«Conta poupança»** e **«Investimento»**, com estes nomes em todo o lado (assistente e página Contas). Saem «conta como» e «Outra». No assistente, o tipo por omissão é «Conta poupança».
@@ -66,8 +68,8 @@ Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o
 | Repor uma cópia | **Repor esta cópia** | restaurar backup, rollback | Volta a pôr os dados como estavam nessa altura. Antes faz-se uma cópia do estado atual. | Dica |
 | Ver o ficheiro de dados no Excel (só para ler) | texto: «podes abrir o ficheiro de dados no Excel para consultares os teus dados» (sem botão) | editar no Excel, abrir no Google Sheets, importar no Google Sheets, funciona no Excel, editar a folha, mexer no xlsx | O Excel mostra os teus dados. As alterações fazem-se na app. | — |
 | Modo do Safari/Firefox | **modo limitado** | modo degradado, fallback, read-write em memória | Neste navegador a app não consegue guardar na pasta. Trabalhas e no fim descarregas o ficheiro. | Glossário |
-| Ano de dados (separadores `Receitas AA`/`Despesas AA`) | **ano** ("2027 ainda não está preparado") | separador, tab, sheet, "Despesas 26" | — | — |
-| Preparar um ano novo (P0-2) | **Preparar 2027** | criar separador, novo template | — | — |
+| Ano de dados (separadores `Receitas AA`/`Despesas AA`) | **ano** («Os teus dados começam em 2027.») | separador, tab, sheet, «Despesas 26», ano preparado / por preparar | — | — |
+| Criar um ano novo (P0-2, ADR-0010) | *(não nomear)*: o ano aparece sozinho e é criado no primeiro registo | Preparar {ano}, criar separador, novo template | — | — |
 
 > `separador` só pode aparecer na área **Avançado › Onde fica no ficheiro**, porque é o nome que o Excel usa ("separador Despesas 26, célula F12"). Nunca no texto por omissão.
 > Para as abas de navegação da própria app, a documentação usa **secções**; na UI não precisam de nome.
@@ -165,7 +167,7 @@ Princípio (DW-10): por omissão o utilizador indica só o **líquido**. Os term
 | Débito / crédito | **saída** / **entrada** | débito, crédito (aceitáveis em Avançado) | — | — |
 | Em falta | **Por registar** | Em falta | — | — |
 | Já registada | **Já registado** | — | — | — |
-| Ano sem separador | **Ano ainda não preparado** | Ano sem separador | — | — |
+| Ano sem separador | **Ano sem categorias** | Ano sem separador, Ano ainda não preparado | — | — |
 | Dividida na folha | **Dividido em várias compras** | Dividida na folha | — | — |
 | Confiança alta/baixa | **Correspondência certa / provável** | confiança | — | Dica |
 | Ordenante | **quem enviou** | ordenante | — | — |

@@ -354,7 +354,7 @@ def ensure_year(doc, ctx, year: int, today: date | None = None) -> bool:
     today = today or _ops()._today()
     end = today.year + horizon(ctx.values)
     if not have or year < have[-1] or year > end:
-        raise _err(f"O ficheiro ainda não tem o ano {year}", "year_missing")
+        raise _err(f"O ficheiro não tem o ano {year}", "year_missing")
     _grids(ctx)
     _apply_pending(doc, ctx)
     for y in range(have[-1] + 1, year + 1):
@@ -366,7 +366,7 @@ def _create(doc, ctx, year: int) -> None:
     names = list(ctx.values)
     old = {p: t for p in _PREFIXES if (t := _tab_of(names, p, year - 1))}
     if "Despesas" not in old:
-        raise _err(f"O ficheiro não tem o separador de despesas de {year - 1}", "year_missing")
+        raise _err(f"O ficheiro não tem despesas de {year - 1}", "year_missing")
     new = {p: _new_name(t, year) for p, t in old.items()}
     _despesas(doc, ctx, old["Despesas"], new["Despesas"])
     if "Receitas" in old:

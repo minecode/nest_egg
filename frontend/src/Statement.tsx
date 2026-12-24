@@ -18,7 +18,7 @@ const STATUS: Record<StatementStatus, { label: string; cls: string }> = {
   registada: { label: 'Já registada', cls: 'ok' },
   receita: { label: 'Receita', cls: '' },
   receita_registada: { label: 'Receita registada', cls: 'ok' },
-  sem_separador: { label: 'Ano sem separador', cls: 'bad' },
+  sem_separador: { label: 'Ano sem categorias', cls: 'bad' },
   valor_diferente: { label: 'Valor diferente', cls: 'pending' },
   dividida: { label: 'Dividida na folha', cls: 'ok' },
   com_devolucao: { label: 'Com devolução', cls: 'ok' },
@@ -29,7 +29,7 @@ const STATUS: Record<StatementStatus, { label: string; cls: string }> = {
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
 
 type Kind = 'mensal' | 'anual'
-type Missing = 'kind' | 'year' | 'yearNotReady' | 'month' | 'file'
+type Missing = 'kind' | 'year' | 'month' | 'file'
 type ReadVars = { file: File; password?: string; period: StatementPeriod }
 
 const MONTH_LONG = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
@@ -122,7 +122,7 @@ const KINDS: { kind: Kind; label: string; hint: string }[] = [
 export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: string) => void }) {
   const qc = useQueryClient()
   const [kind, setKind] = useState<Kind | null>(null)
-  const [year, setYear] = useState<number | null>(null)
+  const [pickedYear, setYear] = useState<number | null>(null)
   const [month, setMonth] = useState<number | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [password, setPassword] = useState('')
@@ -139,7 +139,7 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
   const phone = useMedia(PHONE)
 
   const id = useId()
-  const ids = { kindErr: `${id}-kind-err`, yearNote: `${id}-year-note`, reason: `${id}-reason`, changeNote: `${id}-change-note`, excluded: `${id}-excluded` }
+  const ids = { kindErr: `${id}-kind-err`, reason: `${id}-reason`, changeNote: `${id}-change-note`, excluded: `${id}-excluded` }
   const periodRef = useRef<HTMLFieldSetElement>(null)
   const yearRef = useRef<HTMLSelectElement>(null)
   const monthRef = useRef<HTMLSelectElement>(null)
@@ -149,13 +149,13 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
 
   // the years the app shows: the file's and the ones still to come, which the import creates (P0-2)
   const years = useMemo(() => [...(meta.data?.years ?? [])].sort((a, b) => a - b), [meta.data])
-  const yearReady = year != null && years.includes(year)
-  const missing: Missing | null = !kind ? 'kind' : year == null ? 'year' : !yearReady ? 'yearNotReady'
+  // a year that is no longer offered (a shorter limit in Definições, another file) counts as not chosen
+  const year = pickedYear != null && years.includes(pickedYear) ? pickedYear : null
+  const missing: Missing | null = !kind ? 'kind' : year == null ? 'year'
     : kind === 'mensal' && month == null ? 'month' : !file ? 'file' : null
   const reason: Record<Missing, string> = {
     kind: 'Escolhe se o extrato é mensal ou anual para continuar.',
     year: 'Escolhe o ano do extrato para continuar.',
-    yearNotReady: `Prepara ${year} para continuar.`,
     month: 'Escolhe o mês do extrato para continuar.',
     file: 'Escolhe o PDF do extrato para continuar.',
   }
@@ -202,7 +202,7 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
     if (missing || !chosen || !file) {
       setTried(true)
       const target = missing === 'kind' ? periodRef.current?.querySelector<HTMLInputElement>('input[type=radio]')
-        : missing === 'year' || missing === 'yearNotReady' ? yearRef.current
+        : missing === 'year' ? yearRef.current
           : missing === 'month' ? monthRef.current : fileRef.current
       target?.focus()
       return
@@ -351,8 +351,7 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
                 <Field label="Ano" hint={err('year', 'Escolhe o ano do extrato.')}>
                   <select ref={yearRef} value={year ?? ''} aria-label="Ano do extrato" disabled={!meta.data}
                     onChange={(e) => setYear(e.target.value ? Number(e.target.value) : null)}
-                    aria-invalid={tried && (missing === 'year' || missing === 'yearNotReady') ? true : undefined}
-                    aria-describedby={year != null && !yearReady ? ids.yearNote : undefined}>
+                    aria-invalid={tried && missing === 'year' ? true : undefined}>
                     <option value="">Escolher ano</option>
                     {years.map((y) => <option key={y} value={y}>{y}</option>)}
                   </select>
@@ -367,11 +366,6 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
                     </select>
                   </Field>
                 )}
-              </div>
-            )}
-            {year != null && !yearReady && (
-              <div className="notice" role="status" id={ids.yearNote}>
-                <strong>{year} ainda não está preparado.</strong> Antes de registar despesas de {year}, prepara o ano novo.
               </div>
             )}
             {effect && (
@@ -817,7 +811,7 @@ function Destination({ t, res, choice, noteChoice, withCheck, set, setNote, onFi
         <span>
           <span className={`badge ${st.cls}`}>{st.label}</span>{' '}
           {t.status === 'receita' && <small className="muted">não encontrada nas receitas — vê em “Receitas” para a juntar</small>}
-          {t.status === 'sem_separador' && <small className="muted">não há “Despesas {String(t.year).slice(2)}” na folha</small>}
+          {t.status === 'sem_separador' && <small className="muted">o ficheiro não tem categorias de despesa em {t.year}</small>}
         </span>
       )}
     </>

@@ -86,7 +86,7 @@ Regra: **se dá para desfazer de forma fiável, não perguntes — faz e oferece
 |---|---|---|
 | Adicionar, editar, mover uma despesa/receita | Sem confirmação. Toast com **Desfazer** que nomeia a ação | "Despesa de 48,00 € adicionada a Supermercado. **Desfazer**" |
 | Apagar um item | Sem confirmação. Toast com Desfazer | "Compra de 12,40 € apagada. **Desfazer**" |
-| Ação que muda muitos meses ou o ficheiro todo (apagar pessoa, aplicar tabela IRS, acompanhar contas em separado, preparar ano) | Diálogo de confirmação **com o impacto em números** + Desfazer depois | "Apagar «Ana»? Os vencimentos dela em 3 anos deixam de contar. Podes desfazer logo a seguir." |
+| Ação que muda muitos meses ou o ficheiro todo (apagar pessoa, aplicar tabela IRS, acompanhar contas em separado) | Diálogo de confirmação **com o impacto em números** + Desfazer depois | "Apagar «Ana»? Os vencimentos dela em 3 anos deixam de contar. Podes desfazer logo a seguir." |
 | Repor uma cópia | Confirmação; dizer que se faz uma cópia do estado atual antes | "Repor a cópia de hoje às 09:12? Antes guardamos uma cópia do que tens agora." |
 | Esquecer pasta | Confirmação; dizer que não apaga ficheiros | — |
 | Sair com alterações por descarregar (modo limitado) | Aviso do navegador + banner persistente | "Tens 3 alterações por descarregar." |

@@ -175,7 +175,7 @@ Três linhas, sempre pela mesma ordem; uma linha que não se aplica não deixa e
 - **Lembretes aos 3 e aos 10 minutos** («Tens 3 alterações por descarregar»): a faixa fica no topo de `main`, como hoje.
   - Como no telemóvel a página faz scroll, o mesmo estado também está **sempre visível no indicador**, com o número (§3.2), e no botão «Descarregar ficheiro».
   - A faixa não é fixa, para não roubar altura.
-- **Avisos raros e críticos** («Alterado fora da app», ano por preparar): no topo de `main`, numa coluna, com o botão de ação a ocupar a largura toda abaixo de 360 px.
+- **Avisos raros e críticos** («Alterado fora da app», dados que começam depois de hoje): no topo de `main`, numa coluna, com o botão de ação a ocupar a largura toda abaixo de 360 px.
 - **Risco a levar ao arquiteto (#280), sem desenho de armazenamento aqui:**
   - Nos telemóveis, o `beforeunload` não é fiável.
   - O sistema pode descartar um separador em segundo plano sem aviso.
