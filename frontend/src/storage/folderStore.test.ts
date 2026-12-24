@@ -303,6 +303,45 @@ describe('FolderStore: saving and problems', () => {
     }
   })
 
+  it('access lost: knows whether a change is pending, so that closing the tab asks only then (QA-D14)', async () => {
+    const denied = new EngineError('permission_lost', 'x', { status: 403 })
+    const lose = async (t: Awaited<ReturnType<typeof ready>>) => {
+      ;(t.handles.value!.handle as unknown as { perm: PermissionState }).perm = 'prompt'
+      await t.store.recheck()
+    }
+    // noticed on coming back to the tab, or by a write refused before the engine made it: nothing is pending
+    let t = await ready()
+    await lose(t)
+    expect(t.store.getState()).toMatchObject({ status: 'lost', unsaved: false })
+    t = await ready()
+    t.store.onRequestError(denied)
+    expect(t.store.getState()).toMatchObject({ status: 'lost', unsaved: false })
+    // the save of a change that was made
+    t = await ready()
+    t.engine.emit({ type: 'save_failed', code: 'permission_lost' })
+    expect(t.store.getState()).toMatchObject({ status: 'lost', unsaved: true })
+    t.store.onRequestError(denied)  // «Dar acesso outra vez» that did not work: still pending
+    expect(t.store.getState()).toMatchObject({ status: 'lost', unsaved: true })
+    // noticed after a failed save, or in the middle of one
+    for (const e of [{ type: 'save_failed', code: 'write_failed', reason: 'busy' }, { type: 'saving' }] as const) {
+      t = await ready()
+      t.engine.emit(e)
+      await lose(t)
+      expect(t.store.getState(), e.type).toMatchObject({ status: 'lost', unsaved: true })
+    }
+    // or while the browser was being asked
+    const late = await ready()
+    const asking = lose(late)
+    late.engine.emit({ type: 'save_failed', code: 'write_failed', reason: 'busy' })
+    await asking
+    expect(late.store.getState()).toMatchObject({ status: 'lost', unsaved: true })
+    // that save ends after the access was seen as lost: its result counts
+    t.engine.emit({ type: 'saved', at: 2_000, backups: 3 })
+    expect(t.store.getState()).toMatchObject({ status: 'lost', unsaved: false })
+    t.engine.emit({ type: 'save_failed', code: 'permission_lost' })
+    expect(t.store.getState()).toMatchObject({ status: 'lost', unsaved: true })
+  })
+
   it('forgetting the folder only drops the handle', async () => {
     const { store, handles } = await ready()
     await store.forget()
