@@ -511,8 +511,8 @@ def as_the_app_showed(values, formulas):
 
 
 def computed_summary(values, formulas, google_plain: bool = False) -> dict:
-    """{Sumário: grid} with every formula's value as the engine computes it now (not the cached one: a recalculation
-    writes back only changes above a millionth of the value, so the cache can lag by cents on large totals).
+    """{Sumário: grid} with every formula's value as the engine computes it now (not the cached one: files saved
+    before #312 can lag by cents on large totals).
     `google_plain`: the Google Sheets formulas by their meaning, as the engine showed them before #230. For the check;
     in memory only."""
     from .workbook_cache import Overlay

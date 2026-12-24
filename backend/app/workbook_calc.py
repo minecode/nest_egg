@@ -118,13 +118,19 @@ class _Resolver:
         return [[self.calc.value(sheet, r, c) for c in range(c1, c2 + 1)] for r in range(r1, r2 + 1)]
 
 
+# Floating-point noise, never a cent. Absolute on purpose (#312): relative to the value, one millionth of a balance
+# of 10 000 € is already a cent, and small expenses did not reach the Disponível.
+_NOISE = 1e-6
+
+
 def _same(a, b) -> bool:
+    """Whether a recalculated value `a` is the cached value `b`, so the cell is left as it is."""
     if a is None or a == "":
         return b is None or b == "" or b == 0
     if isinstance(a, bool) or isinstance(b, bool):
         return a == b
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-        return abs(a - b) <= 1e-6 * max(1.0, abs(b))
+        return abs(a - b) <= _NOISE
     if isinstance(a, (datetime, date)) or isinstance(b, (datetime, date)):
         return str(a)[:10] == str(b)[:10]
     return str(a) == str(b)
