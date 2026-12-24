@@ -4,6 +4,7 @@ import { CHART_ENTER_MS, loadRecharts, type ChartAnim, type ChartTable, type Rec
 import { useMotionOK } from './motion'
 import { IconButton } from './primitives/Button'
 import { Icon } from './primitives/Icon'
+import { PHONE, useMedia } from './useMedia'
 
 /**
  * Every chart is drawn inside a ChartFrame (redesign M3, FE-3, FE-7; fundacao-frontend.md §4.1):
@@ -164,8 +165,26 @@ class ChartBoundary extends Component<{ children: ReactNode; hasTable: boolean }
 const cell = (v: number | string | null) => (typeof v === 'number' ? fmt.eur(v) : v ?? '—')
 
 /** The chart's values as a table. Scrolls inside its own region (focusable, so the keyboard can
- *  scroll it); the header row stays visible. */
+ *  scroll it); the header row stays visible. On a phone, a table of more than 3 columns does not fit:
+ *  each row becomes a block with its values, each next to its column's name (telemovel.md §6.2). */
 function DataTable({ title, table }: { title: string; table: ChartTable }) {
+  const blocks = useMedia(PHONE) && table.columns.length > 3
+  if (blocks) {
+    return (
+      <div className="chart-frame__scroll" tabIndex={0} role="region" aria-label={`Tabela: ${title}`}>
+        <ul className="phone-list data-blocks chart-blocks" aria-label={title}>
+          {table.rows.map((r, i) => (
+            <li key={i} className="phone-list__row">
+              <span className="phone-list__name">{r.label}</span>
+              <dl>
+                {r.values.map((v, j) => <div key={j}><dt>{table.columns[j + 1]}</dt><dd>{cell(v)}</dd></div>)}
+              </dl>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  }
   return (
     <div className="chart-frame__scroll" tabIndex={0} role="region" aria-label={`Tabela: ${title}`}>
       <table className="chart-table">

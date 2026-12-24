@@ -1,0 +1,319 @@
+/* The pages on phones (telemovel.md §6, §7 and §9, #284; ADR-0011): cards, charts and tables. Tokens only.
+
+   Below 768 px a card is as tall as its content, side-by-side content becomes a column, and no table scrolls
+   sideways: a list of two-line rows, 3 columns at most, or a few months at a time. The components that need other
+   markup ask useMedia(PHONE); the rest is here. Between 768 and 1023 px only the charts change (the cards stack
+   there too). Touch targets follow the pointer, not the width.
+
+   Media queries cannot read custom properties, so they repeat the token values: --breakpoint-min 768px,
+   --breakpoint-nav-labels 360px, 480px (NARROW in useMedia.ts). Imported after phone-dialogs.css and setup.css: same layer. */
+@layer components {
+  /* what only the two-line rows need: the value's name, and the arrow next to the sign */
+  .phone-tag, .phone-arrow { display: none; }
+
+  @media (max-width: 767px) {
+    .phone-tag { display: inline; }
+    .phone-arrow { display: inline-block; }
+
+    /* ── cards (§6.1) ── */
+    .dash { --dash-pad: var(--space-4); }
+    .dash-card { min-block-size: 0; }
+    .dash-card__body { flex: none; }
+    .card { padding: var(--space-4); }
+    /* the head: the title and «Ver …» share the first line when both fit; the controls get a line of their own */
+    .dash-card__head { justify-content: flex-start; gap: var(--space-1) var(--space-2); }
+    .dash-card__head > :is(h2) { flex: 1 1 auto; min-inline-size: 0; white-space: normal; overflow: visible; }
+    .dash-card__actions { display: contents; }
+    .dash-card__actions > :is(.dash-more, .ui-icon-button) { flex: none; }
+    .dash-card__actions > :is(.ui-seg, .ui-choice, .dash-desp__step, .dash-rec__net) { order: 1; flex: 1 1 100%; }
+    .dash-more { padding-inline: 0; white-space: normal; text-align: start; }
+    /* what a fixed card cut with «…» takes the lines it needs */
+    .dash .dash-foot, .dash-row__name, .dash-goal__name, .dash-ring__name, .dash-runway__name, .dash-rec__cat, .dash-desp__name {
+      display: block; white-space: normal; overflow: visible; overflow-wrap: anywhere;
+    }
+    .dash .dash-foot { margin-block-start: var(--space-1); }
+    .dash-state { white-space: normal; }
+
+    /* ── controls: a segmented control fills the line, in equal parts ── */
+    .main .ui-seg:not(.ui-dialog *) {
+      display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); inline-size: 100%;
+    }
+    .main .ui-seg:not(.ui-dialog *) [role=radio] { justify-content: center; padding-inline: var(--space-1); line-height: 1.2; text-align: center; }
+    /* ‹ month ›: the arrows at both ends of the line, the name between them */
+    .dash-desp__step { display: flex; justify-content: space-between; }
+
+    /* ── lists: rows as tall as their text; a paged list keeps the height of a full page ── */
+    .dash-list { --list-row: var(--dash-row); }
+    .dash-list--tall { --list-row: calc(var(--dash-row) * 1.5); }
+    .dash-list__rows { flex: none; overflow: visible; }
+    .dash-list__rows[data-rows='5'] { min-block-size: calc(var(--list-row) * 5); }
+    .dash-list__rows[data-rows='10'] { min-block-size: calc(var(--list-row) * 10); }
+    .dash-list__row, .dash-list--tall .dash-list__row { block-size: auto; min-block-size: var(--list-row); }
+    .dash-list__row > * { min-block-size: inherit; }
+    .dash-list__row--head { min-block-size: 0; }
+    /* the row's outline when it is open or chosen needs room around the text, which stays aligned with the card */
+    .dash-desp__row, .dash-desp__item, .dash-goal { block-size: auto; inline-size: calc(100% + var(--space-4)); margin-inline: calc(-1 * var(--space-2)); padding: var(--space-2); }
+    .dash-desp__group { padding: var(--space-4) 0 var(--space-1); white-space: normal; }
+    .dash-list__row--head:first-child .dash-desp__group { padding-block-start: var(--space-2); }
+
+    /* two lines a row: name and value, then the reference with its name and the difference (§7.1, §7.3) */
+    :is(.dash-desp__cols--month, .dash-desp__cols--moves) { display: none; }
+    .dash-desp__rows { --list-row: var(--space-9); }
+    .dash-desp__row:is(.dash-desp__row--month, .dash-desp__row--moves) {
+      grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; align-content: center; gap: var(--space-1) var(--space-3);
+    }
+    :is(.dash-desp__row--month, .dash-desp__row--moves) > .dash-desp__num:nth-child(2) { font-weight: 700; }
+    :is(.dash-desp__row--month, .dash-desp__row--moves) > .dash-desp__num:nth-child(3) { text-align: start; font-size: var(--text-xs-size); }
+    .dash-desp__row--moves > .dash-desp__bar { display: none; }
+    :is(.dash-desp__gap, .dash-desp__diff) { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--space-1); font-size: var(--text-xs-size); font-weight: 700; }
+    .dash-desp__unnamed { display: inline-block; margin-inline-start: var(--space-1); vertical-align: text-bottom; }
+
+    /* «Ano inteiro»: the category and a few months (§7.2); a long name takes the lines it needs */
+    .dash-desp__matrix :is(th, td) { block-size: auto; min-inline-size: 0; padding: var(--space-1); }
+    .dash-desp__matrix :is(thead th, tbody th):first-child { inline-size: 34%; padding-inline-start: 0; }
+    .dash-desp__matrix tbody th { white-space: normal; overflow-wrap: anywhere; hyphens: auto; line-height: 1.25; }
+    .dash-desp__matrix, .dash-desp__matrix tbody th { font-size: var(--text-xs-size); }
+    .dash-desp__matrix :is(tfoot td.num, td.dash-desp__rowtotal) { padding-inline: 0; }
+    .dash-desp__matrix td.dash-desp__rowtotal { font-size: var(--text-xs-size); }
+    .dash-desp__cell { min-block-size: var(--dash-row); padding: 0; }
+
+    /* ── a list in place of a wide table: name and value, what it belongs to and how it compares ── */
+    .phone-list { margin: 0; padding: 0; list-style: none; font-size: var(--text-sm-size); }
+    .phone-list__row { position: relative; padding-block: var(--space-3); border-block-end: 1px solid var(--color-border); }
+    .phone-list__row:last-child { border-block-end: 0; }
+    /* each line on its own: the second line's text never narrows the name above it */
+    .phone-list__line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-3); }
+    .phone-list__name { min-inline-size: 0; overflow-wrap: anywhere; font-weight: 600; }
+    .phone-list__value { margin-inline-start: auto; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: end; }
+    .phone-list__line--sub { margin-block-start: var(--space-1); color: var(--color-text-muted); font-size: var(--text-xs-size); font-variant-numeric: tabular-nums; }
+
+    .phone-list__actions { display: flex; flex-wrap: wrap; gap: 0 var(--space-6); }
+    .phone-list .swatch { flex: none; margin-inline-end: var(--space-2); }
+
+    /* «Todas as categorias» (§7.4): the search and the order fill the line; the 12 months under each category */
+    .desp-all__tools > *, .desp-all__search input { inline-size: 100%; min-inline-size: 0; }
+    .desp-all__spark { display: block; inline-size: 100%; margin-block-start: var(--space-2); }
+
+    /* ── Visão geral › Geral: the sum above, the comparison below with the whole width (§6.1) ── */
+    .dash-month { display: flex; flex-direction: column; gap: var(--space-3); }
+    .dash-month__sum { gap: var(--space-3); }
+    .dash-month__cmp { padding: var(--space-3); }
+    .dash-month__why { min-block-size: 0; }
+    .dash-movers__row { block-size: auto; min-block-size: var(--space-7); }
+    .dash-movers__name { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+    .dash-end__change { min-block-size: 0; }
+    /* the rings: a size of their own, the legend beside them with every value, or under them in a narrow card */
+    .dash-ring, .dash-runway { flex: none; gap: var(--space-4); margin-block-start: var(--space-2); }
+    .dash-ring__chart, .dash-runway__ring { display: block; block-size: auto; inline-size: calc(var(--space-10) * 2); }
+    .dash-ring__value { display: inline; }
+    :is(.dash-ring__legend, .dash-runway__legend) { gap: var(--space-2); font-size: var(--text-sm-size); }
+    @container (max-width: 400px) {
+      .dash-ring, .dash-runway { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+      .dash-ring__legend, .dash-runway__legend { justify-self: stretch; }
+    }
+    /* a goal: its name and state, then the bar on a line of its own and the amounts under it */
+    .dash-goal { padding-block: var(--space-3); }
+    .dash-goal__top { align-items: flex-start; }
+    .dash-goal__line { flex-direction: column; align-items: stretch; gap: var(--space-1); }
+    .dash-goal__line .dash-meter { flex: none; inline-size: 100%; }
+    .dash-goal__foot { max-inline-size: none; white-space: normal; }
+
+    /* ── Receitas ── */
+    .dash-rec__net { white-space: normal; }
+    .dash-rec__notice .dash-line { align-items: flex-start; }
+    /* Vencimentos: 3 columns fit (§7.6) */
+    .dash-desp__cols.dash-rec__cols, .dash-desp__row.dash-rec__cols { grid-template-columns: minmax(0, 1fr) var(--space-10) calc(var(--space-10) + var(--space-7)); gap: var(--space-2); }
+    .dash-desp__cols.dash-rec__cols { padding-inline: 0; }
+    /* Outras receitas: description and value, then the date and the category */
+    .dash-desp__cols.dash-rec__ocols { display: none; }
+    .dash-desp__row.dash-rec__ocols { grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-1) var(--space-2); }
+    .dash-rec__ocols > .dash-desp__name { grid-area: 1 / 1 / auto / span 2; }
+    .dash-rec__ocols > .dash-desp__num { grid-area: 1 / 3; font-weight: 700; }
+    .dash-rec__ocols > .dash-desp__item-date { grid-area: 2 / 1; }
+    .dash-rec__ocols > .dash-rec__cat { grid-area: 2 / 2 / auto / -1; color: var(--color-text-muted); font-size: var(--text-xs-size); }
+    .dash-rec__ocols:has(> .dash-desp__item-date:empty) > .dash-rec__cat { grid-column-start: 1; }
+    .dash-card__actions > .dash-rec__filter { order: 1; flex: 1 1 auto; align-self: center; white-space: normal; }
+    .dash-card__actions > .dash-rec__filter ~ .ui-button { order: 1; }
+
+    /* ── Planear › Autonomia: each source in two lines; the sentences take the lines they need ── */
+    .dash-autonomia__head { display: none; }
+    .dash-autonomia__sources .dash-list { --list-row: var(--space-9); }
+    .dash-row.dash-autonomia__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; align-content: center; gap: var(--space-1) var(--space-3); padding-block: var(--space-2); }
+    .dash-autonomia__row .dash-row__name { display: flex; flex-wrap: wrap; }
+    .dash-autonomia__label, .dash-autonomia__basis { display: block; overflow: visible; }
+    .dash-autonomia__months { text-align: start; }
+    :is(.dash-autonomia__months, .dash-autonomia__end) { font-size: var(--text-xs-size); }
+    :is(.dash-autonomia__row--account, .dash-autonomia__row--other) .dash-autonomia__months { padding-inline-start: var(--space-4); }
+    .dash-autonomia__basis { margin-block-start: var(--space-1); }
+    .fund__top, .fund__line { flex-wrap: wrap; white-space: normal; }
+    .fund__clip, .fund__of { overflow: visible; }
+    .fund__of { flex: 0 1 auto; }
+    .fund__empty { align-items: flex-start; }
+
+    /* ── Planear › Objetivos ── */
+    .goal-top { align-items: flex-start; }
+    .goal-figures > div { padding: var(--space-2) var(--space-3); }
+    .goal-figures b { font-size: var(--text-body-size); overflow-wrap: anywhere; }
+
+    /* ── Contas › Movimentos, one month (§7.5, D6): the label, the sign and the amount in one line, 44 px high ── */
+    .acc-month { display: grid; gap: var(--space-4); margin-block-start: var(--space-3); }
+    .acc-month h3 { margin: 0; color: var(--color-text-muted); font-size: var(--text-xs-size); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+    .acc-month__main { display: flex; justify-content: space-between; gap: var(--space-3); margin: 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-sunken); font-size: var(--text-sm-size); font-variant-numeric: tabular-nums; }
+    .acc-month__liq { display: flex; justify-content: space-between; margin: var(--space-2) 0 0; color: var(--color-text-muted); font-size: var(--text-sm-size); font-variant-numeric: tabular-nums; }
+    .acc-field { display: grid; grid-template-columns: minmax(0, 1fr) var(--size-target-touch) minmax(0, 1.2fr); align-items: center; gap: var(--space-2); margin-block-start: var(--space-2); }
+    .acc-field > .acc-field__sign { min-block-size: var(--size-target-touch); padding: 0; border-color: var(--color-border-strong); font-size: var(--text-body-size); }
+    .acc-field > input:not([type='checkbox'], [type='radio'], [type='file']) { min-inline-size: 0; min-block-size: var(--size-target-touch); text-align: end; font-size: var(--text-body-size); }
+    /* changed: said in a word next to the label, and a thicker border */
+    .acc-field__mark { display: block; color: var(--color-text-muted); font-size: var(--text-xs-size); }
+    .acc-field--changed > input:not([type='checkbox'], [type='radio'], [type='file']) { border-color: var(--color-primary); box-shadow: inset 0 0 0 1px var(--color-primary); }
+    .acc-field > input[aria-invalid='true']:not([type='checkbox'], [type='radio'], [type='file']) { border-color: var(--color-negative); box-shadow: inset 0 0 0 1px var(--color-negative); }
+    /* the bar with «Guardar»: above the bottom navigation, or at the bottom while that one steps aside (typing) */
+    .phone-save {
+      position: sticky; inset-block-end: calc(var(--size-bottomnav) + env(safe-area-inset-bottom) + var(--space-2)); z-index: 1; grid-column: 1 / -1;
+      display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-card);
+      background: var(--color-surface-raised); box-shadow: var(--shadow-2); font-size: var(--text-sm-size); font-weight: 700;
+    }
+    .phone-save p { margin: 0; }
+    .phone-save > button { inline-size: 100%; }
+    .phone-save__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+    .shell:has(main :is(input:not([type='checkbox'], [type='radio'], [type='button'], [type='submit'], [type='range']), select, textarea):focus) .phone-save { inset-block-end: calc(env(safe-area-inset-bottom) + var(--space-2)); }
+    .card-head > .inline { flex: 1 1 100%; flex-wrap: wrap; }
+    .acc-pick { margin-block: var(--space-3); }
+
+    /* ── Importar extrato (§7.10): one block per movement; the fields fill the line, «Incluir» is the last thing in it ── */
+    .stmt-move { display: grid; gap: var(--space-2); }
+    .stmt-move .phone-list__line:not(.phone-list__line--sub) { flex-wrap: nowrap; }
+    .stmt-move .phone-list__line--sub { margin-block-start: 0; }
+    .stmt-move span > button.link { display: block; }
+    .stmt-move .dest { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); }
+    .stmt-move .dest > :is(select:first-of-type, span, small) { grid-column: 1 / -1; }
+    .stmt-move .check-inline { justify-self: start; font-weight: 600; }
+    .stmt-review-actions { flex: 1 1 100%; }
+    .stmt-review-actions > .ui-choice { flex: 1 1 100%; }
+    .hint code { overflow-wrap: anywhere; }
+    .card-head + .notice { margin-block-start: var(--space-3); }
+    /* what the action writes, then the action with the whole width */
+    .main .form-actions:not(.ui-dialog *) { flex-wrap: wrap; gap: var(--space-3); }
+    .main .form-actions:not(.ui-dialog *) > .hint { flex: 1 1 100%; margin: 0; }
+    .main .form-actions:not(.ui-dialog *) > .hint + button { flex: 1 1 100%; }
+
+    /* ── Definições (§7.12): the name, what it is, then its actions under it ── */
+    .settings-list li { flex-wrap: wrap; gap: 0 var(--space-2); }
+    .settings-item { flex: 1 1 100%; }
+    .settings-list li .actions { flex-wrap: wrap; gap: 0 var(--space-6); }
+    .cat-name { flex: 1; min-inline-size: 0; justify-content: space-between; overflow-wrap: anywhere; }
+    .cat-name .link { flex: none; white-space: nowrap; }
+    .cat-group-head { flex-wrap: wrap; gap: 0; }
+    .cat-group-head .head-name { flex: 1 1 100%; }
+    /* the forms of a list: the fields one under the other, then «Guardar» and «Cancelar» side by side */
+    .inline-edit:not(.rule-form) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin-block: var(--space-2); }
+    .inline-edit:not(.rule-form) > :not(button) { grid-column: 1 / -1; inline-size: 100%; }
+
+    /* ── charts (§6.2): the controls, the plot, then the legend and the table ── */
+    .chart-frame:not(.chart-frame--in-place) { display: flex; flex-direction: column; gap: var(--space-2); }
+    .chart-frame__bar { display: contents; }
+    .chart-frame__actions { flex-wrap: wrap; justify-content: flex-start; margin: 0; }
+    .chart-frame__actions > :is(.ui-seg, .ui-choice) { flex: 1 1 100%; }
+    .chart-frame__toggle { padding-inline: 0; }
+    .chart-frame__legend { order: 1; }
+    .chart-frame__table { order: 2; margin: 0; }
+    .legend { gap: var(--space-2) var(--space-4); margin: 0; font-size: var(--text-xs-size); }
+    :is(.dash-ano__plot, .dash-rec__plot) > .legend { order: 1; }
+    /* the months as a grid of buttons under the plot: 12 targets of 44 px do not fit a line */
+    .dash-ano__months { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-1); padding: 0; margin-block: var(--space-2); }
+    .dash-ano__month { min-block-size: var(--size-control-sm); border-radius: var(--radius-control); background: var(--color-surface-sunken); font-size: var(--text-sm-size); }
+    /* the table in place of the chart: up to 3 columns, or one block a row with each value's name */
+    .chart-table :is(th, td) { padding: var(--space-2); }
+    .chart-table tbody th { white-space: normal; }
+    .chart-blocks { padding-inline: var(--space-3); }
+    .data-blocks dl { margin: var(--space-1) 0 0; }
+    .data-blocks dl > div { display: flex; justify-content: space-between; gap: var(--space-3); padding-block: 2px; font-size: var(--text-xs-size); }
+    .data-blocks dt { color: var(--color-text-muted); }
+    .data-blocks dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    /* ── cards with a head of their own (detail pages): the text, then the controls under it ── */
+    .ui-card__head, .card-head { flex-wrap: wrap; }
+    .ui-card__titles, .card-head > div:first-child { flex: 1 1 100%; min-inline-size: 0; }
+    .card-head > :is(.ui-seg, .ui-choice, input) { flex: 1 1 100%; max-inline-size: none; }
+    .ui-card { padding: var(--space-4); }
+    .ui-card__actions { flex: 1 1 100%; min-inline-size: 0; }
+    .projection-pick { flex: 1 1 100%; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); }
+    .fill-chart-frame .chart-frame__plot--fill { flex: none; block-size: calc(var(--space-10) * 3); }
+
+    /* ── Comparar períodos (§7.7, §7.8) ── */
+    .analysis-controls, .ctl-row { flex-direction: column; align-items: stretch; gap: var(--space-4); }
+    .anchor-pick { justify-content: space-between; }
+    .anchor-name { flex: 1; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kpi { padding: var(--space-3); }
+    .kpi .label { letter-spacing: 0; overflow-wrap: anywhere; hyphens: auto; }
+    .analysis-table { table-layout: fixed; }
+    .analysis-table :is(th, td) { padding-inline: 0 var(--space-2); vertical-align: top; }
+    .analysis-table :is(th, td):last-child { padding-inline-end: 0; }
+    .analysis-table :is(th, td):first-child { inline-size: 38%; white-space: normal; overflow-wrap: anywhere; }
+    .analysis-table thead th { letter-spacing: 0; text-transform: none; vertical-align: bottom; }
+    .analysis-table .under { margin-block-start: var(--space-1); font-size: var(--text-xs-size); }
+    .analysis-table td .sub { margin-inline-start: 0; }
+    .sort-btn { display: flex; align-items: center; justify-content: flex-end; inline-size: 100%; }
+    .analysis-table th:first-child .sort-btn { justify-content: flex-start; }
+  }
+  @media (max-width: 359px) {
+    .desp-all__spark { display: none; }
+    .dash-ano__months { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    :is(.kpis, .goal-figures) { grid-template-columns: minmax(0, 1fr); }
+    .fund__empty { flex-direction: column; gap: var(--space-2); }
+    /* three options and their icons do not fit: the words stay */
+    .main .ui-seg:not(.ui-dialog *) [role=radio]:not(:has(> .sr-only)) > .ui-icon { display: none; }
+  }
+
+  /* ── stacked cards, up to 1023 px wide or on a low window: a chart that filled its grid card has no height to
+     fill, so it brings its own (it was drawn 0 px high) ── */
+  @media (max-width: 1023px), (max-height: 599px) {
+    .dash :is(.dash-ano__frame, .dash-rec__frame, .dash-autonomia__chart) .chart-frame__plot--fill { min-block-size: calc(var(--space-10) * 3); }
+  }
+
+  /* ── touch targets on the pages (§9): 44 px on a touch screen, at any width; the grid of a tablet on its side
+     (1024 × 600 and up) keeps its density, best effort. A link inside a sentence is exempt. ── */
+  @media (pointer: coarse) {
+    .main :is(button, select, input:not([type='checkbox'], [type='radio'], [type='color'], [type='range']), .button, .check-inline, .checks label):not(.dash *, .ui-dialog *, .page-head *) {
+      min-block-size: var(--size-target-touch);
+    }
+    .main :is(button.icon, .today-btn):not(.dash *, .ui-dialog *) { min-inline-size: var(--size-target-touch); justify-content: center; }
+    .main summary { padding-block: var(--space-3); }
+    .stmt-kind-opt label { min-block-size: var(--size-target-touch); }
+    table.statement td > input[type='checkbox'] { inline-size: var(--space-6); block-size: var(--space-6); }
+    /* a button inside a sentence keeps the line's height, as a link does */
+    .main .notice > button.link:not(.dash *, .ui-dialog *) { min-block-size: 0; }
+    .main :is(.link, .sort-btn):not(.notice > *, .dash *, .ui-dialog *) { min-inline-size: var(--size-target-touch); }
+    .color-pick :is(label, .reset) { min-inline-size: var(--size-target-touch); min-block-size: var(--size-target-touch); }
+    :is(.cat-group, .temp-list, .color-chips) li { padding-block: 0; }
+    .color-chips { gap: 0; }
+    /* the swatch, not its touch area, lines up with the text above */
+    .color-pick { margin-inline: calc(-1 * var(--space-3)) 0; }
+  }
+  @media (pointer: coarse) and (max-width: 1023px), (pointer: coarse) and (max-height: 599px) {
+    .dash :is(.dash-more, .dash-movers__name, .ui-button, .dash-ano__month) { min-block-size: var(--size-target-touch); }
+    .dash-pager .ui-icon-button.dash-pager__step { inline-size: var(--size-target-touch); block-size: var(--size-target-touch); }
+    .dash-movers__name { display: flex; align-items: center; }
+  }
+
+  /* ── Definições: next to a swatch of 44 px, the name and what it is are a column of their own ── */
+  @media (pointer: coarse), (max-width: 767px) {
+    .settings-item { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; overflow-wrap: anywhere; }
+    .settings-item > :not(.color-pick) { grid-column: 2; margin: 0; }
+    .settings-item:has(> .hint) > .color-pick { grid-row: 1 / span 2; }
+    .settings-item > .badge { justify-self: start; }
+  }
+
+  /* ── «Renomear» shows on hover; where nothing hovers it is always there ── */
+  @media (hover: none), (max-width: 767px) {
+    .cat-name .link { position: static; opacity: 1; pointer-events: auto; font-size: var(--text-xs-size); }
+  }
+
+  /* ── a list's one-line form, on a wide window: the placeholders say what each field is; its label is still read ── */
+  .inline-edit > .field { flex: 1 1 160px; min-inline-size: 140px; }
+  .inline-edit > .field:has(select) { flex: none; }
+  @media (min-width: 768px) {
+    .inline-edit > .field .field-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  }
+}

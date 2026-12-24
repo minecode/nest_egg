@@ -94,7 +94,7 @@ export function SettingsPage({ ws, years, defaultYear, onDone, section = 'catego
                   {g.name && <ColorPick ws={ws} kind="groups" name={g.name} fallback={palette.groupDefault(g.name)} />}
                   {g.name ? label(g.name, { old: g.name, section: 'regular' }, 'group') : <span className="cat-name group">Sem grupo</span>}
                 </span>
-                <span className="hint">{g.categories.length} categoria(s)</span>
+                <span className="hint">{g.categories.length} {g.categories.length === 1 ? 'categoria' : 'categorias'}</span>
               </div>
               <ul>
                 {g.categories.map((cat) => <li key={cat.name}><i className="swatch inherit" style={{ background: palette.group(g.name) }} title="Cor do grupo" />{label(cat.name, { old: cat.name, section: 'regular' })}</li>)}

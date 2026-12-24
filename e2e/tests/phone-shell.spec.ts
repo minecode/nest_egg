@@ -81,6 +81,9 @@ test.describe('phones (#282): top bar, bottom navigation and page header', () =>
     await navs.getByRole('link', { name: 'Contas' }).tap()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Contas/)
     await expect(navs.getByRole('link', { name: 'Contas' })).toHaveAttribute('aria-current', 'page')
+    // the page's animation ends first: Chrome aborts one that is just starting when the window changes size, and that is
+    // an uncaught error (seen here on a page that draws fast; nothing of the app runs at that moment)
+    await page.evaluate(() => (document as Document & { activeViewTransition?: { finished: Promise<void> } | null }).activeViewTransition?.finished)
     // 768 px is the tablet: the pages go back to the top bar
     await page.setViewportSize({ width: 768, height: 1024 })
     await expect(page.locator('.topbar').getByRole('navigation', { name: 'Páginas' })).toBeVisible()

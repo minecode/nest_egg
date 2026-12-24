@@ -4,6 +4,7 @@
 import type * as Recharts from 'recharts'
 import { SERIES } from './api'
 import { cssVar, durationMs } from './styles/tokens'
+import { NARROW, useMedia } from './useMedia'
 
 export type RechartsModule = typeof Recharts
 
@@ -39,6 +40,14 @@ export const CHART = {
 
 /** Axis props shared by every cartesian chart; colour and font size come from CSS (styles/charts.css). */
 export const AXIS = { tickLine: false, axisLine: false } as const
+/** Width of an axis of amounts, in px: «22,5 mil €» in full (64 cut its first digit). */
+export const MONEY_AXIS = 72
+
+/** Which months a monthly x axis names (Recharts' `interval`): one in three on a narrow phone (telemovel.md §6.2),
+ *  where 12 names do not fit; as many as fit elsewhere. */
+export function useMonthTicks(): number | 'preserveEnd' {
+  return useMedia(NARROW) ? 2 : 'preserveEnd'
+}
 
 /** Fill of a hatched (projected / still to receive) mark: the shared pattern in the series' colour,
  *  or in the muted text colour. Defined once per document by <ChartDefs>. */

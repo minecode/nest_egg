@@ -382,6 +382,24 @@ def _backups(tmp_path, wid):
     return len(list((tmp_path / "ws" / wid / "backups").glob("data-*.xlsx")))
 
 
+def test_movements_of_several_years_are_one_save_and_one_undo(client, tmp_path):
+    """Contas › Movimentos keeps what was typed when the year on screen changes (#284): one «Guardar» can bring items
+    of two years, each written in its own year, in one commit."""
+    wid = _ws(client)
+    def saved():
+        moves = client.get(f"/api/w/{wid}/accounts").json()["movements"]
+        return {(m["year"], m["month"]): m["reforco"] for m in moves if m["account"] == "Poupanças" and not m["kind"]}
+    before, n = saved(), _backups(tmp_path, wid)
+    r = client.post(f"/api/w/{wid}/accounts/movements/batch", json={"items": [
+        {"year": 2025, "month": 12, "account": "Poupanças", "reforco": 71},
+        {"year": 2026, "month": 1, "account": "Poupanças", "reforco": 72}]})
+    assert r.status_code == 200, r.text
+    assert saved() == {**before, (2025, 12): 71, (2026, 1): 72}
+    assert _backups(tmp_path, wid) == n + 1
+    assert client.post(f"/api/w/{wid}/undo").status_code == 200
+    assert saved() == before
+
+
 def test_income_history_and_statement_income(client, tmp_path):
     wid = _ws(client, "I")
     h = client.get(f"/api/w/{wid}/income-history").json()

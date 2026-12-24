@@ -57,7 +57,7 @@ export function OtherIncomePage({ ws, year, onDone, focus }: { ws: string; year:
                 <span>Data</span><span>Descrição</span><span>Categoria</span><span>Valor</span>
               </div>
               <PagedList items={rows} keyOf={(r) => r.key} label={otherTitle(year)} groups={otherRowGroups}
-                resetKey={JSON.stringify(filter)} className="dash-desp__rows"
+                resetKey={JSON.stringify(filter)} className="dash-desp__rows" phoneRows={10}
                 render={(r) => r.kind === 'month'
                   ? <span className="dash-desp__group">{r.name}</span>
                   : (

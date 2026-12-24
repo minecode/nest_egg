@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setMotionPref } from './motion'
 import { mockMediaQueries } from './test/mediaQuery'
 import { useCountUp } from './useCountUp'
+import { PHONE } from './useMedia'
 
 // invented amounts; whole euros keep the assertions readable
 const fmt = (n: number) => `${Math.round(n)} €`
@@ -61,6 +62,26 @@ describe('useCountUp', () => {
     expect(Number.parseInt(shown()!)).toBeGreaterThan(1000)
     advance(DURATION)
     expect(shown()).toBe('1200 €')
+  })
+
+  it('on a phone, a number below the first screen shows its value at once; one in view counts (telemovel.md D8)', () => {
+    const top = vi.spyOn(Element.prototype, 'getBoundingClientRect')
+    const at = (y: number) => top.mockReturnValue({ top: y } as DOMRect)
+    at(window.innerHeight)
+    const wide = render(<Amount value={1000} />)
+    expect(shown()).toBe('0 €')  // on a wide window it counts wherever it is
+    wide.unmount()
+
+    media.set(PHONE, true)
+    const below = render(<Amount value={1000} />)
+    expect(shown()).toBe('1000 €')
+    expect(busy()).toBeNull()
+    below.unmount()
+
+    at(window.innerHeight - 1)
+    render(<Amount value={1000} />)
+    expect(shown()).toBe('0 €')
+    top.mockRestore()
   })
 
   it('countChanges off (dashboard, painel.md §6.2): counts on load, but a re-read swaps the value at once', () => {

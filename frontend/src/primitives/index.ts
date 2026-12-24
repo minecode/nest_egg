@@ -3,6 +3,7 @@
 export { Badge, EmptyState, Notice, Skeleton, type Tone } from './Feedback'
 export { Button, IconButton, type ButtonSize, type ButtonVariant } from './Button'
 export { Card, CardHeader } from './Card'
+export { Choice } from './Choice'
 export { ConfirmProvider } from './Confirm'
 export { useConfirm, type Confirm, type ConfirmOptions } from './confirmContext'
 export { Dialog, type DialogSize } from './Dialog'

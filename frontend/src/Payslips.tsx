@@ -66,7 +66,7 @@ export function Payslips({ d, ws, todayIso, onDone, onEdit, focus }: {
               <span>Mês</span><span>Líquido</span><span>Estado</span>
             </div>
             <PagedList items={slips} keyOf={(s) => String(s.month)} label={`Vencimentos de ${p} em ${d.year}`} resetKey={`${p}|${d.year}`}
-              className="dash-desp__rows"
+              className="dash-desp__rows" phoneRows="all"
               render={(s) => (
                 <button type="button" className="dash-desp__row dash-rec__cols"
                   aria-label={slipName(s)} aria-expanded={open === s.month}

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 /** Media queries cannot read tokens, so the values are repeated here, as in the CSS (shell.css). */
 export const PHONE = '(max-width: 767px)' // below --breakpoint-min: bottom navigation, compact top bar (telemovel.md §2)
+export const NARROW = '(max-width: 479px)' // a phone upright: fewer columns and axis labels (telemovel.md §6–§7)
 
 /** True while the media query matches; follows its changes. False where there is no matchMedia. */
 export function useMedia(query: string): boolean {

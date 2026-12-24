@@ -1,6 +1,10 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { useMotionOK } from './motion'
 import { durationMs } from './styles/tokens'
+import { PHONE } from './useMedia'
+
+/** On a phone, a number below the first screen does not count: nobody sees it (telemovel.md D8). */
+const belowPhoneScreen = (el: Element) => !!window.matchMedia?.(PHONE).matches && el.getBoundingClientRect().top >= window.innerHeight
 
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3
 
@@ -35,7 +39,7 @@ export const countUpsMounted = () => budgeted.size
  * - A later change of `value` with the same `resetKey` (e.g. after the user adds an expense) counts
  *   from the number on screen.
  * - Shows the final value at once under reduced motion (useMotionOK), beyond the page budget of
- *   MAX_COUNT_UPS (with `budget`), when the element has focus
+ *   MAX_COUNT_UPS (with `budget`), below the first screen of a phone, when the element has focus
  *   (never move what is being read) or when nothing changes.
  *
  * The hook owns the element's text: render the element **without React children**. `aria-busy` is set
@@ -70,7 +74,7 @@ export function useCountUp<T extends HTMLElement = HTMLElement>(value: number, {
       shown.current = n
     }
     const overBudget = budget && [...budgeted].indexOf(el) >= MAX_COUNT_UPS
-    if (!motionOK || overBudget || duration <= 0 || from === value || el.contains(document.activeElement) || (!restart && !countChanges)) {
+    if (!motionOK || overBudget || duration <= 0 || from === value || el.contains(document.activeElement) || (!restart && !countChanges) || belowPhoneScreen(el)) {
       paint(value)
       return
     }

@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, fmt, MONTH_SHORT, SERIES, type Accounts, type LiqKind, type Movement, type OtherIncomeItem } from './api'
-import { AXIS, CHART, type ChartTable } from './chartKit'
+import { AXIS, CHART, MONEY_AXIS, type ChartTable } from './chartKit'
 import { ChartFrame } from './ChartFrame'
 import { qk } from './queryKeys'
 import { Legend } from './charts'
 import { useColor } from './colorsContext'
 import { useConfirm } from './primitives/confirmContext'
+import { Choice } from './primitives/Choice'
 import { ErrorText, Field, Segmented } from './ui'
+import { PHONE, useMedia } from './useMedia'
 
 const ixOf = (y: number, m: number) => y * 12 + m - 1
 const lab = (y: number, m: number) => `${MONTH_SHORT[m - 1]} ${String(y).slice(2)}`
@@ -50,7 +52,7 @@ export function AccountsEvolution({ acc, year }: { acc: Accounts; year: number }
           <R.ComposedChart data={data} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
             <R.CartesianGrid vertical={false} />
             <R.XAxis dataKey="x" {...AXIS} interval="preserveStartEnd" minTickGap={32} />
-            <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={64} />
+            <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={MONEY_AXIS} />
             <R.Tooltip cursor={{ stroke: CHART.muted, strokeDasharray: '3 3' }} content={({ active, payload }) => {
               const d = payload?.[0]?.payload as Record<string, number | string> | undefined
               if (!active || !d) return null
@@ -116,7 +118,7 @@ export function AccountsEvolution({ acc, year }: { acc: Accounts; year: number }
               <R.ComposedChart data={data} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
                 <R.CartesianGrid vertical={false} />
                 <R.XAxis dataKey="x" {...AXIS} interval="preserveStartEnd" minTickGap={32} />
-                <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={64} />
+                <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={MONEY_AXIS} />
                 <R.Tooltip cursor={{ stroke: CHART.muted, strokeDasharray: '3 3' }} content={tip(lines)} />
                 <R.Line dataKey="capital" type="stepAfter" stroke={CHART.muted} strokeWidth={2} strokeDasharray="5 4" dot={false} {...anim} />
                 <R.Line dataKey="saldo" stroke={c} strokeWidth={2.5} dot={false} {...anim} />
@@ -134,7 +136,7 @@ export function AccountsEvolution({ acc, year }: { acc: Accounts; year: number }
               <R.ComposedChart data={data} margin={{ top: 12, right: 12, left: 0, bottom: 0 }} barGap={1} barCategoryGap="18%">
                 <R.CartesianGrid vertical={false} />
                 <R.XAxis dataKey="x" {...AXIS} interval="preserveStartEnd" minTickGap={32} />
-                <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={64} />
+                <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={MONEY_AXIS} />
                 <R.ReferenceLine y={0} stroke={CHART.muted} strokeOpacity={0.5} />
                 <R.Tooltip cursor={{ fill: CHART.grid, opacity: 0.6 }} content={tip(bars)} />
                 {bars.map((b) => <R.Bar key={b.key} dataKey={b.key} fill={b.color} radius={[3, 3, 0, 0]} {...anim} />)}
@@ -153,10 +155,10 @@ export function AccountsEvolution({ acc, year }: { acc: Accounts; year: number }
           <h2>Evolução das contas</h2>
           <p className="hint">Saldo no fim de cada mês até hoje, com os reforços, rendimentos e liquidações. Escolhe uma conta para ver o detalhe.</p>
         </div>
-        <Segmented value={span} onChange={setSpan} options={[['tudo', 'Desde o início'], ['ano', String(year)]]} />
+        <Segmented value={span} onChange={setSpan} label="Período" options={[['tudo', 'Desde o início'], ['ano', String(year)]]} />
       </div>
       <div className="acc-pick">
-        <Segmented value={sel} onChange={setSel} options={options} />
+        <Choice value={sel} onChange={setSel} options={options} label="Conta" />
       </div>
       {body}
     </section>
@@ -181,10 +183,12 @@ function parseAmount(t: string): number | null {
 
 type LiqDraft = { row?: number; account: string; month: number; amount: string; kind: LiqKind; target: string; link: string; note: string }
 
-/** Take money out of an account and say where it went; one row (two for a transfer) in "Movimentos contas". */
+/** Take money out of an account and say where it went; one row (two for a transfer) in "Movimentos contas". A table;
+ *  on a phone a list, each one a block with its actions under it (telemovel.md §7). */
 export function Liquidations({ acc, ws, year, onDone }: { acc: Accounts; ws: string; year: number; onDone: (msg: string) => void }) {
   const qc = useQueryClient()
   const ask = useConfirm()
+  const phone = useMedia(PHONE)
   const today = new Date(acc.today)
   const active = acc.accounts.filter((a) => a.active)
   const [draft, setDraft] = useState<LiqDraft | null>(null)
@@ -204,25 +208,49 @@ export function Liquidations({ acc, ws, year, onDone }: { acc: Accounts; ws: str
     target: m.kind === 'transferencia' ? String(m.link ?? '').replace(/^→\s*/, '') : '',
     link: m.kind === 'receita' || m.kind === 'levantamento' ? m.link ?? '' : '', note: m.note ?? '',
   })
+  const edit = (m: Movement) => draft?.row === m.row && (
+    <LiqForm key={m.row} acc={acc} ws={ws} year={year} init={draft} onDone={onDone} onClose={() => setDraft(null)} />
+  )
+  const buttons = (m: Movement) => <>
+    <button className="link" onClick={() => setDraft(editOf(m))}>Editar</button>
+    <button className="link danger" disabled={del.isPending} onClick={async () => {
+      if (await ask({ title: 'Apagar esta saída?', confirmLabel: 'Apagar saída', tone: 'danger' })) del.mutate(m.row)
+    }}>Apagar</button>
+  </>
   return (
     <section className="card span-12">
       <div className="card-head">
         <div>
-          <h2>Liquidações — {year}</h2>
-          <p className="hint">Dinheiro que sai de uma conta: diz para onde foi, para o Disponível e o património ficarem certos. Cada liquidação é uma linha própria em “Movimentos contas” (colunas “Liquidação” e “Ligado a”).</p>
+          <h2>Liquidações de {year}</h2>
+          <p className="hint">Tiraste dinheiro de uma conta? Diz para onde foi, para os totais ficarem certos.</p>
         </div>
         <button onClick={() => setDraft(draft && draft.row == null ? null : blank())}>{draft && draft.row == null ? 'Fechar' : '− Liquidar valor'}</button>
       </div>
       {draft && draft.row == null && <LiqForm key="new" acc={acc} ws={ws} year={year} init={draft} onDone={onDone} onClose={() => setDraft(null)} />}
-      {list.length ? (
+      {list.length && phone ? (
+        <ul className="phone-list" aria-label={`Liquidações de ${year}`}>
+          {list.map((m) => (
+            <li key={m.row} className="phone-list__row">
+              {edit(m) || <>
+                <div className="phone-list__line">
+                  <span className="phone-list__name">{m.account}</span>
+                  <b className="phone-list__value">{fmt.eur(-(m.reforco + m.rendimento))}</b>
+                </div>
+                <div className="phone-list__line phone-list__line--sub">
+                  <span>{[MONTH_SHORT[m.month - 1], KIND_LABEL[m.kind!], m.link, m.note].filter(Boolean).join(' · ')}</span>
+                </div>
+                <div className="phone-list__actions">{buttons(m)}</div>
+              </>}
+            </li>
+          ))}
+        </ul>
+      ) : list.length ? (
         <div className="table-wrap">
           <table className="liq-table">
             <thead><tr><th>Mês</th><th>Conta</th><th className="num">Valor</th><th>Destino</th><th>Ligado a</th><th>Nota</th><th aria-label="Ações" /></tr></thead>
             <tbody>
               {list.map((m) => draft?.row === m.row ? (
-                <tr key={m.row} className="editing"><td colSpan={7}>
-                  <LiqForm key={m.row} acc={acc} ws={ws} year={year} init={draft} onDone={onDone} onClose={() => setDraft(null)} />
-                </td></tr>
+                <tr key={m.row} className="editing"><td colSpan={7}>{edit(m)}</td></tr>
               ) : (
                 <tr key={m.row}>
                   <td>{MONTH_SHORT[m.month - 1]}</td>
@@ -231,12 +259,7 @@ export function Liquidations({ acc, ws, year, onDone }: { acc: Accounts; ws: str
                   <td><span className="badge">{KIND_LABEL[m.kind!]}</span></td>
                   <td className="muted">{m.link ?? '—'}</td>
                   <td className="muted">{m.note ?? ''}</td>
-                  <td className="actions">
-                    <button className="link" onClick={() => setDraft(editOf(m))}>Editar</button>
-                    <button className="link danger" disabled={del.isPending} onClick={async () => {
-                      if (await ask({ title: 'Apagar esta saída?', confirmLabel: 'Apagar saída', tone: 'danger' })) del.mutate(m.row)
-                    }}>Apagar</button>
-                  </td>
+                  <td className="actions">{buttons(m)}</td>
                 </tr>
               ))}
             </tbody>
@@ -307,7 +330,7 @@ function LiqForm({ acc, ws, year, init, onDone, onClose }: {
         </Field>
       </div>
       <Field label="Para onde foi">
-        <Segmented value={kind} onChange={setKind} options={KIND_OPTIONS} />
+        <Choice value={kind} onChange={setKind} options={KIND_OPTIONS} />
       </Field>
       <p className="hint">{KIND_HINT[kind]}</p>
       {kind === 'receita' && (

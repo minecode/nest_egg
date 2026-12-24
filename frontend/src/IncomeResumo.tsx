@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { api, fmt, MONTH_SHORT, SERIES, type Summary } from './api'
-import { AXIS, CHART, hatch, type ChartTable } from './chartKit'
+import { AXIS, CHART, MONEY_AXIS, hatch, useMonthTicks, type ChartTable } from './chartKit'
 import { ChartFrame, TableToggle } from './ChartFrame'
 import { Legend, type TipRow } from './charts'
 import { useColor } from './colorsContext'
@@ -17,6 +17,7 @@ import { SidePanel } from './primitives/SidePanel'
 import { qk } from './queryKeys'
 import type { Go } from './routing'
 import { spaces } from './styles/tokens'
+import { PHONE, useMedia } from './useMedia'
 
 /** The plot's y axis is as wide as a spacing token (as in Visão geral › Ano). */
 const Y_AXIS = parseInt(spaces['space-10'], 10)
@@ -111,6 +112,7 @@ function MonthsCard({ s, wait, open, onPeople }: { s: Summary | null; wait: Reac
 
 function MonthsChart({ s, color, shown, tableId }: { s: Summary; color: ReturnType<typeof useColor>; shown: boolean; tableId: string }) {
   const months = sourceMonths(s)
+  const interval = useMonthTicks(), phone = useMedia(PHONE)
   const rows: TipRow[] = [
     ...s.people.map((p, i) => ({ key: `p${i}`, label: p, color: color('people', p, SERIES[i]) })),
     { key: 'other', label: 'Outras receitas', color: SERIES[s.people.length] },
@@ -137,8 +139,8 @@ function MonthsChart({ s, color, shown, tableId }: { s: Summary; color: ReturnTy
           <R.ResponsiveContainer width="100%" height="100%">
             <R.BarChart data={data} margin={{ top: 8, right: PLOT_RIGHT, left: 0, bottom: 0 }} barCategoryGap="28%">
               <R.CartesianGrid vertical={false} />
-              <R.XAxis dataKey="name" {...AXIS} />
-              <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={Y_AXIS} />
+              <R.XAxis dataKey="name" {...AXIS} interval={interval} />
+              <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={phone ? MONEY_AXIS : Y_AXIS} />
               <R.Tooltip cursor={{ fill: CHART.grid, opacity: 0.6 }} content={({ active, payload }) => {
                 const d = payload?.[0]?.payload as Record<string, number> | undefined
                 if (!active || !d) return null

@@ -6,6 +6,7 @@ import { Icon } from './primitives/Icon'
 import { pageRange, paginate, type Grouping } from './paging'
 import type { Go } from './routing'
 import { NavLink } from './TopBar'
+import { PHONE, useMedia } from './useMedia'
 
 /**
  * The no-scroll dashboard (painel.md §3, D5; #197): a fixed grid of 12 columns × 6 rows that takes the
@@ -50,13 +51,14 @@ export function DashCard({ className, title, label = false, actions, open = fals
  * Rows have a fixed height (`--size-row`, or a multiple of it); the list root takes the room left in its
  * card. Everything fits → no pager; otherwise as many rows as fit above the pager. Re-measured when the
  * window or the card changes. `null` while the size is unknown (no layout, as in tests): show every row.
+ * Not measured with `fixed` (a phone: the card's height comes from its content).
  */
-function usePageSize(root: React.RefObject<HTMLElement | null>, rows: React.RefObject<HTMLElement | null>, count: number, paged: boolean): number | null {
+function usePageSize(root: React.RefObject<HTMLElement | null>, rows: React.RefObject<HTMLElement | null>, count: number, paged: boolean, fixed: boolean): number | null {
   const [size, setSize] = useState<number | null>(null)
   useLayoutEffect(() => {
     const el = root.current
     const list = rows.current
-    if (!el || !list) return
+    if (!el || !list || fixed) return
     const measure = () => {
       const total = el.clientHeight
       const row = (list.firstElementChild as HTMLElement | null)?.getBoundingClientRect().height ?? 0
@@ -73,7 +75,7 @@ function usePageSize(root: React.RefObject<HTMLElement | null>, rows: React.RefO
     ro.observe(el)
     ro.observe(list)
     return () => ro.disconnect()
-  }, [root, rows, count, paged])
+  }, [root, rows, count, paged, fixed])
   return size
 }
 
@@ -100,8 +102,10 @@ export function Pager({ page, pages, from, to, total, onPage }: {
  * A list paginated inside its card (painel.md §5.2): as many rows as fit, and a pager only when there is
  * more than one page. The current page stays when the size changes, if it still exists. With `groups`, the
  * groups' names are rows too, repeated with «(cont.)» at the top of a page (paginate).
+ * On a phone the cards stack and there is no height to measure: `phoneRows` a page (telemovel.md §6.1), or all of
+ * them where reading the list from top to bottom is the page's task.
  */
-export function PagedList<T>({ items, keyOf, render, label, className, groups, resetKey }: {
+export function PagedList<T>({ items, keyOf, render, label, className, groups, resetKey, phoneRows = 5 }: {
   items: T[]
   keyOf: (item: T) => string
   render: (item: T) => ReactNode
@@ -111,14 +115,17 @@ export function PagedList<T>({ items, keyOf, render, label, className, groups, r
   groups?: Grouping<T>
   /** back to the first page when this changes (another month, another view) */
   resetKey?: string
+  phoneRows?: 5 | 10 | 'all'
 }) {
+  const phone = useMedia(PHONE)
   const root = useRef<HTMLDivElement>(null)
   const rows = useRef<HTMLUListElement>(null)
   const [page, setPage] = useState(0)
   const [paged, setPaged] = useState(false)
   const [reset, setReset] = useState(resetKey)
   if (reset !== resetKey) { setReset(resetKey); setPage(0) }
-  const size = usePageSize(root, rows, items.length, paged)
+  const measured = usePageSize(root, rows, items.length, paged, phone)
+  const size = !phone ? measured : phoneRows === 'all' ? null : phoneRows
   const pages = paginate(items, size ?? items.length, groups)
   const needs = pages.length > 1
   if (needs !== paged) setPaged(needs)
@@ -127,7 +134,8 @@ export function PagedList<T>({ items, keyOf, render, label, className, groups, r
   const range = pageRange(pages, current, groups?.isHead)
   return (
     <div ref={root} className={`dash-list${className ? ` ${className}` : ''}`}>
-      <ul ref={rows} className="dash-list__rows" aria-label={label}>
+      {/* data-rows: a paged list keeps its height on a phone, so the pager stays where the thumb is */}
+      <ul ref={rows} className="dash-list__rows" aria-label={label} data-rows={phone && needs ? phoneRows : undefined}>
         {shown.map((it, i) => (
           <li key={`${keyOf(it)}${i === 0 && groups?.isHead(it) ? '|top' : ''}`}
             className={`dash-list__row${groups?.isHead(it) ? ' dash-list__row--head' : ''}`}>{render(it)}</li>

@@ -1,13 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
 import { api, fmt, MONTH_SHORT, SERIES, type Analytics, type AnalyticsMonth } from './api'
-import { AXIS, CHART, hatch, type ChartTable } from './chartKit'
+import { AXIS, CHART, MONEY_AXIS, hatch, useMonthTicks, type ChartTable } from './chartKit'
 import { ChartFrame } from './ChartFrame'
 import { qk } from './queryKeys'
 import { useColor } from './colorsContext'
 import { Legend } from './charts'
 import { Section } from './Dashboard'
+import { Choice } from './primitives/Choice'
 import { Segmented } from './ui'
+import { PHONE, useMedia } from './useMedia'
 
 /* ------------------------------------------------------------------ windows */
 
@@ -158,6 +160,7 @@ export function AnalysisPage({ ws, year }: { ws: string; year: number }) {
 
 function Analysis({ a, year }: { a: Analytics; year: number }) {
   const color = useColor()
+  const phone = useMedia(PHONE)
   const today = new Date(a.today)
   const nowIx = ix(today.getFullYear(), today.getMonth() + 1)
   const by = useMemo(() => new Map(a.months.map((m) => [ix(m.year, m.month), m])), [a])
@@ -180,26 +183,29 @@ function Analysis({ a, year }: { a: Analytics; year: number }) {
         <div className="analysis-controls">
           <div>
             <span className="ctl-label">Período</span>
-            <Segmented value={kind} onChange={setKind} options={KINDS} />
+            <Choice value={kind} onChange={setKind} options={KINDS} label="Período" />
           </div>
           <div className="ctl-row">
             <div>
               <span className="ctl-label">Mês de referência</span>
               <div className="anchor-pick">
                 <button type="button" className="icon" aria-label="Mês anterior" disabled={anchor <= first} onClick={() => setAnchor(anchor - 1)}>‹</button>
-                <select value={ym(anchor).m} aria-label="Mês" onChange={(e) => setAnchor(Math.min(last, Math.max(first, ix(ym(anchor).y, Number(e.target.value)))))}>
-                  {MONTH_SHORT.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}
-                </select>
-                <select value={ym(anchor).y} aria-label="Ano" onChange={(e) => setAnchor(Math.min(last, Math.max(first, ix(Number(e.target.value), ym(anchor).m))))}>
-                  {range(ym(first).y, ym(last).y).map((yy) => <option key={yy} value={yy}>{yy}</option>)}
-                </select>
+                {/* a phone: the month's name between the arrows, one control instead of four (telemovel.md §7.8) */}
+                {phone ? <span className="anchor-name" aria-live="polite">{`${MONTH_SHORT[ym(anchor).m - 1]} ${ym(anchor).y}`}</span> : <>
+                  <select value={ym(anchor).m} aria-label="Mês" onChange={(e) => setAnchor(Math.min(last, Math.max(first, ix(ym(anchor).y, Number(e.target.value)))))}>
+                    {MONTH_SHORT.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}
+                  </select>
+                  <select value={ym(anchor).y} aria-label="Ano" onChange={(e) => setAnchor(Math.min(last, Math.max(first, ix(Number(e.target.value), ym(anchor).m))))}>
+                    {range(ym(first).y, ym(last).y).map((yy) => <option key={yy} value={yy}>{yy}</option>)}
+                  </select>
+                </>}
                 <button type="button" className="icon" aria-label="Mês seguinte" disabled={anchor >= last} onClick={() => setAnchor(anchor + 1)}>›</button>
                 <button type="button" className="link today-btn" onClick={() => setAnchor(nowIx)} disabled={anchor === nowIx}>hoje</button>
               </div>
             </div>
             <div>
               <span className="ctl-label">Comparar com</span>
-              <Segmented value={cmp} onChange={setCmp} options={[['yoy', 'Ano anterior'], ['prev', 'Período anterior']]} />
+              <Segmented value={cmp} onChange={setCmp} label="Comparar com" options={[['yoy', 'Ano anterior'], ['prev', 'Período anterior']]} />
             </div>
             <label className="check-inline" title={forced ? 'Este período inclui sempre a previsão' : 'Mês atual com a receita esperada e pelo menos a despesa média; meses futuros com a previsão'}>
               <input type="checkbox" checked={forecast} disabled={forced} onChange={(e) => setForecast(e.target.checked)} /> Incluir previsão
@@ -224,9 +230,9 @@ function Analysis({ a, year }: { a: Analytics; year: number }) {
         </Stat>
         <Stat label="Média regular / mês" value={fmt.eur(cur.months ? cur.regular / cur.months : 0)}
           cmp={<Delta cur={cur.months ? cur.regular / cur.months : 0} cmp={prv.hasData && prv.months ? prv.regular / prv.months : null} goodUp={false} />}>
-          {cur.months} mês(es)
+          {cur.months === 1 ? '1 mês' : `${cur.months} meses`}
         </Stat>
-        <Stat label="Despesa temporária" value={fmt.eur(cur.temporary)} cmp={<span className="muted">não comparável</span>}>
+        <Stat label="Despesa extraordinária" value={fmt.eur(cur.temporary)} cmp={<span className="muted">não comparável</span>}>
           total com regulares {fmt.eurShort(cur.expenses)}
         </Stat>
         <Stat label="Poupança" value={fmt.eur(cur.balance)} cmp={<Delta cur={cur.balance} cmp={prv.hasData ? prv.balance : null} />}>
@@ -252,7 +258,7 @@ function Analysis({ a, year }: { a: Analytics; year: number }) {
         </section>
       </Section>
 
-      <Section title="Despesas regulares por categoria" hint={`Só as despesas regulares: as temporárias (compras pontuais, viagens…) não têm comparação de um ano para o outro. Período contra o ${cmpName}.`}>
+      <Section title="Despesas regulares por categoria" hint={`Só as despesas regulares: as extraordinárias (compras pontuais, viagens…) não têm comparação de um ano para o outro. Período contra o ${cmpName}.`}>
         <section className="card span-12">
           <CategoryTable a={a} cur={cur} prv={prv} w={w} by={by} color={color} forecast={forecast} />
         </section>
@@ -305,6 +311,7 @@ const metricOf = (v: Val, k: MetricKey) => (k === 'balance' ? v.income - v.expen
 
 function MonthlyCompare({ w, wc, by, forecast, cmpName }: { w: [number, number]; wc: [number, number]; by: Map<number, AnalyticsMonth>; forecast: boolean; cmpName: string }) {
   const [metric, setMetric] = useState<MetricKey>('regular')
+  const interval = useMonthTicks()
   // short windows are shown inside the 12 months around them (the window is shaded)
   const span = w[1] - w[0] + 1
   const view: [number, number] = span >= 6 ? w : [w[1] - 11, w[1]]
@@ -341,15 +348,15 @@ function MonthlyCompare({ w, wc, by, forecast, cmpName }: { w: [number, number];
           <h3>Mês a mês</h3>
           <p className="hint">Barras: o período{span < 6 ? ' (sombreado) nos 12 meses até ele' : ''}. Linha tracejada: o mesmo mês no {cmpName}.</p>
         </div>
-        <Segmented value={metric} onChange={setMetric} options={METRICS} />
+        <Choice value={metric} onChange={setMetric} options={METRICS} label="Valor do gráfico «Mês a mês»" />
       </div>
       <ChartFrame title={`Mês a mês: ${metricName.toLowerCase()}`} table={table} height={280} legend={<Legend rows={rows} />}>
         {(R, anim) => (
           <R.ResponsiveContainer width="100%" height={280}>
             <R.ComposedChart data={data} margin={{ top: 16, right: 8, left: 0, bottom: 0 }} barCategoryGap="22%">
               <R.CartesianGrid vertical={false} />
-              <R.XAxis dataKey="name" {...AXIS} />
-              <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={64} />
+              <R.XAxis dataKey="name" {...AXIS} interval={interval} />
+              <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={MONEY_AXIS} />
               <R.ReferenceLine y={0} stroke={CHART.muted} strokeOpacity={0.4} />
               {span < 6 && <R.ReferenceArea x1={label(w[0])} x2={label(w[1])} fill={CHART.primary} fillOpacity={0.08} />}
               <R.Tooltip cursor={{ fill: CHART.grid, opacity: 0.6 }} content={({ active, payload }) => {
@@ -382,6 +389,7 @@ function MonthlyCompare({ w, wc, by, forecast, cmpName }: { w: [number, number];
 
 function YearToDate({ anchor, by, nowIx }: { anchor: number; by: Map<number, AnalyticsMonth>; nowIx: number }) {
   const [metric, setMetric] = useState<MetricKey>('balance')
+  const interval = useMonthTicks()
   const ytdMetrics: [MetricKey, string][] = [['balance', 'Poupança'], ['income', 'Receita'], ['regular', 'Despesa regular']]
   const y = ym(anchor).y
   const years = [y, y - 1, y - 2].filter((yy) => by.has(ix(yy, 12)) || by.has(ix(yy, 1)))
@@ -426,13 +434,13 @@ function YearToDate({ anchor, by, nowIx }: { anchor: number; by: Map<number, Ana
       </p>
       <ChartFrame title={`Acumulado no ano: ${metricName.toLowerCase()}`} table={table} height="100%" className="fill-chart-frame"
         legend={<Legend rows={rows} />}
-        actions={<Segmented value={metric} onChange={setMetric} options={ytdMetrics} />}>
+        actions={<Choice value={metric} onChange={setMetric} options={ytdMetrics} label="Valor do gráfico «Acumulado no ano»" />}>
         {(R, anim) => (
           <R.ResponsiveContainer width="100%" height="100%">
             <R.LineChart data={data} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
               <R.CartesianGrid vertical={false} />
-              <R.XAxis dataKey="name" {...AXIS} />
-              <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={64} />
+              <R.XAxis dataKey="name" {...AXIS} interval={interval} />
+              <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={MONEY_AXIS} />
               <R.Tooltip content={({ active, payload, label: l }) => !active || !payload?.length ? null : (
                 <div className="tooltip">
                   <div className="t">{l}</div>
@@ -506,6 +514,7 @@ function CategoryTable({ a, cur, prv, w, by, color, forecast }: {
   a: Analytics; cur: Agg; prv: Agg; w: [number, number]; by: Map<number, AnalyticsMonth>
   color: ReturnType<typeof useColor>; forecast: boolean
 }) {
+  const phone = useMedia(PHONE)
   const [sort, setSort] = useState<SortKey>('delta')
   const [query, setQuery] = useState('')
   const spark = range(w[1] - 11, w[1])
@@ -523,8 +532,16 @@ function CategoryTable({ a, cur, prv, w, by, color, forecast }: {
   }).filter((r) => !query || `${r.name} ${r.group}`.toLowerCase().includes(query.toLowerCase()))
     .filter((r) => Math.abs(r.cur) > 0.005 || Math.abs(r.cmp) > 0.005)
   rows.sort((x, y) => sort === 'name' ? x.name.localeCompare(y.name) : sort === 'cur' ? y.cur - x.cur : sort === 'pct' ? (y.pct ?? -9e9) - (x.pct ?? -9e9) : Math.abs(y.d ?? 0) - Math.abs(x.d ?? 0))
-  const th = (k: SortKey, l: string, cls = 'num') => (
-    <th className={`${cls} sortable${sort === k ? ' on' : ''}`} onClick={() => setSort(k)} aria-sort={sort === k ? 'descending' : 'none'}>{l}{sort === k ? ' ▾' : ''}</th>
+  // each sortable header is a button (keyboard and touch); only the chosen one says how it is sorted
+  const order = (k: SortKey) => (sort !== k ? undefined : k === 'name' ? 'ascending' as const : 'descending' as const)
+  const sortBtn = (k: SortKey, l: string) => (
+    <button type="button" className={`sort-btn${sort === k ? ' on' : ''}`} aria-pressed={sort === k} onClick={() => setSort(k)}>
+      {l}<span aria-hidden>{sort !== k ? '' : k === 'name' ? ' ▴' : ' ▾'}</span>
+    </button>
+  )
+  const th = (k: SortKey, l: string, cls = 'num') => <th scope="col" className={cls} aria-sort={order(k)}>{sortBtn(k, l)}</th>
+  const diff = (d: number | null) => (
+    <span className={d == null || Math.abs(d) < 0.005 ? 'muted' : d > 0 ? 'down' : 'up'}>{d == null || Math.abs(d) < 0.005 ? '—' : fmt.eurSigned(d)}</span>
   )
   const sumCur = rows.reduce((s, r) => s + r.cur, 0), sumCmp = rows.reduce((s, r) => s + r.cmp, 0)
   const fresh = rows.filter((r) => r.d == null && r.k !== FORECAST_CAT).length
@@ -533,7 +550,7 @@ function CategoryTable({ a, cur, prv, w, by, color, forecast }: {
       <div className="card-head">
         <p className="hint">
           A linha mostra os 12 meses até ao fim do período (a parte sombreada é o período).
-          {fresh > 0 && ` ${fresh} categoria(s) sem valor no período de comparação ficam sem diferença.`}
+          {fresh > 0 && (fresh === 1 ? ' 1 categoria sem valor no período de comparação fica sem diferença.' : ` ${fresh} categorias sem valor no período de comparação ficam sem diferença.`)}
           {forecast && cur.byCat[FORECAST_CAT] ? ' A previsão dos meses futuros sem despesas lançadas fica numa linha à parte.' : ''}
         </p>
         <input type="search" placeholder="Procurar categoria…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Procurar categoria" />
@@ -542,8 +559,15 @@ function CategoryTable({ a, cur, prv, w, by, color, forecast }: {
         <table className="analysis-table">
           <thead>
             <tr>
-              {th('name', 'Categoria', '')}{th('cur', 'Período')}<th className="num">Comparação</th>{th('delta', 'Diferença')}{th('pct', '%')}
-              <th className="num">Peso</th><th>12 meses</th>
+              {th('name', 'Categoria', '')}
+              {/* a phone: 2 columns of numbers, the difference under the period's value (telemovel.md §7.7) */}
+              {phone ? <>
+                <th scope="col" className="num" aria-sort={order('cur') ?? order('delta')}>{sortBtn('cur', 'Período')}{sortBtn('delta', 'Diferença')}</th>
+                <th scope="col" className="num">Comparação</th>
+              </> : <>
+                {th('cur', 'Período')}<th scope="col" className="num">Comparação</th>{th('delta', 'Diferença')}{th('pct', '%')}
+                <th scope="col" className="num">Peso</th><th scope="col">12 meses</th>
+              </>}
             </tr>
           </thead>
           <tbody>
@@ -551,19 +575,21 @@ function CategoryTable({ a, cur, prv, w, by, color, forecast }: {
               <tr key={r.k} className={r.k === FORECAST_CAT ? 'muted' : ''}>
                 <td><i className="swatch" style={{ background: color('categories', r.name, 'var(--text-secondary)') }} /> {r.name}
                   <div className="sub muted">{r.group}</div></td>
-                <td className="num">{fmt.eur(r.cur)}</td>
+                <td className="num">{fmt.eur(r.cur)}{phone && <div className="under">{diff(r.d)}</div>}</td>
                 <td className="num muted">{fmt.eur(r.cmp)}</td>
-                <td className="num"><span className={r.d == null || Math.abs(r.d) < 0.005 ? 'muted' : r.d > 0 ? 'down' : 'up'}>{r.d == null || Math.abs(r.d) < 0.005 ? '—' : `${r.d > 0 ? '+' : '−'}${fmt.eur(Math.abs(r.d))}`}</span></td>
-                <td className="num">{r.pct == null ? <span className="muted">—</span> : <span className={r.pct > 0 ? 'down' : 'up'}>{r.pct > 0 ? '+' : '−'}{fmt.pct(Math.abs(r.pct))}</span>}</td>
-                <td className="num"><span className="share"><i style={{ width: `${Math.max(0, Math.min(1, r.share)) * 100}%` }} /></span>{fmt.pct(r.share)}</td>
-                <td><Spark values={r.spark} color={SERIES[1]} highlight={[Math.max(0, 11 - (w[1] - w[0])), 11]} /></td>
+                {!phone && <>
+                  <td className="num">{diff(r.d)}</td>
+                  <td className="num">{r.pct == null ? <span className="muted">—</span> : <span className={r.pct > 0 ? 'down' : 'up'}>{r.pct > 0 ? '+' : '−'}{fmt.pct(Math.abs(r.pct))}</span>}</td>
+                  <td className="num"><span className="share"><i style={{ width: `${Math.max(0, Math.min(1, r.share)) * 100}%` }} /></span>{fmt.pct(r.share)}</td>
+                  <td><Spark values={r.spark} color={SERIES[1]} highlight={[Math.max(0, 11 - (w[1] - w[0])), 11]} /></td>
+                </>}
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan={7} className="empty">Sem despesas neste período.</td></tr>}
+            {!rows.length && <tr><td colSpan={phone ? 3 : 7} className="empty">Sem despesas neste período.</td></tr>}
           </tbody>
           <tfoot>
-            <tr><td><b>Total</b></td><td className="num"><b>{fmt.eur(sumCur)}</b></td><td className="num muted">{fmt.eur(sumCmp)}</td>
-              <td className="num"><Delta cur={sumCur} cmp={sumCmp} goodUp={false} pct={false} /></td><td className="num">{Math.abs(sumCmp) > 0.005 ? fmt.pct((sumCur - sumCmp) / Math.abs(sumCmp)) : '—'}</td><td /><td /></tr>
+            <tr><td><b>Total</b></td><td className="num"><b>{fmt.eur(sumCur)}</b>{phone && <div className="under">{diff(sumCur - sumCmp)}</div>}</td><td className="num muted">{fmt.eur(sumCmp)}</td>
+              {!phone && <><td className="num"><Delta cur={sumCur} cmp={sumCmp} goodUp={false} pct={false} /></td><td className="num">{Math.abs(sumCmp) > 0.005 ? fmt.pct((sumCur - sumCmp) / Math.abs(sumCmp)) : '—'}</td><td /><td /></>}</tr>
           </tfoot>
         </table>
       </div>
@@ -579,19 +605,25 @@ function SourcesTable({ a, cur, prv, cmpName, color }: { a: Analytics; cur: Agg;
     k: `o:${k}`, name: k, kind: 'outras receitas', cur: cur.byOther[k] ?? 0, cmp: prv.byOther[k] ?? 0, c: SERIES[a.people.length],
   })).filter((r) => Math.abs(r.cur) > 0.005 || Math.abs(r.cmp) > 0.005).sort((x, y) => y.cur - x.cur)
   const rows = [...people, ...others]
+  const phone = useMedia(PHONE)
   return (
     <>
       <h3>Receitas por fonte</h3>
       <p className="hint">Contra o {cmpName}. No mês atual com previsão, a parte por receber não é atribuída a ninguém.</p>
       <div className="table-wrap">
         <table className="analysis-table sources">
-          <thead><tr><th>Fonte</th><th className="num">Período</th><th className="num">Diferença</th></tr></thead>
+          <thead><tr><th scope="col">Fonte</th><th scope="col" className="num">Período</th><th scope="col" className="num">{phone ? 'Comparação' : 'Diferença'}</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.k}>
                 <td><i className="swatch" style={{ background: r.c }} /> {r.name}<div className="sub muted">{r.kind}</div></td>
-                <td className="num">{fmt.eur(r.cur)}<div className="sub muted">antes {fmt.eur(r.cmp)}</div></td>
-                <td className="num"><Delta cur={r.cur} cmp={r.cmp} pct={false} /></td>
+                {phone ? <>
+                  <td className="num">{fmt.eur(r.cur)}<div className="under"><Delta cur={r.cur} cmp={r.cmp} pct={false} /></div></td>
+                  <td className="num muted">{fmt.eur(r.cmp)}</td>
+                </> : <>
+                  <td className="num">{fmt.eur(r.cur)}<div className="sub muted">antes {fmt.eur(r.cmp)}</div></td>
+                  <td className="num"><Delta cur={r.cur} cmp={r.cmp} pct={false} /></td>
+                </>}
               </tr>
             ))}
           </tbody>
