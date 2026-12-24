@@ -89,6 +89,8 @@ export type FolderDeps = {
 }
 
 const LOCK_PREFIX = 'pe-de-meia:pasta:'
+/** Held for a moment while a chosen folder is compared with the saved one and saved (remember) */
+const CHOOSE_LOCK = 'pe-de-meia:escolher-pasta'
 
 /** The engine's backup count in a control answer (sync, reload); 0 when it has none. */
 const backupsIn = (body: unknown) => Number((body as { backups?: unknown } | null)?.backups ?? 0) || 0
@@ -148,12 +150,32 @@ export class FolderStore {
       if (e instanceof DOMException && e.name === 'AbortError') return  // cancelled: not an error (§2)
       return this.set({ status: 'no-folder', problem: 'denied' })
     }
-    if (this.creating) return
-    const same = this.saved && await this.saved.handle.isSameEntry(handle).catch(() => false)
-    this.releaseLock()
-    this.saved = { id: same ? this.saved!.id : this.d.newId(), handle, name: handle.name }
-    await this.d.handles.put(this.saved).catch(() => {})  // without IndexedDB the next visit asks again
-    await this.open(true)
+    if (await this.remember(handle)) await this.open(true)
+  }
+
+  /** Makes `handle` this window's folder and saves it for the next visit. A folder already known keeps its id, which
+   *  is the key of its lock: with two ids, two windows could write to it (#302). One window at a time, so two that
+   *  choose the same folder at once end up with one id. False when a file started being created here meanwhile. */
+  private async remember(handle: FileSystemDirectoryHandle): Promise<boolean> {
+    const save = async () => {
+      const id = await this.knownId(handle)
+      if (this.creating) return false
+      this.releaseLock()
+      this.saved = { id: id ?? this.d.newId(), handle, name: handle.name }
+      await this.d.handles.put(this.saved).catch(() => {})  // without IndexedDB the next visit asks again
+      return true
+    }
+    if (!this.d.locks) return save()
+    return this.d.locks.request(CHOOSE_LOCK, save).catch(save)  // save never fails: only the lock can
+  }
+
+  /** The id of this folder when it is the saved one (another window may have saved it since this one opened) or
+   *  the one this window has. The saved one first: it is what every window uses after a reload. */
+  private async knownId(handle: FileSystemDirectoryHandle): Promise<string | null> {
+    for (const known of [await this.d.handles.get().catch(() => null), this.saved]) {
+      if (known && await known.handle.isSameEntry(handle).catch(() => false)) return known.id
+    }
+    return null
   }
 
   /** [Abrir pasta] (P4) / [Dar acesso outra vez] (lost): asks the browser for access, then opens or resyncs. */
