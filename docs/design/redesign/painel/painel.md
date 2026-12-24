@@ -115,7 +115,7 @@ As medidas são da **área útil do browser** (viewport CSS, depois da barra de 
 
 - **Garantia:** a partir de **1280 × 650**, nenhuma página principal faz scroll (nem vertical nem horizontal) e nada fica cortado dentro dos cartões. Verificado na maqueta nas 6 janelas (§12).
 - **1024–1279 de largura, ou altura entre 600 e 649:** «melhor esforço». O layout é o mesmo e normalmente cabe (a maqueta tem 1100 × 700 para ver). Se não couber, a página pode fazer **scroll vertical, nunca horizontal**, e os testes assinalam-no como defeito a corrigir, não como comportamento aceite.
-- **Abaixo de 1024 de largura ou de 600 de altura:** os cartões empilham-se pela ordem P1 e a página faz scroll vertical (CSS da maqueta, regra «fallback»). Abaixo de 768 de largura continua o ecrã de #174.
+- **Abaixo de 1024 de largura ou de 600 de altura:** os cartões empilham-se pela ordem P1 e a página faz scroll vertical (CSS da maqueta, regra «fallback»). Abaixo de 768 de largura o empilhamento continua até 320 px, com as regras de [../../telemovel/telemovel.md](../../telemovel/telemovel.md) §6 (decisão do dono de 2026-12-24, substitui o ecrã da #174).
 - Janela a meio ecrã num monitor de 1920 (960 de largura): cai no empilhamento. É um caso que O7 testa; se a casa usar assim, revemos o limiar.
 - **Não esticar sem fim:** em 2560 a letra cresce (tokens com `clamp()` e unidades do contentor, §6), mas não se acrescentam blocos. As páginas são as mesmas em todos os ecrãs.
 

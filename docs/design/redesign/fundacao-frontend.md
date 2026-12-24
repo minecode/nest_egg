@@ -2,7 +2,7 @@
 
 > **Estado:** proposta técnica (senior-frontend-developer), 2026-12-15.
 > **Âmbito:** preparar o terreno para *qualquer* uma das três direções visuais que o senior-product-designer está a produzir em `docs/design/redesign/` (`direcoes.md`, `direcao-*.html`, `movimento.md`, `tokens-proposta.md`). Este documento **não escolhe a estética**. Define como os tokens, o movimento, os primitivos e a migração vão ser implementados, para que a direção escolhida entre de forma rápida, segura e incremental.
-> **Restrições assumidas:** app estática em CDN (ADR-001), motor Pyodide num Web Worker (ADR-002), CSP estrita e Trusted Types (P0-9, P0-11, FE-5), sem scripts, fontes ou CDNs de terceiros, WCAG 2.2 AA (incluindo contraste de elementos não textuais), `prefers-reduced-motion` respeitado em todas as animações, Chrome/Edge para desktop a partir de 768 px.
+> **Restrições assumidas:** app estática em CDN (ADR-001), motor Pyodide num Web Worker (ADR-002), CSP estrita e Trusted Types (P0-9, P0-11, FE-5), sem scripts, fontes ou CDNs de terceiros, WCAG 2.2 AA (incluindo contraste de elementos não textuais), `prefers-reduced-motion` respeitado em todas as animações, Chrome/Edge para desktop a partir de 768 px (desde 2026-12-24 a app também funciona nos telemóveis: ver [../telemovel/telemovel.md](../telemovel/telemovel.md) e a [ADR-0011](../../adr/0011-telemoveis.md)).
 > **Legenda:** **[verificado]** = medido ou testado neste trabalho (ver §9); **[citado]** = documentação ou código de terceiros; **[hipótese]** = falta medir.
 
 ---

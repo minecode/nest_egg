@@ -139,9 +139,7 @@ O Chrome/Edge mostra janelas próprias que não controlamos. O ecrã anterior pr
 
 **Telemóvel / tablet**
 
-> **O Pé-de-meia ainda não funciona no telemóvel.**
-> Precisa de guardar ficheiros numa pasta, o que os telemóveis não permitem. Abre-o no Chrome ou no Edge, num computador.
-> [Ver os dados de exemplo]
+Desde 2026-12-24 a app funciona nos telemóveis ([ADR-0011](../adr/0011-telemoveis.md)) e este ecrã sai: o iPhone e o iPad entram pelo modo limitado. O texto do modo limitado no telemóvel fica para o copywriter (#281, §13).
 
 ## 7. Indicador de estado do armazenamento
 

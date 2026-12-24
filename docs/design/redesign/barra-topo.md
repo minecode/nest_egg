@@ -143,7 +143,7 @@ Ordem no DOM, que é também a ordem visual e a do Tab: **saltar para o conteúd
 
 | Largura | Marca | Navegação | Indicador | Descarregar (modo limitado) | Margem lateral |
 |---|---|---|---|---|---|
-| < 768 | — | — | — | — | ecrã de #174, fora do âmbito |
+| < 768 | — | — | — | — | barra do telemóvel e navegação inferior: ver [../telemovel/telemovel.md](../telemovel/telemovel.md) §3 (2026-12-24, substitui o ecrã da #174) |
 | **768–1099** | só o logótipo | **só ícones** (44 × 40 px), com dica | nome da pasta + estado, máx. 240 px | só ícone, com dica | `--space-4` |
 | **1100–1279** | só o logótipo | rótulos | máx. 280 px | só ícone, com dica | `--space-6` |
 | **1280–1439** | logótipo + nome do produto | rótulos | máx. 280 px | ícone + texto | `--pad-page-x` |

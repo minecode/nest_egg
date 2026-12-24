@@ -5,6 +5,8 @@
 > Texto: [glossário](../glossario.md), [voz](../voz.md), [mensagens](../mensagens.md), [privacidade](../privacidade.md) (§6 priming e §7 estados, que este documento **substitui na parte visual** e completa). Coerente com [../redesign/direcao-b.html](../redesign/direcao-b.html) e [../redesign/ultimas-alteracoes.md](../redesign/ultimas-alteracoes.md).
 > Critério de sucesso (plano, DW-3): **≥ 4 em 5** pessoas de teste ligam uma pasta sem ajuda **e** sabem dizer onde estão os dados.
 
+> **Decisão do dono (2026-12-24): a app funciona nos telemóveis** ([ADR-0011](../../adr/0011-telemoveis.md), layouts em [../telemovel/telemovel.md](../telemovel/telemovel.md)). Prevalece sobre o resto deste documento. Sai o ecrã [T]. O modo depende do browser, não da largura: iPhone e iPad em modo limitado; Android em modo de pasta se a verificação num aparelho o confirmar. No telemóvel, o modo limitado ganha uma cópia de recuperação local das alterações por descarregar. O protótipo `ligar-pasta.html` ainda mostra o ecrã [T] e não foi atualizado.
+
 > **Decisões do dono do produto (2026-12-16), barra de topo (#173, #175)**: prevalecem sobre o resto deste documento. Detalhe em [../redesign/barra-topo.md](../redesign/barra-topo.md) §2–4.
 > - O indicador passa a viver na **barra de topo fixa** (`position: sticky`), sempre visível, e deixa a faixa própria da `FolderGate`. **Nunca fica só com o ícone**: mostra sempre o nome da pasta e o rótulo do estado, cortados com «…» quando não cabem.
 > - O **popover** ganha os **nomes das pessoas** da casa por baixo do nome da pasta (a linha desaparece quando não há pessoas) e a secção **«Mudar de pasta»**, com as pastas recentes (a atual marcada como «aberta») e «Escolher outra pasta». Na demonstração e no modo limitado essa secção não aparece. Com alterações por guardar, mudar de pasta pede confirmação com o `Confirm`, nunca com `confirm()`.
@@ -15,19 +17,18 @@
 
 | Facto | Consequência |
 |---|---|
-| A app corre toda no navegador; motor Pyodide num Web Worker: ~1,5 s até pronto com cache, ~5,6 MB na primeira visita | O ecrã de boas-vindas e o pedido de pasta acontecem **enquanto o motor carrega** (não esperar por ele para mostrar o priming). Só "Abrir" a pasta precisa do motor pronto; até lá, o botão mostra "A preparar a app… 60%". |
+| A app corre toda no navegador; motor Pyodide num Web Worker: ~1,5 s até pronto com cache, cerca de 8,5 MB na primeira visita (medido na #280); no telemóvel, de 8 a 35 s na primeira visita, conforme a rede | O ecrã de boas-vindas e o pedido de pasta acontecem **enquanto o motor carrega** (não esperar por ele para mostrar o priming). Só "Abrir" a pasta precisa do motor pronto; até lá, o botão mostra "A preparar a app… 60%". |
 | Dados numa pasta escolhida com a File System Access API: `data.xlsx` + `backups/` | Uma pasta = uma casa. A app nunca escreve fora dessa pasta. |
 | O *handle* fica em IndexedDB; a autorização tem de ser pedida **em cada sessão**, ou fica permanente no Chrome 122+ ("Permitir em todas as visitas") | Visita seguinte: um ecrã de um clique ("Continuar com «Casa Ferreira»?"). O pedido do navegador **exige um gesto** do utilizador: nunca abrir automaticamente. |
-| Modo completo: Chrome/Edge em computador. Safari/Firefox: **modo limitado** (abrir ficheiro → editar em memória → **Descarregar ficheiro**), sem cópias automáticas | Verificação do navegador antes de tudo; o modo limitado tem o seu próprio indicador e aviso ao sair. |
-| App ≥ 768 px; telemóveis: mensagem clara + demonstração | Ecrã próprio abaixo de 768 px ou sem `showDirectoryPicker` em dispositivo tátil. |
+| Modo completo: Chrome/Edge em computador; Chrome para Android depois de verificado num aparelho. iPhone, iPad, Safari e Firefox: **modo limitado** (abrir ficheiro → editar em memória → **Descarregar ficheiro**), sem cópias automáticas | Verificação do navegador antes de tudo; o modo limitado tem o seu próprio indicador e aviso ao sair. |
+| App em telemóveis, tablets e computadores (ADR-0011, layouts da #281) | O modo depende de haver `showDirectoryPicker`, nunca da largura do ecrã nem do user agent. |
 | Frase de privacidade decidida | Aparece no priming, no popover do indicador e no modo limitado. |
 
 ## 1. Mapa dos fluxos
 
 ```
 Abrir o Pé-de-meia
- ├─ ecrã < 768 px ou telemóvel ─────────────► [T] Telemóvel: mensagem + "Ver os dados de exemplo"
- ├─ sem File System Access (Safari/Firefox) ─► [L0] Modo limitado: explicação → [L1] Abrir ficheiro / dados de exemplo
+ ├─ sem File System Access (Safari, Firefox, iPhone, iPad) ─► [L0] Modo limitado: explicação → [L1] Abrir ficheiro / dados de exemplo
  └─ Chrome/Edge
      ├─ sem pasta guardada ─────────────────► [P1] Boas-vindas + priming ─► seletor do navegador ─► §3 (o que há na pasta)
      │                                          └─ "Experimentar com dados de exemplo" ─► [D] Demonstração
@@ -85,17 +86,18 @@ Depois de 3a/3b: entra na app com o estado **Guardado agora mesmo** e um toast �
 | 4.7 | **Alterações em pausa** (paragem remota P0-8) | **Alterações em pausa** (aviso, persistente) | — | Só se a paragem impedir mesmo a escrita (⚖ J7). |
 | 4.8 | **Esquecer esta pasta** (Definições › Ficheiro e cópias, ou lista de pastas) | Diálogo: **Esquecer «Casa Ferreira»?** "A pasta deixa de aparecer no Pé-de-meia. **Os ficheiros continuam no teu computador** — não apagamos nada." | [**Esquecer pasta**] [Cancelar] | Só remove o *handle* do IndexedDB. Botão **não** vermelho (nada se perde). Depois: volta a [P1] ou à lista de pastas. |
 
-## 5. Modo limitado (Safari, Firefox)
+## 5. Modo limitado (Safari, Firefox, iPhone, iPad)
 
 1. **[L0] Explicação** (antes de entrar): "Neste navegador, o Pé-de-meia funciona em modo limitado. Podes abrir o teu ficheiro e fazer alterações, mas no fim tens de o **descarregar** para não as perderes. As cópias de segurança automáticas não funcionam. Para guardar diretamente na tua pasta, usa o Chrome ou o Edge num computador." [**Continuar em modo limitado**] [Como instalar o Chrome] [Ver os dados de exemplo]
 2. **[L1] Abrir**: [**Abrir ficheiro de dados**] (seletor de ficheiro `.xlsx`) · [Começar um ficheiro novo] · [Ver os dados de exemplo].
 3. **Na app**: indicador **Modo limitado · tudo descarregado** (neutro) → depois da 1.ª alteração **Modo limitado · 3 alterações por descarregar** (aviso, persistente) + botão **Descarregar ficheiro** sempre visível na barra de topo (abaixo de 1280 px só com o ícone, o nome acessível e uma dica visível; 2026-12-16). O ficheiro descarregado tem o mesmo nome (`data.xlsx`); o navegador pode juntar "(1)" — a ajuda diz para substituir o antigo.
 4. **Fechar o separador com alterações por descarregar**: `beforeunload` mostra a **pergunta genérica do navegador** ("Sair do site? As alterações que fizeste podem não ser guardadas.") — o texto não é personalizável. Por isso avisamos **antes**: aos 3 e aos 10 minutos sem descarregar, faixa "Tens 3 alterações por descarregar. [Descarregar ficheiro]"; e o indicador passa a **erro** se a pessoa tentar sair com alterações. Sem alterações por descarregar, fechar não pergunta nada.
-5. Se a pessoa sair na mesma: as alterações perdem-se (não há cópia). Na próxima visita não há nada a recuperar — dizer isto em L0 ("no fim tens de o descarregar").
+5. Se a pessoa sair na mesma: no computador, as alterações perdem-se (não há cópia). Na próxima visita não há nada a recuperar — dizer isto em L0 ("no fim tens de o descarregar").
+6. **No telemóvel (ADR-0011, 2026-12-24):** o iOS não pergunta nada ao sair, por isso o ponto 4 não protege ninguém. Depois de cada alteração, e em `pagehide` e `visibilitychange`, o ficheiro em memória é copiado para o armazenamento do browser desta origem (cópia de recuperação). Na visita seguinte, se houver alterações por descarregar, a app oferece retomá-las ou descarregá-las. A cópia nunca substitui o ficheiro descarregado, e a app diz que o browser a pode apagar. No iOS, além de «Descarregar ficheiro», há partilha com ficheiro («Guardar em Ficheiros»), e a ajuda diz como substituir o antigo. Ecrã de retomar e textos: designer e copywriter. O texto de [L0] no telemóvel não manda para «o Chrome ou o Edge num computador»: texto próprio do copywriter.
 
 ## 6. Telemóvel e ecrãs pequenos
 
-**[T]** "O Pé-de-meia ainda não funciona no telemóvel. Precisa de guardar ficheiros numa pasta, o que os telemóveis não permitem. Abre-o no Chrome ou no Edge, num computador." [**Ver os dados de exemplo**] [Enviar a ligação para mim] (partilha nativa do sistema, sem email nosso). Regra: < 768 px **ou** dispositivo tátil sem `showDirectoryPicker`. A demonstração no telemóvel é só de leitura e com layout de uma coluna.
+Desde 2026-12-24 não há ecrã [T]: o telemóvel usa o modo de pasta ou o modo limitado como qualquer browser ([ADR-0011](../../adr/0011-telemoveis.md)). A demonstração no telemóvel tem as mesmas regras que no computador. Os layouts estão em [../telemovel/telemovel.md](../telemovel/telemovel.md).
 
 ## 7. Tabela de estados do indicador
 
