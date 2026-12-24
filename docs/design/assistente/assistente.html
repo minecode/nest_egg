@@ -630,7 +630,7 @@ html[data-motion="reduced"] .done-mark.is-draw .icon, html[data-motion="reduced"
     ${summaryHtml()}
     <div class="field"><label for="f-household">Nome da casa</label>
       <input class="inp" id="f-household" data-k="household" value="${esc(A.household)}" autocomplete="off"${inv('household')} aria-describedby="${errors.household ? 'e-household ' : ''}h-household">
-      ${errHtml('household')}<p class="hint" id="h-household">${lim ? 'Por exemplo, o apelido da família.' : 'Sugerimos o nome da pasta. Podes mudá-lo.'}</p></div>
+      ${errHtml('household')}<p class="hint" id="h-household">${lim ? 'Por exemplo, o apelido da família. Aparece no topo da app.' : 'Sugerimos o nome da pasta. Podes mudá-lo. Aparece no topo da app.'}</p></div>
     <fieldset><legend class="legend">Quem vive nesta casa</legend>
       <p class="hint" id="h-people">Até 6 pessoas. Cada uma pode ter o seu vencimento.</p>
       <ul class="list">${A.people.map((p, i) => `${undoRow('person:' + i)}<li class="row" data-flip="${p.id}"><div class="grow">
@@ -737,15 +737,17 @@ html[data-motion="reduced"] .done-mark.is-draw .icon, html[data-motion="reduced"
 
   /* ---------- ecrãs fora dos passos ---------- */
   function entry() {
-    const lim = mode() === 'limited', resume = !!A;
+    const lim = mode() === 'limited', resume = !!A, n = +$('#d-prev').value;
     if (lim) return `<div class="col"><div class="card is-in"><h1 tabindex="-1">Abrir o ficheiro de dados</h1>
       <p class="lead">O ficheiro abre só nesta janela. Quando acabares, descarrega-o para guardar as alterações.</p>
-      <div class="actions"><button type="button" class="btn btn--primary">Abrir ficheiro de dados</button><button type="button" class="btn btn--ghost" data-act="start">${resume ? 'Continuar onde ficaste' : 'Começar do zero'}</button><button type="button" class="linkish">Ver os dados de exemplo</button></div>
+      <div class="actions"><button type="button" class="btn btn--primary">Abrir ficheiro de dados</button><button type="button" class="btn btn--ghost" data-act="start" data-k="start">${resume ? 'Continuar onde ficaste' : 'Começar do zero'}</button><button type="button" class="linkish">Ver os dados de exemplo</button></div>
       <p class="small muted">Se começares do zero, respondes a umas perguntas e criamos o ficheiro nesta janela. No fim, descarrega-o para o guardares.</p>
-      ${resume ? '<p class="small"><button type="button" class="linkish" data-act="restart">Recomeçar</button></p>' : ''}</div></div>`;
+      ${resume ? '<p class="small"><button type="button" class="linkish" data-act="restart">Recomeçar</button></p>' : undoRow('restart', 'p')}</div></div>`;
     return `<div class="col"><div class="card is-in"><h1 tabindex="-1">Pasta pronta para começar</h1>
       <p class="lead">A pasta «${FOLDER}» ainda não tem um ficheiro de dados. Podes começar do zero, respondendo a umas perguntas, ou abrir um ficheiro de dados que já tenhas.</p>
-      <div class="actions"><button type="button" class="btn btn--primary" data-act="start">${resume ? 'Continuar onde ficaste' : 'Começar do zero'}</button><button type="button" class="btn btn--ghost">Abrir ficheiro de dados</button>${resume ? '<button type="button" class="linkish" data-act="restart">Recomeçar</button>' : ''}</div>
+      ${n > 0 ? `<div class="notice notice--info">${ic('i-info')}<p>Esta pasta tem ${plural(n, 'cópia de segurança', 'cópias de segurança')} de um ficheiro anterior. Se começares do zero, ${n === 1 ? 'fica guardada' : 'ficam guardadas'} à parte.</p></div>` : ''}
+      <div class="actions"><button type="button" class="btn btn--primary" data-act="start" data-k="start">${resume ? 'Continuar onde ficaste' : 'Começar do zero'}</button><button type="button" class="btn btn--ghost">Abrir ficheiro de dados</button>${resume ? '<button type="button" class="linkish" data-act="restart">Recomeçar</button>' : ''}</div>
+      ${resume ? '' : undoRow('restart', 'p')}
       <p class="small muted">Só criamos o ficheiro de dados no fim. Até lá, não mudamos nada na pasta.</p>
       <p><button type="button" class="linkish small" data-act="other-folder">Escolher outra pasta</button></p></div></div>`;
   }
@@ -860,6 +862,7 @@ html[data-motion="reduced"] .done-mark.is-draw .icon, html[data-motion="reduced"
     if (u.type === 'person') { A.people.splice(u.index, 0, u.item); fk = 'person:' + u.item.id; announce(tidy(u.item.name) ? `Pessoa «${tidy(u.item.name)}» reposta.` : 'Pessoa sem nome reposta.'); }
     if (u.type === 'acc') { A.accounts.splice(u.index, 0, u.item); fk = 'acc:' + u.item.id; announce(tidy(u.item.name) ? `Conta «${tidy(u.item.name)}» reposta.` : 'Conta sem nome reposta.'); }
     if (u.type === 'reset') { A.groups = u.prev; fk = 'add-group'; announce('A tua lista voltou.'); }
+    if (u.type === 'restart') { A = u.prev.A; maxStep = u.prev.maxStep; fk = 'start'; announce('Respostas repostas.'); }
     render({ focus: { k: fk }, flip: first });
   }
   function rmCat(cid, { silent = false } = {}) {
@@ -1025,7 +1028,7 @@ html[data-motion="reduced"] .done-mark.is-draw .icon, html[data-motion="reduced"
     if (b.getAttribute('aria-disabled') === 'true') { e.preventDefault(); return; }
     const a = b.dataset.act, bid = b.dataset.id;
     if (a === 'start') { if (!A) A = blank(); go(maxStep > 0 ? STEPS[Math.min(maxStep, 5)].key : 's1'); }
-    if (a === 'restart') { A = blank(); maxStep = 0; go('s1'); }
+    if (a === 'restart') { setUndo({ type: 'restart', prev: { A, maxStep }, where: 'restart', text: 'Respostas apagadas.' }); A = null; maxStep = 0; render({ focus: { k: 'undo' } }); announce(undo.text); }
     if (a === 'back') { e.preventDefault(); if (returnToReview) { returnToReview = false; go('s6'); return; } const i = stepIndex(); go(i <= 0 ? 'entry' : STEPS[i - 1].key); }
     if (a === 'jump') { e.preventDefault(); go(b.dataset.step); }
     if (a === 'edit') { returnToReview = true; go(b.dataset.step); }
@@ -1096,7 +1099,7 @@ html[data-motion="reduced"] .done-mark.is-draw .icon, html[data-motion="reduced"
     go(v);
   };
   $('#d-mode').onchange = () => { A = null; maxStep = 0; downloaded = false; go('entry'); };
-  $('#d-prev').onchange = () => screen === 'done' && render();
+  $('#d-prev').onchange = () => (screen === 'done' || screen === 'entry') && render();
   $('#d-engine').onchange = () => screen === 's6' && render();
   $('#d-errors').onclick = () => {
     if (!A) A = blank();

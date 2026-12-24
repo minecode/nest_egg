@@ -138,8 +138,10 @@ def meta(ws_id: str):
     book = wb(ws_id)
     horizon = yrs.horizon(book.values())
     shown = yrs.visible(r.tab_names(), ops._today(), horizon)  # the same «today» as the writes
+    settings = book.settings()
     return {
-        "workspace": store().get(ws_id) | {"settings": book.settings()},
+        "workspace": store().get(ws_id) | {"settings": settings},
+        "household": settings.get("household") or None,  # the name given when the file was created (P0-1), or None
         # the years the app shows: the file's up to this year + the horizon, then the ones still to come (P0-2);
         # a year still to come reads as empty and the first write into it creates it
         "years": shown,

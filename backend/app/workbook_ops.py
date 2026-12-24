@@ -40,11 +40,14 @@ _locks: dict[str, threading.Lock] = {}
 
 
 class OpError(ValueError):
-    """A message for the user; code is the stable error code (docs/design/mensagens.md §3)."""
+    """A message for the user; code is the stable error code (docs/design/mensagens.md §3). params, when given,
+    says what failed in a form the app can word itself (e.g. {"field": "people.0.name", "rule": "too_long",
+    "max": 60}): the message is then only a support detail. Never values the user did not type."""
 
-    def __init__(self, message: str = "", code: str = "validation"):
+    def __init__(self, message: str = "", code: str = "validation", *, params: dict | None = None):
         super().__init__(message)
         self.code = code
+        self.params = params
 
 
 def _lock(path: Path) -> threading.RLock:

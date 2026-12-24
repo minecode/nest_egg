@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fakeDirectory, fakeMemFS } from '../test/fakeFolder'
-import { classify, copyIn, diff, diskStamp, sameStamp, snapshot, writeChanges } from './folderSync'
+import { classify, copyIn, diff, diskStamp, sameStamp, snapshot, writeChanges, writeNewFile } from './folderSync'
 
 const enc = (s: string) => new TextEncoder().encode(s)
 const ROOT = '/pasta'
@@ -134,5 +134,138 @@ describe('classify', () => {
     ['AbortError', 'write_failed', 'io'],
   ])('%s → %s (%s)', (name, code, reason) => {
     expect(classify(new DOMException('x', name))).toEqual({ code, reason })
+  })
+})
+
+describe('a new file from the setup (P0-1)', () => {
+  const OLD = { 'backups/data-20261201-101010-000001.xlsx': 'b1', 'backups/redo/data-20261202-101010-000001.xlsx': 'r1', 'backups/anteriores/data-x.xlsx': 'a0' }
+
+  it('copyIn brings backups/anteriores only when asked', async () => {
+    const fs = fakeMemFS()
+    await copyIn(fakeDirectory('Casa', OLD), fs, ROOT)
+    expect(Object.keys(fs.files())).not.toContain('/pasta/backups/anteriores/data-x.xlsx')
+    const fs2 = fakeMemFS()
+    expect(await copyIn(fakeDirectory('Casa', OLD), fs2, ROOT, { previous: true })).toEqual({ hasData: false, otherFiles: false })
+    expect(fs2.files()['/pasta/backups/anteriores/data-x.xlsx']).toBe('a0')
+  })
+
+  it('says when data.xlsx is empty (a creation cut short, or a damaged file: the worker tells them apart)', async () => {
+    expect(await copyIn(fakeDirectory('Casa', { 'data.xlsx': '' }), fakeMemFS(), ROOT)).toEqual({ hasData: true, otherFiles: false, empty: true })
+    expect(await copyIn(fakeDirectory('Casa', { 'data.xlsx': 'x' }), fakeMemFS(), ROOT)).toEqual({ hasData: true, otherFiles: false })
+  })
+
+  it.each([
+    ['data.xlsx', {}],
+    ['backups/anteriores/data-1.xlsx', { 'backups/data-1.xlsx': 'b1' }],
+  ])('a write of %s that fails never removes the one another window wrote meanwhile', async (rel, initial) => {
+    const dir = fakeDirectory('Casa', initial)
+    const fs = fakeMemFS()
+    await copyIn(dir, fs, ROOT, { previous: true })
+    const before = snapshot(fs, ROOT)
+    fs.mkdirTree(`${ROOT}/backups/anteriores`)
+    fs.writeFile(`${ROOT}/${rel}`, enc('meu'))
+    // the other window finishes its own write while ours is under way, and ours then fails
+    dir.failWrite = { path: rel, error: new DOMException('io', 'InvalidModificationError'), written: 'da outra janela' }
+    await expect(writeNewFile(dir, fs, ROOT, diff(before, snapshot(fs, ROOT)))).rejects.toMatchObject({ name: 'InvalidModificationError' })
+    expect(dir.files()[rel]).toBe('da outra janela')
+  })
+
+  it('a write that fails over an empty data.xlsx removes it', async () => {
+    const dir = fakeDirectory('Casa', { 'data.xlsx': '' })
+    const fs = fakeMemFS()
+    await copyIn(dir, fs, ROOT, { previous: true })
+    const before = snapshot(fs, ROOT)
+    fs.writeFile(`${ROOT}/data.xlsx`, enc('novo'))
+    dir.failWrite = { path: 'data.xlsx', error: new DOMException('cheio', 'QuotaExceededError') }
+    await expect(writeNewFile(dir, fs, ROOT, diff(before, snapshot(fs, ROOT)))).rejects.toMatchObject({ name: 'QuotaExceededError' })
+    expect(dir.files()).toEqual({})
+  })
+
+  it('writes the moved copies first, then removes the old ones, then data.xlsx last', async () => {
+    const dir = fakeDirectory('Casa', OLD)
+    const fs = fakeMemFS()
+    await copyIn(dir, fs, ROOT, { previous: true })
+    const before = snapshot(fs, ROOT)
+    // what create does: move the copies of the previous file, the undone ones too, to anteriores; write data.xlsx
+    fs.mkdirTree(`${ROOT}/backups/anteriores`)
+    fs.writeFile(`${ROOT}/backups/anteriores/data-20261201-101010-000001.xlsx`, enc('b1'))
+    fs.writeFile(`${ROOT}/backups/anteriores/data-20261202-101010-000001.xlsx`, enc('r1'))
+    fs.unlink(`${ROOT}/backups/data-20261201-101010-000001.xlsx`)
+    fs.unlink(`${ROOT}/backups/redo/data-20261202-101010-000001.xlsx`)
+    fs.writeFile(`${ROOT}/data.xlsx`, enc('novo'))
+    const checks: string[] = []
+    await writeNewFile(dir, fs, ROOT, diff(before, snapshot(fs, ROOT)), async () => { checks.push(`check after ${dir.log.length}`) })
+    expect(dir.log).toEqual([
+      'write backups/anteriores/data-20261201-101010-000001.xlsx',
+      'write backups/anteriores/data-20261202-101010-000001.xlsx',
+      'remove backups/data-20261201-101010-000001.xlsx',
+      'remove backups/redo/data-20261202-101010-000001.xlsx',
+      'write data.xlsx',
+    ])
+    expect(checks).toEqual(['check after 0', 'check after 4'])
+    expect(dir.files()).toEqual({
+      'data.xlsx': 'novo', 'backups/anteriores/data-20261201-101010-000001.xlsx': 'b1',
+      'backups/anteriores/data-20261202-101010-000001.xlsx': 'r1', 'backups/anteriores/data-x.xlsx': 'a0',
+    })
+  })
+
+  it('a check that fails before publishing leaves data.xlsx unwritten and no copy lost', async () => {
+    const dir = fakeDirectory('Casa', { 'backups/data-1.xlsx': 'b1' })
+    const fs = fakeMemFS()
+    await copyIn(dir, fs, ROOT, { previous: true })
+    const before = snapshot(fs, ROOT)
+    fs.mkdirTree(`${ROOT}/backups/anteriores`)
+    fs.writeFile(`${ROOT}/backups/anteriores/data-1.xlsx`, enc('b1'))
+    fs.unlink(`${ROOT}/backups/data-1.xlsx`)
+    fs.writeFile(`${ROOT}/data.xlsx`, enc('novo'))
+    let n = 0
+    await expect(writeNewFile(dir, fs, ROOT, diff(before, snapshot(fs, ROOT)), async () => { if (++n === 2) throw new Error('conflict') })).rejects.toThrow('conflict')
+    expect(dir.files()).toEqual({ 'backups/anteriores/data-1.xlsx': 'b1' })
+  })
+
+  it('a failed copy stops before any removal', async () => {
+    const dir = fakeDirectory('Casa', { 'backups/data-1.xlsx': 'b1' })
+    const fs = fakeMemFS()
+    await copyIn(dir, fs, ROOT, { previous: true })
+    const before = snapshot(fs, ROOT)
+    fs.mkdirTree(`${ROOT}/backups/anteriores`)
+    fs.writeFile(`${ROOT}/backups/anteriores/data-1.xlsx`, enc('b1'))
+    fs.unlink(`${ROOT}/backups/data-1.xlsx`)
+    fs.writeFile(`${ROOT}/data.xlsx`, enc('novo'))
+    dir.failNext = new DOMException('cheio', 'QuotaExceededError')
+    await expect(writeNewFile(dir, fs, ROOT, diff(before, snapshot(fs, ROOT)))).rejects.toMatchObject({ name: 'QuotaExceededError' })
+    expect(dir.files()['backups/data-1.xlsx']).toBe('b1')
+    expect(dir.files()['data.xlsx']).toBeUndefined()
+  })
+
+  it('a data.xlsx write that fails leaves no empty data.xlsx behind (the real API creates it on open), and the copies stay', async () => {
+    const dir = fakeDirectory('Casa', { 'backups/data-1.xlsx': 'b1', 'notas.txt': 'minhas' })
+    dir.createOnOpen = true
+    const fs = fakeMemFS()
+    await copyIn(dir, fs, ROOT, { previous: true })
+    const before = snapshot(fs, ROOT)
+    fs.mkdirTree(`${ROOT}/backups/anteriores`)
+    fs.writeFile(`${ROOT}/backups/anteriores/data-1.xlsx`, enc('b1'))
+    fs.unlink(`${ROOT}/backups/data-1.xlsx`)
+    fs.writeFile(`${ROOT}/data.xlsx`, enc('novo'))
+    dir.failWrite = { path: 'data.xlsx', error: new DOMException('cheio', 'QuotaExceededError') }
+    await expect(writeNewFile(dir, fs, ROOT, diff(before, snapshot(fs, ROOT)))).rejects.toMatchObject({ name: 'QuotaExceededError' })
+    expect(dir.files()).toEqual({ 'backups/anteriores/data-1.xlsx': 'b1', 'notas.txt': 'minhas' })
+    expect(await diskStamp(dir)).toBeNull()
+  })
+
+  it('a failed copy leaves no empty copy behind, and the original where it was', async () => {
+    const dir = fakeDirectory('Casa', { 'backups/data-1.xlsx': 'b1' })
+    dir.createOnOpen = true
+    const fs = fakeMemFS()
+    await copyIn(dir, fs, ROOT, { previous: true })
+    const before = snapshot(fs, ROOT)
+    fs.mkdirTree(`${ROOT}/backups/anteriores`)
+    fs.writeFile(`${ROOT}/backups/anteriores/data-1.xlsx`, enc('b1'))
+    fs.unlink(`${ROOT}/backups/data-1.xlsx`)
+    fs.writeFile(`${ROOT}/data.xlsx`, enc('novo'))
+    dir.failWrite = { path: 'backups/anteriores/data-1.xlsx', error: new DOMException('io', 'InvalidModificationError') }
+    await expect(writeNewFile(dir, fs, ROOT, diff(before, snapshot(fs, ROOT)))).rejects.toMatchObject({ name: 'InvalidModificationError' })
+    expect(dir.files()).toEqual({ 'backups/data-1.xlsx': 'b1' })
   })
 })

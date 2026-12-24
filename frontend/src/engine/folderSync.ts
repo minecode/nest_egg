@@ -1,6 +1,7 @@
 /** Keeps the user's folder (File System Access) and the engine's in-memory copy (Emscripten FS) in step.
  *
- *  Only the app's own files are touched: data.xlsx, backups/*.xlsx and backups/redo/*.xlsx. Names that
+ *  Only the app's own files are touched: data.xlsx, backups/*.xlsx, backups/redo/*.xlsx and, when a new file
+ *  is created over the copies of a previous one, backups/anteriores/*.xlsx (P0-1). Names that
  *  start with '.' are the engine's temp files and never leave memory. Anything else in the folder is
  *  never read, written or deleted.
  *
@@ -11,7 +12,10 @@
  *  so each file on disk is either the old or the new version. */
 
 export const DATA_FILE = 'data.xlsx'
-const BACKUP_DIRS = ['backups', 'backups/redo']
+const PREVIOUS_DIR = 'backups/anteriores'
+/** backups/anteriores/ is only in memory while a new file is created (copyIn with `previous`): its files are
+ *  never read or written otherwise. */
+const BACKUP_DIRS = ['backups', 'backups/redo', PREVIOUS_DIR]
 
 /** The subset of Emscripten's FS the sync uses (pyodide.FS). */
 export type MemFS = {
@@ -119,35 +123,73 @@ async function entries(dir: FileSystemDirectoryHandle): Promise<[string, FileSys
   return out
 }
 
-/** What the folder holds. How many backups it has is the engine's to say (worker.ts backupCount, #270). */
-export type FolderContents = { hasData: boolean; otherFiles: boolean }
+/** What the folder holds. How many backups it has is the engine's to say (worker.ts backupCount, #270).
+ *  `empty`: data.xlsx is there with 0 bytes, which is what a creation cut short leaves (the browser creates the
+ *  file before its content arrives; the window closed or the access went away in between). The worker decides
+ *  whether it counts (worker.ts readFolder). */
+export type FolderContents = { hasData: boolean; otherFiles: boolean; empty?: true }
 
-/** Copies the app's files from the folder into memory under `root` (emptied first). */
-export async function copyIn(handle: FileSystemDirectoryHandle, fs: MemFS, root: string): Promise<FolderContents> {
+/** Copies the app's files from the folder into memory under `root` (emptied first). `previous`: also the copies
+ *  of a previous file (backups/anteriores/), so that the engine, when it sets this folder's copies aside, sees
+ *  the names already taken and never writes over one of them (P0-1). */
+export async function copyIn(handle: FileSystemDirectoryHandle, fs: MemFS, root: string, opts: { previous?: boolean } = {}): Promise<FolderContents> {
   clear(fs, root)
   fs.mkdirTree(root)
-  let hasData = false, otherFiles = false
+  let hasData = false, otherFiles = false, empty = false
   for (const [name, h] of await entries(handle)) {
     if (name === DATA_FILE && h.kind === 'file') {
-      fs.writeFile(`${root}/${DATA_FILE}`, new Uint8Array(await (await (h as FileSystemFileHandle).getFile()).arrayBuffer()))
+      const bytes = new Uint8Array(await (await (h as FileSystemFileHandle).getFile()).arrayBuffer())
+      fs.writeFile(`${root}/${DATA_FILE}`, bytes)
       hasData = true
+      empty = !bytes.length
     } else if (name === 'backups' && h.kind === 'directory') {
-      await copyDir(h as FileSystemDirectoryHandle, fs, `${root}/backups`)
+      await copyDir(h as FileSystemDirectoryHandle, fs, `${root}/backups`, !!opts.previous)
     } else if (!name.startsWith('.')) {
       otherFiles = true  // the user's own files: noted for ligar-pasta §3c, never read
     }
   }
-  return { hasData, otherFiles }
+  return { hasData, otherFiles, ...(empty ? { empty: true as const } : {}) }
 }
 
-async function copyDir(dir: FileSystemDirectoryHandle, fs: MemFS, to: string): Promise<void> {
+async function copyDir(dir: FileSystemDirectoryHandle, fs: MemFS, to: string, previous = false): Promise<void> {
   fs.mkdirTree(to)
   for (const [name, h] of await entries(dir)) {
     if (h.kind === 'file' && managed(name)) {
       fs.writeFile(`${to}/${name}`, new Uint8Array(await (await (h as FileSystemFileHandle).getFile()).arrayBuffer()))
-    } else if (name === 'redo' && h.kind === 'directory' && to.endsWith('/backups')) {
-      await copyDir(h as FileSystemDirectoryHandle, fs, `${to}/redo`)
+    } else if (h.kind === 'directory' && to.endsWith('/backups') && (name === 'redo' || (name === 'anteriores' && previous))) {
+      await copyDir(h as FileSystemDirectoryHandle, fs, `${to}/${name}`)
     }
+  }
+}
+
+/** Writes a file the engine has just created (P0-1) and what came with it, in the order that never leaves the
+ *  folder without either the old copies or their new place: first the copies set aside in backups/anteriores/
+ *  (written, not moved), then the removals (the copies' old names, a stale redo), and data.xlsx last. A failure
+ *  stops there: before data.xlsx the folder still has no data file and the next try starts again.
+ *  `beforePublish` runs before anything is written and again right before data.xlsx; it throws to stop. */
+export async function writeNewFile(handle: FileSystemDirectoryHandle, fs: MemFS, root: string, changes: Changes,
+  beforePublish?: () => Promise<void>): Promise<void> {
+  await beforePublish?.()  // e.g. another window created data.xlsx meanwhile: touch nothing
+  for (const rel of changes.write) if (rel !== DATA_FILE) await writeFresh(handle, fs, root, rel)
+  await writeChanges(handle, fs, root, { write: [], remove: changes.remove })
+  await beforePublish?.()
+  if (changes.write.includes(DATA_FILE)) await writeFresh(handle, fs, root, DATA_FILE)
+}
+
+/** One write of writeNewFile. Opening a file to write creates it, empty, before a byte is written: if the write
+ *  then fails (a full disk), a file that was not there before (or was empty) is removed again, so that a failed
+ *  setup does not leave an empty data.xlsx or an empty copy. Only while it is still empty: another window may
+ *  have written it meanwhile, and that one is never ours to remove. Best effort: with the access gone it stays,
+ *  and the next start knows it for what it is (worker.ts readFolder). */
+async function writeFresh(handle: FileSystemDirectoryHandle, fs: MemFS, root: string, rel: string): Promise<void> {
+  const [dir, name] = await dirFor(handle, rel, true)
+  try {
+    await writeChanges(handle, fs, root, { write: [rel], remove: [] })
+  } catch (e) {
+    try {
+      if (!(await (await dir.getFileHandle(name)).getFile()).size) await dir.removeEntry(name)
+    } catch { /* best effort: the error to report is the write's */ }
+    throw e
   }
 }
 
