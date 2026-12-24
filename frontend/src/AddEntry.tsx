@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { api, fmt, MONTH_SHORT, type Meta, type WriteResult } from './api'
 import { qk } from './queryKeys'
-import { defaultEntryPeriod, entryYearOptions } from './period'
+import { defaultEntryPeriod, entryYearOptions, noYearText } from './period'
 import { ItemDateInput } from './ItemDateInput'
 import { inMonth } from './itemDates'
 import { StatementImport } from './Statement'
@@ -33,7 +33,14 @@ export function AddEntryDialog({ ws, meta, initialYear, kinds, initialKind, init
   const [kind, setKind] = useState<Kind>(initialKind && kinds.includes(initialKind) ? initialKind : kinds[0])
   const [year, setYear] = useState(start.year)
   const [month, setMonth] = useState(start.month)
+  const [monthPicked, setMonthPicked] = useState(initialMonth != null)
   const yearExists = meta.years.includes(year)
+  // from a year without data (a file that starts after today) to one with data: January, never the month of today a
+  // year later, unless the month was chosen too
+  const pickYear = (y: number) => {
+    setYear(y)
+    if (!yearExists && !monthPicked) setMonth(1)
+  }
   const qc = useQueryClient()
 
   const done = async (msg: string, r?: WriteResult) => {
@@ -62,19 +69,19 @@ export function AddEntryDialog({ ws, meta, initialYear, kinds, initialKind, init
       {kind === 'extrato' && <div style={{ marginTop: 14 }}><StatementImport ws={ws} onDone={(msg) => { onDone(msg); onClose() }} /></div>}
       {kind !== 'extrato' && <div className="row-2 row-pair" style={{ marginTop: 14 }}>
         <Field label="Ano">
-          <select value={year} onChange={(e) => setYear(Number(e.target.value))}>
+          <select value={year} onChange={(e) => pickYear(Number(e.target.value))}>
             {entryYearOptions(meta.years, start.year).map((y) => (
-              <option key={y} value={y}>{y}{meta.years.includes(y) ? '' : ' (não existe no ficheiro)'}</option>
+              <option key={y} value={y}>{y}{meta.years.includes(y) ? '' : ' (sem dados)'}</option>
             ))}
           </select>
         </Field>
         <Field label="Mês">
-          <select value={month} onChange={(e) => setMonth(Number(e.target.value))}>
+          <select value={month} onChange={(e) => { setMonth(Number(e.target.value)); setMonthPicked(true) }}>
             {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
           </select>
         </Field>
       </div>}
-      {kind !== 'extrato' && !yearExists && <MissingYear year={year} lastYear={meta.years.at(-1)} />}
+      {kind !== 'extrato' && !yearExists && <MissingYear year={year} years={meta.years} onPick={pickYear} />}
       {kind !== 'extrato' && yearExists && <>
       {kind === 'despesa' && <ExpenseForm ws={ws} year={year} month={month} onDone={done} />}
       {kind === 'salario' && <SalaryForm ws={ws} meta={meta} year={year} month={month} initialPerson={initialPerson} onDone={done} />}
@@ -85,13 +92,14 @@ export function AddEntryDialog({ ws, meta, initialYear, kinds, initialKind, init
   )
 }
 
-/** Writing is blocked for a year the file has no tabs for: never redirected to another year (P0-12). */
-function MissingYear({ year, lastYear }: { year: number; lastYear?: number }) {
+/** Writing is blocked for a year the app has no data of: never redirected to another year (P0-12). When the data
+ *  starts later, one step takes the person to the first year. */
+function MissingYear({ year, years, onPick }: { year: number; years: number[]; onPick: (year: number) => void }) {
+  const first = years.length && year < years[0] ? years[0] : null
   return (
     <div className="notice" role="alert" style={{ marginTop: 14 }}>
-      <b>O ano {year} ainda não existe no ficheiro.</b> Para registar despesas e receitas de {year}, acrescenta ao ficheiro os
-      separadores de {year}{lastYear ? ` (por exemplo, a partir dos de ${lastYear})` : ''} e carrega em «Ler o ficheiro outra vez».
-      Para registar noutro ano, escolhe-o acima.
+      <b>{noYearText(year, years)}</b> {first != null ? `Não dá para registar em ${year}.` : 'Para registares noutro ano, escolhe-o acima.'}
+      {first != null && <div className="notice__action"><button type="button" onClick={() => onPick(first)}>Registar em {first}</button></div>}
     </div>
   )
 }

@@ -15,6 +15,7 @@ import {
   monthPace, monthTitle, netWorth, overLimit, overLimitText, partShares, type MonthEnd, untilDay, monthTotal, paceText, realRows,
   receivedOf, sinceMonthStart, type CategoryPace, type GoalRow, type MonthPace, type NetWorth, type PaceState,
 } from './overviewData'
+import { noYearText } from './period'
 import { ProjectionPicker } from './Projection'
 import { Card, CardHeader } from './primitives/Card'
 import { Badge } from './primitives/Feedback'
@@ -130,7 +131,7 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
 
         <DashCard className="dash-geral__income" label title="Receitas mensais"
           actions={<MoreLink go={go} page="receitas">Ver receitas</MoreLink>}>
-          {!hasYear ? <p className="dash-empty">{today.year} ainda não está preparado.</p>
+          {!hasYear ? <p className="dash-empty">{noYearText(today.year, meta.years)}</p>
             : !summary.data ? <CardWait error={summary.error} retry={() => summary.refetch()} />
               : !income || !income.sources.length ? <p className="dash-empty">Ainda não há receitas este mês.</p>
                 : <>

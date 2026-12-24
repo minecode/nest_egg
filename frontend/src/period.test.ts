@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultEntryPeriod, defaultViewYear, entryYearOptions, missingCurrentYear, ymOf } from './period'
+import { defaultEntryPeriod, defaultViewYear, entryYearOptions, missingCurrentYear, noYearText, ymOf } from './period'
 
 describe('defaultEntryPeriod (P0-12)', () => {
   it('in January with the new year tab: January of the new year', () => {
@@ -41,6 +41,12 @@ describe('viewing', () => {
   it('reports the missing current year', () => {
     expect(missingCurrentYear('2027-01-10', [2025, 2026])).toBe(2027)
     expect(missingCurrentYear('2026-12-15', [2025, 2026])).toBeNull()
+  })
+
+  it('says when the data starts, or that the file does not have the year (#195)', () => {
+    expect(noYearText(2026, [2027, 2028, 2029])).toBe('Os teus dados começam em 2027.')
+    expect(noYearText(2026, [2025, 2027])).toBe('O ficheiro não tem o ano 2026.')  // a gap: only a file edited by hand
+    expect(noYearText(2026, [])).toBe('O ficheiro não tem o ano 2026.')
   })
 
   it('offers the missing year in the entry form, in order', () => {

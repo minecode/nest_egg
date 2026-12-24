@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type Meta, type StatementExcluded, type StatementPeriod, type StatementResult, type StatementTx } from './api'
+import { qk } from './queryKeys'
 import { StatementImport } from './Statement'
 
 // Invented data only.
@@ -23,8 +24,8 @@ function result(period: StatementPeriod, transactions: StatementTx[], excluded: 
   }
 }
 
-function renderImport(onDone = vi.fn()) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+function renderImport(onDone = vi.fn(), qc = newClient()) {
   render(
     <QueryClientProvider client={qc}>
       <StatementImport ws="w1" onDone={onDone} />
@@ -118,6 +119,24 @@ describe('StatementImport: period chosen before reading (STMT-1)', () => {
     await user.click(readButton())
     await screen.findByRole('heading', { name: 'Extrato anual de 2025' })
     expect(read).toHaveBeenCalledWith('w1', expect.any(File), { year: 2025, month: null }, undefined)
+  })
+
+  it('a chosen year that is no longer offered counts as not chosen (#195)', async () => {
+    const read = vi.spyOn(api, 'readStatement')
+    const user = userEvent.setup()
+    const qc = newClient()
+    renderImport(vi.fn(), qc)
+    await user.click(screen.getByRole('radio', { name: 'Anual' }))
+    const year = await screen.findByRole('combobox', { name: 'Ano do extrato' }) as HTMLSelectElement
+    await waitFor(() => expect(within(year).getByRole('option', { name: '2026' })).toBeTruthy())
+    await user.selectOptions(year, '2026')
+    await pickFile(user)
+    act(() => { qc.setQueryData(qk.meta('w1'), (m: Meta) => ({ ...m, years: [2025] })) })
+    await waitFor(() => expect(year.value).toBe(''))
+    expect(screen.getByText('Escolhe o ano do extrato para continuar.')).toBeTruthy()
+    await user.click(readButton())
+    expect(read).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(year)
   })
 
   it('offers the years the app shows and nothing «ainda não preparado» (P0-2: a year still to come is created by the import)', async () => {

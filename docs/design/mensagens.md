@@ -13,6 +13,13 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 ---
 
 
+> **Decisão do dono do produto (2026-12-23, [ADR-0010](../adr/0010-anos-e-livro-em-branco-pelo-motor.md); textos de 2026-12-24, #195)**: prevalece sobre o resto deste documento:
+> - O utilizador nunca prepara um ano: o motor cria-o na primeira escrita. Saem a ação **Preparar {ano}** e os textos «{ano} ainda não está preparado», «Prepara {ano} para continuar.» e «Ano ainda não preparado», incluindo a decisão STMT-1 sobre `year_missing` no passo do período.
+> - `year_missing` fica para os anos que o motor não cria: antes do primeiro ano do ficheiro, no meio de dois anos (só num ficheiro alterado à mão) ou depois do limite de anos. Textos do motor: «O ficheiro não tem o ano {ano}» e, se só faltar uma das partes, «O ficheiro não tem despesas de {ano}» ou «O ficheiro não tem receitas de {ano}».
+> - **Ficheiro que começa depois de hoje** (o assistente de início aceita até ao fim do ano seguinte): nas páginas por ano e na Visão geral, «Os teus dados começam em {primeiro ano}.»; em «Adicionar», «**Os teus dados começam em {primeiro ano}.** Não dá para registar em {ano}.», com o botão **Registar em {primeiro ano}**, que passa para janeiro desse ano. Na lista de anos, o ano atual aparece como «{ano} (sem dados)».
+> - **Falta um ano no meio** (ficheiro alterado à mão): «O ficheiro não tem o ano {ano}.», seguido de «Estás a ver {ano}.» ou de «Para registares noutro ano, escolhe-o acima.»
+> - **Importar extrato:** um ano que deixa de estar na lista conta como não escolhido («Escolhe o ano do extrato para continuar.»). O estado «Ano sem separador» passa a «Ano sem categorias», com «o ficheiro não tem categorias de despesa em {ano}».
+
 > **Decisão do dono do produto (2026-12-24, #304)**: prevalece sobre o resto deste documento:
 > - `external_change` com uma alteração feita na app que ainda não está guardada: o corpo passa a «Para não perderes nada, a tua versão vai para uma cópia de segurança. Depois de usares a versão do ficheiro, «Desfazer» volta à tua.» Aparece no indicador e num toast persistente. Sem alterações por guardar, o texto fica igual («… vamos usar a versão do ficheiro.»).
 
@@ -268,7 +275,7 @@ Contrato proposto para FE-1 (`EngineError`): `{ code, params?, field?, detail? }
 | `conflict` | O item mudou desde que o ecrã foi lido (outra janela, Excel) | **Isto mudou entretanto.** Mostramos agora a versão mais recente. Tenta outra vez. | (recarrega sozinho) | Toast | — |
 | `not_found` | Item, conta, categoria, pessoa ou pasta já não existe (`params.entity`) | **«{nome}» já não existe.** Pode ter sido apagado noutra janela. | Fechar | Toast / inline | — |
 | `precondition` | Falta um passo antes (ex.: contas não escolhidas) | **Falta um passo.** {o quê} | Botão para o passo | Inline | — |
-| `year_missing` | Escrever num ano que não existe (P0-12) | **{ano} ainda não está preparado.** Antes de registar despesas de {ano}, prepara o ano novo. | **Preparar {ano}** | Diálogo | — |
+| `year_missing` | Escrever num ano que o motor não cria: antes do primeiro, no meio de dois anos ou depois do limite (P0-12, ADR-0010) | **Os teus dados começam em {primeiro ano}.** Não dá para registar em {ano}. · Nos outros casos: **O ficheiro não tem o ano {ano}.** Para registares noutro ano, escolhe-o acima. | **Registar em {primeiro ano}** (só no primeiro caso) | Inline, no formulário | — |
 | `permission_lost` | O navegador perdeu acesso à pasta | **Sem acesso à pasta «{pasta}».** As alterações que ainda não foram guardadas continuam aqui. | **Dar acesso outra vez** | Estado de armazenamento (7) + toast | — |
 | `external_change` | O ficheiro foi alterado fora da app desde a última leitura | **O ficheiro foi alterado noutro programa.** Para não perderes nada, vamos usar a versão do ficheiro. · Com alterações por guardar: Para não perderes nada, a tua versão vai para uma cópia de segurança. Depois de usares a versão do ficheiro, «Desfazer» volta à tua. | **Usar a versão do ficheiro** | Estado (8); com alterações por guardar, também toast persistente | — |
 | `locked_elsewhere` | Outra janela/separador tem a pasta aberta para escrita | **Esta pasta está aberta noutra janela.** Só uma janela pode guardar de cada vez. | **Usar aqui** | Estado (9) | — |

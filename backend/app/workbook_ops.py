@@ -298,7 +298,7 @@ def _tab(ctx: Context, prefix: str, year: int) -> str:
             name = _find_tab(ctx, prefix, year)
     if name:
         return name
-    raise OpError(f"O ficheiro não tem o separador '{prefix} {_yy(year)}'", "year_missing")
+    raise OpError(f"O ficheiro não tem {prefix.lower()} de {year}", "year_missing")
 
 
 def _month_col(ctx: Context, sheet: str, month: int) -> int:
@@ -963,8 +963,8 @@ def _summary_row(ctx: Context, year: int, month: int) -> tuple[str, int, int]:
             if d.month == month:
                 return sheet, r, event_col
     if not year_rows and not _has_year_tab(ctx, year):
-        # Neither Sumário rows nor tabs for that year: it is not prepared yet.
-        raise OpError(f"O ficheiro ainda não tem o ano {year}", "year_missing")
+        # Neither Sumário rows nor tabs for that year: the file does not have it.
+        raise OpError(f"O ficheiro não tem o ano {year}", "year_missing")
     # The year exists but the month row is gone (or its date is text): the Sumário is damaged.
     raise OpError(f"O Sumário não tem a linha de {month:02d}/{year}", "file_damaged")
 

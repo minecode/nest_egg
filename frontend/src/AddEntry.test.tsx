@@ -23,11 +23,11 @@ describe('AddEntryDialog default period (P0-12)', () => {
   beforeEach(() => { vi.spyOn(api, 'expenses').mockReturnValue(new Promise(() => {})) })
   afterEach(() => { vi.restoreAllMocks() })
 
-  it('January without the new year tab: selects the missing year, explains it and offers no form', () => {
+  it('a current year the file does not have: selects it, explains it and offers no form', () => {
     renderDialog(meta('2027-01-10', [2025, 2026]))
     expect(yearSelect().value).toBe('2027')
     expect(monthSelect().value).toBe('1')
-    expect(screen.getByRole('alert').textContent).toContain('O ano 2027 ainda não existe no ficheiro.')
+    expect(screen.getByRole('alert').textContent).toBe('O ficheiro não tem o ano 2027. Para registares noutro ano, escolhe-o acima.')
     expect(screen.queryByRole('button', { name: /Adicionar despesa/ })).toBeNull()
     expect(api.expenses).not.toHaveBeenCalled()
   })
@@ -46,6 +46,53 @@ describe('AddEntryDialog default period (P0-12)', () => {
     expect(monthSelect().value).toBe('1')
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByRole('button', { name: /Adicionar despesa/ })).toBeTruthy()
+  })
+})
+
+// the start wizard accepts a first month up to the end of next year: on 24 December the file may start in January
+describe('AddEntryDialog with a file that starts after today (#195)', () => {
+  const startsIn2027 = () => meta('2026-12-24', [2027, 2028, 2029])
+  beforeEach(() => { vi.spyOn(api, 'expenses').mockReturnValue(new Promise(() => {})) })
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('stays on the current month, says when the data starts and asks for nothing in the file', () => {
+    renderDialog(startsIn2027())
+    expect(yearSelect().value).toBe('2026')
+    expect(monthSelect().value).toBe('12')
+    expect(yearSelect().selectedOptions[0].textContent).toBe('2026 (sem dados)')
+    const text = screen.getByRole('alert').textContent!
+    expect(text).toContain('Os teus dados começam em 2027. Não dá para registar em 2026.')
+    expect(text).not.toMatch(/separador|prepara|ficheiro/i)
+    expect(screen.queryByRole('button', { name: /Adicionar despesa/ })).toBeNull()
+    expect(api.expenses).not.toHaveBeenCalled()
+  })
+
+  it('«Registar em 2027» goes to January of 2027, never to December, and the form takes the focus', () => {
+    renderDialog(startsIn2027())
+    fireEvent.click(screen.getByRole('button', { name: 'Registar em 2027' }))
+    expect(yearSelect().value).toBe('2027')
+    expect(monthSelect().value).toBe('1')
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Valor (€)' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: /Adicionar despesa/ })).toBeTruthy()
+    expect(api.expenses).toHaveBeenCalledWith('w1', 2027)
+  })
+
+  it('choosing the year in the list also goes to January, unless the month was chosen first', () => {
+    renderDialog(startsIn2027())
+    fireEvent.change(yearSelect(), { target: { value: '2028' } })
+    expect(monthSelect().value).toBe('1')
+    // between two years with data the month stays
+    fireEvent.change(monthSelect(), { target: { value: '5' } })
+    fireEvent.change(yearSelect(), { target: { value: '2027' } })
+    expect(monthSelect().value).toBe('5')
+  })
+
+  it('keeps the month chosen before the year', () => {
+    renderDialog(startsIn2027())
+    fireEvent.change(monthSelect(), { target: { value: '3' } })
+    fireEvent.change(yearSelect(), { target: { value: '2027' } })
+    expect(monthSelect().value).toBe('3')
   })
 })
 

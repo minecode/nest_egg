@@ -93,6 +93,7 @@ td.neg { color: var(--critical); }
 .badge.pending { color: var(--warning); border-color: color-mix(in srgb, currentColor 40%, transparent); background: color-mix(in srgb, var(--warning) 9%, var(--surface-1)); }
 
 .notice { background: var(--warning-bg); color: var(--warning); border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent); border-radius: 12px; padding: 10px 14px; font-size: 13px; margin-bottom: 16px; }
+.notice__action { margin-block-start: var(--space-2); }
 .empty { color: var(--text-secondary); font-size: 13px; padding: 24px 0; text-align: center; }
 
 .items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

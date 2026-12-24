@@ -173,7 +173,7 @@ def summary(ws_id: str, year: int):
 def income(ws_id: str, year: int):
     r, data, _ = _year(ws_id, year)
     if data is None:
-        raise ApiError(404, f"Sem separador de receitas para {year}")
+        raise ApiError(404, f"O ficheiro não tem receitas de {year}")
     return income_detail(data, r.today)
 
 
@@ -181,7 +181,7 @@ def income(ws_id: str, year: int):
 def expenses(ws_id: str, year: int):
     _, _, data = _year(ws_id, year)
     if data is None:
-        raise ApiError(404, f"Sem separador de despesas para {year}")
+        raise ApiError(404, f"O ficheiro não tem despesas de {year}")
     return expenses_detail(data)
 
 

@@ -32,7 +32,7 @@ A regra «nunca gravar com openpyxl» existe porque o openpyxl perde os gráfico
 O formato não muda: a `TEMPLATE_VERSION` mantém-se e a migração não ganha nenhum passo. A chave nova de `_app` é preservada pelas versões antigas da app como qualquer chave desconhecida.
 
 ## Consequências
-- **A viragem do ano deixa de bloquear o utilizador.** As mensagens que pediam para acrescentar separadores (`AddEntry.tsx`, `Pages.tsx`) só aparecem para anos fora da lista. A ação «Preparar {ano}» da #195 deixa de ser precisa como passo obrigatório.
+- **A viragem do ano deixa de bloquear o utilizador.** A ação «Preparar {ano}» não chega a existir, e a app já não pede para preparar um ano nem para acrescentar separadores (#195). O único caso normal em que o ano atual falta é um livro que começa depois de hoje: a app diz quando começam os dados e, em «Adicionar», leva ao primeiro ano com um passo, nunca sozinha (P0-12).
 - **Gráficos:** os do Sumário não crescem com as linhas novas, porque os intervalos ficam como estavam. É aceitável pela ADR-0008. Os gráficos de uma folha de ano não passam para o ano novo.
 - **Projeção:** com o horizonte, a lista de anos estende-se dez anos para a frente. Os anos que ainda não existem leem-se vazios, salvo o vencimento projetado. A projeção do património (`projection.until`) continua a ser uma definição separada.
 - **Livro editado à mão:** se o último ano não tiver os doze meses ou o Sumário não acabar em dezembro, a criação recusa com `file_damaged` e não escreve nada.

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { api, type Meta } from './api'
 import { lazyNamed, PAGE_MODULES } from './lazyPage'
-import { missingCurrentYear, ymOf } from './period'
+import { missingCurrentYear, noYearText, ymOf } from './period'
 import { QueryState } from './QueryState'
 import { qk } from './queryKeys'
 import { isYearly, type Go, type Page, type Route } from './routing'
@@ -128,8 +128,7 @@ export function PageBody({ ws, meta, year, route, focus, go, notify, onEditSalar
     <>
       {missing != null && isYearly(page, sub) && year !== missing && (
         <div className="notice" role="status">
-          O ano {missing} ainda não existe no ficheiro: estás a ver {year}. Para registar despesas e receitas de {missing}, acrescenta
-          ao ficheiro os separadores de {missing} (por exemplo, a partir dos de {meta.years.at(-1)}) e carrega em «Ler o ficheiro outra vez».
+          {noYearText(missing, meta.years)}{missing > meta.years[0] && ` Estás a ver ${year}.`}
         </div>
       )}
       {page === 'dashboard' && sub === 'ano' && summary.data && summary.data.warnings.length > 0 && (
