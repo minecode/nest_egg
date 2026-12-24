@@ -44,7 +44,9 @@ export type FakeDir = FileSystemDirectoryHandle & {
   log: string[]
   failNext?: DOMException
   /** fail the write of this path (e.g. 'backups/data-3.xlsx') */
-  failWrite?: { path: string; error: DOMException }
+  failWrite?: { path: string; error: DOMException; /** what another window wrote there meanwhile */ written?: string }
+  /** like the real API: getFileHandle(name, { create: true }) creates the file, empty, right away */
+  createOnOpen?: boolean
 }
 
 /** A folder on "disk": records every write and delete, can fail the next operation. */
@@ -65,6 +67,7 @@ export function fakeDirectory(name: string, initial: Record<string, string> = {}
         self.check()
         if (!store.has(n) && !o?.create) throw new DOMException('no', 'NotFoundError')
         if (store.get(n) instanceof Map) throw new DOMException('dir', 'TypeMismatchError')
+        if (!store.has(n) && root.createOnOpen) store.set(n, new Uint8Array())
         return {
           kind: 'file', name: n,
           async getFile() { const d = (store.get(n) as Uint8Array) ?? new Uint8Array(); return new File([d.slice()], n, { lastModified: d.length * 7 }) },
@@ -75,7 +78,7 @@ export function fakeDirectory(name: string, initial: Record<string, string> = {}
               async write(d: Uint8Array) { pending = new Uint8Array(d) },
               async close() {
                 const f = root.failWrite
-                if (f && f.path === `${prefix}${n}`) { root.failWrite = undefined; throw f.error }
+                if (f && f.path === `${prefix}${n}`) { root.failWrite = undefined; if (f.written != null) store.set(n, new TextEncoder().encode(f.written)); throw f.error }
                 store.set(n, pending ?? new Uint8Array()); log.push(`write ${prefix}${n}`)
               },
               async abort() {},

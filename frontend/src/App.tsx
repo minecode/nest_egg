@@ -123,7 +123,7 @@ export default function App() {
     {/* while the side panel is open, the page reserves its width (shell.css), so nothing focusable hides under it (WCAG 2.4.11) */}
     <div className="shell">
       <SkipLink />
-      <TopBar page={page} go={go} people={meta.data?.people}
+      <TopBar page={page} go={go} people={meta.data?.people} household={meta.data?.household}
         workspaces={list} ws={ws} onSelectWs={setWs} onManage={() => setDialog('workspaces')}
         incomplete={incomplete} panelId={panelId} panelOpen={panelOpen} onTogglePanel={() => setPanelOpen((o) => !o)} counterRef={counter}
         fresh={fresh} refresh={refreshProps} />

@@ -170,16 +170,21 @@ def list_redo(path: Path) -> list[Path]:
 def set_aside(path: Path) -> int:
     """Move the snapshots of a file that was here before into backups/anteriores/ (owner decision,
     2026-12-24, P0-1): a new workbook starts its own history, so Desfazer and the count of copies never reach
-    the old file's, which stay in the folder for the user. Never deletes; an existing name gets a suffix.
-    Returns how many were moved."""
+    the old file's, which stay in the folder for the user. That includes backups/redo/: after a Desfazer, the
+    old file's latest version may be only there, and a Refazer must not bring it back. No content is ever
+    lost: an existing name gets a suffix, unless it already holds the same bytes (a try that stopped halfway).
+    Returns how many were set aside."""
     target = backups_dir(path) / "anteriores"
     moved = 0
-    for snap in list_backups(path):
+    for snap in [*list_backups(path), *list_redo(path)]:
         target.mkdir(parents=True, exist_ok=True)
         dest, n = target / snap.name, 1
-        while dest.exists():
+        while dest.exists() and not _same_bytes(snap, dest):
             dest, n = target / f"{snap.stem}-{n}{snap.suffix}", n + 1
-        os.replace(snap, dest)
+        if dest.exists():
+            snap.unlink()  # already there, byte for byte
+        else:
+            os.replace(snap, dest)
         moved += 1
     return moved
 

@@ -149,8 +149,10 @@ function useScrolled() {
  * icons only, each with its name (visually hidden text) and a visible tooltip; the current page is a
  * filled pill + aria-current, never colour alone.
  */
-export function TopBar({ page, go, people, workspaces, ws, onSelectWs, onManage, incomplete, panelId, panelOpen, onTogglePanel, counterRef, fresh, refresh }: {
+export function TopBar({ page, go, people, household, workspaces, ws, onSelectWs, onManage, incomplete, panelId, panelOpen, onTogglePanel, counterRef, fresh, refresh }: {
   page: Page; go: Go; people: string[] | undefined
+  /** the household's name, shown by the indicator instead of the folder's (P0-1, P5) */
+  household?: string | null
   /** dev harness only (no folder layer): the API server's workspaces */
   workspaces: Workspace[] | undefined; ws: string | null; onSelectWs: (id: string) => void; onManage: () => void
   /** «Por completar» (null until known) and its side panel */
@@ -166,7 +168,7 @@ export function TopBar({ page, go, people, workspaces, ws, onSelectWs, onManage,
   const record = ws && <RecordButtons page={page} go={go} incomplete={incomplete} panelId={panelId} panelOpen={panelOpen}
     onTogglePanel={onTogglePanel} counterRef={counterRef} importLink={!phone} />
   const indicator = folder
-    ? <StorageIndicator state={folder.state} store={folder.store} privacy={PRIVACY} people={people} extra={extra}
+    ? <StorageIndicator state={folder.state} store={folder.store} privacy={PRIVACY} people={people} household={household} extra={extra}
       onDownload={async () => {
         try { saveFile(await api.downloadWorkspaceFile(folder.state.ws)) } catch { /* the indicator already says what is wrong */ }
       }} />
