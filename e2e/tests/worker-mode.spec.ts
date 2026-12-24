@@ -1156,6 +1156,33 @@ async function tryExpense(page: Page): Promise<string> {
   return chosen
 }
 
+test('two windows with no saved folder choose the same one: the second sees «aberta noutra janela» at once (#302)', async ({ page, context, folder, syntheticXlsx }) => {
+  // both on the entry screen before either has chosen: the saved folder of one is news to the other
+  const pageB = await context.newPage()
+  const folderB = await MockFolder.install(pageB)
+  await pageB.goto('/#despesas')
+  const chooseB = pageB.getByRole('button', { name: 'Escolher pasta' })
+  await expect(chooseB).toBeVisible({ timeout: BOOT_MS })
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  const pillA = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  await expect(pillA).toHaveAttribute('data-state', 'ready', { timeout: BOOT_MS })
+
+  await chooseB.click()
+  const pillB = pageB.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  await expect(pillB).toHaveAttribute('data-state', 'locked-elsewhere', { timeout: BOOT_MS })
+  await expect(pillA).toHaveAttribute('data-state', 'ready')
+  await tryExpense(pageB) // refused: nothing is written
+  await expect(pageB.getByText(/Esta pasta está aberta noutra janela\. Só uma janela pode guardar/).first()).toBeVisible()
+  await pageB.keyboard.press('Escape')
+  expect(await xlsxIn(folderB, 'backups')).toHaveLength(0)
+  expect((await folderB.readFile('data.xlsx')).equals(syntheticXlsx), 'B wrote nothing').toBe(true)
+
+  // «Usar aqui» moves the saving, as with a saved folder (#76)
+  await pageB.getByRole('button', { name: 'Usar aqui' }).first().click()
+  await expect(pillB).toHaveAttribute('data-state', 'ready', { timeout: BOOT_MS })
+  await expect(pillA).toHaveAttribute('data-state', 'locked-elsewhere')
+})
+
 // ---------------------------------------------------------------- the setup in an empty folder (P0-1, #276)
 
 const SETUP_STEP = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
