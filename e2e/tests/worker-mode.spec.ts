@@ -1385,6 +1385,62 @@ test('two windows with no saved folder choose the same one: the second sees «ab
   await expect(pillA).toHaveAttribute('data-state', 'locked-elsewhere')
 })
 
+/** How many folders the browser still remembers: the last one chosen and the ones a window has open (handles.ts). */
+const foldersKept = (page: Page) => page.evaluate(() => new Promise<string[]>((resolve, reject) => {
+  const req = indexedDB.open('pe-de-meia', 1)
+  req.onerror = () => reject(req.error)
+  req.onsuccess = () => {
+    const all = req.result.transaction('folders').objectStore('folders').getAll()
+    all.onsuccess = () => { req.result.close(); resolve((all.result as unknown[]).flat().map((f) => (f as { name: string }).name)) }
+  }
+}))
+
+test('a window that leaves the folder and comes back finds the same lock: after choosing another one, and after forgetting it (#320)', async ({ page, context, folder, syntheticXlsx }) => {
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  const pill = (p: Page, name = 'Casa Teste') => p.getByRole('banner').getByRole('button', { name: new RegExp(`^${name}: `) })
+  await expect(pill(page)).toHaveAttribute('data-state', 'ready', { timeout: BOOT_MS })
+  const pageB = await context.newPage()
+  const folderB = await MockFolder.install(pageB)
+  await pageB.goto('/#despesas')
+  await expect(pill(pageB)).toHaveAttribute('data-state', 'locked-elsewhere', { timeout: BOOT_MS })
+
+  // B: another folder, which it can write to, and then the first one again
+  await folderB.configure({ folderName: 'Outra Casa' })
+  await folderB.writeFile('data.xlsx', syntheticXlsx)
+  await pill(pageB).click()
+  await pageB.getByRole('button', { name: 'Escolher outra pasta' }).click()
+  await expect(pill(pageB, 'Outra Casa')).toHaveAttribute('data-state', 'ready', { timeout: BOOT_MS })
+  expect((await foldersKept(pageB)).sort()).toEqual(['Casa Teste', 'Outra Casa'])
+  await folderB.configure({ folderName: 'Casa Teste' })
+  await pill(pageB, 'Outra Casa').click()
+  await pageB.getByRole('button', { name: 'Escolher outra pasta' }).click()
+  await expect(pill(pageB)).toHaveAttribute('data-state', 'locked-elsewhere', { timeout: BOOT_MS })
+  await expect(pill(page)).toHaveAttribute('data-state', 'ready')
+  expect(await foldersKept(pageB), 'no window has the other one any more').toEqual(['Casa Teste'])
+
+  // B: forgets the folder and chooses it again
+  await pill(pageB).click()
+  await pageB.getByRole('button', { name: 'Esquecer esta pasta' }).click()
+  await pageB.getByRole('button', { name: 'Escolher pasta' }).click()
+  await expect(pill(pageB)).toHaveAttribute('data-state', 'locked-elsewhere', { timeout: BOOT_MS })
+  await expect(pill(page)).toHaveAttribute('data-state', 'ready')
+  await tryExpense(pageB) // refused: nothing is written
+  await expect(pageB.getByText(/Esta pasta está aberta noutra janela\. Só uma janela pode guardar/).first()).toBeVisible()
+  await pageB.keyboard.press('Escape')
+  expect((await folderB.readFile('data.xlsx')).equals(syntheticXlsx), 'B wrote nothing').toBe(true)
+
+  await pageB.getByRole('button', { name: 'Usar aqui' }).first().click()
+  await expect(pill(pageB)).toHaveAttribute('data-state', 'ready', { timeout: BOOT_MS })
+  await expect(pill(page)).toHaveAttribute('data-state', 'locked-elsewhere')
+
+  // no window has the folder: forgetting it leaves nothing in the browser
+  await page.close()
+  await pill(pageB).click()
+  await pageB.getByRole('button', { name: 'Esquecer esta pasta' }).click()
+  await expect(pageB.getByRole('button', { name: 'Escolher pasta' })).toBeVisible()
+  await expect.poll(() => foldersKept(pageB)).toEqual([])
+})
+
 // ---------------------------------------------------------------- the setup in an empty folder (P0-1, #276)
 
 const SETUP_STEP = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
