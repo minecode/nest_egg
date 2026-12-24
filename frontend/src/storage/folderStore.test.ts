@@ -54,16 +54,30 @@ function memoryHandles(initial: SavedFolder | null = null): HandleStore & { valu
   return h
 }
 
-/** Web Locks shared by "tabs" in one test. */
+type LockOptions = { ifAvailable?: boolean; steal?: boolean }
+type LockCallback = (l: unknown) => unknown
+
+/** Web Locks shared by "tabs" in one test: without options, a request waits for its turn. */
 function fakeLocks() {
   const held = new Map<string, { reject: (e: unknown) => void }>()
+  const waiting = new Map<string, (() => void)[]>()
   const locks: Locks = {
-    request: ((name: string, opts: { ifAvailable?: boolean; steal?: boolean }, cb: (l: unknown) => Promise<void> | undefined) => {
+    request: ((name: string, ...rest: [LockCallback] | [LockOptions, LockCallback]) => {
+      const [opts, cb] = rest.length === 1 ? [{} as LockOptions, rest[0]] : rest
       if (held.has(name) && opts.steal) { held.get(name)!.reject(new DOMException('stolen', 'AbortError')); held.delete(name) }
-      if (held.has(name)) return Promise.resolve(cb(null))
-      return new Promise<void>((resolve, reject) => {
-        held.set(name, { reject })
-        void Promise.resolve(cb({ name })).then(() => { held.delete(name); resolve() })
+      if (held.has(name) && opts.ifAvailable) return Promise.resolve(cb(null))
+      return new Promise<unknown>((resolve, reject) => {
+        const mine = { reject }
+        const run = () => {
+          held.set(name, mine)
+          void Promise.resolve(cb({ name })).then((v) => {
+            if (held.get(name) === mine) held.delete(name)
+            resolve(v)
+            if (!held.has(name)) waiting.get(name)?.shift()?.()
+          })
+        }
+        if (held.has(name)) waiting.set(name, [...(waiting.get(name) ?? []), run])
+        else run()
       })
     }) as never,
   }
@@ -352,6 +366,89 @@ describe('FolderStore: one writer per folder', () => {
     await tick()
     expect(b.store.getState().status).toBe('ready')
     expect(a.store.getState().status).toBe('locked-elsewhere')
+  })
+
+  /** Two windows of one browser: the same IndexedDB and Web Locks, their own engine, and every id is a new one. */
+  function windows(saved: SavedFolder | null = null, locks: Locks = fakeLocks()) {
+    const handles = memoryHandles(saved)
+    let n = 0
+    const pick = { a: 'Casa Teste', b: 'Casa Teste' }
+    const open = (w: 'a' | 'b') => setup({ locks, handles, newId: () => `id-${++n}`, pickDirectory: async () => fakeHandle(pick[w]) })
+    return { a: open('a'), b: open('b'), handles, pick }
+  }
+
+  it('two windows with no saved folder choose the same one: one id, the second sees «aberto noutra janela» (#302)', async () => {
+    const { a, b, handles } = windows()
+    await a.store.init()
+    await b.store.init()
+    expect([a.store.getState().status, b.store.getState().status]).toEqual(['no-folder', 'no-folder'])
+    await a.store.choose()
+    await b.store.choose()
+    expect(a.store.getState().status).toBe('ready')
+    expect(b.store.getState().status).toBe('locked-elsewhere')
+    expect(handles.value).toMatchObject({ id: 'id-1', name: 'Casa Teste' })
+
+    await b.store.useHere()
+    await tick()
+    expect(b.store.getState().status).toBe('ready')
+    expect(a.store.getState().status).toBe('locked-elsewhere')
+  })
+
+  it('both choose it at the same moment: still one id and one window that writes (#302)', async () => {
+    const { a, b, handles } = windows()
+    // IndexedDB answers late: without taking turns, both would see that nothing is saved yet
+    const { get, put } = handles
+    handles.get = async () => { await tick(); return get() }
+    handles.put = async (f) => { await tick(); return put(f) }
+    await Promise.all([a.store.init(), b.store.init()])
+    await Promise.all([a.store.choose(), b.store.choose()])
+    expect([a.store.getState().status, b.store.getState().status].sort()).toEqual(['locked-elsewhere', 'ready'])
+    expect(handles.value?.id).toBe('id-1')
+  })
+
+  it('a window that knows another folder chooses the one a window saved since, or its own again: each keeps its id (#302)', async () => {
+    const old = (): SavedFolder => ({ id: 'antiga', name: 'Casa Antiga', handle: fakeHandle('Casa Antiga', 'prompt') })
+    const other = windows(old())
+    await other.a.store.init()
+    await other.b.store.init()
+    await other.a.store.choose()
+    await other.b.store.choose()  // «Casa Teste» too: this window only knew «Casa Antiga»
+    expect([other.a.store.getState().status, other.b.store.getState().status]).toEqual(['ready', 'locked-elsewhere'])
+
+    const own = windows(old())
+    await own.a.store.init()
+    await own.b.store.init()
+    await own.a.store.choose()
+    own.pick.b = 'Casa Antiga'  // not the saved one any more
+    await own.b.store.choose()
+    expect([own.a.store.getState().status, own.b.store.getState().status]).toEqual(['ready', 'ready'])
+    expect(own.handles.value?.id).toBe('antiga')
+  })
+
+  it('choosing again the folder this window has open keeps its id and its lock', async () => {
+    const { a, handles } = windows()
+    await a.store.init()
+    await a.store.choose()
+    await a.store.choose()
+    expect(a.store.getState().status).toBe('ready')
+    expect(handles.value?.id).toBe('id-1')
+  })
+
+  it('without IndexedDB, or when the browser refuses the lock, the folder still opens', async () => {
+    const noDb = windows()
+    noDb.handles.get = () => Promise.reject(new Error('no IndexedDB'))
+    noDb.handles.put = () => Promise.reject(new Error('no IndexedDB'))
+    await noDb.a.store.init()
+    await noDb.a.store.choose()
+    expect(noDb.a.store.getState().status).toBe('ready')
+
+    const locks = fakeLocks()!
+    const request = locks.request as unknown as (name: string, ...rest: unknown[]) => Promise<unknown>
+    const refusing = { request: ((name: string, ...rest: unknown[]) => name.endsWith('escolher-pasta') ? Promise.reject(new DOMException('x', 'SecurityError')) : request(name, ...rest)) as never }
+    const refused = windows(null, refusing)
+    await refused.a.store.init()
+    await refused.a.store.choose()
+    expect(refused.a.store.getState().status).toBe('ready')
   })
 })
 
