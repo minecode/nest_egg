@@ -974,6 +974,173 @@ test('two windows on one folder: the second reads but cannot save, «Usar aqui»
   await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(afterB), { message: 'back to B\'s save' }).toBe(true)
 })
 
+test('a change made outside the app: writes are refused, «Usar a versão do ficheiro» keeps the app\'s version as a copy and serves the file (#109)', async ({ page, folder, syntheticXlsx }, testInfo) => {
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const category = await addExpense(page) // the app's version: the synthetic workbook + 12,34 €
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+  const appVersion = await folder.readFile('data.xlsx')
+
+  // another program saves the file: here, the version from before the app's change (TEST_PLAN R3)
+  await folder.writeFile('data.xlsx', syntheticXlsx)
+
+  // the next save is refused before the engine writes anything
+  await tryExpense(page)
+  await expect(page.getByText('O ficheiro foi alterado noutro programa. Para não perderes nada, vamos usar a versão do ficheiro.').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(pill).toHaveAttribute('data-state', 'external-change')
+  await expect(pill).toHaveAccessibleName(/: Alterado fora da app$/)
+  expect(await xlsxIn(folder, 'backups')).toHaveLength(1)
+  expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx), 'the file from outside is untouched').toBe(true)
+
+  // «Usar a versão do ficheiro»: the app's version becomes the newest copy, data.xlsx is never written
+  await pill.click()
+  await page.getByRole('button', { name: 'Usar a versão do ficheiro' }).click()
+  await expect(pill).toHaveAttribute('data-state', 'ready', { timeout: BOOT_MS })
+  const backups = await xlsxIn(folder, 'backups')
+  expect(backups).toHaveLength(2)
+  expect((await folder.readFile(backups[1])).equals(appVersion), 'the app\'s version is kept as the newest copy').toBe(true)
+  expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx), 'the file from outside is served as it is').toBe(true)
+
+  // the next save starts from the file on disk, not from the app's old grids: one 12,34 € on the original
+  await addExpense(page)
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(3)
+  const original = testInfo.outputPath('original.xlsx')
+  const saved = testInfo.outputPath('saved.xlsx')
+  await writeFile(original, syntheticXlsx)
+  await writeFile(saved, await folder.readFile('data.xlsx'))
+  expect(expenseTotal(saved, 3, category)).toBeCloseTo(expenseTotal(original, 3, category) + 12.34, 2)
+
+  // nothing is lost: Desfazer goes back to the file from outside, then to the app's version
+  const undo = page.locator('[data-slot="undo"]')
+  await undo.click()
+  await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(syntheticXlsx), { message: 'back to the file from outside' }).toBe(true)
+  await undo.click()
+  await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(appVersion), { message: 'back to the app\'s version' }).toBe(true)
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+})
+
+test('a change made outside the app is noticed on coming back to the tab, before any save (#109)', async ({ page, folder, syntheticXlsx }) => {
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  await addExpense(page)
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+
+  const backToTab = () => page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  // coming back with the file unchanged: nothing happens
+  await backToTab()
+  await page.waitForTimeout(500) // the check is asynchronous: give a wrong answer time to show
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+
+  // the file was saved in another program while the tab was hidden
+  await folder.writeFile('data.xlsx', syntheticXlsx)
+  await backToTab()
+  await expect(pill).toHaveAttribute('data-state', 'external-change')
+  expect(await xlsxIn(folder, 'backups')).toHaveLength(1)
+  expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(true)
+})
+
+test('the next visit asks before opening the folder: nothing is read or written until «Abrir pasta» (#109)', async ({ page, folder, syntheticXlsx }) => {
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  await addExpense(page)
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+  const saved = await folder.readFile('data.xlsx')
+
+  await folder.configure({ permission: 'prompt' }) // what Chrome answers for a saved folder on a new visit
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'Continuar com «Casa Teste»?' })).toBeVisible({ timeout: BOOT_MS })
+  expect((await folder.calls()).filter((c) => c.op === 'requestPermission'), 'no permission asked without a click').toEqual([])
+  expect((await folder.readFile('data.xlsx')).equals(saved)).toBe(true)
+
+  await page.getByRole('button', { name: 'Abrir pasta' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+  const asked = (await folder.calls()).filter((c) => c.op === 'requestPermission')
+  expect(asked).toEqual([{ op: 'requestPermission', detail: 'readwrite', activated: true }])
+  // opening wrote nothing, and the copy from the last visit is still there for Desfazer
+  expect((await folder.readFile('data.xlsx')).equals(saved)).toBe(true)
+  expect(await xlsxIn(folder, 'backups')).toHaveLength(1)
+  await expect(page.locator('[data-slot="undo"]')).not.toHaveAttribute('aria-disabled', 'true')
+})
+
+test('a denied permission on the next visit: back to the folder choice, with the reason, and the file untouched (#109)', async ({ page, folder, syntheticXlsx }) => {
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  await folder.configure({ permission: 'prompt', requestResult: 'denied' })
+  await page.reload()
+  await page.getByRole('button', { name: 'Abrir pasta' }).click({ timeout: BOOT_MS })
+  await expect(page.getByRole('heading', { level: 1, name: 'Onde queres guardar os teus dados?' })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'Sem acesso à pasta, não conseguimos guardar os teus dados.' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tentar outra vez' })).toBeVisible()
+  expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(true)
+  expect(await xlsxIn(folder, 'backups')).toEqual([])
+})
+
+test('access taken away while the tab was hidden: «Sem acesso à pasta», writes refused, «Dar acesso outra vez» saves again (#109)', async ({ page, folder, syntheticXlsx }) => {
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  await addExpense(page)
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+  const saved = await folder.readFile('data.xlsx')
+
+  await folder.configure({ permission: 'prompt', requestResult: 'granted' })
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(pill).toHaveAttribute('data-state', 'lost')
+  await expect(pill).toHaveAccessibleName(/: Sem acesso à pasta$/)
+  await tryExpense(page)
+  await expect(page.getByText('Sem acesso à pasta «Casa Teste». As alterações que ainda não foram guardadas continuam aqui.').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  expect((await folder.readFile('data.xlsx')).equals(saved)).toBe(true)
+
+  // the same way out in the toast, which stays until the access is back, and in the indicator (#304)
+  const toast = page.locator('.ui-toast').filter({ hasText: 'Sem acesso à pasta «Casa Teste».' })
+  await expect(toast.getByRole('button', { name: 'Dar acesso outra vez' })).toHaveCount(1)
+  await pill.click()
+  await page.locator('.storage-popover').getByRole('button', { name: 'Dar acesso outra vez' }).click()
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+  await expect(toast).toHaveCount(0)
+  await addExpense(page)
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(2)
+})
+
+test('the folder is deleted mid-session: «Sem acesso à pasta», and «Descarregar ficheiro» gives the data in the app (#109)', async ({ page, folder, syntheticXlsx }, testInfo) => {
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const category = await addExpense(page)
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+
+  await folder.loseFolder()
+  await tryExpense(page)
+  await expect(page.getByText('Sem acesso à pasta «Casa Teste». As alterações que ainda não foram guardadas continuam aqui.').first()).toBeVisible()
+  await expect(pill).toHaveAttribute('data-state', 'lost') // not «Alterado fora da app»: there is no file to use
+  await expect(pill).toHaveAccessibleName(/: Sem acesso à pasta$/)
+  await page.keyboard.press('Escape')
+
+  await pill.click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Descarregar ficheiro' }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toMatch(/\.xlsx$/)
+  const got = testInfo.outputPath('downloaded.xlsx')
+  const original = testInfo.outputPath('original.xlsx')
+  await file.saveAs(got)
+  await writeFile(original, syntheticXlsx)
+  // the saved expense; the one refused when the folder was gone never reached the engine
+  expect(expenseTotal(got, 3, category)).toBeCloseTo(expenseTotal(original, 3, category) + 12.34, 2)
+})
+
 /** Fill the expense dialog and submit, without expecting it to close (the save may be refused). Returns the category. */
 async function tryExpense(page: Page): Promise<string> {
   await page.getByRole('main').getByRole('button', { name: 'Adicionar despesa', exact: true }).click()
