@@ -35,7 +35,7 @@ function YearPicker({ year, years, setYear }: { year: number; years: number[]; s
   const prev = i > 0 ? years[i - 1] : null
   const next = i >= 0 && i < years.length - 1 ? years[i + 1] : null
   const before = `O ficheiro não tem anos antes de ${years[0]}.`
-  const after = `O ficheiro não tem anos depois de ${years.at(-1)}.`
+  const after = `Só vês os anos até ${years.at(-1)}. Podes mostrar mais em Definições › Projeção.`
   const step = (to: number | null, label: string, icon: 'chevronLeft' | 'chevronRight', why: string, whyId: string) => (
     <IconButton icon={icon} label={label} tip={to == null ? why : undefined} className="page-year-step"
       aria-disabled={to == null || undefined} aria-describedby={to == null ? whyId : undefined}

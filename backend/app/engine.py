@@ -218,7 +218,9 @@ class Workbook:
 
     def reconcile_statement(self, parsed) -> dict:
         s = self.settings()
-        return stmt.reconcile(parsed, self.repo, s.get("import_rules", {}), s.get("income_rules", {}))
+        from . import years
+        repo = years.WithYearsToCome(self.repo, ops._today(), years.horizon(self.values()))
+        return stmt.reconcile(parsed, repo, s.get("import_rules", {}), s.get("income_rules", {}))
 
     # ------------------------------------------------------------ renames that settings follow
 

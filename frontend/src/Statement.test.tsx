@@ -120,23 +120,14 @@ describe('StatementImport: period chosen before reading (STMT-1)', () => {
     expect(read).toHaveBeenCalledWith('w1', expect.any(File), { year: 2025, month: null }, undefined)
   })
 
-  it('unprepared year: the option says so, the message shows inline and the read stays blocked', async () => {
-    const read = vi.spyOn(api, 'readStatement')
+  it('offers the years the app shows and nothing «ainda não preparado» (P0-2: a year still to come is created by the import)', async () => {
     const user = userEvent.setup()
     renderImport()
     await user.click(screen.getByRole('radio', { name: 'Anual' }))
     const year = await screen.findByRole('combobox', { name: 'Ano do extrato' })
-    await waitFor(() => expect(within(year).getByRole('option', { name: '2027 (ainda não preparado)' })).toBeTruthy())
-    await user.selectOptions(year, '2027')
-    const status = screen.getAllByRole('status').find((s) => s.textContent?.includes('2027 ainda não está preparado.'))!
-    expect(status.textContent).toContain('Antes de registar despesas de 2027, prepara o ano novo.')
-    expect(year.getAttribute('aria-describedby')).toBe(status.id)
-    // no working «Preparar» action exists yet (P0-2), so no button is offered
-    expect(screen.queryByRole('button', { name: /Preparar/ })).toBeNull()
-    await pickFile(user)
-    expect(screen.getByText('Prepara 2027 para continuar.')).toBeTruthy()
-    await user.click(readButton())
-    expect(read).not.toHaveBeenCalled()
+    await waitFor(() => expect(within(year).getByRole('option', { name: '2026' })).toBeTruthy())
+    const options = within(year).getAllByRole('option').map((o) => o.textContent)
+    expect(options.some((o) => o?.includes('ainda não preparado'))).toBe(false)
   })
 
   it('lists movements outside the period apart, without checkbox, and says why (plural)', async () => {

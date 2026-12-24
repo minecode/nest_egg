@@ -14,7 +14,7 @@ const NB = ' '
 const sp = (t: string) => t.replace(/ /g, ' ')
 const TODAY = '2026-12-17'
 const ws = { id: 'w1', name: 'Casa', created_at: '', updated_at: '', original_filename: null, settings: {} }
-const meta = { workspace: ws, years: [2025, 2026], tabs: [], people: ['Ana'], today: TODAY } as Meta
+const meta = { workspace: ws, years: [2025, 2026], year_horizon: 10, hidden_years: [], tabs: [], people: ['Ana'], today: TODAY } as Meta
 
 /** 24 months: Disponível 2 000 €, savings 5 000 €, investments 1 000 € (or `sums`); the Sumário forecasts `forecast` for January. */
 function tl(forecast: number | null = 800, sums: { savings: number; investments: number } = { savings: 5000, investments: 1000 }): Timeline {

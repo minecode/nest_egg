@@ -159,3 +159,45 @@ export function AvailableLimitSettings({ ws, onDone }: { ws: string; onDone: (ms
     </section>
   )
 }
+
+/** How many years after this one the app shows (P0-2, #49). A year is only added to the file when something is
+ *  recorded in it; years of the file after the horizon are hidden, never deleted. */
+export function YearHorizonSettings({ ws, onDone }: { ws: string; onDone: (msg: string) => void }) {
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: qk.meta(ws), queryFn: () => api.meta(ws) })
+  const [text, setText] = useState<string | null>(null)
+  const save = useMutation({
+    mutationFn: (b: { years: number; until: number }) => api.setYearHorizon(ws, b.years),
+    onSuccess: async (_, b) => {
+      await qc.invalidateQueries({ queryKey: qk.ws(ws) })
+      setText(null)
+      onDone(`Passas a ver os anos até ${b.until}.`)
+    },
+  })
+  if (q.isLoading) return <section className="card span-12"><div className="empty">A carregar…</div></section>
+  const meta = q.data
+  if (!meta) return <section className="card span-12"><ErrorText error={q.error} /></section>
+  const thisYear = Number(meta.today.slice(0, 4))
+  const value = text ?? String(meta.year_horizon)
+  const years = /^\d{1,2}$/.test(value.trim()) ? Number(value.trim()) : NaN
+  const valid = Number.isInteger(years) && years >= 0 && years <= 50
+  return (
+    <section className="card span-12" aria-labelledby="year-horizon-title">
+      <h2 id="year-horizon-title">Anos futuros</h2>
+      <p className="hint">Mostra os próximos anos para poderes planear e registar valores com antecedência. Um ano só passa a ocupar espaço no ficheiro quando registas alguma coisa nele ou num ano a seguir.</p>
+      <form className="inline-edit rule-form" onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate({ years, until: thisYear + years }) }}>
+        <label className="check-inline">Anos depois de {thisYear}
+          <input inputMode="numeric" value={value} onChange={(e) => setText(e.target.value)} aria-describedby="year-horizon-until" />
+        </label>
+        <button type="submit" className="primary" disabled={text == null || !valid || save.isPending}>{save.isPending ? 'A guardar…' : 'Guardar'}</button>
+      </form>
+      {valid
+        ? <p className="hint" id="year-horizon-until">Vês os anos até {thisYear + years}.</p>
+        : <p className="hint" id="year-horizon-until" role="alert">Escreve um número de 0 a 50.</p>}
+      {meta.hidden_years.length > 0 && (
+        <p className="hint">O ficheiro tem anos depois deste limite ({meta.hidden_years.join(', ')}). Ficam escondidos, mas não são apagados.</p>
+      )}
+      <ErrorText error={save.error} />
+    </section>
+  )
+}

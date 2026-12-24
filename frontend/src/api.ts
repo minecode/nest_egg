@@ -87,7 +87,12 @@ export type Workspace = {
 
 export type ColorKind = 'people' | 'accounts' | 'types' | 'groups' | 'categories' | 'temporary'
 export type ColorMap = Partial<Record<ColorKind, Record<string, string>>>
-export type Meta = { workspace: Workspace; years: number[]; tabs: string[]; people: string[]; today: string }
+// years: the years the app shows (the file's up to this year + year_horizon, then the ones still to come, which
+// read as empty and are created by their first write); hidden_years: in the file but after the horizon (P0-2)
+export type Meta = {
+  workspace: Workspace; years: number[]; year_horizon: number; hidden_years: number[]
+  tabs: string[]; people: string[]; today: string
+}
 
 export type GoalMetric = 'total' | 'poupanca' | 'investimento' | 'disponivel' | 'outras_contas'
 export type GoalPoint = { year: number; month: number; expected: number | null; actual: number | null; projected: number | null; history?: boolean }
@@ -367,6 +372,7 @@ export const api = {
   removeEmergencyFund: (ws: string) => send<WriteResult & EmergencyFundState>('DELETE', `/api/w/${ws}/emergency-fund`),
   projection: (ws: string, opts?: RequestOptions) => get<Projection>(`/api/w/${ws}/projection`, opts),
   setProjection: (ws: string, p: Projection) => send<Projection>('PUT', `/api/w/${ws}/projection`, p),
+  setYearHorizon: (ws: string, years: number) => send<WriteResult>('PUT', `/api/w/${ws}/year-horizon`, { years }),
   savingsRule: (ws: string, opts?: RequestOptions) => get<SavingsRule>(`/api/w/${ws}/savings-rule`, opts),
   setAvailableLimit: (ws: string, limit: number | null) => send<WriteResult>('PUT', `/api/w/${ws}/savings-rule`, { limit }),
   reconciliation: (ws: string, opts?: RequestOptions) => get<Reconciliation>(`/api/w/${ws}/reconciliation`, opts),

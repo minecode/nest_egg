@@ -80,6 +80,9 @@ class XlsxDoc:
         self._text: dict[str, str] = {}
         # (sheet, ref, 'value' | 'formula', payload) for every input cell written
         self.edits: list[tuple[str, str, str, object]] = []
+        # sheets created in this session as a copy of another one (years.py): {name: (values, formulas)} grids,
+        # which the save starts from before the edits
+        self.created_grids: dict[str, tuple[list[list], list[list]]] = {}
 
     # ------------------------------------------------------------ parts
     def text(self, part: str) -> str:
@@ -251,6 +254,31 @@ class XlsxDoc:
         ct = ct.replace("</Types>", f'<Override ContentType="{WS_CT}" PartName="/{part}"/></Types>')
         self.set_text("[Content_Types].xml", ct)
 
+    def copy_sheet(self, src: str, name: str) -> None:
+        """Add sheet `name` right after `src`, as a copy of its XML (cells, styles, column widths, merged
+        cells). What hangs off the source sheet's relationships (charts, drawings, comments, tables,
+        hyperlinks, printer settings) is not copied: the copy has no relationships part. Sheet-local
+        defined names and the active tab, which count sheets by position, are moved along."""
+        if name in self.sheet_names():
+            raise ValueError(f"sheet '{name}' already exists")
+        xml = self.text(self.sheet_part(src))
+        xml = re.sub(r"<(drawing|legacyDrawing|legacyDrawingHF|picture|tableParts|oleObjects|controls|hyperlinks)\b"
+                     r"(?:[^>]*/>|.*?</\1>)", "", xml, flags=re.S)
+        xml = re.sub(r'\s+r:id="[^"]*"', "", xml)
+        xml = re.sub(r'\s+tabSelected="[^"]*"', "", xml)  # only one selected tab
+        self.add_sheet(name)
+        self.set_text(self.sheet_part(name), xml)
+        wb = self.text("xl/workbook.xml")
+        tags = re.findall(r"<sheet\b[^>]*/>", wb)
+        new_tag = tags[-1]
+        pos = next(i for i, t in enumerate(tags) if re.search(r'\bname="%s"' % re.escape(_attr_escape(src)), t)) + 1
+        if pos < len(tags) - 1:  # move it after the source; indices at or after `pos` shift by one
+            wb = wb.replace(new_tag, "", 1)
+            wb = wb.replace(tags[pos], new_tag + tags[pos], 1)
+            wb = re.sub(r'(\blocalSheetId=")(\d+)"', lambda m: f'{m.group(1)}{int(m.group(2)) + (int(m.group(2)) >= pos)}"', wb)
+            wb = re.sub(r'(\b(?:activeTab|firstSheet)=")(\d+)"', lambda m: f'{m.group(1)}{int(m.group(2)) + (int(m.group(2)) >= pos)}"', wb)
+        self.set_text("xl/workbook.xml", wb)
+
     def request_full_recalc(self) -> None:
         """Ask Excel/LibreOffice to recalculate everything when the file is opened."""
         wb = self.text("xl/workbook.xml")
@@ -291,6 +319,11 @@ class XlsxDoc:
                     fromstring(text.encode("utf-8"))
                 except ParseError as e:
                     raise ValueError(f"Gravação recusada: a parte {name} do ficheiro ficaria inválida ({e})") from e
+            if name.startswith("xl/worksheets/") and name.endswith(".xml"):
+                rows = [int(n) for n in re.findall(r'<row r="(\d+)"', text)]
+                if any(b <= a for a, b in zip(rows, rows[1:])):
+                    # well-formed XML, but repeated or unordered rows make Excel "repair" (and drop) them
+                    raise ValueError(f"Gravação recusada: a parte {name} do ficheiro ficaria com linhas repetidas")
 
 
 def _grow_dimension(xml: str, ref: str) -> str:

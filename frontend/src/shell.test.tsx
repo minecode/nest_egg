@@ -16,7 +16,7 @@ import { ToastProvider } from './Toast'
 const topBar = () => document.querySelector<HTMLElement>('header.topbar')!
 const pending = () => new Promise<never>(() => {})
 const ws = { id: 'w1', name: 'Casa', created_at: '', updated_at: '', original_filename: null, settings: {} }
-const meta = { workspace: ws, years: [2026], tabs: [], people: ['A'], today: '2026-06-10' } as Meta
+const meta = { workspace: ws, years: [2026], year_horizon: 10, hidden_years: [], tabs: [], people: ['A'], today: '2026-06-10' } as Meta
 
 function renderApp() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })

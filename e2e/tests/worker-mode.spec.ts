@@ -30,13 +30,13 @@ async function openFolder(page: Page, folder: MockFolder, xlsx: Buffer, hash: st
   await page.getByRole('button', { name: 'Escolher pasta' }).click({ timeout: BOOT_MS })
 }
 
-/** Add an expense of 12,34 € in March through the dialog; returns the category used. */
-async function addExpense(page: Page): Promise<string> {
+/** Add an expense of 12,34 € (by default in March of YEAR) through the dialog; returns the category used. */
+async function addExpense(page: Page, year = YEAR, month = 3): Promise<string> {
   await page.getByRole('main').getByRole('button', { name: 'Adicionar despesa', exact: true }).click()
   const dialog: Locator = page.getByRole('dialog', { name: 'Adicionar' })
   await expect(dialog).toBeVisible()
-  await dialog.getByRole('combobox', { name: 'Ano', exact: true }).selectOption(String(YEAR))
-  await dialog.getByRole('combobox', { name: 'Mês', exact: true }).selectOption('3')
+  await dialog.getByRole('combobox', { name: 'Ano', exact: true }).selectOption(String(year))
+  await dialog.getByRole('combobox', { name: 'Mês', exact: true }).selectOption(String(month))
   const category = dialog.getByRole('combobox', { name: /^Categoria/ })
   await expect(category).toBeEnabled()
   const chosen = await category.inputValue()
@@ -186,11 +186,31 @@ test('the turn of the year with the browser clock: backups keep their order and 
   expect((await xlsxIn(folder, 'backups')).map((p) => p.split('/').at(-1))).toEqual([names[0]])
 })
 
+test('a new year: the first expense in it creates it, with one backup, and Desfazer takes it back (P0-2, #49)', async ({ page, folder, syntheticXlsx }, testInfo) => {
+  await fixedClock(page, new Date('2028-01-05T10:00:00')) // the synthetic workbook ends in 2027
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  // 2028 is not in the file yet, and the app shows it like any other year, with nothing to prepare
+  await expect(page.getByRole('group', { name: 'Ano' }).getByText('2028')).toBeVisible()
+  await expect(page.getByText(/separadores/)).toHaveCount(0)
+  const before = await folder.readFile('data.xlsx')
+
+  const category = await addExpense(page, 2028, 1)
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+  const saved = testInfo.outputPath('saved.xlsx')
+  await writeFile(saved, await folder.readFile('data.xlsx'))
+  expect(expenseTotal(saved, 1, category, 2028)).toBeCloseTo(12.34, 2)
+
+  await page.getByRole('button', { name: 'Desfazer', exact: true }).first().click()
+  await expect(page.getByRole('status').filter({ hasText: 'desfeita' })).toBeVisible()
+  await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(before), { message: 'data.xlsx as before' }).toBe(true)
+})
+
 /** The engine's total for one category in one month of a workbook on disk (scripts/expense_total.py). */
-function expenseTotal(xlsx: string, month: number, category: string): number {
+function expenseTotal(xlsx: string, month: number, category: string, year = YEAR): number {
   const backend = join(REPO_DIR, 'backend')
   const out = execFileSync(join(backend, '.venv', 'bin', 'python'),
-    [join(E2E_DIR, 'scripts', 'expense_total.py'), xlsx, String(YEAR), String(month), category], { cwd: backend })
+    [join(E2E_DIR, 'scripts', 'expense_total.py'), xlsx, String(year), String(month), category], { cwd: backend })
   return Number(out.toString().trim())
 }
 
