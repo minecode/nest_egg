@@ -33,11 +33,14 @@ export type ControlMessage =
    *  {field, rule, …}), permission_lost / write_failed (folder), engine_crash. */
   | { op: 'create'; target: CreateTarget; answers: SetupBody }
   /** Write to the folder whatever is still unsaved (after write_failed / permission_lost). Answer: {ok: true, backups},
-   *  or external_change when data.xlsx was changed outside the app meanwhile (nothing is written). */
+   *  or external_change when data.xlsx was changed outside the app meanwhile (nothing is written). With no
+   *  folder open here, this and every other message is refused: precondition, with params.closed. */
   | { op: 'sync' }
   /** Was data.xlsx changed outside the app since the last read or save? Answer: {changed: boolean}. */
   | { op: 'check' }
-  /** "Usar a versão do ficheiro": back up the app's version in backups/, then serve the file on disk. */
+  /** "Usar a versão do ficheiro": back up the app's version in backups/, then serve the file on disk. An error with
+   *  params.closed: that version is in backups/, but the file could not be read and no folder is open any more. Without
+   *  it, the copy could not be written, and the folder is still open with the app's version. */
   | { op: 'reload' }
 
 export type BootResult = {

@@ -32,6 +32,10 @@ export function savedLabel(at: number, now: number): string {
 
 const alteracoes = (n: number) => `${n} ${n === 1 ? 'alteração' : 'alterações'}`
 
+/** A write that failed: why, when known, and that the change is still here (mensagens.md §3, write_failed). */
+const keptDetail = (reason: string) =>
+  `${reason === 'disk_full' ? 'O disco está cheio. ' : reason === 'busy' ? 'Fecha o ficheiro no Excel e tenta outra vez. ' : ''}As tuas alterações continuam aqui.`
+
 export function indicatorView(s: FolderState, now: number): IndicatorView | null {
   switch (s.status) {
     case 'ready':
@@ -39,7 +43,7 @@ export function indicatorView(s: FolderState, now: number): IndicatorView | null
       if (s.save.state === 'failed') {
         return {
           label: 'Erro ao guardar', tone: 'error', icon: 'alert', announce: 'alert', title: 'Não foi possível guardar.',
-          detail: `${s.save.reason === 'disk_full' ? 'O disco está cheio. ' : s.save.reason === 'busy' ? 'Fecha o ficheiro no Excel e tenta outra vez. ' : ''}As tuas alterações continuam aqui.`,
+          detail: keptDetail(s.save.reason),
         }
       }
       return {
@@ -49,7 +53,8 @@ export function indicatorView(s: FolderState, now: number): IndicatorView | null
     case 'lost':
       return { label: 'Sem acesso à pasta', tone: 'error', icon: 'folder-x', announce: 'alert', title: `Sem acesso à pasta «${s.name}».`, detail: 'As alterações que ainda não foram guardadas continuam aqui.' }
     case 'external-change':
-      return { label: 'Alterado fora da app', tone: 'warning', icon: 'file-edit', announce: 'polite', title: 'O ficheiro foi alterado noutro programa.', detail: s.unsaved
+      return { label: 'Alterado fora da app', tone: 'warning', icon: 'file-edit', announce: 'polite', title: 'O ficheiro foi alterado noutro programa.', detail: s.failed
+        ? `Não foi possível guardar. ${keptDetail(s.failed)}` : s.unsaved
         ? 'Para não perderes nada, a tua versão vai para uma cópia de segurança. Depois de usares a versão do ficheiro, «Desfazer» volta à tua.'
         : 'Para não perderes nada, vamos usar a versão do ficheiro.' }
     case 'locked-elsewhere':

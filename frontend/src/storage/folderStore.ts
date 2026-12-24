@@ -37,8 +37,9 @@ export type FolderState =
   /** `unsaved`: a change made here is still only in memory (not when the access was lost with everything saved) */
   | { status: 'lost'; name: string; ws: string; unsaved?: boolean }
   | { status: 'locked-elsewhere'; name: string; ws: string }
-  /** `unsaved`: a change made here is still only in memory («Usar a versão do ficheiro» keeps it as a backup) */
-  | { status: 'external-change'; name: string; ws: string; unsaved?: boolean }
+  /** `unsaved`: a change made here is still only in memory («Usar a versão do ficheiro» keeps it as a backup).
+   *  `failed`: that backup could not be written (the reason, as in SaveState): the folder stays as it was */
+  | { status: 'external-change'; name: string; ws: string; unsaved?: boolean; failed?: string }
   /** subscription ended or a newer file (§4.6): no engine signal yet, kept for the indicator */
   | { status: 'read-only'; name: string; ws: string; reason: 'subscription' | 'newer-file' }
   /** `fresh`: created here by the setup (P0-1) and never downloaded: it exists only in this window */
@@ -95,6 +96,10 @@ const CHOOSE_LOCK = 'pe-de-meia:escolher-pasta'
 
 /** The engine's backup count in a control answer (sync, reload); 0 when it has none. */
 const backupsIn = (body: unknown) => Number((body as { backups?: unknown } | null)?.backups ?? 0) || 0
+
+/** The engine has no folder open any more: it could not read the file, for «Usar a versão do ficheiro» or after a
+ *  restart (QA-D13). */
+const noFolderOpen = (e: EngineError) => !!e.params?.closed
 
 export class FolderStore {
   private state: FolderState = { status: 'checking' }
@@ -335,14 +340,28 @@ export class FolderStore {
 
   // ------------------------------------------------------------ problems
   /** [Usar a versão do ficheiro] (external change): the app's version goes to backups/, the file on disk is served. */
-  async useFileVersion(): Promise<void> {
+  useFileVersion(): Promise<void> {
+    this.reloading ??= this.reload().finally(() => { this.reloading = null })  // two clicks are one
+    return this.reloading
+  }
+  private reloading: Promise<void> | null = null
+
+  private async reload(): Promise<void> {
     const s = this.state
     if (s.status !== 'external-change') return
+    const folder = this.saved
+    if (s.failed) this.set({ ...s, failed: undefined })  // trying again: if it fails too, it is said again
     try {
       const r = await this.d.engine.control({ op: 'reload' })
+      if (this.saved !== folder) return  // forgotten, or another one chosen, meanwhile
       this.d.onDataReplaced?.()
       this.set({ status: 'ready', name: s.name, ws: s.ws, save: { state: 'saved', at: this.d.now() }, backups: backupsIn(r.body) })
     } catch (e) {
+      if (this.saved !== folder) return
+      // the copy of the app's version could not be written: nothing was read over it, and it is only here now
+      if (isEngineError(e) && e.code === 'write_failed' && !noFolderOpen(e)) {
+        return this.set({ status: 'external-change', name: s.name, ws: s.ws, unsaved: true, failed: String(e.params?.reason ?? 'io') })
+      }
       this.onRequestError(e)
     }
   }
@@ -351,11 +370,13 @@ export class FolderStore {
   async retrySave(): Promise<void> {
     const s = this.state
     if (!hasData(s) || s.status === 'limited') return
+    const folder = this.saved
     try {
       const r = await this.d.engine.control({ op: 'sync' })
+      if (this.saved !== folder) return  // forgotten, or another one chosen, meanwhile
       this.set({ status: 'ready', name: s.name, ws: s.ws, save: { state: 'saved', at: this.d.now() }, backups: backupsIn(r.body) })
     } catch (e) {
-      this.onRequestError(e)
+      if (this.saved === folder) this.onRequestError(e)
     }
   }
 
@@ -379,7 +400,10 @@ export class FolderStore {
     if (!isEngineError(e)) return
     const s = this.state
     if (!hasData(s) || s.status === 'limited') return
-    if (e.code === 'external_change') this.set({ status: 'external-change', name: s.name, ws: s.ws, unsaved: hasUnsaved(s) })
+    // Opening the folder reads the file once more and, if it still cannot, shows the screen for what is wrong. Only
+    // the first of several answers does it: from then on the state is 'opening', with no data
+    if (noFolderOpen(e)) { if (this.saved) void this.open(false) }
+    else if (e.code === 'external_change') this.set({ status: 'external-change', name: s.name, ws: s.ws, unsaved: onlyInWindow(s) })
     else if (e.code === 'permission_lost') this.set({ status: 'lost', name: s.name, ws: s.ws, unsaved: onlyInWindow(s) })
     // access is back but the disk is full, say: not «Sem acesso» any more
     else if (e.code === 'write_failed' && (s.status === 'ready' || s.status === 'lost')) {
@@ -398,7 +422,7 @@ export class FolderStore {
       else if (e.type === 'save_failed') this.set({ status: 'lost', name: s.name, ws: s.ws, unsaved: true })
     } else if (s.status === 'lost' || s.status === 'external-change') {
       // a save that was under way, or that a read repeated: whether a change is still only here
-      if (e.type === 'saved') this.set({ ...s, unsaved: false })
+      if (e.type === 'saved') this.set(s.status === 'lost' ? { ...s, unsaved: false } : { ...s, unsaved: false, failed: undefined })
       else if (e.type === 'save_failed') this.set({ ...s, unsaved: true })
     } else if (s.status === 'limited' && e.type === 'changed' && !s.demo) {
       if (this.limitedFile) this.limitedFile = { ...this.limitedFile, bytes: e.bytes }

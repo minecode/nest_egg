@@ -215,7 +215,11 @@ function EntryScreen({ state, store, engine, setup }: { state: FolderState; stor
             <p>O ficheiro pode estar danificado ou ter sido criado por outro programa. Não alterámos nada.</p>
           </>}
           <div className="entry-actions">
-            <button type="button" className="primary" onClick={() => void store.choose()}>Escolher outra pasta</button>
+            {state.format ? <button type="button" className="primary" onClick={() => void store.choose()}>Escolher outra pasta</button> : <>
+              {/* it may only be open or being written in another program: the same folder, once more (QA-D13) */}
+              <button type="button" className="primary" onClick={() => void store.reopen()}>Tentar outra vez</button>
+              <button type="button" className="link" onClick={() => void store.choose()}>Escolher outra pasta</button>
+            </>}
           </div>
         </>
       )

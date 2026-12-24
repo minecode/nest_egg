@@ -8,11 +8,12 @@ import type { FolderState, FolderStore } from './folderStore'
 /** A store and an engine that only answer what the entry screen reads (invented folder name). */
 function renderGate(state: FolderState) {
   const store = {
-    getState: () => state, subscribe: () => () => {}, setOpenedListener: vi.fn(), recheck: vi.fn(), markLeaving: vi.fn(), choose: vi.fn(),
+    getState: () => state, subscribe: () => () => {}, setOpenedListener: vi.fn(), recheck: vi.fn(), markLeaving: vi.fn(), choose: vi.fn(), reopen: vi.fn(async () => {}),
   } as unknown as FolderStore
   const load = { state: 'ready' }
   const engine = { subscribeLoad: () => () => {}, getLoad: () => load } as unknown as EngineClient
   render(<ToastProvider><FolderGate store={store} engine={engine}><p>app</p></FolderGate></ToastProvider>)
+  return store
 }
 
 describe('FolderGate: a data file of another format (ADR-0007)', () => {
@@ -31,6 +32,19 @@ describe('FolderGate: a data file of another format (ADR-0007)', () => {
   it('a damaged file keeps the §3d text', () => {
     renderGate({ status: 'unreadable', name: 'Casa Teste' })
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Não conseguimos ler o ficheiro de dados desta pasta')
+  })
+
+  it('a file that cannot be read may be readable in a moment: «Tentar outra vez», next to «Escolher outra pasta» (QA-D13)', () => {
+    const store = renderGate({ status: 'unreadable', name: 'Casa Teste' })
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar outra vez' }))
+    expect(store.reopen).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Escolher outra pasta' }))
+    expect(store.choose).toHaveBeenCalledTimes(1)
+  })
+
+  it('another format is not read by trying again: no such button', () => {
+    renderGate({ status: 'unreadable', name: 'Casa Teste', format: 'old' })
+    expect(screen.queryByRole('button', { name: 'Tentar outra vez' })).toBeNull()
   })
 })
 
@@ -102,6 +116,10 @@ describe('FolderGate: a change that is not in the folder yet (QA-D11)', () => {
     expect(screen.getByRole('alert').textContent).toContain('a tua versão vai para uma cópia de segurança. Depois de usares a versão do ficheiro, «Desfazer» volta à tua.')
     fireEvent.click(screen.getByRole('button', { name: 'Usar a versão do ficheiro' }))
     expect(store.useFileVersion).toHaveBeenCalledTimes(1)
+    // the copy of the version made here could not be written: says why, and the same button tries again (QA-D13)
+    go({ status: 'external-change', name: 'Casa Teste', ws: 'pasta', unsaved: true, failed: 'disk_full' })
+    expect(screen.getByRole('alert').textContent).toContain('O ficheiro foi alterado noutro programa. Não foi possível guardar. O disco está cheio. As tuas alterações continuam aqui.')
+    expect(screen.getByRole('button', { name: 'Usar a versão do ficheiro' })).toBeTruthy()
     // nothing made here is at stake: the indicator is enough
     go({ status: 'external-change', name: 'Casa Teste', ws: 'pasta' })
     expect(screen.queryByRole('alert')).toBeNull()
