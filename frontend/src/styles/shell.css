@@ -15,8 +15,9 @@
   .shell { min-block-size: 100vh; }
 
   /* ── skip link: first Tab stop, visible only when focused ── */
+  /* fixed: wherever the page is scrolled, it shows when it gets the focus */
   .skip-link {
-    position: absolute; inset-inline-start: var(--space-3); inset-block-start: var(--space-3); z-index: calc(var(--z-sticky) + 1);
+    position: fixed; inset-inline-start: var(--space-3); inset-block-start: var(--space-3); z-index: calc(var(--z-sticky) + 1);
     padding: var(--space-2) var(--space-4); border-radius: var(--radius-control);
     background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-2);
     font-weight: 700; text-decoration: none;

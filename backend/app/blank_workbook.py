@@ -7,13 +7,14 @@ openpyxl writes only the skeleton of this new file (it never opens nor saves a w
 The workbook is the current format (the one `scripts/migrate_workbook.py` produces), with one year, the start
 year, and no amounts:
 
-- 'Configurações': the initial capital (total, savings, investments, read from the accounts) and the
-  Disponível's limit (A5, empty);
+- 'Configurações': the initial capital (savings and investments, read from the accounts; the total also has the
+  main account's opening balance, #298) and the Disponível's limit (A5, empty);
 - 'Template despesas' and 'Despesas YY': the groups and categories, in order; every month of a category at 0
   (a row without numbers reads as a group title), the Total row and the «Despesas temporárias» section, empty;
 - 'Template receitas' and 'Receitas YY': net salary only (ADR-0009), one column per person in each month; from the
   start month on, each person's net salary (when given) not received yet («n»);
-- 'Sumário': December of the year before (the opening balances) and the twelve months of the start year;
+- 'Sumário': December of the year before (the opening balances; the Disponível opens at the main account's) and
+  the twelve months of the start year;
 - 'Tipos de conta', 'Contas', 'Movimentos contas': the starting account types, the accounts, no movements;
 - '_app': template_version and the household's name.
 
@@ -54,6 +55,8 @@ MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "
           "novembro", "dezembro"]
 _RESERVED = {"total", "despesas temporarias", "categoria/mes", "outras receitas", "vencimento liquido",
              "recebido (s/n)"}
+FORBIDDEN_FIRST = "=+-@"  # a name starting so would be a formula in a spreadsheet
+RESERVED_PREFIX = "despesas temporarias"  # any label starting like the extraordinary section's title
 # the Sumário's columns after the per-person ones, in order (the format of migration.py)
 SUMMARY_COLUMNS = (
     "Mês", "Eventos", "Receita (mensal)", "Despesa total (prevista mensal)", "Despesa (mensal)",
@@ -66,128 +69,153 @@ CONF = "Configurações"
 TPL_D, TPL_R = "Template despesas", "Template receitas"
 
 
-def _err(msg: str, code: str = "validation"):
+def _err(msg: str, code: str = "validation", *, field: str | None = None, rule: str | None = None, **extra):
+    """An OpError whose params say the field (a dot path into the answers, 0-based indices) and the rule that
+    failed, plus the rule's limits: the app words the message (owner decision 2026-12-24, mensagens.md); msg
+    is only the support detail."""
     from .workbook_ops import OpError
-    return OpError(msg, code)
+    params = None if field is None else {"field": field, "rule": rule, **extra}
+    return OpError(msg, code, params=params)
 
 
 # ------------------------------------------------------------------ input
 
-def _name(value, what: str) -> str:
+def _name(value, what: str, field: str) -> str:
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 
     if value is not None and not isinstance(value, str):
-        raise _err(f"O nome {what} tem de ser texto")
+        raise _err(f"O nome {what} tem de ser texto", field=field, rule="not_text")
     text = " ".join((value or "").split())
     try:
         text.encode("utf-8")
     except UnicodeEncodeError:
         text = "\ufffd"
     if ILLEGAL_CHARACTERS_RE.search(text) or "\ufffd" in text:
-        raise _err(f"O nome {what} tem caracteres que não se podem guardar")
+        raise _err(f"O nome {what} tem caracteres que não se podem guardar", field=field, rule="invalid_chars")
     if not text:
-        raise _err(f"Falta o nome {what}")
+        raise _err(f"Falta o nome {what}", field=field, rule="required")
     if len(text) > MAX_NAME:
-        raise _err(f"O nome {what} «{text[:MAX_NAME]}…» é demasiado longo (máximo {MAX_NAME} caracteres)")
-    if text[0] in "=+-@":
-        raise _err(f"O nome {what} «{text}» não pode começar por «{text[0]}»")
+        raise _err(f"O nome {what} «{text[:MAX_NAME]}…» é demasiado longo (máximo {MAX_NAME} caracteres)",
+                   field=field, rule="too_long", max=MAX_NAME)
+    if text[0] in FORBIDDEN_FIRST:
+        raise _err(f"O nome {what} «{text}» não pode começar por «{text[0]}»", field=field, rule="leading_char",
+                   char=text[0])
     return text
 
 
-def _amount(value, what: str, *, negative: bool = False) -> float | None:
+def _amount(value, what: str, field: str, *, negative: bool = False) -> float | None:
     if value is None or value == "":
         return None
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        raise _err(f"O valor {what} não é um número")
+        raise _err(f"O valor {what} não é um número", field=field, rule="not_number")
     if value < 0 and not negative:
-        raise _err(f"O valor {what} não pode ser negativo")
+        raise _err(f"O valor {what} não pode ser negativo", field=field, rule="negative")
     return round(float(value), 2)
 
 
-def _unique(names: list[str], what: str) -> None:
+def _unique(names: list[tuple[str, str]], what: str) -> None:
+    """names: (name, field) in the order the user sees them; a repeat points to the later one."""
     seen = set()
-    for n in names:
+    for n, field in names:
         if normalize(n) in seen:
-            raise _err(f"Há {what} repetidos: «{n}»", "conflict")
+            raise _err(f"Há {what} repetidos: «{n}»", "conflict", field=field, rule="duplicate")
         seen.add(normalize(n))
 
 
-def _list(value, what: str) -> list:
+def _list(value, what: str, field: str) -> list:
     if value is None:
         return []
     if not isinstance(value, list):
-        raise _err(f"{what} têm de ser uma lista")
+        raise _err(f"{what} têm de ser uma lista", field=field, rule="invalid")
     return value
 
 
-def _obj(value, what: str) -> dict:
+def _obj(value, what: str, field: str) -> dict:
     if not isinstance(value, dict):
-        raise _err(f"Cada {what} tem de ter os seus campos")
+        raise _err(f"Cada {what} tem de ter os seus campos", field=field, rule="invalid")
     return value
+
+
+def _whole(value) -> bool:
+    return not isinstance(value, bool) and isinstance(value, int)
 
 
 def clean(params: dict, today: date) -> dict:
     """The setup's answers, checked: household, people [{name, net}], start year and month, groups
-    [{name, categories}], accounts [{name, type, balance}]. Raises OpError (validation / conflict)."""
-    household = _name(params.get("household"), "da casa")
+    [{name, categories}], opening_available (the main account's balance when the start month begins: the Disponível
+    opens at it; none = 0), accounts [{name, type, balance}]. Raises OpError (validation / conflict) whose params are
+    {"field", "rule", ...} (see _err)."""
+    household = _name(params.get("household"), "da casa", "household")
     people = []
-    for p in _list(params.get("people"), "As pessoas"):
-        p = _obj(p, "pessoa")
-        name = _name(p.get("name"), "da pessoa")
+    for i, p in enumerate(_list(params.get("people"), "As pessoas", "people")):
+        p = _obj(p, "pessoa", f"people.{i}")
+        name = _name(p.get("name"), "da pessoa", f"people.{i}.name")
         if "(" in name or ")" in name:
-            raise _err(f"O nome da pessoa «{name}» não pode ter parênteses")
-        people.append({"name": name, "net": _amount(p.get("net"), f"do vencimento de {name}")})
+            raise _err(f"O nome da pessoa «{name}» não pode ter parênteses", field=f"people.{i}.name",
+                       rule="parentheses")
+        people.append({"name": name, "net": _amount(p.get("net"), f"do vencimento de {name}", f"people.{i}.net")})
     if not people:
-        raise _err("Falta pelo menos uma pessoa")
+        raise _err("Falta pelo menos uma pessoa", field="people", rule="required")
     if len(people) > MAX_PEOPLE:
-        raise _err(f"No máximo {MAX_PEOPLE} pessoas")
-    _unique([p["name"] for p in people], "nomes de pessoas")
+        raise _err(f"No máximo {MAX_PEOPLE} pessoas", field="people", rule="too_many", max=MAX_PEOPLE)
+    _unique([(p["name"], f"people.{i}.name") for i, p in enumerate(people)], "nomes de pessoas")
 
     year, month = params.get("start_year"), params.get("start_month")
-    if isinstance(year, bool) or not isinstance(year, int) or not FIRST_YEAR <= year <= today.year + 1:
-        raise _err(f"O ano de início tem de ser entre {FIRST_YEAR} e {today.year + 1}")
-    if isinstance(month, bool) or not isinstance(month, int) or not 1 <= month <= 12:
-        raise _err("O mês de início tem de ser entre 1 e 12")
+    years = {"min": FIRST_YEAR, "max": today.year + 1}
+    if not _whole(year) or not FIRST_YEAR <= year <= today.year + 1:
+        raise _err(f"O ano de início tem de ser entre {FIRST_YEAR} e {today.year + 1}", field="start_year",
+                   rule="out_of_range" if _whole(year) else "invalid", **years)
+    if not _whole(month) or not 1 <= month <= 12:
+        raise _err("O mês de início tem de ser entre 1 e 12", field="start_month",
+                   rule="out_of_range" if _whole(month) else "invalid", min=1, max=12)
 
-    groups = []
+    groups, labels = [], []  # labels: (name, field) of every group and category, in the order the user sees them
     raw_groups = params.get("groups")
-    for g in DEFAULT_GROUPS if raw_groups is None else _list(raw_groups, "Os grupos"):
+    for i, g in enumerate(DEFAULT_GROUPS if raw_groups is None else _list(raw_groups, "Os grupos", "groups")):
         if not isinstance(g, tuple):
-            g = _obj(g, "grupo")
-            g = (g.get("name"), _list(g.get("categories"), "As categorias"))
+            g = _obj(g, "grupo", f"groups.{i}")
+            g = (g.get("name"), _list(g.get("categories"), "As categorias", f"groups.{i}.categories"))
         name, cats = g
-        name = _name(name, "do grupo")
-        cats = [_name(c, "da categoria") for c in cats]
+        name = _name(name, "do grupo", f"groups.{i}.name")
+        labels.append((name, f"groups.{i}.name"))
+        cats = [_name(c, "da categoria", f"groups.{i}.categories.{j}") for j, c in enumerate(cats)]
+        labels += [(c, f"groups.{i}.categories.{j}") for j, c in enumerate(cats)]
         if not cats:
-            raise _err(f"O grupo «{name}» não tem categorias")
+            raise _err(f"O grupo «{name}» não tem categorias", field=f"groups.{i}.categories", rule="required")
         groups.append((name, cats))
     if not groups:
-        raise _err("Falta pelo menos um grupo de despesas")
-    if len(groups) > MAX_GROUPS or sum(len(c) for _, c in groups) > MAX_CATEGORIES:
-        raise _err(f"No máximo {MAX_GROUPS} grupos e {MAX_CATEGORIES} categorias")
-    labels = [g for g, _ in groups] + [c for _, cats in groups for c in cats]
+        raise _err("Falta pelo menos um grupo de despesas", field="groups", rule="required")
+    limit = f"No máximo {MAX_GROUPS} grupos e {MAX_CATEGORIES} categorias"
+    if len(groups) > MAX_GROUPS:
+        raise _err(limit, field="groups", rule="too_many", max=MAX_GROUPS, items="groups")
+    if sum(len(c) for _, c in groups) > MAX_CATEGORIES:
+        raise _err(limit, field="groups", rule="too_many", max=MAX_CATEGORIES, items="categories")
     _unique(labels, "nomes de grupos ou categorias")
-    reserved = next((n for n in labels if normalize(n) in _RESERVED  # a label the reader takes as a section
-                     or normalize(n).startswith("despesas temporarias")), None)
+    reserved = next(((n, f) for n, f in labels if normalize(n) in _RESERVED  # a label the reader takes as a section
+                     or normalize(n).startswith(RESERVED_PREFIX)), None)
     if reserved:
-        raise _err(f"«{reserved}» é um nome reservado: escolhe outro")
+        raise _err(f"«{reserved[0]}» é um nome reservado: escolhe outro", field=reserved[1], rule="reserved")
+
+    opening = _amount(params.get("opening_available"), "do saldo da conta principal", "opening_available",
+                      negative=True) or 0.0
 
     types = {normalize(t): t for t, _ in ACCOUNT_TYPES}
     accounts = []
-    raw_accounts = _list(params.get("accounts"), "As contas")
+    raw_accounts = _list(params.get("accounts"), "As contas", "accounts")
     if len(raw_accounts) > MAX_ACCOUNTS:
-        raise _err(f"No máximo {MAX_ACCOUNTS} contas")
-    for a in raw_accounts:
-        a = _obj(a, "conta")
-        name = _name(a.get("name"), "da conta")
+        raise _err(f"No máximo {MAX_ACCOUNTS} contas", field="accounts", rule="too_many", max=MAX_ACCOUNTS)
+    for i, a in enumerate(raw_accounts):
+        a = _obj(a, "conta", f"accounts.{i}")
+        name = _name(a.get("name"), "da conta", f"accounts.{i}.name")
         kind = types.get(normalize(str(a.get("type") or "")))
         if not kind:
-            raise _err(f"O tipo da conta «{name}» não existe")
+            raise _err(f"O tipo da conta «{name}» não existe", field=f"accounts.{i}.type", rule="invalid")
         accounts.append({"name": name, "type": kind,
-                         "balance": _amount(a.get("balance"), f"do saldo de {name}", negative=True) or 0.0})
-    _unique([a["name"] for a in accounts], "nomes de contas")
+                         "balance": _amount(a.get("balance"), f"do saldo de {name}", f"accounts.{i}.balance",
+                                            negative=True) or 0.0})
+    _unique([(a["name"], f"accounts.{i}.name") for i, a in enumerate(accounts)], "nomes de contas")
     return {"household": household, "people": people, "start_year": year, "start_month": month,
-            "groups": groups, "accounts": accounts}
+            "groups": groups, "opening_available": opening, "accounts": accounts}
 
 
 # ------------------------------------------------------------------ the skeleton (openpyxl, a new file only)
@@ -199,6 +227,11 @@ def _L(c: int) -> str:
 
 def _q(sheet: str) -> str:
     return "'" + sheet.replace("'", "''") + "'"
+
+
+def _term(amount: float) -> str:
+    """An amount as the last term of a formula: '+1234.5', '-50.25', or nothing for 0."""
+    return f"{amount:+.2f}" if amount else ""
 
 
 def _tab(prefix: str, year: int) -> str:
@@ -238,7 +271,9 @@ def _skeleton(path: Path, p: dict) -> None:
     accounts_rng = f"{acc.ACCOUNTS}!$C$2:$C$500"
     agrega_rng = f"{acc.ACCOUNTS}!$F$2:$F$500"
     conf.append(["Capital inicial total", "Capital inicial em poupanças", "Capital inicial em investimentos"])
-    conf.append([f'=B2+C2+SUMIFS({accounts_rng},{agrega_rng},"Outras contas")',
+    # the main account is not one of 'Contas': its opening balance is only in the total, and the Sumário's opening
+    # Disponível is the total less the rest
+    conf.append([f'=B2+C2+SUMIFS({accounts_rng},{agrega_rng},"Outras contas"){_term(p["opening_available"])}',
                  f'=SUMIFS({accounts_rng},{agrega_rng},"Poupança")',
                  f'=SUMIFS({accounts_rng},{agrega_rng},"Investimento")'])
     conf["A4"] = "Limite do Disponível"
@@ -378,7 +413,8 @@ def _summary(ws, p: dict, D: str, R: str, exp: dict, inc: dict) -> None:
 # ------------------------------------------------------------------ the file
 
 def create(path: Path, params: dict, today: date | None = None) -> dict:
-    """Create the blank workbook at `path` (never over an existing file). Returns {"years", "people"}."""
+    """Create the blank workbook at `path` (never over an existing file). Returns {"years", "people", "household",
+    "previous_backups"} (previous_backups: the copies of a file that was here before, set aside)."""
     from . import storage, workbook_ops
     from .workbook_cache import forget
 
@@ -394,8 +430,8 @@ def create(path: Path, params: dict, today: date | None = None) -> dict:
         finally:
             forget(draft)
         storage.publish_new(draft, path)
-    # the history of a file that was here before (deleted to start again) is not this one's: its copies are set
-    # aside, never deleted, and a Refazer left by it would bring it back
+    # the history of a file that was here before (deleted to start again) is not this one's: its copies, the
+    # undone ones included, are set aside, never deleted
     previous = storage.set_aside(path)
-    storage.clear_redo(path)
-    return {"years": [p["start_year"]], "people": [x["name"] for x in p["people"]], "previous_backups": previous}
+    return {"years": [p["start_year"]], "people": [x["name"] for x in p["people"]], "household": p["household"],
+            "previous_backups": previous}

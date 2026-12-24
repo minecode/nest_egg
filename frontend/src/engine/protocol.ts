@@ -8,10 +8,32 @@ export type BootSource =
   | { kind: 'file'; name: string; bytes: ArrayBuffer }
   | { kind: 'demo' }
 
+/** Where a new file is created (P0-1): in the folder (written there at once) or in memory (limited mode). */
+export type CreateTarget =
+  | { kind: 'folder'; handle: FileSystemDirectoryHandle; name: string }
+  | { kind: 'memory'; name: string }
+
+/** The setup's answers as the engine reads them (backend/app/blank_workbook.clean). Groups always explicit. */
+export type SetupBody = {
+  household: string
+  people: { name: string; net: number | null }[]
+  start_year: number
+  start_month: number
+  groups: { name: string; categories: string[] }[]
+  /** the main account's balance when the start month begins: the Disponível opens at it (#298) */
+  opening_available: number
+  accounts: { name: string; type: string; balance: number }[]
+}
+
 export type ControlMessage =
   /** Serve this folder or file. Answer: BootResult (200) or an error ({detail, code}). */
   | { op: 'boot'; source: BootSource }
-  /** Write to the folder whatever is still unsaved (after write_failed / permission_lost). Answer: {ok: true, backups}. */
+  /** Create data.xlsx from the setup's answers, then serve it (P0-1). Answer: CreateResult (200), with the new
+   *  file's bytes as `file` in memory mode; or an error {detail, code, params?}: validation / conflict (params
+   *  {field, rule, …}), permission_lost / write_failed (folder), engine_crash. */
+  | { op: 'create'; target: CreateTarget; answers: SetupBody }
+  /** Write to the folder whatever is still unsaved (after write_failed / permission_lost). Answer: {ok: true, backups},
+   *  or external_change when data.xlsx was changed outside the app meanwhile (nothing is written). */
   | { op: 'sync' }
   /** Was data.xlsx changed outside the app since the last read or save? Answer: {changed: boolean}. */
   | { op: 'check' }
@@ -25,8 +47,15 @@ export type BootResult = {
   backups?: number
 }
 
-/** The folder has no data file: ligar-pasta.md §3a (empty) / §3c (other files). Status 409. */
-export type FolderEmptyBody = { detail: string; code: 'folder_empty'; params: { other_files: boolean } }
+export type CreateResult = BootResult & {
+  household: string
+  /** copies of a file that was in the folder before, now in backups/anteriores/ (always 0 in memory) */
+  previous_backups: number
+}
+
+/** The folder has no data file: ligar-pasta.md §3a (empty) / §3c (other files). Status 409.
+ *  `backups`: copies of a previous file in backups/ (the engine's own count, like BootResult.backups). */
+export type FolderEmptyBody = { detail: string; code: 'folder_empty'; params: { other_files: boolean; backups: number } }
 
 export type EngineEvent =
   /** Loading Pyodide and the engine (starts as soon as the worker exists, before any folder). */
@@ -37,8 +66,10 @@ export type EngineEvent =
   | { type: 'saving' }
   /** The folder on disk now matches the engine. `at` = epoch ms; `backups` = how many Desfazer can use now. */
   | { type: 'saved'; at: number; backups: number }
-  /** Writing to the folder failed; the change is still in memory. */
-  | { type: 'save_failed'; code: 'permission_lost' | 'write_failed'; reason?: string }
+  /** Writing to the folder failed, or was refused because data.xlsx changed outside the app; the change is still in memory.
+   *  Comes before the answer to the request, which is the engine's own unless the file changed outside the app.
+   *  `backups`: how many Desfazer can use now, the copy of that change included (also in the params of a failed `sync`). */
+  | { type: 'save_failed'; code: 'permission_lost' | 'write_failed' | 'external_change'; reason?: string; backups?: number }
   /** Limited mode: the workbook changed in memory; `bytes` is the new data.xlsx (to download, or to boot a restarted worker). */
   | { type: 'changed'; bytes: ArrayBuffer; at: number }
 

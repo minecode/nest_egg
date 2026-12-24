@@ -41,8 +41,12 @@ def boot(folder: str, name: str | None = None) -> dict:
 
 def create(folder: str, body: str, name: str | None = None) -> dict:
     """Start from nothing (P0-1, #274): create <folder>/data.xlsx from the setup's answers (JSON text, see
-    blank_workbook.clean), then serve it like boot(). Never over an existing data.xlsx. On failure returns
-    {"code", "detail"} (validation, conflict) and the folder is left as it was."""
+    blank_workbook.clean), then serve it like boot(). Never over an existing data.xlsx.
+
+    Returns boot()'s {"ws_id", "name"} plus "household" (the name given) and "previous_backups" (how many copies
+    of a file that was here before were set aside in backups/anteriores/). On failure returns {"code", "detail"}
+    plus "params" ({"field", "rule", ...}) when the engine knows which answer failed (validation, conflict), and
+    the folder is left as it was."""
     from . import blank_workbook
     from .folder import DATA_FILE
     from .workbook_ops import OpError
@@ -54,16 +58,22 @@ def create(folder: str, body: str, name: str | None = None) -> dict:
     if not isinstance(params, dict):
         return {"code": "validation", "detail": "Faltam os dados para criar o ficheiro"}
     try:
-        blank_workbook.create(Path(folder) / DATA_FILE, params)
+        made = blank_workbook.create(Path(folder) / DATA_FILE, params)
     except OpError as exc:
-        return {"code": exc.code, "detail": str(exc)}
+        out = {"code": exc.code, "detail": str(exc)}
+        if exc.params:
+            out["params"] = exc.params
+        return out
     except FileExistsError:
         return {"code": "conflict", "detail": "A pasta já tem um ficheiro de dados"}
     except Exception as exc:  # noqa: BLE001 - never the answers in the log: the type and the frames only
         frames = "".join(traceback.format_list(traceback.extract_tb(exc.__traceback__)))
         print(f"engine error {type(exc).__name__} on create\n{frames}", file=sys.stderr)
         return {"code": "engine_crash", "detail": "Não foi possível criar o ficheiro de dados"}
-    return boot(folder, name)
+    out = boot(folder, name)
+    if "ws_id" in out:
+        out |= {"household": made["household"], "previous_backups": made["previous_backups"]}
+    return out
 
 
 def handle(method: str, path: str, query: dict | None = None, body: str | None = None,

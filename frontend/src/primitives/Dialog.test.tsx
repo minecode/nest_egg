@@ -9,6 +9,7 @@ import { Dialog } from './Dialog'
 import { Tooltip } from './Popover'
 import { ToastProvider } from '../Toast'
 import { useToast } from '../toastContext'
+import { mockMediaQueries } from '../test/mediaQuery'
 
 // jsdom's <dialog> is the stand-in of src/test/setup.ts: open/close, Esc → cancel. What only a browser
 // does (top layer, inert page, Tab staying inside) is checked in e2e/tests/gallery.spec.ts.
@@ -46,6 +47,42 @@ describe('Dialog', () => {
     render(<Opener><button>primeiro</button><button>segundo</button></Opener>)
     await userEvent.click(screen.getByRole('button', { name: 'abrir' }))
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'primeiro' }))
+  })
+
+  describe('on touch, it does not open the keyboard by itself (telemovel.md §4.3, D7)', () => {
+    const COARSE = '(pointer: coarse)'
+
+    it('focuses the title, which a screen reader announces, instead of the marked field', async () => {
+      const media = mockMediaQueries({ [COARSE]: true })
+      try {
+        render(<Opener><input aria-label="Valor" data-autofocus /><input aria-label="Nota" /></Opener>)
+        await userEvent.click(screen.getByRole('button', { name: 'abrir' }))
+        const title = screen.getByRole('heading', { name: 'Adicionar despesa' })
+        expect(document.activeElement).toBe(title)
+        expect(title.getAttribute('tabindex')).toBe('-1')
+      } finally { media.restore() }
+    })
+
+    it('a dialog with a single text field, marked autofocus, still focuses it: typing is the point', async () => {
+      const media = mockMediaQueries({ [COARSE]: true })
+      try {
+        render(<Opener><input type="checkbox" aria-label="Também" /><input aria-label="Nome da pasta" data-autofocus /></Opener>)
+        await userEvent.click(screen.getByRole('button', { name: 'abrir' }))
+        expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Nome da pasta' }))
+      } finally { media.restore() }
+    })
+
+    it('initialFocus wins (a confirmation starts on «Cancelar», which opens no keyboard)', async () => {
+      const media = mockMediaQueries({ [COARSE]: true })
+      function WithInitial() {
+        const cancel = useRef<HTMLButtonElement>(null)
+        return <Dialog onClose={() => {}} title="Apagar?" initialFocus={cancel}><input aria-label="x" /><button ref={cancel}>Cancelar</button></Dialog>
+      }
+      try {
+        render(<WithInitial />)
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancelar' }))
+      } finally { media.restore() }
+    })
   })
 
   it('Esc asks the parent to close, and focus goes back to the opener', async () => {

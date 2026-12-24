@@ -13,6 +13,7 @@ import { AppLoader } from './AppLoader'
 import { startEngine } from './boot'
 import { engineWorkerURL, isWorkerMode } from './engine/client'
 import { ErrorBoundary } from './ErrorBoundary'
+import { trackViewportBlock } from './viewport'
 
 const engine = startEngine({
   worker: isWorkerMode(),
@@ -27,6 +28,9 @@ app.catch(() => {})
 // A chunk's preload failed (offline, or a new version replaced the files): Vite then rejects the
 // import, and the lazy component's error boundary offers «Recarregar» (lazyPage.ts). Logged by name.
 window.addEventListener('vite:preloadError', () => { console.warn('chunk preload failed') })
+
+// full-screen dialogs and panels on phones stay above the on-screen keyboard (telemovel.md §4.3)
+trackViewportBlock()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

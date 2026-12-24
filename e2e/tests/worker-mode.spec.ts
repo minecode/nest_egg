@@ -14,7 +14,7 @@ import { expect, test } from '../fixtures/test'
 import { MockFolder } from '../fixtures/fsa-mock'
 import { E2E_DIR, REPO_DIR } from '../fixtures/paths'
 import { execFileSync } from 'node:child_process'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const YEAR = 2026 // in the synthetic workbook (years 2025–2027)
@@ -137,6 +137,115 @@ test('a link to the demo (?demo, from the site) opens it directly and leaves the
   await expect(page.getByRole('heading', { level: 1, name: 'Onde queres guardar os teus dados?' })).toBeVisible()
 })
 
+test('an empty folder: the file chosen is copied into it and saving works from there (#303)', async ({ page, folder, syntheticXlsx }) => {
+  await page.goto('/#despesas')
+  await page.getByRole('button', { name: 'Escolher pasta' }).click({ timeout: BOOT_MS })
+  await expect(page.getByRole('heading', { level: 1, name: 'Pasta pronta para começar' })).toBeVisible({ timeout: BOOT_MS })
+  await page.getByLabel('Abrir ficheiro de dados').setInputFiles({ name: 'livro.xlsx', mimeType: XLSX_TYPE, buffer: syntheticXlsx })
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(true)
+  // the app's own copy is not an outside change: the first save goes through, with its backup
+  await addExpense(page)
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+  expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(false)
+  await expect(page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })).toHaveAttribute('data-state', 'ready')
+})
+
+test('an empty folder: a data file that arrives while the chosen one is copied in is kept (#303)', async ({ page, folder, syntheticXlsx }) => {
+  await page.goto('/#despesas')
+  await page.getByRole('button', { name: 'Escolher pasta' }).click({ timeout: BOOT_MS })
+  await expect(page.getByRole('heading', { level: 1, name: 'Pasta pronta para começar' })).toBeVisible({ timeout: BOOT_MS })
+  // a sync service brings data.xlsx right after the app has listed the folder (still empty)
+  const synced = Buffer.from('data.xlsx from another computer')
+  await Promise.all(page.workers().map((w) => w.evaluate((bytes) => {
+    const DH = (self as unknown as { FileSystemDirectoryHandle: { prototype: { entries(): AsyncIterable<unknown> } } }).FileSystemDirectoryHandle.prototype
+    const entries = DH.entries
+    DH.entries = async function* (this: FileSystemDirectoryHandle) {
+      DH.entries = entries
+      yield* entries.call(this)
+      const file = await (await this.getFileHandle('data.xlsx', { create: true })).createWritable()
+      await file.write(new Uint8Array(bytes))
+      await file.close()
+    }
+  }, [...synced])))
+  await page.getByLabel('Abrir ficheiro de dados').setInputFiles({ name: 'livro.xlsx', mimeType: XLSX_TYPE, buffer: syntheticXlsx })
+  await expect(page.getByRole('alert')).toHaveText('Esta pasta já tem um ficheiro de dados.', { timeout: 20_000 })
+  expect((await folder.readFile('data.xlsx')).equals(synced), 'the file that arrived is still there').toBe(true)
+  // choosing the folder again reads what it has now
+  await page.getByRole('button', { name: 'Escolher outra pasta' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Não conseguimos ler o ficheiro de dados/ })).toBeVisible({ timeout: BOOT_MS })
+})
+
+/** Inside the engine worker: the next time the app reads data.xlsx, another program saves `bytes` over it as soon as
+ *  the app has the content, with the opening of the folder still under way. */
+async function saveOutsideOnNextRead(page: Page, bytes: Buffer) {
+  await Promise.all(page.workers().map((w) => w.evaluate((outside) => {
+    const FH = (self as unknown as { FileSystemFileHandle: { prototype: FileSystemFileHandle } }).FileSystemFileHandle.prototype
+    const getFile = FH.getFile
+    FH.getFile = async function (this: FileSystemFileHandle) {
+      const file = await getFile.call(this)
+      if (this.name !== 'data.xlsx') return file
+      const read = file.arrayBuffer.bind(file)
+      file.arrayBuffer = async () => {
+        FH.getFile = getFile
+        const content = await read()
+        const excel = await this.createWritable()
+        await excel.write(new Uint8Array(outside))
+        await excel.close()
+        return content
+      }
+      return file
+    }
+  }, [...bytes])))
+}
+
+test('a change made outside the app while the folder is being opened is never overwritten (QA-D10, #303)', async ({ page, folder, syntheticXlsx }) => {
+  page.setDefaultTimeout(20_000) // a missing control fails in seconds (the boot waits have their own limit)
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const popover = page.locator('.storage-popover')
+  const disk = () => folder.readFile('data.xlsx')
+  // what «Excel» will save: another valid version of the file (an expense added here, then undone)
+  await addExpense(page)
+  await expect.poll(async () => (await disk()).equals(syntheticXlsx)).toBe(false)
+  const outside = await disk()
+  await page.locator('[data-slot="undo"]').click()
+  await expect.poll(async () => (await disk()).equals(syntheticXlsx)).toBe(true)
+
+  /** The app holds an older version than the one on disk: its next save is refused and the file stays as it is. */
+  const refused = async (onDisk: Buffer, by: string) => {
+    expect((await disk()).equals(onDisk), `${by}: saved outside the app during the opening`).toBe(true)
+    await tryExpense(page)
+    await expect(pill, `${by}: the outside change is noticed`).toHaveAttribute('data-state', 'external-change')
+    expect((await disk()).equals(onDisk), `${by}: the outside version is still there`).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: 'Adicionar' })).toBeHidden()
+  }
+
+  await pill.click()
+  await popover.getByRole('button', { name: 'Esquecer esta pasta' }).click()
+  await saveOutsideOnNextRead(page, outside)
+  await page.getByRole('button', { name: 'Escolher pasta' }).click()
+  await expect(pill).toHaveAttribute('data-state', 'ready', { timeout: BOOT_MS })
+  await refused(outside, 'choosing the folder')
+
+  // «Usar a versão do ficheiro» opens the folder again: the same can happen there
+  await saveOutsideOnNextRead(page, syntheticXlsx)
+  await pill.click()
+  await popover.getByRole('button', { name: 'Usar a versão do ficheiro' }).click()
+  await expect(pill).toHaveAttribute('data-state', 'ready', { timeout: BOOT_MS })
+  await refused(syntheticXlsx, '«Usar a versão do ficheiro»')
+
+  // with nothing saved outside meanwhile, the file is taken and saving works again
+  await pill.click()
+  await popover.getByRole('button', { name: 'Usar a versão do ficheiro' }).click()
+  await expect(pill).toHaveAttribute('data-state', 'ready', { timeout: BOOT_MS })
+  await addExpense(page)
+  await expect.poll(async () => (await disk()).equals(syntheticXlsx)).toBe(false)
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+})
+
 /** The browser clock, fixed, in the page and in the engine's Web Worker: Playwright's clock does not reach workers,
  *  and the engine (Python in Pyodide) takes "today" and the backup names from the worker's `Date`. Returns a setter. */
 async function fixedClock(page: Page, at: Date) {
@@ -204,6 +313,537 @@ test('a new year: the first expense in it creates it, with one backup, and Desfa
   await page.getByRole('button', { name: 'Desfazer', exact: true }).first().click()
   await expect(page.getByRole('status').filter({ hasText: 'desfeita' })).toBeVisible()
   await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(before), { message: 'data.xlsx as before' }).toBe(true)
+})
+
+test('the window closed in the middle of a save: the file is the old or the new version, it opens, and the copies match it (#164)', async ({ page, context, folder, syntheticXlsx }, testInfo) => {
+  test.setTimeout(600_000)
+  // close at several points of the save (TEST_PLAN §5.4): right away, after a few delays, and as soon as the
+  // indicator says «a guardar» (the worker is writing to the folder). Each round is checked from a new window.
+  const points: (number | 'saving')[] = [0, 'saving', 30, 120, 250]
+  const total = async (bytes: Buffer, name: string) => {
+    const f = testInfo.outputPath(name)
+    await writeFile(f, bytes)
+    return expenseTotal(f, 3, category)
+  }
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  let p: Page = page
+  let f: MockFolder = folder
+  let category = ''
+  const findings: string[] = []
+  for (const [i, at] of points.entries()) {
+    await expect(p.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+    await expect(p.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })).toHaveAttribute('data-state', 'ready')
+    const before = await f.readFile('data.xlsx')
+    const backupsBefore = await xlsxIn(f, 'backups')
+
+    // fill the dialog, submit, and close the window at the chosen point
+    await p.getByRole('main').getByRole('button', { name: 'Adicionar despesa', exact: true }).click()
+    const dialog = p.getByRole('dialog', { name: 'Adicionar' })
+    await dialog.getByRole('combobox', { name: 'Ano', exact: true }).selectOption(String(YEAR))
+    await dialog.getByRole('combobox', { name: 'Mês', exact: true }).selectOption('3')
+    const cat = dialog.getByRole('combobox', { name: /^Categoria/ })
+    await expect(cat).toBeEnabled()
+    category ||= await cat.inputValue()
+    expect(await cat.inputValue()).toBe(category)
+    await dialog.getByRole('textbox', { name: /^Valor/ }).fill('12,34')
+    await dialog.getByRole('textbox', { name: /^Nota/ }).press('Enter')
+    if (at === 'saving') await p.locator('[data-save="saving"]').waitFor({ state: 'attached', timeout: 10_000 }).catch(() => {})
+    else if (at > 0) await p.waitForTimeout(at)
+    await p.close() // no beforeunload: like a crash or the window closed
+
+    // a new window opens the saved folder by itself (permission granted)
+    p = await context.newPage()
+    f = await MockFolder.install(p)
+    await p.goto('/#despesas')
+    await expect(p.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+    await expect(p.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })).toHaveAttribute('data-state', 'ready')
+
+    const after = await f.readFile('data.xlsx')
+    const backupsAfter = await xlsxIn(f, 'backups')
+    const added = (await total(after, `after-${i}.xlsx`)) - (await total(before, `before-${i}.xlsx`))
+    const saved = !after.equals(before)
+    expect(saved ? [12.34] : [0], `round ${i} (${at}): the old or the new version`).toContainEqual(Math.round(added * 100) / 100)
+    const root = (await f.list('')).map((e) => e.path)
+    expect(root, 'data.xlsx is there').toContain('data.xlsx')
+    expect(root.filter((x) => x !== 'data.xlsx' && x !== 'backups'), 'nothing else in the folder').toEqual([])
+    expect((await f.list('backups')).filter((e) => e.kind === 'file' && !e.path.endsWith('.xlsx')), 'no temp files in backups/').toEqual([])
+    const fresh = backupsAfter.filter((b) => !backupsBefore.includes(b))
+    if (saved) {
+      expect(fresh, `round ${i} (${at}): one copy for the save`).toHaveLength(1)
+      expect((await f.readFile(fresh[0])).equals(before), 'the copy is the file before the save').toBe(true)
+    } else {
+      expect(fresh.length, `round ${i} (${at}): at most one copy`).toBeLessThanOrEqual(1)
+      if (fresh.length) {
+        const left = await f.readFile(fresh[0])
+        // closed before the copy's close(): Chrome leaves the file empty (QA-D7), and the engine ignores it
+        if (left.length === 0) findings.push(`round ${i} (${at}): an empty copy was left behind`)
+        else {
+          expect(left.equals(before), 'a copy left by an unfinished save is the file as it is').toBe(true)
+          findings.push(`round ${i} (${at}): a copy identical to data.xlsx was left behind`)
+        }
+      }
+    }
+    findings.push(`round ${i} (${at}): ${saved ? 'saved' : 'not saved'}`)
+  }
+  testInfo.annotations.push({ type: 'rounds', description: findings.join('; ') })
+  console.log(findings.join('\n'))
+})
+
+/** Inside the engine worker: hold the next writable for a file that matches, at `write()` (nothing written yet)
+ *  or at `close()` (written, not committed), as if the window closed right then. Returns how many are held. */
+async function holdWrites(page: Page, match: 'data.xlsx' | 'backup', stage: 'write' | 'close') {
+  const patch = (w: Worker) => w.evaluate(([m, st]) => {
+    const g = self as unknown as { __pdmHold?: string[]; __pdmHeld?: number; __pdmHoldPatched?: boolean }
+    g.__pdmHold = [m, st]
+    g.__pdmHeld = 0
+    if (g.__pdmHoldPatched) return
+    g.__pdmHoldPatched = true
+    const FH = (self as unknown as { FileSystemFileHandle: { prototype: Record<string, unknown> } }).FileSystemFileHandle.prototype
+    const WS = (self as unknown as { FileSystemWritableFileStream: { prototype: Record<string, unknown> } }).FileSystemWritableFileStream.prototype
+    const create = FH.createWritable as (this: FileSystemFileHandle, o?: unknown) => Promise<Record<string, unknown>>
+    FH.createWritable = async function (this: FileSystemFileHandle, o?: unknown) {
+      const w = await create.call(this, o)
+      w.__pdmName = this.name
+      return w
+    }
+    const hit = (n: string, at: string) => {
+      const [want, wantAt] = g.__pdmHold ?? []
+      if (at !== wantAt) return false
+      return want === 'data.xlsx' ? n === 'data.xlsx' : /^data-\d{8}-\d{6}-\d{6}\.xlsx$/.test(n)
+    }
+    for (const at of ['write', 'close'] as const) {
+      const orig = WS[at] as (this: unknown, ...a: unknown[]) => Promise<void>
+      WS[at] = function (this: { __pdmName?: string }, ...a: unknown[]) {
+        if (hit(this.__pdmName ?? '', at)) { g.__pdmHeld = (g.__pdmHeld ?? 0) + 1; return new Promise<void>(() => {}) }
+        return orig.apply(this, a)
+      }
+    }
+  }, [match, stage] as const)
+  await Promise.all(page.workers().map(patch))
+  return () => Promise.all(page.workers().map((w) => w.evaluate(() => (self as unknown as { __pdmHeld?: number }).__pdmHeld ?? 0))).then((n) => n.reduce((a, b) => a + b, 0))
+}
+
+test('the window closed while a copy or data.xlsx is being written: always a whole version, and Desfazer undoes a real save (#164)', async ({ page, context, folder, syntheticXlsx }, testInfo) => {
+  test.setTimeout(400_000)
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const category = await addExpense(page) // a real save, so Desfazer always has something to undo
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+  const total = async (bytes: Buffer, name: string) => {
+    const file = testInfo.outputPath(name)
+    await writeFile(file, bytes)
+    return expenseTotal(file, 3, category)
+  }
+  const reopen = async () => {
+    const np = await context.newPage()
+    const nf = await MockFolder.install(np)
+    await np.goto('/#despesas')
+    await expect(np.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+    // the engine opened it: a whole, valid workbook
+    await expect(np.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })).toHaveAttribute('data-state', 'ready')
+    return { p: np, f: nf }
+  }
+  let p: Page = page
+  let f: MockFolder = folder
+  const seen: string[] = []
+  const cases = [['backup', 'write'], ['backup', 'close'], ['data.xlsx', 'write'], ['data.xlsx', 'close']] as const
+  for (const [match, stage] of cases) {
+    const label = `${match} held at ${stage}()`
+    const before = await f.readFile('data.xlsx')
+    const copiesBefore = await xlsxIn(f, 'backups')
+    const held = await holdWrites(p, match, stage)
+    await tryExpense(p)
+    await expect.poll(held, { message: `${label}: the write is held` }).toBe(1)
+    await p.close() // no beforeunload: like the window closed or the browser stopped
+    ;({ p, f } = await reopen())
+
+    const after = await f.readFile('data.xlsx')
+    const added = Math.round(((await total(after, 'after.xlsx')) - (await total(before, 'before.xlsx'))) * 100) / 100
+    expect([0, 12.34], `${label}: data.xlsx is the old or the new version`).toContain(added)
+    expect(added === 0, `${label}: unchanged bytes when nothing was added`).toBe(after.equals(before))
+    // a new copy is the file before the save, or an empty file (created, never committed) that is not a copy
+    const fresh = (await f.backups()).filter((b) => !copiesBefore.includes(b.path))
+    expect(fresh.length, `${label}: at most one new file in backups/`).toBeLessThanOrEqual(1)
+    for (const c of fresh) {
+      if (c.size === 0) continue
+      expect((await f.readFile(c.path)).equals(before), `${label}: a new copy is the file before the save`).toBe(true)
+    }
+    // the app counts only real copies (QA-D7): an empty file is not one
+    const real = (await f.backups()).filter((b) => (b.size ?? 0) > 0).length
+    const pill = p.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+    await pill.click()
+    await expect(p.getByText(/cópias? de segurança na pasta/)).toHaveText(`${real} ${real === 1 ? 'cópia' : 'cópias'} de segurança na pasta`)
+    await p.keyboard.press('Escape')
+    seen.push(`${label}: ${added ? 'saved' : 'not saved'}, ${fresh.map((c) => (c.size ? 'a copy' : 'an empty file')).join('') || 'no new file'}`)
+  }
+  testInfo.annotations.push({ type: 'cases', description: seen.join('; ') })
+  console.log(seen.join('\n'))
+
+  // Desfazer, after all that, undoes a real save: the file changes (never an «undo» to an identical copy, never
+  // stuck on an empty one)
+  const current = await f.readFile('data.xlsx')
+  await p.locator('[data-slot="undo"]').click()
+  await expect(p.getByRole('status').filter({ hasText: 'desfeita' })).toBeVisible()
+  await expect.poll(async () => !(await f.readFile('data.xlsx')).equals(current), { message: 'Desfazer changed the file' }).toBe(true)
+})
+
+/** Make the engine worker's writes fail with a DOMException `name` (null: stop failing), for every file or only for
+ *  data.xlsx; or, with 'removals', the deletion of files, which comes after data.xlsx is written. The mock folder's own `failWrites` only reaches the page, not the worker that writes the folder.
+ *  Returns how many writes were refused so far. */
+async function failWrites(page: Page, match: 'all' | 'data.xlsx' | 'removals', name: string | null) {
+  await Promise.all(page.workers().map((w) => w.evaluate(([m, n]) => {
+    const g = self as unknown as { __pdmFail?: [string, string] | null; __pdmRefused?: number; __pdmFailPatched?: boolean }
+    g.__pdmFail = n ? [m, n] : null
+    if (g.__pdmFailPatched) return
+    g.__pdmFailPatched = true
+    const FH = (self as unknown as { FileSystemFileHandle: { prototype: Record<string, unknown> } }).FileSystemFileHandle.prototype
+    const WS = (self as unknown as { FileSystemWritableFileStream: { prototype: Record<string, unknown> } }).FileSystemWritableFileStream.prototype
+    const create = FH.createWritable as (this: FileSystemFileHandle, o?: unknown) => Promise<Record<string, unknown>>
+    FH.createWritable = async function (this: FileSystemFileHandle, o?: unknown) {
+      const w = await create.call(this, o)
+      w.__pdmFailName = this.name
+      return w
+    }
+    const write = WS.write as (this: unknown, ...a: unknown[]) => Promise<void>
+    WS.write = function (this: { __pdmFailName?: string }, ...a: unknown[]) {
+      const f = g.__pdmFail
+      if (f && (f[0] === 'all' || this.__pdmFailName === f[0])) {
+        g.__pdmRefused = (g.__pdmRefused ?? 0) + 1
+        return Promise.reject(new DOMException(`Simulated ${f[1]}`, f[1]))
+      }
+      return write.apply(this, a)
+    }
+    const DH = (self as unknown as { FileSystemDirectoryHandle: { prototype: Record<string, unknown> } }).FileSystemDirectoryHandle.prototype
+    const remove = DH.removeEntry as (this: unknown, ...a: unknown[]) => Promise<void>
+    DH.removeEntry = function (this: unknown, ...a: unknown[]) {
+      const f = g.__pdmFail
+      if (f?.[0] === 'removals') {
+        g.__pdmRefused = (g.__pdmRefused ?? 0) + 1
+        return Promise.reject(new DOMException(`Simulated ${f[1]}`, f[1]))
+      }
+      return remove.apply(this, a)
+    }
+  }, [match, name] as const)))
+  return () => Promise.all(page.workers().map((w) => w.evaluate(() => (self as unknown as { __pdmRefused?: number }).__pdmRefused ?? 0))).then((n) => n.reduce((a, b) => a + b, 0))
+}
+
+test('a save that fails: «Erro ao guardar», the file on disk unchanged, the change kept, «Tentar outra vez» saves it once the failure is gone (#164)', async ({ page, folder, syntheticXlsx }, testInfo) => {
+  test.setTimeout(240_000)
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+  const popover = page.locator('.storage-popover')
+  // every action closes the popover, with an animation: wait for it before opening it again
+  const openPopover = async () => {
+    await expect(popover).toBeHidden()
+    await pill.click()
+    await expect(popover).toBeVisible()
+  }
+  const realCopies = async () => (await folder.backups()).filter((b) => (b.size ?? 0) > 0).map((b) => b.path).sort()
+  const total = async (bytes: Buffer, name: string, category: string) => {
+    const file = testInfo.outputPath(name)
+    await writeFile(file, bytes)
+    return expenseTotal(file, 3, category)
+  }
+
+  const cases = [
+    { match: 'all', error: 'QuotaExceededError', detail: 'O disco está cheio.' },
+    // the copy is written, data.xlsx is not: as when the file is open in Excel on Windows
+    { match: 'data.xlsx', error: 'NoModificationAllowedError', detail: 'Fecha o ficheiro no Excel e tenta outra vez.' },
+  ] as const
+  for (const [i, c] of cases.entries()) {
+    const label = `${c.match} fails with ${c.error}`
+    const before = await folder.readFile('data.xlsx')
+    const copiesBefore = await realCopies()
+    const refused = await failWrites(page, c.match, c.error)
+    const chosen = await tryExpense(page)
+
+    // state 6: the indicator says so, and a toast that stays; the expense is in the app, so the dialog closes (a form
+    // still open would add it again, QA-D11), but nothing says it is saved
+    await expect(pill, label).toHaveAttribute('data-save', 'failed')
+    await expect(pill).toHaveAccessibleName(/Erro ao guardar/)
+    await expect(page.getByRole('dialog', { name: 'Adicionar' }), `${label}: no form to submit again`).toBeHidden()
+    const toast = page.locator('.ui-toast').filter({ hasText: `Não foi possível guardar. ${c.detail} As tuas alterações continuam aqui.` })
+    await expect(toast, `${label}: the toast says it`).toHaveCount(1)
+    await expect(page.getByRole('status').filter({ hasText: 'Despesa de' })).toHaveCount(0)
+    // the change is made, so it can be undone, even the first one ever (no copy in the folder yet)
+    await expect(page.locator('[data-slot="undo"]'), `${label}: Desfazer is enabled`).not.toHaveAttribute('aria-disabled', 'true')
+
+    // the folder: data.xlsx as it was; no new copy (or, if only data.xlsx failed, the file before the save)
+    expect((await folder.readFile('data.xlsx')).equals(before), `${label}: data.xlsx unchanged`).toBe(true)
+    const fresh = (await realCopies()).filter((x) => !copiesBefore.includes(x))
+    if (c.match === 'all') expect(fresh, `${label}: no copy`).toEqual([])
+    else {
+      expect(fresh, `${label}: at most the copy`).toHaveLength(1)
+      expect((await folder.readFile(fresh[0])).equals(before), `${label}: the copy is the file before the save`).toBe(true)
+    }
+    expect((await folder.list('')).map((e) => e.path).filter((x) => x !== 'data.xlsx' && x !== 'backups'), 'nothing else in the folder').toEqual([])
+
+    // the change is kept in memory: «Descarregar ficheiro» has it
+    await openPopover()
+    await expect(popover.getByText('Não foi possível guardar.')).toBeVisible()
+    await expect(popover.getByText(c.detail)).toBeVisible()
+    const download = page.waitForEvent('download')
+    await popover.getByRole('button', { name: 'Descarregar ficheiro' }).click()
+    const kept = await readFile(await (await download).path())
+    expect(Math.round(((await total(kept, `kept-${i}.xlsx`, chosen)) - (await total(before, `before-${i}.xlsx`, chosen))) * 100) / 100, `${label}: the download has the change`).toBe(12.34)
+
+    // «Tentar outra vez» while the failure lasts: still an error, still nothing on disk
+    await openPopover()
+    const refusedBefore = await refused()
+    await popover.getByRole('button', { name: 'Tentar outra vez' }).click()
+    await expect.poll(refused, { message: `${label}: the retry tried to write` }).toBeGreaterThan(refusedBefore)
+    await expect(pill).toHaveAttribute('data-save', 'failed')
+    expect((await folder.readFile('data.xlsx')).equals(before), `${label}: still unchanged after a failed retry`).toBe(true)
+
+    // the failure is gone: «Tentar outra vez» saves the change kept in memory, with one copy
+    await failWrites(page, c.match, null)
+    await openPopover()
+    await popover.getByRole('button', { name: 'Tentar outra vez' }).click()
+    await expect(pill, `${label}: saved after the retry`).toHaveAttribute('data-save', 'saved')
+    await expect(toast, `${label}: nothing on screen still says it is not saved`).toHaveCount(0)
+    await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(kept), { message: `${label}: data.xlsx is what was kept` }).toBe(true)
+    const added = (await realCopies()).filter((x) => !copiesBefore.includes(x))
+    expect(added, `${label}: one copy for the save`).toHaveLength(1)
+    expect((await folder.readFile(added[0])).equals(before), `${label}: the copy is the file before the save`).toBe(true)
+    await openPopover()
+    const n = copiesBefore.length + 1
+    await expect(popover.getByText(/cópias? de segurança na pasta/)).toHaveText(`${n} ${n === 1 ? 'cópia' : 'cópias'} de segurança na pasta`)
+    await page.keyboard.press('Escape')
+
+    // and Desfazer undoes that one save
+    await page.locator('[data-slot="undo"]').click()
+    await expect(page.getByRole('status').filter({ hasText: 'desfeita' })).toBeVisible()
+    await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(before), { message: `${label}: Desfazer brings the file back` }).toBe(true)
+    await expect(page.getByRole('status').filter({ hasText: 'desfeita' })).toBeHidden({ timeout: 15_000 })
+  }
+})
+
+test('an action whose save failed is never made twice: the page shows it as made, and the toast saves it (QA-D11, #304)', async ({ page, folder, syntheticXlsx }, testInfo) => {
+  page.setDefaultTimeout(20_000) // a missing control fails in seconds (the boot waits have their own limit)
+  await openFolder(page, folder, syntheticXlsx, '#planear/objetivos')
+  const add = page.getByRole('button', { name: 'Adicionar objetivo', exact: true })
+  await expect(add).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const toast = page.locator('.ui-toast')
+  const goals = page.locator('.goals .goal-top b')
+  const existing = await goals.allTextContents()
+  for (const name of ['Carro', 'Obras', 'Viagem']) {
+    await add.click()
+    await page.getByRole('textbox', { name: 'Nome' }).fill(name)
+    await page.getByRole('textbox', { name: 'Valor objetivo (€)' }).fill('1000')
+    await page.getByRole('button', { name: 'Guardar objetivo' }).click()
+    await expect(goals.filter({ hasText: name })).toHaveCount(1)
+  }
+  const goalsNow = async () => (await goals.allTextContents()).filter((g) => !existing.includes(g)).sort()
+
+  // goals are deleted by their row in the file: with the old list on screen, a second «Apagar» would take the next one
+  const refused = await failWrites(page, 'all', 'QuotaExceededError')
+  await page.locator('.goal').filter({ hasText: 'Carro' }).getByRole('button', { name: 'Apagar' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Apagar objetivo' }).click()
+  await expect(pill).toHaveAttribute('data-save', 'failed')
+  await expect.poll(goalsNow, { message: 'the list has the change, although it is not saved' }).toEqual(['Obras', 'Viagem'])
+  // reads repeat the save in silence: one toast, and the indicator does not go back and forth
+  await expect(toast.filter({ hasText: 'Não foi possível guardar.' })).toHaveCount(1)
+  // wait for those reads: one still under way would save by itself before the click below
+  let last = -1
+  await expect.poll(async () => { const was = last; last = await refused(); return last === was }, { intervals: [700] }).toBe(true)
+  await failWrites(page, 'all', null)
+  await toast.getByRole('button', { name: 'Tentar outra vez' }).click()
+  await expect(pill).toHaveAttribute('data-save', 'saved')
+  await expect(toast.filter({ hasText: 'Não foi possível guardar.' })).toHaveCount(0)
+
+  // access lost while saving: the expense is in the app, and giving access back saves it, once
+  await page.goto('/#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible()
+  const before = await folder.readFile('data.xlsx')
+  await failWrites(page, 'all', 'NotAllowedError')
+  const category = await tryExpense(page)
+  await expect(pill).toHaveAttribute('data-state', 'lost')
+  await expect(page.getByRole('dialog', { name: 'Adicionar' }), 'no form to submit again').toBeHidden()
+  await expect(page.getByRole('status').filter({ hasText: 'Despesa de' })).toHaveCount(0)
+  await failWrites(page, 'all', null)
+  await toast.filter({ hasText: 'Sem acesso à pasta «Casa Teste».' }).getByRole('button', { name: 'Dar acesso outra vez' }).click()
+  await expect(pill).toHaveAttribute('data-save', 'saved')
+  const total = async (bytes: Buffer, name: string) => {
+    const file = testInfo.outputPath(name)
+    await writeFile(file, bytes)
+    return expenseTotal(file, 3, category)
+  }
+  const after = await folder.readFile('data.xlsx')
+  expect(Math.round(((await total(after, 'after.xlsx')) - (await total(before, 'before.xlsx'))) * 100) / 100, 'added once').toBe(12.34)
+
+  // what is in the folder, read again from the start
+  await page.goto('/#planear/objetivos')
+  await page.reload()
+  await expect(add).toBeVisible({ timeout: BOOT_MS })
+  await expect.poll(goalsNow, { message: 'only the goal that was deleted is gone' }).toEqual(['Obras', 'Viagem'])
+})
+
+test('a change made outside the app after a failed save is never overwritten: not by «Tentar outra vez», not by a read that repeats the save; both versions are kept (QA-D9, #164)', async ({ page, folder, syntheticXlsx }) => {
+  page.setDefaultTimeout(20_000) // a missing control fails in seconds (the boot waits have their own limit)
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const popover = page.locator('.storage-popover')
+  const disk = () => folder.readFile('data.xlsx')
+  // what «Excel» will save: another valid version of the file (an expense added here, then undone)
+  await addExpense(page)
+  await expect.poll(async () => (await disk()).equals(syntheticXlsx)).toBe(false)
+  const outside = await disk()
+  await page.locator('[data-slot="undo"]').click()
+  await expect.poll(async () => (await disk()).equals(syntheticXlsx)).toBe(true)
+
+  for (const by of ['«Tentar outra vez»', 'a read'] as const) {
+    await failWrites(page, 'data.xlsx', 'NoModificationAllowedError') // open in Excel
+    await tryExpense(page)
+    await expect(pill, by).toHaveAttribute('data-save', 'failed')
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: 'Adicionar' })).toBeHidden()
+    await pill.click()
+    const download = page.waitForEvent('download')
+    await popover.getByRole('button', { name: 'Descarregar ficheiro' }).click()
+    const mine = await readFile(await (await download).path())
+    await expect(popover).toBeHidden()
+
+    // saved in Excel, then closed: writing works again, but the file is not the one the app knows
+    await pill.click()
+    await folder.writeFile('data.xlsx', outside)
+    await failWrites(page, 'data.xlsx', null)
+    if (by === 'a read') {
+      await page.keyboard.press('Escape')
+      await page.goto('/#receitas')
+    } else await popover.getByRole('button', { name: 'Tentar outra vez' }).click()
+    await expect(pill, `${by}: the outside change is noticed`).toHaveAttribute('data-state', 'external-change')
+    expect((await disk()).equals(outside), `${by}: the outside version is still there`).toBe(true)
+    // the page shows the change made here (QA-D11): the toast says where it goes and how to get it back
+    await expect(page.locator('.ui-toast').filter({ hasText: 'a tua versão vai para uma cópia de segurança' })).toHaveCount(1)
+
+    // leaving the folder now would lose the change made here: it asks first
+    await expect(popover).toBeHidden()
+    await pill.click()
+    await popover.getByRole('button', { name: 'Esquecer esta pasta' }).click()
+    const ask = page.getByRole('alertdialog', { name: 'Esquecer esta pasta sem guardar?' })
+    await ask.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(ask).toBeHidden()
+
+    // «Usar a versão do ficheiro»: the outside version stays and the app's own is the newest copy, one Desfazer away
+    await pill.click()
+    await popover.getByRole('button', { name: 'Usar a versão do ficheiro' }).click()
+    await expect(pill).toHaveAttribute('data-state', 'ready')
+    expect((await disk()).equals(outside), `${by}: the file on disk is the outside version`).toBe(true)
+    const newest = (await xlsxIn(folder, 'backups')).at(-1)!
+    expect((await folder.readFile(newest)).equals(mine), `${by}: the change made here is the newest copy`).toBe(true)
+    await page.locator('[data-slot="undo"]').click()
+    await expect.poll(async () => (await disk()).equals(mine), { message: `${by}: Desfazer brings it back` }).toBe(true)
+  }
+})
+
+test('a change made outside the app while a save is under way is not overwritten either (QA-D9, #164)', async ({ page, folder, syntheticXlsx }, testInfo) => {
+  page.setDefaultTimeout(20_000)
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const category = await addExpense(page)
+  await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(false)
+  const before = await folder.readFile('data.xlsx')
+
+  // «Excel» saves after the checks made before the copies: at the moment the worker opens data.xlsx to write it
+  await Promise.all(page.workers().map((w) => w.evaluate((bytes) => {
+    const FH = (self as unknown as { FileSystemFileHandle: { prototype: Record<string, unknown> } }).FileSystemFileHandle.prototype
+    const create = FH.createWritable as (this: FileSystemFileHandle, o?: unknown) => Promise<FileSystemWritableFileStream>
+    let done = false
+    FH.createWritable = async function (this: FileSystemFileHandle, o?: unknown) {
+      if (this.name === 'data.xlsx' && !done) {
+        done = true
+        const excel = await create.call(this)
+        await excel.write(new Uint8Array(bytes))
+        await excel.close()
+      }
+      return create.call(this, o)
+    }
+  }, [...syntheticXlsx])))
+  await tryExpense(page)
+  await expect(pill).toHaveAttribute('data-state', 'external-change')
+  expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx), 'the outside version is still there').toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Adicionar' })).toBeHidden()
+
+  await pill.click()
+  await page.locator('.storage-popover').getByRole('button', { name: 'Usar a versão do ficheiro' }).click()
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+  expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx), 'the file on disk is the outside version').toBe(true)
+  // the expense refused above is in the newest copy
+  const total = async (bytes: Buffer, name: string) => {
+    const file = testInfo.outputPath(name)
+    await writeFile(file, bytes)
+    return expenseTotal(file, 3, category)
+  }
+  const kept = await folder.readFile((await xlsxIn(folder, 'backups')).at(-1)!)
+  expect(Math.round(((await total(kept, 'kept.xlsx')) - (await total(before, 'before.xlsx'))) * 100) / 100).toBe(12.34)
+})
+
+test('data.xlsx saved but a copy not deleted: the retry finishes the job and is not taken for an outside change (QA-D9, #164)', async ({ page, folder, syntheticXlsx }) => {
+  page.setDefaultTimeout(20_000)
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  await addExpense(page)
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+  // Desfazer writes data.xlsx, then deletes the copy it used: only the deletion fails
+  const refused = await failWrites(page, 'removals', 'NoModificationAllowedError')
+  await page.locator('[data-slot="undo"]').click()
+  await expect(pill).toHaveAttribute('data-save', 'failed')
+  expect(await refused()).toBeGreaterThan(0)
+  expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx), 'data.xlsx was written').toBe(true)
+  // the page has read everything again: a read still under way would repeat the save by itself, before the click below
+  await expect(page.getByRole('status').filter({ hasText: 'desfeita' })).toBeVisible()
+
+  // reads repeat only what is missing: data.xlsx is in place and is not written again each time (#304)
+  const written = async () => (await folder.list('')).find((e) => e.path === 'data.xlsx')!.lastModified
+  const at = await written()
+  const refusedBefore = await refused()
+  await page.goto('/#receitas')
+  await expect.poll(refused, { message: 'a read repeated the save' }).toBeGreaterThan(refusedBefore)
+  await expect(page.getByRole('heading', { level: 1, name: /Receitas/ })).toBeVisible()
+  expect(await written(), 'data.xlsx was not written again').toBe(at)
+  /** no read under way still repeating the save */
+  const settled = async () => {
+    let last = -1
+    await expect.poll(async () => { const was = last; last = await refused(); return last === was }, { intervals: [700] }).toBe(true)
+  }
+  await settled()
+
+  await failWrites(page, 'removals', null)
+  await pill.click()
+  await page.locator('.storage-popover').getByRole('button', { name: 'Tentar outra vez' }).click()
+  await expect(pill).toHaveAttribute('data-save', 'saved')
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+  expect(await xlsxIn(folder, 'backups')).toEqual([])
+  expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(true)
+
+  // and the next change goes through: the app knows the file on disk as its own
+  await page.goto('/#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible()
+  await addExpense(page)
+  await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(false)
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+
+  // the same failure, and this time the file is saved outside the app before the retry: only the deletion is
+  // missing, but the folder is not «Guardado» with a version the app has not read, and the copy stays (#304)
+  const outside = await folder.readFile('data.xlsx')
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+  await failWrites(page, 'removals', 'NoModificationAllowedError')
+  await page.locator('[data-slot="undo"]').click()
+  await expect(pill).toHaveAttribute('data-save', 'failed')
+  await settled()
+  await folder.writeFile('data.xlsx', outside)
+  await failWrites(page, 'removals', null)
+  await page.goto('/#receitas')
+  await expect(pill).toHaveAttribute('data-state', 'external-change')
+  expect((await folder.readFile('data.xlsx')).equals(outside), 'the outside version is still there').toBe(true)
+  expect(await xlsxIn(folder, 'backups'), 'the copy was not deleted').toHaveLength(1)
 })
 
 /** The engine's total for one category in one month of a workbook on disk (scripts/expense_total.py). */
@@ -463,9 +1103,13 @@ test('access taken away while the tab was hidden: «Sem acesso à pasta», write
   await page.keyboard.press('Escape')
   expect((await folder.readFile('data.xlsx')).equals(saved)).toBe(true)
 
+  // the same way out in the toast, which stays until the access is back, and in the indicator (#304)
+  const toast = page.locator('.ui-toast').filter({ hasText: 'Sem acesso à pasta «Casa Teste».' })
+  await expect(toast.getByRole('button', { name: 'Dar acesso outra vez' })).toHaveCount(1)
   await pill.click()
-  await page.getByRole('button', { name: 'Dar acesso outra vez' }).click()
+  await page.locator('.storage-popover').getByRole('button', { name: 'Dar acesso outra vez' }).click()
   await expect(pill).toHaveAttribute('data-state', 'ready')
+  await expect(toast).toHaveCount(0)
   await addExpense(page)
   await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(2)
 })
@@ -497,14 +1141,389 @@ test('the folder is deleted mid-session: «Sem acesso à pasta», and «Descarre
   expect(expenseTotal(got, 3, category)).toBeCloseTo(expenseTotal(original, 3, category) + 12.34, 2)
 })
 
-/** Fill the expense dialog and submit, without expecting it to close (the save may be refused). */
-async function tryExpense(page: Page) {
+/** Fill the expense dialog and submit, without expecting it to close (the save may be refused). Returns the category. */
+async function tryExpense(page: Page): Promise<string> {
   await page.getByRole('main').getByRole('button', { name: 'Adicionar despesa', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Adicionar' })
   await expect(dialog).toBeVisible()
   await dialog.getByRole('combobox', { name: 'Ano', exact: true }).selectOption(String(YEAR))
   await dialog.getByRole('combobox', { name: 'Mês', exact: true }).selectOption('3')
-  await expect(dialog.getByRole('combobox', { name: /^Categoria/ })).toBeEnabled()
+  const category = dialog.getByRole('combobox', { name: /^Categoria/ })
+  await expect(category).toBeEnabled()
+  const chosen = await category.inputValue()
   await dialog.getByRole('textbox', { name: /^Valor/ }).fill('12,34')
   await dialog.getByRole('textbox', { name: /^Nota/ }).press('Enter')
+  return chosen
 }
+
+// ---------------------------------------------------------------- the setup in an empty folder (P0-1, #276)
+
+const SETUP_STEP = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
+
+/** Focus a control and press a key: the keyboard path, without counting Tab presses. */
+async function press(target: Locator, key = 'Enter') {
+  await target.focus()
+  await target.press(key)
+}
+
+/** Steps 1 to 6 with the fewest answers: one person, the suggested expenses, nothing else. */
+async function minimalAnswers(page: Page, household?: string) {
+  await expect(SETUP_STEP(page, 'A tua casa')).toBeVisible()
+  if (household != null) await page.getByRole('textbox', { name: /^Nome da casa/ }).fill(household)
+  await page.getByRole('textbox', { name: 'Nome da pessoa 1' }).fill('Ana')
+  await press(page.getByRole('button', { name: 'Continuar', exact: true }))
+  await expect(SETUP_STEP(page, 'Em que mês começas?')).toBeVisible()
+  await press(page.getByRole('button', { name: 'Continuar', exact: true }))
+  await expect(SETUP_STEP(page, 'As despesas da casa')).toBeVisible()
+  await press(page.getByRole('button', { name: 'Continuar', exact: true }))
+  await press(page.getByRole('button', { name: 'Continuar sem vencimentos' }))
+  await press(page.getByRole('button', { name: 'Continuar sem preencher' }))
+  await expect(SETUP_STEP(page, 'Confirma antes de criar')).toBeVisible()
+}
+
+test('the setup, keyboard only with reduced motion: an empty folder, six steps, «Pronto», the app under the household\'s name (P0-1)', async ({ page, folder, axeCheck }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await press(page.getByRole('button', { name: 'Escolher pasta' }), 'Enter')
+  await expect(SETUP_STEP(page, 'Pasta pronta para começar')).toBeVisible({ timeout: BOOT_MS })
+  await expect(page.getByText(/cópias? de segurança de um ficheiro anterior/)).toHaveCount(0)
+  await axeCheck(page, 'setup 3a')
+
+  await press(page.getByRole('button', { name: 'Começar do zero' }))
+  const h1 = SETUP_STEP(page, 'A tua casa')
+  await expect(h1).toBeFocused()
+  await expect(page).toHaveTitle(/^Passo 1 de 6: A casa/)
+  // only the brand and the indicator in the top bar; the folder's name until the file exists
+  await expect(page.getByRole('banner').getByRole('button')).toHaveCount(1)
+  await expect(page.getByRole('banner').getByRole('button', { name: /^Casa Teste: Ficheiro por criar$/ })).toBeVisible()
+  const household = page.getByRole('textbox', { name: /^Nome da casa/ })
+  await expect(household).toHaveValue('Casa Teste')
+  await household.focus()
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.type('Casa E2E')
+  // «Continuar» with the person's name missing: the field says so and takes the focus
+  await press(page.getByRole('button', { name: 'Continuar', exact: true }))
+  const person = page.getByRole('textbox', { name: 'Nome da pessoa 1' })
+  await expect(person).toBeFocused()
+  await expect(page.getByText('Escreve o nome da pessoa.')).toBeVisible()
+  await axeCheck(page, 'setup step 1 with an error')
+  await page.keyboard.type('Ana')
+  await page.keyboard.press('Enter')  // Enter adds the next person
+  await expect(page.getByRole('textbox', { name: 'Nome da pessoa 2' })).toBeFocused()
+  await page.keyboard.type('Bruno')
+  await press(page.getByRole('button', { name: 'Continuar', exact: true }))
+
+  await expect(SETUP_STEP(page, 'Em que mês começas?')).toBeFocused()
+  // the browser's Back goes to the previous step with the answers kept, Forward comes back
+  await page.goBack()
+  await expect(SETUP_STEP(page, 'A tua casa')).toBeFocused()
+  await expect(page.getByRole('textbox', { name: 'Nome da pessoa 2' })).toHaveValue('Bruno')
+  await page.goForward()
+  await expect(SETUP_STEP(page, 'Em que mês começas?')).toBeFocused()
+  await press(page.getByRole('button', { name: 'Continuar', exact: true }))
+
+  // the category editor: Alt+↓ moves the first category one place down and keeps the focus on it
+  await expect(SETUP_STEP(page, 'As despesas da casa')).toBeFocused()
+  const first = page.getByRole('region', { name: 'Grupo Casa' }).getByRole('textbox', { name: 'Categoria em Casa' })
+  await expect(first.nth(0)).toHaveValue('Renda ou prestação')
+  await first.nth(0).focus()
+  await page.keyboard.press('Alt+ArrowDown')
+  await expect(first.nth(1)).toHaveValue('Renda ou prestação')
+  await expect(first.nth(1)).toBeFocused()
+  await axeCheck(page, 'setup step 3')
+  await press(page.getByRole('button', { name: 'Continuar', exact: true }))
+
+  await expect(SETUP_STEP(page, 'Vencimentos')).toBeFocused()
+  await page.getByRole('textbox', { name: /^Vencimento líquido de Ana/ }).focus()
+  await page.keyboard.type('1234,5')
+  await press(page.getByRole('button', { name: 'Continuar', exact: true }))
+  await expect(SETUP_STEP(page, 'Contas')).toBeFocused()
+  // the main account's balance: the Disponível opens at it (#298)
+  await expect(page.getByRole('button', { name: 'Continuar sem preencher' })).toBeVisible()
+  await page.getByRole('textbox', { name: /^Saldo da conta principal no início de / }).focus()
+  await page.keyboard.type('2468,1')
+  // another account, on its own: its name first, with room to write it
+  await press(page.getByRole('button', { name: 'Adicionar conta' }))
+  const name = page.getByRole('textbox', { name: 'Nome da conta' })
+  await expect(name).toBeFocused()
+  await page.keyboard.type('Mealheiro')
+  await page.getByRole('textbox', { name: /^Saldo no início de / }).focus()
+  await page.keyboard.type('100')
+  const nameBox = (await name.boundingBox())!, typeBox = (await page.getByRole('radiogroup', { name: 'Tipo' }).boundingBox())!
+  expect(nameBox.width).toBeGreaterThan(300)
+  expect(nameBox.y + nameBox.height).toBeLessThanOrEqual(typeBox.y)
+  await axeCheck(page, 'setup step 5')
+  await press(page.getByRole('button', { name: 'Continuar', exact: true }))
+
+  await expect(SETUP_STEP(page, 'Confirma antes de criar')).toBeFocused()
+  await expect(page.getByText(/^Conta principal\s*2\s468,10\s€$/)).toBeVisible()
+  await expect(page.getByText(/^«Mealheiro» \(Conta poupança\)\s*100,00\s€$/)).toBeVisible()
+  await axeCheck(page, 'setup step 6')
+  expect(await folder.list(''), 'the folder unchanged before «Criar ficheiro de dados»').toEqual([])
+  await press(page.getByRole('button', { name: 'Criar ficheiro de dados' }))
+
+  await expect(SETUP_STEP(page, 'Está tudo pronto')).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa E2E: / })
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+  await expect(pill).toHaveAccessibleName('Casa E2E: Guardado agora mesmo')
+  expect(await folder.exists('data.xlsx')).toBe(true)
+  expect(await xlsxIn(folder, 'backups')).toEqual([])
+  await axeCheck(page, 'setup done')
+  await press(page.getByRole('button', { name: 'Começar a usar' }))
+  await expect(page.getByRole('heading', { level: 1, name: /Visão geral/ })).toBeVisible()
+  await expect(pill).toBeVisible()
+  // the app starts from that money: the Disponível is the main account's balance, the Património has both
+  await expect(page.getByText(/^2\s468,10\s€$/).first()).toBeVisible()
+  await expect(page.getByText(/^2\s568,10\s€$/).first()).toBeVisible()
+  // no toast after the setup (Q5)
+  await expect(page.getByRole('status').filter({ hasText: /pronta/ })).toHaveCount(0)
+})
+
+test('the setup with copies of a previous file: a warning before; a write that fails half way loses none; the copies end in backups/anteriores/ (P0-1, Q3)', async ({ page, folder, syntheticXlsx }) => {
+  // the engine writes the folder from its Web Worker, where the folder mock's failures do not reach: the
+  // worker's own data.xlsx writes are made to fail (a full disk) after the copies are already in place
+  page.on('worker', (w) => void w.evaluate(() => {
+    const g = self as unknown as { __pdmFailData?: boolean; __pdmPatched?: boolean }
+    if (g.__pdmPatched) return
+    g.__pdmPatched = true
+    g.__pdmFailData = true
+    const create = FileSystemFileHandle.prototype.createWritable
+    FileSystemFileHandle.prototype.createWritable = function (this: FileSystemFileHandle, ...a: Parameters<typeof create>) {
+      if (g.__pdmFailData && this.name === 'data.xlsx') return Promise.reject(new DOMException('Simulated', 'QuotaExceededError'))
+      return create.apply(this, a)
+    }
+  }))
+  await page.goto('/')
+  const copy = 'backups/data-20261201-101010-000001.xlsx'
+  await folder.writeFile(copy, syntheticXlsx)
+  await page.getByRole('button', { name: 'Escolher pasta' }).click({ timeout: BOOT_MS })
+  await expect(SETUP_STEP(page, 'Pasta pronta para começar')).toBeVisible({ timeout: BOOT_MS })
+  await expect(page.getByText('Esta pasta tem 1 cópia de segurança de um ficheiro anterior. Se começares do zero, fica guardada à parte.')).toBeVisible()
+  await page.getByRole('button', { name: 'Começar do zero' }).click()
+
+  // the editor with the mouse only: drag «Renda ou prestação» by its handle to below «Água, luz e gás»
+  await expect(SETUP_STEP(page, 'A tua casa')).toBeVisible()
+  await page.getByRole('textbox', { name: 'Nome da pessoa 1' }).fill('Ana')
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click()
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click()
+  await expect(SETUP_STEP(page, 'As despesas da casa')).toBeVisible()
+  const casa = page.getByRole('region', { name: 'Grupo Casa' })
+  const rows = casa.locator('[data-cat]')
+  const from = (await rows.nth(0).locator('.setup-handle').boundingBox())!
+  const to = (await rows.nth(3).boundingBox())!
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(from.x + from.width / 2, to.y + 2, { steps: 12 })
+  await page.mouse.up()
+  await expect.poll(() => casa.getByRole('textbox', { name: 'Categoria em Casa' }).evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value)))
+    .toEqual(['Supermercado', 'Água, luz e gás', 'Renda ou prestação', 'Internet e telemóvel'])
+  // and remove one with the mouse, then Desfazer
+  await casa.getByRole('button', { name: 'Remover Internet e telemóvel' }).click()
+  // in the group: the same words are also announced in a live region elsewhere on the page
+  await expect(casa.getByText('Categoria «Internet e telemóvel» removida.')).toBeVisible()
+  await page.getByRole('button', { name: 'Desfazer' }).click()
+  await expect(casa.getByRole('textbox', { name: 'Categoria em Casa' })).toHaveCount(4)
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click()
+  await page.getByRole('button', { name: 'Continuar sem vencimentos' }).click()
+  await page.getByRole('button', { name: 'Continuar sem preencher' }).click()
+  await expect(SETUP_STEP(page, 'Confirma antes de criar')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Criar ficheiro de dados' }).click()
+  const failed = page.getByRole('alert').filter({ hasText: 'Não foi possível criar o ficheiro de dados' })
+  await expect(failed).toBeVisible({ timeout: BOOT_MS })
+  await expect(failed).toContainText('O disco está cheio. As tuas respostas continuam aqui.')
+  // stopped before data.xlsx: the copy is already in its new place, so it was not lost
+  expect(await folder.exists('data.xlsx')).toBe(false)
+  const all = [...await xlsxIn(folder, 'backups'), ...await xlsxIn(folder, 'backups/anteriores')]
+  expect(all).toContain('backups/anteriores/data-20261201-101010-000001.xlsx')
+  expect((await folder.readFile('backups/anteriores/data-20261201-101010-000001.xlsx')).equals(syntheticXlsx), 'the copy, byte for byte').toBe(true)
+
+  for (const w of page.workers()) await w.evaluate(() => { (self as unknown as { __pdmFailData?: boolean }).__pdmFailData = false })
+  await failed.getByRole('button', { name: 'Tentar outra vez' }).click()
+  await expect(SETUP_STEP(page, 'Está tudo pronto')).toBeVisible({ timeout: BOOT_MS })
+  // the first try had already put the copy aside: it is still told, and there is only one of it
+  await expect(page.getByText(/Esta pasta tinha 1 cópia de segurança de um ficheiro anterior\./)).toBeVisible()
+  expect(await folder.exists('data.xlsx')).toBe(true)
+  expect(await xlsxIn(folder, 'backups')).toEqual([])
+  expect(await xlsxIn(folder, 'backups/anteriores')).toEqual(['backups/anteriores/data-20261201-101010-000001.xlsx'])
+  expect((await folder.readFile('backups/anteriores/data-20261201-101010-000001.xlsx')).equals(syntheticXlsx)).toBe(true)
+})
+
+test('the setup with copies of a previous file, the undone one too: «Pronto» says where they went (P0-1, Q3)', async ({ page, folder, syntheticXlsx }) => {
+  await page.goto('/')
+  await folder.writeFile('backups/data-20261201-101010-000001.xlsx', syntheticXlsx)
+  await folder.writeFile('backups/redo/data-20261202-101010-000001.xlsx', syntheticXlsx)  // the version a Desfazer took back
+  await page.getByRole('button', { name: 'Escolher pasta' }).click({ timeout: BOOT_MS })
+  await expect(page.getByText('Esta pasta tem 2 cópias de segurança de um ficheiro anterior. Se começares do zero, ficam guardadas à parte.')).toBeVisible({ timeout: BOOT_MS })
+  await page.getByRole('button', { name: 'Começar do zero' }).click()
+  await minimalAnswers(page)
+  await page.getByRole('button', { name: 'Criar ficheiro de dados' }).click()
+  await expect(SETUP_STEP(page, 'Está tudo pronto')).toBeVisible({ timeout: BOOT_MS })
+  await expect(page.getByText(/Esta pasta tinha 2 cópias de segurança de um ficheiro anterior\. Guardámo-las à parte/)).toBeVisible()
+  expect(await xlsxIn(folder, 'backups')).toEqual([])
+  expect(await xlsxIn(folder, 'backups/redo')).toEqual([])
+  expect(await xlsxIn(folder, 'backups/anteriores')).toEqual(['backups/anteriores/data-20261201-101010-000001.xlsx', 'backups/anteriores/data-20261202-101010-000001.xlsx'])
+})
+
+test('the setup where a creation was cut short: the empty data.xlsx it left is no data file, and is written over (P0-1)', async ({ page, folder }) => {
+  await page.goto('/')
+  await folder.writeFile('data.xlsx', Buffer.alloc(0))
+  await folder.writeFile('backups/data-copia.xlsx', Buffer.from('minha'))  // the person's own file: not a copy of the app's
+  await page.getByRole('button', { name: 'Escolher pasta' }).click({ timeout: BOOT_MS })
+  await expect(SETUP_STEP(page, 'Pasta pronta para começar')).toBeVisible({ timeout: BOOT_MS })
+  await page.getByRole('button', { name: 'Começar do zero' }).click()
+  await minimalAnswers(page)
+  await page.getByRole('button', { name: 'Criar ficheiro de dados' }).click()
+  await expect(SETUP_STEP(page, 'Está tudo pronto')).toBeVisible({ timeout: BOOT_MS })
+  expect((await folder.readFile('data.xlsx')).length).toBeGreaterThan(1000)
+  expect((await folder.readFile('backups/data-copia.xlsx')).toString()).toBe('minha')
+  // and it is a workbook the engine opens again
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: /Visão geral/ })).toBeVisible({ timeout: BOOT_MS })
+})
+
+test('an empty data.xlsx next to copies of the app\'s is a damaged file, not an empty folder: nothing is offered over it (P0-1)', async ({ page, folder, syntheticXlsx }) => {
+  await page.goto('/')
+  await folder.writeFile('data.xlsx', Buffer.alloc(0))
+  await folder.writeFile('backups/data-20261201-101010-000001.xlsx', syntheticXlsx)
+  await page.getByRole('button', { name: 'Escolher pasta' }).click({ timeout: BOOT_MS })
+  await expect(SETUP_STEP(page, 'Não conseguimos ler o ficheiro de dados desta pasta')).toBeVisible({ timeout: BOOT_MS })
+  await expect(page.getByRole('button', { name: 'Começar do zero' })).toHaveCount(0)
+})
+
+test('the setup: an answer the engine refuses leads to its field, nothing is written, and the next try creates the file (P0-1, P3)', async ({ page, folder }) => {
+  // the browser checks the same rules, so the engine is made to see a reserved name once, on the way to the worker
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage
+    let once = true
+    Worker.prototype.postMessage = function (this: Worker, msg: unknown, ...rest: unknown[]) {
+      const c = (msg as { control?: { op?: string; answers?: { groups: { categories: string[] }[] } } })?.control
+      if (once && c?.op === 'create' && c.answers) { once = false; c.answers.groups[0].categories[1] = 'Total' }
+      return (post as (...a: unknown[]) => void).call(this, msg, ...rest)
+    } as typeof Worker.prototype.postMessage
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Escolher pasta' }).click({ timeout: BOOT_MS })
+  await expect(SETUP_STEP(page, 'Pasta pronta para começar')).toBeVisible({ timeout: BOOT_MS })
+  await page.getByRole('button', { name: 'Começar do zero' }).click()
+  await minimalAnswers(page)
+  await page.getByRole('button', { name: 'Criar ficheiro de dados' }).click()
+
+  const alert = page.getByRole('alert').filter({ hasText: 'Há um campo por corrigir' })
+  await expect(alert).toBeVisible({ timeout: BOOT_MS })
+  await expect(alert).toContainText('Supermercado: A app já usa «Supermercado» para outra coisa.')
+  expect(await folder.exists('data.xlsx'), 'a refusal writes nothing').toBe(false)
+  await alert.getByRole('button', { name: 'Ir para Despesas' }).click()
+  await expect(SETUP_STEP(page, 'As despesas da casa')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Categoria em Casa' }).nth(1)).toBeFocused()
+  await expect(page.getByRole('textbox', { name: 'Categoria em Casa' }).nth(1)).toHaveValue('Supermercado')
+  // the refusal stays on the field until it changes; «Voltar à revisão» stops on it
+  await page.getByRole('button', { name: 'Voltar à revisão' }).click()
+  await expect(SETUP_STEP(page, 'As despesas da casa')).toBeVisible()
+  await page.getByRole('textbox', { name: 'Categoria em Casa' }).nth(1).fill('Mercearia')
+  await expect(page.getByText('A app já usa «Supermercado» para outra coisa.', { exact: false })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Voltar à revisão' }).click()
+  await page.getByRole('button', { name: 'Criar ficheiro de dados' }).click()
+  await expect(SETUP_STEP(page, 'Está tudo pronto')).toBeVisible({ timeout: BOOT_MS })
+  expect(await folder.exists('data.xlsx')).toBe(true)
+})
+
+test('the setup in limited mode: the file is made in this window and the download is a workbook the engine reads (P0-1)', async ({ page }, testInfo) => {
+  await page.goto('/?storage=limited')
+  await expect(page.getByRole('heading', { level: 1, name: 'Modo limitado' })).toBeVisible({ timeout: BOOT_MS })
+  await page.getByRole('button', { name: 'Continuar em modo limitado' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Abrir o ficheiro de dados' })).toBeVisible()
+  await page.getByRole('button', { name: 'Começar do zero' }).click()
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Modo limitado · ficheiro por criar' })).toBeVisible()
+  await minimalAnswers(page, 'Casa Limitada')
+  await page.getByRole('button', { name: 'Criar ficheiro de dados' }).click()
+
+  await expect(SETUP_STEP(page, 'O ficheiro de dados está criado')).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Limitada: Modo limitado · / })
+  await expect(pill).toHaveAccessibleName('Casa Limitada: Modo limitado · ficheiro por descarregar')
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Descarregar ficheiro' }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('data.xlsx')
+  const saved = testInfo.outputPath('data.xlsx')
+  await file.saveAs(saved)
+  await expect(pill).toHaveAccessibleName('Casa Limitada: Modo limitado · tudo descarregado')
+  // the engine reads it: the year the setup started in, with no expenses yet
+  const year = await page.evaluate(() => new Date().getFullYear())
+  expect(expenseTotal(saved, 1, 'Supermercado', year)).toBe(0)
+
+  await page.getByRole('button', { name: 'Começar a usar' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Visão geral/ })).toBeVisible()
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true, contextOptions: { reducedMotion: 'reduce' } })
+
+  test('the setup on a phone (320 px, touch): every step fits the screen, the row menu does it all, and no answer is kept in the browser (P0-1, ADR-0011)', async ({ page }) => {
+    /** nothing sticks out sideways (the page would scroll, or widen, on a phone) */
+    const fits = async (what: string) => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), what).toBeLessThanOrEqual(320)
+      const out = await page.locator('button:visible, input:visible, select:visible').evaluateAll((els) => els
+        .filter((el) => { const r = el.getBoundingClientRect(); return r.right > 321 || r.left < -1 }).map((el) => el.getAttribute('aria-label') ?? el.textContent))
+      expect(out, what).toEqual([])
+    }
+    const next = async (name: string) => page.getByRole('button', { name, exact: true }).tap()
+
+    await page.goto('/?storage=limited')
+    await page.getByRole('button', { name: 'Continuar em modo limitado' }).tap({ timeout: BOOT_MS })
+    await next('Começar do zero')
+    await expect(SETUP_STEP(page, 'A tua casa')).toBeVisible()
+    await page.getByRole('textbox', { name: /^Nome da casa/ }).fill('Casa Pequena')
+    await page.getByRole('textbox', { name: 'Nome da pessoa 1' }).fill('Zulmira')
+    await fits('step 1')
+    await next('Continuar')
+    await fits('step 2')
+    await next('Continuar')
+    await expect(SETUP_STEP(page, 'As despesas da casa')).toBeVisible()
+    await fits('step 3')
+    // no handle and no × here: the row's menu moves (its groups open inside it) and removes
+    await page.getByRole('button', { name: 'Mais ações para Supermercado' }).tap()
+    await page.getByRole('menuitem', { name: /^Mover para outro grupo/ }).tap()
+    await fits('step 3, menu')
+    await page.getByRole('menuitem', { name: 'Lazer', exact: true }).tap()
+    await expect(page.getByRole('region', { name: 'Grupo Lazer' }).getByRole('textbox', { name: 'Categoria em Lazer' })).toHaveCount(4)
+    await page.getByRole('button', { name: 'Mais ações para Farmácia' }).tap()
+    await page.getByRole('menuitem', { name: /^Remover categoria/ }).tap()
+    await expect(page.getByRole('region', { name: /^Grupo / }).getByText('Categoria «Farmácia» removida.')).toBeVisible()
+    await fits('step 3, undo')
+    await next('Continuar')
+    await fits('step 4')
+    await next('Continuar sem vencimentos')
+    await fits('step 5')
+    await page.getByRole('textbox', { name: /^Saldo da conta principal/ }).fill('4321,09')
+    await next('Adicionar conta')
+    await page.getByRole('textbox', { name: 'Nome da conta' }).fill('Conta Azul')
+    await fits('step 5, an account')
+    await next('Continuar')
+    await expect(SETUP_STEP(page, 'Confirma antes de criar')).toBeVisible()
+    await fits('step 6')
+
+    // the answers have names and amounts: only in this page's memory (assistente.md §11, §13.14)
+    const kept = await page.evaluate(async () => {
+      const out = [JSON.stringify(localStorage), JSON.stringify(sessionStorage), JSON.stringify(history.state), document.cookie, location.href]
+      for (const { name } of await indexedDB.databases()) {
+        const db = await new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open(name!); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) })
+        for (const store of db.objectStoreNames) {
+          out.push(JSON.stringify(await new Promise((ok, no) => { const r = db.transaction(store).objectStore(store).getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) })))
+        }
+        db.close()
+      }
+      return out.join('\n')
+    })
+    for (const answer of ['Casa Pequena', 'Zulmira', 'Conta Azul', '4321']) expect(kept).not.toContain(answer)
+
+    await next('Criar ficheiro de dados')
+    await expect(SETUP_STEP(page, 'O ficheiro de dados está criado')).toBeVisible({ timeout: BOOT_MS })
+    await fits('done')
+    await next('Continuar sem descarregar')
+    await expect(page.getByRole('heading', { level: 1, name: /Visão geral/ })).toBeVisible()
+    // the whole navigation is back
+    await expect(page.getByRole('navigation', { name: 'Páginas' }).getByRole('link')).toHaveCount(5)
+  })
+})

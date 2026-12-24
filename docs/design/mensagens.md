@@ -13,6 +13,14 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 ---
 
 
+> **Decisão do dono do produto (2026-12-24, #304)**: prevalece sobre o resto deste documento:
+> - `external_change` com uma alteração feita na app que ainda não está guardada: o corpo passa a «Para não perderes nada, a tua versão vai para uma cópia de segurança. Depois de usares a versão do ficheiro, «Desfazer» volta à tua.» Aparece no indicador e num toast persistente. Sem alterações por guardar, o texto fica igual («… vamos usar a versão do ficheiro.»).
+
+> **Decisões do dono do produto (2026-12-24, assistente de início, #276, [assistente/assistente.md](assistente/assistente.md) §15–16)**: prevalecem sobre o resto deste documento:
+> - **Erros de validação com campo e regra:** o motor envia `params.field` (o caminho do campo, com pontos e índices a partir de 0, por exemplo `groups.2.categories.1`) e `params.rule` em cada erro de validação; a app escolhe o texto neste catálogo (§3.1) e o `detail` fica só em **Detalhes para o suporte**, como para os outros códigos. Vale para o assistente e para o motor em geral. Não há código de erro novo.
+> - **Tipos de conta** (`accounts.py`, procurar «'Agrega em' tem de ser um de»): os tipos que aparecem são os do ficheiro, «Conta à ordem», «Conta poupança» e «Investimento» (glossário §4). O texto passa a «Escolhe o tipo da conta: Conta à ordem, Conta poupança ou Investimento.» (era «Escolhe em que total entra: Poupança, Investimento ou Outra.»).
+> - **Textos novos do assistente de início** (§4): entradas 3a e L1, aviso das cópias de um ficheiro anterior (no 3a e no «Pronto»), «Respostas apagadas. [Desfazer]», linhas de desfazer, erros ao criar, «Ficheiro descarregado. …» e os estados do indicador «Ficheiro por criar» e «Modo limitado · ficheiro por criar / por descarregar». Usam os códigos que já existem (`validation`, `conflict`, `permission_lost`, `write_failed`, `engine_crash`).
+
 > **Decisão do dono do produto (2026-12-23, #231, [ADR-0008](../adr/0008-livro-deixa-de-funcionar-sozinho.md) S6)**: prevalece sobre o resto deste documento:
 > - Saem da Autonomia as linhas «Outras poupanças» e «Outros investimentos» e a nota ««Outras poupanças» e «Outros investimentos» são dinheiro que o ficheiro conta mas que não está em nenhuma conta…» (ver o bloco de 2026-12-19). Com contas, a reserva é o Disponível mais o saldo das contas.
 > - O script de conversão avisa, só com contagens: «Aviso: o Sumário não bate com as contas (a poupança em {n} meses e o investimento em {m} meses). A Autonomia conta só o dinheiro das contas, por isso essa diferença deixa de contar na reserva». Sem diferença: «Contas: a poupança e o investimento do Sumário batem com as contas em todos os meses». É texto do script, para quem o corre, não da app.
@@ -239,7 +247,7 @@ Hoje `main.py:57-60` devolve `str(exc)` de `OpError`/`WorkspaceError` como `deta
 | accounts.py:230 | (por omissão) `investment_accounts=("Trade Republic", "Scrambleup", "Revolut", "XTB")` | — | Remover; perguntar as contas ao utilizador (P0-7). Texto do UI em §1.4 Accounts.tsx:32-34 | P0 |
 | accounts.py:236 | `As contas já estão ativas neste ficheiro` | `conflict` | `Já acompanhas cada conta em separado.` | P2 |
 | accounts.py:367 | `As contas ainda não estão ativas — ativa-as nas Definições` | `precondition` | `Primeiro escolhe as tuas contas. [Escolher contas]` | P1 |
-| accounts.py:382 | `'Agrega em' tem de ser um de: Investimento, Poupança, Outras contas` | `validation` | `Escolhe em que total entra: Poupança, Investimento ou Outra.` | P1 |
+| accounts.py:382 (hoje :200) | `'Agrega em' tem de ser um de: Investimento, Poupança, Outras contas` | `validation` (`invalid`) | `Escolhe o tipo da conta: Conta à ordem, Conta poupança ou Investimento.` (2026-12-24; era `Escolhe em que total entra: Poupança, Investimento ou Outra.`) | P1 |
 | accounts.py:433 | `O tipo 'X' está em uso por: A, B` | `validation` (`in_use`) | `Não dá para apagar o tipo «X»: as contas A e B usam-no. Muda-lhes o tipo primeiro.` | P2 |
 | accounts.py:606 / :616 / :654 | `Indica o valor a liquidar` · `Escolhe a receita recebida a que a liquidação corresponde` · `Liquidação não encontrada` | `validation` / `not_found` | `Escreve quanto tiraste.` · `Escolhe a receita onde já registaste este dinheiro.` · `Esta saída já não existe.` | P1 |
 | people.py:121 / :197 | `'{tab}' tem {w} colunas por mês mas o Sumário tem {n} pessoas` | `file_damaged` | ver `file_damaged` | P1 |
@@ -256,13 +264,13 @@ Contrato proposto para FE-1 (`EngineError`): `{ code, params?, field?, detail? }
 
 | Código | Quando | Texto no ecrã (título · corpo) | Ação principal | Onde aparece | Desfazer? |
 |---|---|---|---|---|---|
-| `validation` | Dados do formulário inválidos (`params.rule`: `amount_zero`, `amount_invalid`, `name_empty`, `name_duplicate`, `date_format`, `nothing_selected`, `in_use`, `file_type`…) | Texto por regra, junto ao campo (ver §2). Genérico: "Há um campo por corrigir." | Foco no campo | Inline no formulário | — |
+| `validation` | Dados do formulário inválidos (`params.rule`: `amount_zero`, `amount_invalid`, `name_empty`, `name_duplicate`, `date_format`, `nothing_selected`, `in_use`, `file_type`…; no ficheiro novo, as regras da §3.1, com `params.field`) | Texto por regra, junto ao campo (ver §2 e §3.1). Genérico: "Há um campo por corrigir." | Foco no campo | Inline no formulário | — |
 | `conflict` | O item mudou desde que o ecrã foi lido (outra janela, Excel) | **Isto mudou entretanto.** Mostramos agora a versão mais recente. Tenta outra vez. | (recarrega sozinho) | Toast | — |
 | `not_found` | Item, conta, categoria, pessoa ou pasta já não existe (`params.entity`) | **«{nome}» já não existe.** Pode ter sido apagado noutra janela. | Fechar | Toast / inline | — |
 | `precondition` | Falta um passo antes (ex.: contas não escolhidas) | **Falta um passo.** {o quê} | Botão para o passo | Inline | — |
 | `year_missing` | Escrever num ano que não existe (P0-12) | **{ano} ainda não está preparado.** Antes de registar despesas de {ano}, prepara o ano novo. | **Preparar {ano}** | Diálogo | — |
 | `permission_lost` | O navegador perdeu acesso à pasta | **Sem acesso à pasta «{pasta}».** As alterações que ainda não foram guardadas continuam aqui. | **Dar acesso outra vez** | Estado de armazenamento (7) + toast | — |
-| `external_change` | O ficheiro foi alterado fora da app desde a última leitura | **O ficheiro foi alterado noutro programa.** Para não perderes nada, vamos usar a versão do ficheiro. | **Usar a versão do ficheiro** | Estado (8) | — |
+| `external_change` | O ficheiro foi alterado fora da app desde a última leitura | **O ficheiro foi alterado noutro programa.** Para não perderes nada, vamos usar a versão do ficheiro. · Com alterações por guardar: Para não perderes nada, a tua versão vai para uma cópia de segurança. Depois de usares a versão do ficheiro, «Desfazer» volta à tua. | **Usar a versão do ficheiro** | Estado (8); com alterações por guardar, também toast persistente | — |
 | `locked_elsewhere` | Outra janela/separador tem a pasta aberta para escrita | **Esta pasta está aberta noutra janela.** Só uma janela pode guardar de cada vez. | **Usar aqui** | Estado (9) | — |
 | `read_only` | Subscrição terminada (`params.reason: subscription`) ou ficheiro mais recente que a app (`reason: newer_file`) | Subscrição: **Só leitura.** A tua subscrição terminou; podes ver e descarregar tudo. · Ficheiro: **Este ficheiro precisa de uma versão mais recente da app.** | **Renovar subscrição** / **Recarregar** | Estado (12/13); botão de escrita desativado com a razão | — |
 | `writes_paused` | Kill switch remoto (P0-8) | **Alterações em pausa.** Estamos a corrigir um problema; os teus dados estão como estavam. Tenta daqui a pouco. ⚖ | — | Banner | — |
@@ -285,3 +293,77 @@ Contrato proposto para FE-1 (`EngineError`): `{ code, params?, field?, detail? }
 | `unknown` | Qualquer erro sem código (fallback) | **Algo correu mal.** Tenta outra vez. Se continuar, envia-nos os detalhes para o suporte. | **Tentar outra vez** | Toast | — |
 
 **Detalhes para o suporte** (texto copiável, nunca com dados financeiros): `Código: {code} · Versão: {versão} · {data/hora}`. ⚖ confirmar que `detail` nunca inclui valores, nomes ou descrições antes de o tornar copiável.
+
+### 3.1 Regras de `validation` com campo (2026-12-24, #276)
+
+O motor envia `params.rule` e `params.field` (o caminho do campo nas respostas, com pontos e índices a partir de 0: `household`, `people.0.name`, `people.0.net`, `start_year`, `start_month`, `groups.2.name`, `groups.2.categories.1`, `groups.2.categories` (grupo sem categorias), `accounts.0.name`, `accounts.0.type`, `accounts.0.balance`, `opening_available` (o saldo da conta principal, #298), ou a lista: `people`, `groups`, `accounts`). Em `too_many`, `params.max` dá o limite e, em `groups`, `params.items` diz se são grupos ou categorias. A app escolhe o texto por regra e pelo tipo de campo. Os nomes e números entre chavetas vêm das respostas que a app já tem, nunca do `detail`. Os textos são os da validação no navegador ([assistente.md](assistente/assistente.md) §6): o erro do motor é só a rede de segurança.
+
+| `params.rule` | Campo | Texto junto ao campo |
+|---|---|---|
+| `required` | nome da casa · pessoa · grupo · categoria · conta | «Escreve o nome da casa.» · «Escreve o nome da pessoa.» · «Escreve o nome do grupo.» · «Escreve o nome da categoria.» · «Escreve o nome da conta.» |
+| `required` | `people` (nenhuma pessoa) | «Escreve o nome da pessoa.» (na primeira linha) |
+| `required` | `groups` (nenhum grupo) | «Precisas de pelo menos um grupo com uma categoria.» |
+| `required` | grupo sem categorias | «Acrescenta uma categoria ou remove o grupo.» |
+| `not_text` | qualquer nome | Genérico: «Há um campo por corrigir.» (só por erro da app; a pessoa não o consegue provocar) |
+| `invalid_chars` | qualquer nome | «Este nome tem um carácter invisível que não se pode guardar. Apaga o nome e escreve-o outra vez.» |
+| `too_long` | qualquer nome | «Usa até 60 caracteres. Tens {n}.» |
+| `leading_char` | qualquer nome | «O nome não pode começar por «{carácter}».» |
+| `parentheses` | pessoa | «O nome não pode ter parênteses.» |
+| `not_number` | vencimento · saldo da conta principal · saldo | «Escreve um número, por exemplo 12,50.» |
+| `negative` | vencimento | «O vencimento não pode ser negativo.» |
+| `duplicate` | pessoa | «Já há uma pessoa com este nome.» |
+| `duplicate` | grupo · categoria | «Já existe «{nome}» no grupo «{grupo}».» · «Já existe «{nome}» como nome de grupo.» |
+| `duplicate` | conta | «Já tens uma conta com este nome.» |
+| `reserved` | grupo · categoria | «A app já usa «{nome}» para outra coisa. Escolhe outro nome.» |
+| `too_many` | `people` · `groups` · categorias · `accounts` | «Podes ter até 6 pessoas.» · «Podes ter até 30 grupos.» · «Podes ter até 200 categorias.» · «Podes ter até 100 contas.» |
+| `out_of_range` | `start_year` · `start_month` | «Escolhe um ano entre 2000 e {ano atual + 1}.» · «Escolhe um mês de janeiro a dezembro.» |
+| `invalid` | tipo de conta | «Escolhe o tipo da conta: Conta à ordem, Conta poupança ou Investimento.» |
+| `invalid` | outro campo, ou regra desconhecida | Genérico: «Há um campo por corrigir.» |
+
+- Com campo conhecido, o aviso do motor no passo «Rever» leva a ligação «Ir para {passo}» (assistente.md §4.7). Sem campo, ou com uma regra que a app não conhece, só o genérico.
+- Hoje o motor devolve os nomes repetidos com o código `conflict`, não `validation`. A app escolhe o texto pela regra `duplicate`, seja qual for o código; o `conflict` sem regra continua a ser «A pasta já tem um ficheiro de dados» (§4).
+
+## 4. Assistente de início (2026-12-24, #276)
+
+Texto completo e contexto em [assistente/assistente.md](assistente/assistente.md). Nenhum código de erro novo. Exemplos com a casa inventada «Casa Ferreira».
+
+**Entradas**
+
+| Onde | Texto |
+|---|---|
+| 3a, título e corpo | **Pasta pronta para começar** · «A pasta «{pasta}» ainda não tem um ficheiro de dados. Podes começar do zero, respondendo a umas perguntas, ou abrir um ficheiro de dados que já tenhas.» |
+| 3a, ações | **Começar do zero** · Abrir ficheiro de dados («O ficheiro original fica como está.») · Escolher outra pasta. Com respostas em memória: **Continuar onde ficaste** · Recomeçar |
+| 3a, nota | «Só criamos o ficheiro de dados no fim. Até lá, não mudamos nada na pasta.» |
+| 3a, pasta só com cópias de um ficheiro anterior (`Notice` info) | «Esta pasta tem {n} cópias de segurança de um ficheiro anterior. Se começares do zero, ficam guardadas à parte.» (1: «Esta pasta tem 1 cópia de segurança de um ficheiro anterior. Se começares do zero, fica guardada à parte.») |
+| 3a e L1, depois de «Recomeçar» | «Respostas apagadas. [Desfazer]»; ao desfazer, anúncio «Respostas repostas.» |
+| L1, ações | **Abrir ficheiro de dados** · Começar do zero (ou Continuar onde ficaste · Recomeçar) · Ver os dados de exemplo |
+| L1, nota | «Se começares do zero, respondes a umas perguntas e criamos o ficheiro nesta janela. No fim, descarrega-o para o guardares.» |
+
+**Remover e desfazer** (linha no sítio do item, sem tempo): «Pessoa «{nome}» removida.» · «Categoria «{nome}» removida.» · «Grupo «{nome}» removido, com {n} categorias.» (1: «com 1 categoria») · «Conta «{nome}» removida.» · sem nome: «Categoria sem nome removida.», «Grupo «sem nome» removido, …», «Pessoa sem nome removida.», «Conta sem nome removida.» · «Lista sugerida reposta.» Ao desfazer: «Categoria «{nome}» reposta.» · «Grupo «{nome}» reposto.» · «Pessoa «{nome}» reposta.» · «Conta «{nome}» reposta.» · «A tua lista voltou.»
+
+**Validação**: §3.1. Resumo com 2 erros ou mais: «Há {n} campos por corrigir.»
+
+**Erros ao criar**
+
+| Caso | Código | Texto |
+|---|---|---|
+| A pasta já tem um ficheiro de dados | `conflict` | **Esta pasta já tem um ficheiro de dados** · «Foi criado entretanto, talvez noutra janela. Não alterámos nada.» · [Abrir o ficheiro desta pasta] · [Escolher outra pasta] · «Se escolheres outra pasta, as tuas respostas continuam aqui.» |
+| Sem acesso à pasta | `permission_lost` | **Sem acesso à pasta «{pasta}»** · «Não criámos nada. As tuas respostas continuam aqui.» · [Dar acesso outra vez] · [Escolher outra pasta] |
+| Falha do motor | `engine_crash` | **Não foi possível criar o ficheiro de dados** · «Não ficou nada na pasta. As tuas respostas continuam aqui.» (modo limitado: «As tuas respostas continuam aqui.») · [Tentar outra vez] · Detalhes para o suporte |
+| Erro ao gravar na pasta | `write_failed` | **Não foi possível criar o ficheiro de dados** · «{O disco está cheio. \| —} As tuas respostas continuam aqui.» · [Tentar outra vez] |
+| Motor ainda a carregar | — | Botão «A preparar a app… {n}%» |
+| Motor não carregou | `engine_load_failed` | o texto do código, e por cima: «As tuas respostas perdem-se ao recarregar.» |
+| Criação demorada (> 5 s) | — | «Ainda a criar. Não feches esta janela.» |
+
+**Pronto**
+
+| Onde | Texto |
+|---|---|
+| Modo pasta | **Está tudo pronto** · «O ficheiro de dados está na pasta «{pasta}». A partir de agora, cada alteração fica guardada lá, com uma cópia de segurança.» · [Começar a usar] |
+| Cópias de um ficheiro anterior (n > 0) | **Cópias de um ficheiro anterior** · «Esta pasta tinha {n} cópias de segurança de um ficheiro anterior. Guardámo-las à parte, numa pasta chamada «anteriores», dentro da pasta das cópias de segurança. Não apagámos nada.» (1: «tinha 1 cópia de segurança … Guardámo-la à parte …») |
+| Modo limitado | **O ficheiro de dados está criado** · «Por agora, só existe nesta janela. Descarrega-o e guarda-o numa pasta tua para não o perderes.» · [Descarregar ficheiro] · Continuar sem descarregar |
+| Depois de descarregar | «Ficheiro descarregado. Da próxima vez, escolhe «Abrir ficheiro de dados» e abre este ficheiro. Se o navegador lhe juntar «(1)» ao nome, é este o mais recente.» |
+
+Sem toast ao entrar na app depois do assistente: o toast «Pasta «{pasta}» pronta. …» de ligar-pasta §3 é só para quem abre um ficheiro que já tinha (3b).
+
+**Indicador** (ligar-pasta §7, linha 1c): «Ficheiro por criar» · «Modo limitado · ficheiro por criar» · «Modo limitado · ficheiro por descarregar», com os popovers da tabela de ligar-pasta.

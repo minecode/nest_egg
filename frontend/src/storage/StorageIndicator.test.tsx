@@ -19,9 +19,14 @@ describe('StorageIndicator', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('announces errors with role="alert" and offers the way out', () => {
+  it('announces with role="alert" that leaving would lose changes (limited mode)', () => {
+    render(<StorageIndicator state={{ status: 'limited', name: 'livro', ws: 'pasta', demo: false, dirty: 2, firstDirtyAt: 1, leaving: true }} store={store} onDownload={() => {}} privacy={PRIVACY} />)
+    expect(screen.getByRole('alert').textContent).toContain('Tens 2 alterações por descarregar.')
+  })
+
+  it('access lost: offers the way out, and leaves the alert to the toast (FolderGate), not to be read twice', () => {
     render(<StorageIndicator state={{ status: 'lost', name: 'Casa Teste', ws: 'pasta' }} store={store} onDownload={() => {}} privacy={PRIVACY} />)
-    expect(screen.getByRole('alert').textContent).toContain('Sem acesso à pasta «Casa Teste».')
+    expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByRole('button', { name: /Sem acesso à pasta/ }).dataset.state).toBe('lost')
     expect(screen.getByText('Dar acesso outra vez', { selector: 'button' })).toBeTruthy()
   })
@@ -78,6 +83,22 @@ describe('StorageIndicator', () => {
     expect(peopleText(['Ana'])).toBe('Ana')
     expect(peopleText(['Ana', 'Bruno'])).toBe('Ana e Bruno')
     expect(peopleText(['Ana', 'Bruno', 'Carla'])).toBe('Ana, Bruno e Carla')
+  })
+
+  it('changed outside the app: leaving asks only while a change made here is not saved (QA-D9)', async () => {
+    const user = userEvent.setup()
+    for (const unsaved of [true, false]) {
+      const forget = vi.fn()
+      const ask = vi.fn().mockResolvedValue(false)
+      const { unmount } = render(<ConfirmContext value={ask}>
+        <StorageIndicator state={{ status: 'external-change', name: 'Casa Teste', ws: 'pasta', unsaved }}
+          store={{ forget } as unknown as FolderStore} onDownload={() => {}} privacy={PRIVACY} />
+      </ConfirmContext>)
+      await user.click(screen.getByRole('button', { name: 'Esquecer esta pasta', hidden: true }))
+      expect(ask).toHaveBeenCalledTimes(unsaved ? 1 : 0)
+      expect(forget).toHaveBeenCalledTimes(unsaved ? 0 : 1)
+      unmount()
+    }
   })
 
   it('access lost: «Escolher outra pasta» and «Esquecer esta pasta» ask first; «no» changes nothing and refocuses the indicator', async () => {

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { EngineClient } from '../engine/client'
 import { ToastProvider } from '../Toast'
@@ -43,6 +43,67 @@ describe('FolderGate: the demo cannot open (#253)', () => {
 
   it('no alert before the demo is asked for', () => {
     renderGate({ status: 'no-folder' })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('FolderGate: a change that is not in the folder yet (QA-D11)', () => {
+  const ready = (save: Extract<FolderState, { status: 'ready' }>['save']): FolderState => ({ status: 'ready', name: 'Casa Teste', ws: 'pasta', save, backups: 1 })
+  const failed = ready({ state: 'failed', reason: 'disk_full' })
+  function renderMoving(first: FolderState) {
+    let state = first
+    const listeners = new Set<() => void>()
+    const store = {
+      getState: () => state, subscribe: (fn: () => void) => { listeners.add(fn); return () => listeners.delete(fn) },
+      setOpenedListener: vi.fn(), recheck: vi.fn(), markLeaving: vi.fn(), retrySave: vi.fn(async () => {}), grant: vi.fn(async () => {}), useFileVersion: vi.fn(async () => {}),
+    }
+    const load = { state: 'ready' }
+    const engine = { subscribeLoad: () => () => {}, getLoad: () => load } as unknown as EngineClient
+    render(<ToastProvider><FolderGate store={store as unknown as FolderStore} engine={engine}><p>app</p></FolderGate></ToastProvider>)
+    return { store, go: (next: FolderState) => act(() => { state = next; listeners.forEach((l) => l()) }) }
+  }
+
+  it('says so in a toast that stays, with «Tentar outra vez», and goes away once it is saved', () => {
+    const { store, go } = renderMoving(ready({ state: 'saved', at: 1 }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    go(failed)
+    expect(screen.getByRole('alert').textContent).toContain('Não foi possível guardar. O disco está cheio. As tuas alterações continuam aqui.')
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar outra vez' }))
+    expect(store.retrySave).toHaveBeenCalledTimes(1)
+    // the retry fails too: said again
+    go(ready({ state: 'saving' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    go(failed)
+    expect(screen.getByRole('alert')).toBeTruthy()
+    // saved by another route (the indicator, the next change): the toast does not stay to say otherwise
+    go(ready({ state: 'saved', at: 2 }))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('closed by the person, a repeated failure of the same save does not bring it back', () => {
+    const { go } = renderMoving(failed)
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }))
+    go({ ...failed })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('access lost: «Dar acesso outra vez»', () => {
+    const { store } = renderMoving({ status: 'lost', name: 'Casa Teste', ws: 'pasta' })
+    expect(screen.getByRole('alert').textContent).toContain('Sem acesso à pasta «Casa Teste». As alterações que ainda não foram guardadas continuam aqui.')
+    fireEvent.click(screen.getByRole('button', { name: 'Dar acesso outra vez' }))
+    expect(store.grant).toHaveBeenCalledTimes(1)
+    // the browser's question was refused: still lost, and the toast is still there to try again
+    expect(screen.getByRole('button', { name: 'Dar acesso outra vez' })).toBeTruthy()
+  })
+
+  it('changed outside the app too: says where the change made here goes, and how to get it back', () => {
+    const { store, go } = renderMoving(failed)
+    go({ status: 'external-change', name: 'Casa Teste', ws: 'pasta', unsaved: true })
+    expect(screen.getByRole('alert').textContent).toContain('a tua versão vai para uma cópia de segurança. Depois de usares a versão do ficheiro, «Desfazer» volta à tua.')
+    fireEvent.click(screen.getByRole('button', { name: 'Usar a versão do ficheiro' }))
+    expect(store.useFileVersion).toHaveBeenCalledTimes(1)
+    // nothing made here is at stake: the indicator is enough
+    go({ status: 'external-change', name: 'Casa Teste', ws: 'pasta' })
     expect(screen.queryByRole('alert')).toBeNull()
   })
 })

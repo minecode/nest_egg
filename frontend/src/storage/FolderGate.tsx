@@ -1,10 +1,28 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import type { EngineClient, EngineLoad } from '../engine/client'
+import { lazyNamed } from '../lazyPage'
 import { loadPercent, preparingText } from '../preparing'
+import { Notice } from '../primitives/Feedback'
+import { UNDO_ID, UndoLine } from '../setup/parts'
+import { followFolder, hasAnswers, newSession, type SetupSession } from '../setup/session'
+import { previousCopiesBefore } from '../setup/text'
 import { Splash } from '../Splash'
 import { useToast } from '../toastContext'
-import { DEMO_UNAVAILABLE, hasData, type FolderState, type FolderStore } from './folderStore'
+import { DEMO_UNAVAILABLE, hasData, notDownloaded, type FolderState, type FolderStore } from './folderStore'
 import { FolderContext, PRIVACY } from './folderContext'
+import { hasUnsaved, indicatorView } from './indicator'
+
+// the setup (P0-1) is its own chunk, fetched while the entry screen that offers it is up
+const SETUP_MODULE = () => import('../setup/Setup')
+const Setup = lazyNamed(SETUP_MODULE, 'Setup')
+
+/** The setup's session and the one «Recomeçar» cleared (for its Desfazer), kept by the gate. */
+type SetupState = {
+  session: SetupSession | null
+  setSession: Dispatch<SetStateAction<SetupSession | null>>
+  cleared: SetupSession | null
+  setCleared: (s: SetupSession | null) => void
+}
 
 function useFolderState(store: FolderStore): FolderState {
   return useSyncExternalStore(store.subscribe, store.getState)
@@ -32,8 +50,24 @@ export function FolderGate({ store, engine, children }: { store: FolderStore; en
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [store])
 
+  // a change that is not in the folder yet: the indicator says so, and so does a toast that stays, with what to do
+  // (mensagens.md §3, write_failed and permission_lost). The pages go on as after any change: it is made (QA-D11).
+  const trouble = hasUnsaved(state) ? indicatorView(state, 0) : null
+  const problem = trouble && `${trouble.title} ${trouble.detail}`
+  const { status } = state
+  useEffect(() => {
+    if (!problem) return
+    toast.show({
+      key: 'storage', tone: 'error', message: problem,
+      action: status === 'lost' ? { label: 'Dar acesso outra vez', run: () => void store.grant() }
+        : status === 'external-change' ? { label: 'Usar a versão do ficheiro', run: () => void store.useFileVersion() }
+          : { label: 'Tentar outra vez', run: () => void store.retrySave() },
+    })
+    return () => toast.dismiss('storage')
+  }, [problem, status, store, toast])
+
   // limited mode: the browser's own question when leaving with changes not downloaded (§5.4)
-  const dirty = state.status === 'limited' && !state.demo && state.dirty > 0
+  const dirty = notDownloaded(state)
   useEffect(() => {
     if (!dirty) return
     const onLeave = (e: BeforeUnloadEvent) => { e.preventDefault(); store.markLeaving() }
@@ -41,9 +75,45 @@ export function FolderGate({ store, engine, children }: { store: FolderStore; en
     return () => window.removeEventListener('beforeunload', onLeave)
   }, [dirty, store])
 
+  // the setup (P0-1): its answers live here, in memory only, while the person moves between the entry screen,
+  // the steps and other folders; the browser asks before the tab closes with answers not created yet (§2)
+  const [session, setSession] = useState<SetupSession | null>(null)
+  const [cleared, setCleared] = useState<SetupSession | null>(null)
+  const setup: SetupState = { session, setSession, cleared, setCleared }
+  const answering = hasAnswers(session)
+  useEffect(() => {
+    if (!answering) return
+    const onLeave = (e: BeforeUnloadEvent) => { e.preventDefault() }
+    window.addEventListener('beforeunload', onLeave)
+    return () => window.removeEventListener('beforeunload', onLeave)
+  }, [answering])
+  // another (empty) folder: the household's name follows its name unless the person changed it (§2)
+  const emptyName = state.status === 'empty' ? state.name : null
+  const [lastEmpty, setLastEmpty] = useState(emptyName)
+  if (emptyName !== lastEmpty) {
+    setLastEmpty(emptyName)
+    if (emptyName != null && session) setSession(followFolder(session, emptyName))
+  }
+  // the answers end when data opens (another folder or file: there is nothing left to create), and «Pronto»
+  // ends when its folder is left. Not with the demo: the person comes back from it to where they were
+  const dataOpen = hasData(state) && !(state.status === 'limited' && state.demo)
+  if (session && !session.creating && (session.done ? !dataOpen : dataOpen)) setSession(null)
+
   // splash, phase 2: reading the remembered folder (a moment), same screen as before React
   if (state.status === 'checking') return <Splash engine={engine} />
-  if (!hasData(state)) return <EntryScreen state={state} store={store} engine={engine} />
+  const wizardHere = state.status === 'empty' || state.status === 'limited-pick' || state.status === 'unsupported'
+  if (session && (session.done ? dataOpen : session.active && (wizardHere || session.creating))) {
+    return (
+      <Suspense fallback={<Splash engine={engine} />}>
+        <Setup store={store} engine={engine} state={state} session={session} setSession={setSession}
+          onExit={() => setSession((s) => (s ? { ...s, active: false } : s))}
+          onFinish={() => setSession(null)}
+          // the answers go only if the file does open (above); if it does not, they are still there
+          onOpenExisting={() => { setSession((s) => (s ? { ...s, active: false } : s)); void store.reopen() }} />
+      </Suspense>
+    )
+  }
+  if (!hasData(state)) return <EntryScreen state={state} store={store} engine={engine} setup={setup} />
   return <OpenFolder state={state} store={store}>{children}</OpenFolder>
 }
 
@@ -71,10 +141,12 @@ function DemoStrip({ store }: { store: FolderStore }) {
 }
 
 // ---------------------------------------------------------------- entry screens (ligar-pasta §2–§5)
-function EntryScreen({ state, store, engine }: { state: FolderState; store: FolderStore; engine: EngineClient }) {
+function EntryScreen({ state, store, engine, setup }: { state: FolderState; store: FolderStore; engine: EngineClient; setup: SetupState }) {
   const load = useEngineLoad(engine)
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus() }, [state.status])  // each screen announces itself
+  const offersSetup = state.status === 'empty' || state.status === 'limited-pick'
+  useEffect(() => { if (offersSetup) SETUP_MODULE().catch(() => { /* fetched again on use */ }) }, [offersSetup])
 
   const progress = loadPercent(load)
   const preparing = progress != null ? preparingText(progress) : null
@@ -126,7 +198,7 @@ function EntryScreen({ state, store, engine }: { state: FolderState; store: Fold
       )
       break
     case 'empty':
-      body = <EmptyFolder state={state} store={store} headingRef={heading} />
+      body = <EmptyFolder state={state} store={store} headingRef={heading} setup={setup} />
       break
     case 'unreadable':
       body = (
@@ -166,9 +238,12 @@ function EntryScreen({ state, store, engine }: { state: FolderState; store: Fold
           <p>O ficheiro abre só nesta janela. Quando acabares, descarrega-o para guardar as alterações.</p>
           {state.error && <p className="entry-problem" role="alert">{state.error}</p>}
           <div className="entry-actions">
-            <FilePickButton className="primary" label="Abrir ficheiro de dados" onFile={(f) => void store.openFile(f)} disabled={failed} />
-            <button type="button" className="link" onClick={() => void store.openDemo()} disabled={failed}>Ver os dados de exemplo</button>
+            <FilePickButton className="primary" label="Abrir ficheiro de dados" onFile={(f) => { setup.setCleared(null); void store.openFile(f) }} disabled={failed} />
+            <StartButtons setup={setup} folderName={null} primary={false} />
+            <button type="button" className="link" onClick={() => { setup.setCleared(null); void store.openDemo() }} disabled={failed}>Ver os dados de exemplo</button>
           </div>
+          <ClearedLine setup={setup} />
+          <p className="entry-muted">Se começares do zero, respondes a umas perguntas e criamos o ficheiro nesta janela. No fim, descarrega-o para o guardares.</p>
         </>
       )
       break
@@ -192,8 +267,11 @@ function EntryScreen({ state, store, engine }: { state: FolderState; store: Fold
   )
 }
 
-function EmptyFolder({ state, store, headingRef }: { state: Extract<FolderState, { status: 'empty' }>; store: FolderStore; headingRef: React.RefObject<HTMLHeadingElement | null> }) {
-  const [useAnyway, setUseAnyway] = useState(false)
+function EmptyFolder({ state, store, headingRef, setup }: {
+  state: Extract<FolderState, { status: 'empty' }>; store: FolderStore; headingRef: React.RefObject<HTMLHeadingElement | null>; setup: SetupState
+}) {
+  // after «Usar esta pasta mesmo assim», or coming back from the setup, the 3a screen itself
+  const [useAnyway, setUseAnyway] = useState(() => !!setup.session)
   if (state.otherFiles && !useAnyway) {
     return (
       <>
@@ -207,15 +285,62 @@ function EmptyFolder({ state, store, headingRef }: { state: Extract<FolderState,
       </>
     )
   }
+  // 3a «Pasta pronta para começar» (assistente.md §4.0, ligar-pasta §3)
   return (
     <>
-      <h1 ref={headingRef} tabIndex={-1}>A pasta «{state.name}» ainda não tem um ficheiro de dados</h1>
-      <p>Abre o teu ficheiro de dados (.xlsx) para o guardarmos nesta pasta, com as cópias de segurança ao lado. O ficheiro original fica como está.</p>
+      <h1 ref={headingRef} tabIndex={-1}>Pasta pronta para começar</h1>
+      <p>A pasta «{state.name}» ainda não tem um ficheiro de dados. Podes começar do zero, respondendo a umas perguntas, ou abrir um ficheiro de dados que já tenhas.</p>
+      {state.backups > 0 && <Notice tone="info">{previousCopiesBefore(state.backups)}</Notice>}
       {state.error && <p className="entry-problem" role="alert">{state.error}</p>}
       <div className="entry-actions">
-        <FilePickButton className="primary" label="Abrir ficheiro de dados" onFile={(f) => void store.seed(f)} />
-        <button type="button" onClick={() => void store.choose()}>Escolher outra pasta</button>
+        <StartButtons setup={setup} folderName={state.name} primary />
+        <FilePickButton label="Abrir ficheiro de dados" onFile={(f) => { setup.setCleared(null); void store.seed(f) }} />
+        <button type="button" className="link" onClick={() => { setup.setCleared(null); void store.choose() }}>Escolher outra pasta</button>
       </div>
+      <ClearedLine setup={setup} />
+      <p className="entry-muted">O ficheiro original fica como está.</p>
+      <p className="entry-muted">Só criamos o ficheiro de dados no fim. Até lá, não mudamos nada na pasta.</p>
+    </>
+  )
+}
+
+/** «Começar do zero», or with answers in memory «Continuar onde ficaste» and «Recomeçar» (§4.0). */
+function StartButtons({ setup, folderName, primary }: { setup: SetupState; folderName: string | null; primary: boolean }) {
+  const { session, setSession, setCleared } = setup
+  if (!session) {
+    return (
+      <button type="button" className={primary ? 'primary' : undefined}
+        onClick={() => { setCleared(null); setSession(newSession(folderName)) }}>Começar do zero</button>
+    )
+  }
+  return (
+    <>
+      <button type="button" className={primary ? 'primary' : undefined} data-setup="continue"
+        onClick={() => { setCleared(null); setSession({ ...session, active: true }) }}>Continuar onde ficaste</button>
+      {/* Q6 (owner, 2026-12-24): no question, an undo line instead */}
+      <button type="button" className="link" onClick={() => {
+        setCleared(session)
+        setSession(null)
+        requestAnimationFrame(() => document.getElementById(UNDO_ID)?.focus())
+      }}>Recomeçar</button>
+    </>
+  )
+}
+
+/** «Respostas apagadas. [Desfazer]» after «Recomeçar»: Desfazer brings the answers and the step back (§4.0). */
+function ClearedLine({ setup }: { setup: SetupState }) {
+  const [restored, setRestored] = useState(false)
+  const { cleared } = setup
+  const live = cleared ? 'Respostas apagadas.' : restored ? 'Respostas repostas.' : ''
+  return (
+    <>
+      {cleared && <UndoLine text="Respostas apagadas." onUndo={() => {
+        setup.setSession({ ...cleared, active: false })
+        setup.setCleared(null)
+        setRestored(true)
+        requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-setup="continue"]')?.focus())
+      }} />}
+      <span className="sr-only" aria-live="polite">{live}</span>
     </>
   )
 }

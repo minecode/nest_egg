@@ -1,0 +1,15 @@
+/* Touch targets (telemovel.md §9, #282): on a touch screen (pointer: coarse) every control is at least
+   --size-target-touch (44 px); with a mouse, at least --size-target-min (24 px, WCAG 2.5.8). The token
+   generator has no conditional values, so the touch sizes are redefined here, in the tokens layer, and the
+   components keep their rules. It follows the pointer, never the width: an iPad at 1024 px with touch gets
+   44 px targets, a narrow laptop with a mouse does not. */
+@media (pointer: coarse) {
+  :root {
+    --size-control-sm: var(--size-target-touch);
+    --size-nav-item: var(--size-target-touch);
+    --size-year: var(--size-target-touch);
+    --size-year-step: var(--size-target-touch);
+    --size-pager: var(--size-target-touch);
+    --size-row: calc(var(--size-target-touch) + var(--space-1));
+  }
+}

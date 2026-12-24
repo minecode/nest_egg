@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from './Toast'
 import { MAX_TOASTS, TOAST_INFO_MS, TOAST_MS, useToast, type ToastInput } from './toastContext'
@@ -36,6 +36,29 @@ describe('ToastProvider', () => {
     showToast({ message: 'Última alteração desfeita.', tone: 'info', onUndo: vi.fn() })
     expect(screen.getByRole('status').textContent).toContain('Última alteração desfeita.')
     expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull()
+  })
+
+  it('an action runs, and the toast stays until it is taken away: it may not have worked', () => {
+    const run = vi.fn()
+    showToast({ message: 'Não foi possível guardar.', tone: 'error', action: { label: 'Tentar outra vez', run } })
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar outra vez' }))
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('alert').textContent).toContain('Não foi possível guardar.')
+  })
+
+  it('one toast per key: the newest takes its place, and only that one is dismissed', () => {
+    const api: { current?: ReturnType<typeof useToast> } = {}
+    function Grab() { const t = useToast(); useEffect(() => { api.current = t }); return null }
+    render(<ToastProvider><Grab /></ToastProvider>)
+    act(() => {
+      api.current!.show({ message: 'Aviso', tone: 'info' })
+      api.current!.show({ message: 'Primeira falha', tone: 'error', key: 'storage' })
+      api.current!.show({ message: 'Segunda falha', tone: 'error', key: 'storage' })
+    })
+    expect(screen.getAllByRole('alert').map((t) => t.textContent)).toEqual([expect.stringContaining('Segunda falha')])
+    act(() => api.current!.dismiss('storage'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('status').textContent).toContain('Aviso')
   })
 
   it('goes away after the duration', () => {

@@ -92,6 +92,8 @@ export type ColorMap = Partial<Record<ColorKind, Record<string, string>>>
 export type Meta = {
   workspace: Workspace; years: number[]; year_horizon: number; hidden_years: number[]
   tabs: string[]; people: string[]; today: string
+  /** the household's name given when the file was created (P0-1), or null (a file from before) */
+  household?: string | null
 }
 
 export type GoalMetric = 'total' | 'poupanca' | 'investimento' | 'disponivel' | 'outras_contas'

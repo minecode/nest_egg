@@ -24,7 +24,7 @@ const lifetime = (t: Item, override?: number) =>
  *  the oldest non-error first: an error must be closed by the user. */
 function pushToast(list: Item[], t: ToastInput, id: number): Item[] {
   const next: Item[] = [
-    ...list.map((i) => (i.undoable ? { ...i, undoable: false } : i)),
+    ...list.filter((i) => !t.key || i.key !== t.key).map((i) => (i.undoable ? { ...i, undoable: false } : i)),
     { ...t, id, undoable: t.tone === 'success' && !!t.onUndo },
   ]
   while (next.length > MAX_TOASTS) {
@@ -79,7 +79,7 @@ export function ToastProvider({ children, duration }: { children: ReactNode; dur
 
   const api = useMemo<ToastApi>(() => ({
     show: (t) => setItems((list) => pushToast(list, t, ++seq.current)),
-    dismiss: () => setItems([]),
+    dismiss: (key) => setItems((list) => (key ? list.filter((i) => i.key !== key) : [])),
   }), [])
 
   return (
@@ -158,6 +158,7 @@ function ToastView({ toast, undo, duration, onClose }: { toast: Item; undo?: () 
           <Icon name="undo" size={16} />Desfazer
         </button>
       </>}
+      {toast.action && <button type="button" className="ui-toast__undo" onClick={toast.action.run}>{toast.action.label}</button>}
       <button type="button" className="ui-toast__close" onClick={close} aria-label="Fechar"><Icon name="close" size={18} /></button>
       {undo && motionOK && <span key={run.n} ref={bar} className="ui-toast__bar" aria-hidden />}
     </div>

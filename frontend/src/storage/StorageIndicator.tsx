@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useConfirm } from '../primitives/confirmContext'
 import { Popover, Tooltip } from '../primitives/Popover'
 import type { FolderState, FolderStore } from './folderStore'
@@ -81,10 +81,15 @@ const closeFrom = (el: Element) => {
  *  people, the state, what to do, «Mudar de pasta» and the privacy sentence. Colour is never the only
  *  signal (icon + text). Errors are announced with role="alert"; other changes politely, except
  *  routine saves. */
-export function StorageIndicator({ state, store, onDownload, privacy, people }: {
+export function StorageIndicator({ state, store, onDownload, privacy, people, household, extra }: {
   state: Extract<FolderState, { ws: string }>; store: FolderStore; onDownload: () => void; privacy: string
   /** the names of the people in the file, shown under the folder's name */
   people?: string[]
+  /** the household's name given when the file was created (P0-1): shown instead of the folder's name, and the
+   *  popover names the folder too (owner decision 2026-12-24, P5). Absent: the folder's name. */
+  household?: string | null
+  /** right after the state (a phone: the freshness and «Ler o ficheiro outra vez», telemovel.md §3.2) */
+  extra?: ReactNode
 }) {
   const now = useMinuteClock()
   const view = indicatorView(state, now)
@@ -93,7 +98,7 @@ export function StorageIndicator({ state, store, onDownload, privacy, people }: 
 
   // polite announcement only when the state changes kind (not on every save)
   const [announced, setAnnounced] = useState('')
-  const kind = `${state.status}:${state.status === 'ready' ? state.save.state : ''}:${state.status === 'limited' ? Math.min(state.dirty, 1) : ''}`
+  const kind = `${state.status}:${state.status === 'ready' ? state.save.state : ''}:${state.status === 'limited' ? `${Math.min(state.dirty, 1)}${state.fresh ? 'f' : ''}` : ''}`
   const lastKind = useRef('')
   useEffect(() => {
     if (!view || kind === lastKind.current) return
@@ -103,6 +108,9 @@ export function StorageIndicator({ state, store, onDownload, privacy, people }: 
   }, [kind, view, state.status])
 
   if (!view) return null
+  const shown = household || state.name
+  // the folder's own name, under the household's (limited mode has no folder)
+  const folderLine = household && state.status !== 'limited' ? `Pasta «${state.name}»` : null
   const act = (fn: () => unknown) => (e: MouseEvent<HTMLButtonElement>) => { closeFrom(e.currentTarget); void fn() }
   // a folder can be swapped for another where there is a folder picker (not in limited mode); when access
   // is lost, «Escolher outra pasta» is already one of the actions
@@ -128,20 +136,24 @@ export function StorageIndicator({ state, store, onDownload, privacy, people }: 
 
   return (
     <div className="storage">
-      <Popover title={state.name} className="storage-popover" trigger={(p) => (
+      <Popover title={shown} className="storage-popover" trigger={(p) => (
         // below 900 px the pill is its state icon only: the tooltip shows its name (only there)
-        <Tooltip content={`${state.name}: ${view.label}`} kind="label" placement="below" media="(max-width: 899px)">
+        <Tooltip content={`${shown}: ${view.label}`} kind="label" placement="below" media="(max-width: 899px)">
         <button {...p} type="button" className={`storage-pill storage-${view.tone}`}
           data-state={state.status} data-save={state.status === 'ready' ? state.save.state : undefined} data-tone={view.tone}
-          aria-label={`${state.name}: ${view.label}`} aria-describedby={hintId}>
+          aria-label={`${shown}: ${view.label}`} aria-describedby={hintId}>
           <span className="storage-icon"><StateIcon name={view.icon} /></span>
           <span className="storage-text">
-            <span className="storage-name">{state.name}</span>
+            <span className="storage-name">{shown}</span>
             <span className="storage-label">{view.label}</span>
           </span>
+          {/* a phone from 360 px: the changes to download as a number next to the icon (shape, not colour
+              alone; shell.css); the full state is in the name */}
+          {state.status === 'limited' && state.dirty > 0 && <span className="storage-count" aria-hidden>{state.dirty}</span>}
         </button>
         </Tooltip>
       )}>
+        {folderLine && <p className="storage-muted storage-people">{folderLine}</p>}
         {people?.length ? <p className="storage-muted storage-people">{peopleText(people)}</p> : null}
         <div className="storage-popover-state">
           <span className={`storage-icon storage-${view.tone}`}><StateIcon name={view.icon} /></span>
@@ -150,6 +162,7 @@ export function StorageIndicator({ state, store, onDownload, privacy, people }: 
             {view.detail && <p>{view.detail}</p>}
           </div>
         </div>
+        {extra}
         <div className="storage-popover-actions">
           {state.status === 'ready' && state.save.state === 'failed' && <>
             <button type="button" className="primary" onClick={act(() => store.retrySave())}>Tentar outra vez</button>
@@ -189,7 +202,8 @@ export function StorageIndicator({ state, store, onDownload, privacy, people }: 
       </Popover>
       <span className="sr-only" id={hintId}>{STORAGE_HINT}</span>
       <span className="sr-only" aria-live="polite">{announced}</span>
-      {view.announce === 'alert' && (
+      {/* a save that failed and access lost are announced by the FolderGate's toast, which a dialog does not hide */}
+      {view.announce === 'alert' && state.status === 'limited' && (
         <p className="sr-only" role="alert">{view.title} {view.detail}</p>
       )}
     </div>

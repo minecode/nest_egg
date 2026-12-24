@@ -48,10 +48,14 @@ _STATUS_CODES = {400: "validation", 404: "not_found", 409: "conflict", 413: "too
                  422: "validation", 500: "engine_crash"}
 
 
-def error_body(status: int, detail: Any, code: str | None = None) -> dict:
-    """The one shape of every error answer, on both transports."""
+def error_body(status: int, detail: Any, code: str | None = None, params: dict | None = None) -> dict:
+    """The one shape of every error answer, on both transports. params (what failed, for the app to word it)
+    only when the error has them."""
     code = code or _STATUS_CODES.get(status, "unknown")
-    return {"detail": detail, "code": code if code in ERROR_CODES else "unknown"}
+    body = {"detail": detail, "code": code if code in ERROR_CODES else "unknown"}
+    if params:
+        body["params"] = params
+    return body
 
 
 class ApiError(Exception):
@@ -168,7 +172,7 @@ class Router:
 
 
 def user_error_body(exc: Exception) -> dict:
-    return error_body(400, str(exc), getattr(exc, "code", None) or "validation")
+    return error_body(400, str(exc), getattr(exc, "code", None) or "validation", getattr(exc, "params", None))
 
 
 class _Invalid(Exception):

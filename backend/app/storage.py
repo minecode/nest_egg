@@ -86,11 +86,13 @@ def _stamp(name: str, named: re.Pattern[str]) -> datetime | None:
 def _snapshots(folder: Path, path: Path) -> list[Path]:
     """The app's own snapshots, oldest first. Only names the app writes count: a file the user
     put there by hand (data-copia.xlsx, data-1.xlsx) or a temp file is never rotated out,
-    restored by Desfazer or cleared with redo (#163)."""
+    restored by Desfazer or cleared with redo (#163). Nor does an empty file: a window closed while the browser
+    wrote a new copy leaves it created and empty (its content only lands when the write is committed), and it would
+    block Desfazer as damaged (#164). It is left where it is, never deleted blindly."""
     if not folder.is_dir():
         return []
     named = _named(path)
-    return sorted(p for p in folder.iterdir() if _stamp(p.name, named) and p.is_file())
+    return sorted(p for p in folder.iterdir() if _stamp(p.name, named) and p.is_file() and p.stat().st_size > 0)
 
 
 def _snapshot_name(path: Path, folder: Path) -> Path:
@@ -159,6 +161,17 @@ def _same_bytes(a: Path, b: Path) -> bool:
         return False
 
 
+def drop_identical(path: Path, snapshots: list[Path]) -> list[Path]:
+    """Delete the newest snapshots that are byte-identical to the live file and return the rest. A save interrupted
+    after its copy and before the file (#164) leaves one: restoring it would be a Desfazer that changes nothing, and
+    left on top it would come back out of order later. Deleting it loses nothing: the file holds the same bytes. A save that wrote the same bytes as the one before it is skipped the
+    same way, so that Desfazer goes back to the last copy that differs: it changes what the user sees."""
+    rest = list(snapshots)
+    while rest and _same_bytes(path, rest[-1]):
+        rest.pop().unlink(missing_ok=True)
+    return rest
+
+
 def list_backups(path: Path) -> list[Path]:
     return _snapshots(backups_dir(path), path)
 
@@ -170,16 +183,21 @@ def list_redo(path: Path) -> list[Path]:
 def set_aside(path: Path) -> int:
     """Move the snapshots of a file that was here before into backups/anteriores/ (owner decision,
     2026-12-24, P0-1): a new workbook starts its own history, so Desfazer and the count of copies never reach
-    the old file's, which stay in the folder for the user. Never deletes; an existing name gets a suffix.
-    Returns how many were moved."""
+    the old file's, which stay in the folder for the user. That includes backups/redo/: after a Desfazer, the
+    old file's latest version may be only there, and a Refazer must not bring it back. No content is ever
+    lost: an existing name gets a suffix, unless it already holds the same bytes (a try that stopped halfway).
+    Returns how many were set aside."""
     target = backups_dir(path) / "anteriores"
     moved = 0
-    for snap in list_backups(path):
+    for snap in [*list_backups(path), *list_redo(path)]:
         target.mkdir(parents=True, exist_ok=True)
         dest, n = target / snap.name, 1
-        while dest.exists():
+        while dest.exists() and not _same_bytes(snap, dest):
             dest, n = target / f"{snap.stem}-{n}{snap.suffix}", n + 1
-        os.replace(snap, dest)
+        if dest.exists():
+            snap.unlink()  # already there, byte for byte
+        else:
+            os.replace(snap, dest)
         moved += 1
     return moved
 
