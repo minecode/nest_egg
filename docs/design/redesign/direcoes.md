@@ -37,7 +37,7 @@ Agregado de demonstração: **Casa Ferreira — Ana e Bruno**, em **vencimento l
 
 Não há investigação com utilizadores neste repositório. O que segue é **hipótese de trabalho**, a validar nos testes DW-3/DW-4:
 
-- Agregados familiares portugueses; muitas pessoas entre 35 e 60 anos; uso em computador (≥ 768 px), em sessões curtas e periódicas (fim do mês, depois de receber o vencimento, depois de uma compra grande).
+- Agregados familiares portugueses; muitas pessoas entre 35 e 60 anos; uso sobretudo em computador e, desde 2026-12-24, também no telemóvel ([../telemovel/telemovel.md](../telemovel/telemovel.md)), em sessões curtas e periódicas (fim do mês, depois de receber o vencimento, depois de uma compra grande).
 - **Ansiedade com dinheiro**: abrir a app pode ser desconfortável. A interface deve baixar a tensão — números legíveis, sem alarmismo cromático, sem "gamificação", feedback que confirma que a ação ficou guardada.
 - **Confiança**: os dados ficam numa pasta do próprio utilizador. O indicador de estado (pasta · guardado · cópia · problemas) é o que prova isso todos os dias; precisa de estar sempre visível e de ter um estado de erro inconfundível.
 - Vista cansada e ecrãs portáteis medianos: corpo a 15–16 px, números tabulares, contraste muito acima do mínimo nos números principais.
@@ -194,7 +194,7 @@ Não verificado (fica para a implementação): leitores de ecrã reais (VoiceOve
 - **Teclado:** grelha com *roving tabindex* (um só `Tab` para entrar, setas para mover, `Home`/`End`, `Enter` para adicionar); gráfico focável como `slider` com setas; diálogo modal nativo (`<dialog>` com foco preso, Esc fecha, foco volta ao elemento que o abriu); `Ctrl`+`Z` desfaz a última ação enquanto o toast está visível.
 - **Gráfico:** uma série (não precisa de legenda), resumo em texto ("Subiu de … para …"), tooltip com rato e teclado, e **tabela equivalente** a um clique.
 - **Números:** `Intl` pt-PT com agrupamento sempre, `tabular-nums`, sinal tipográfico; nunca animar números dentro de campos nem enquanto o elemento tem foco (ver [movimento.md](movimento.md)).
-- **Telemóvel:** fora do âmbito destes protótipos (decisão de produto: mensagem + demonstração abaixo de 768 px).
+- **Telemóvel:** fora do âmbito destes protótipos. Desde 2026-12-24 a app funciona nos telemóveis: ver [../telemovel/telemovel.md](../telemovel/telemovel.md) e a [ADR-0011](../../adr/0011-telemoveis.md).
 
 ---
 

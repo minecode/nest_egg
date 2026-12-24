@@ -82,7 +82,9 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 - Contraste WCAG 2.2 nos dois temas: texto ≥ 4,5:1, contornos, foco e gráficos ≥ 3:1. Nunca usar só a cor para transmitir um estado.
 - Tudo tem de funcionar com o teclado, e o foco tem de ser visível. Não usar `confirm()`, `alert()` nem `prompt()` nativos. Só tokens, nunca hex ou espaçamentos soltos.
 - Respeitar a preferência «Animações» (Sistema / Reduzidas / Completas). Só os números de destaque contam a partir de 0, no máximo 6 por página.
-- O alvo é exigir pelo menos 768 px de largura, com uma mensagem e a demo nos telemóveis; ainda não está feito (#174). O indicador de armazenamento é a principal superfície de confiança.
+- A app funciona nos telemóveis (decisão do dono de 2026-12-24, ADR-0011, substitui a #174): não há largura mínima de 768 px nem ecrã «abre no computador». Os layouts de telemóvel e tablet estão em `docs/design/telemovel/telemovel.md` (#281).
+- O modo depende do browser, não da largura: com `showDirectoryPicker` há modo de pasta; sem ele há modo limitado (iPhone e iPad sempre; Android só em modo de pasta depois de verificado num aparelho). Não detetar telemóveis pelo user agent.
+- No telemóvel, o modo limitado é o caso principal: o iOS não avisa ao sair, por isso as alterações por descarregar ficam numa cópia de recuperação local (ADR-0011), que nunca substitui o ficheiro descarregado. O indicador de armazenamento é a principal superfície de confiança.
 
 ## Equipa (agentes em `~/.claude/agents/`)
 Consulta o especialista quando a tarefa entra na área dele. Não chames a equipa toda por rotina.
