@@ -145,7 +145,7 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
                     <div className="dash-row">
                       <span className="dash-row__name">{s.name}{s.kind === 'vencimento' && <span className="dash-muted"> · vencimento</span>}</span>
                       <span className={`dash-row__state${s.done ? '' : ' dash-row__state--pending'}`}>
-                        <Icon name={s.done ? 'check' : 'clock'} size={16} />{s.done ? 'recebido' : 'por receber'}
+                        <Icon name={s.done ? 'check' : 'clock'} size={16} /><span className="dash-row__state-word">{s.done ? 'recebido' : 'por receber'}</span>
                       </span>
                       <span className="dash-row__value">{fmt.eur(s.expected)}</span>
                     </div>
@@ -357,7 +357,7 @@ function MonthBody({ pace, money, onCategory }: { pace: MonthPace; money: { anim
                 <li key={c.key} className={`dash-movers__row dash-movers__row--${k}`} data-rank={i + 1}>
                   <button type="button" className="dash-link dash-movers__name" onClick={() => onCategory(c.key)}>{c.category}</button>
                   <span className="dash-movers__state">
-                    <Icon name={k === 'rises' ? 'arrowUp' : 'arrowDown'} size={16} />{k === 'rises' ? 'acima' : 'abaixo'}
+                    <Icon name={k === 'rises' ? 'arrowUp' : 'arrowDown'} size={16} /><span className="dash-movers__state-word">{k === 'rises' ? 'acima' : 'abaixo'}</span>
                   </span>
                   <span className="dash-movers__diff">{fmt.eurSigned(c.diff)}</span>
                 </li>
