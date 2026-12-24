@@ -48,6 +48,16 @@ def atomic_copy(src: Path, dst: Path) -> Path:
     return dst
 
 
+def publish_new(src: Path, dst: Path) -> Path:
+    """Put a copy of src at dst, which must not exist (a new workbook: never over the user's file).
+    The check and the copy are not one atomic step: the engine runs one request at a time (the worker),
+    so nothing else can create dst in between."""
+    src, dst = Path(src), Path(dst)
+    if dst.exists():
+        raise FileExistsError(dst.name)
+    return atomic_copy(src, dst)
+
+
 def backups_dir(path: Path) -> Path:
     return Path(path).parent / "backups"
 
@@ -155,6 +165,23 @@ def list_backups(path: Path) -> list[Path]:
 
 def list_redo(path: Path) -> list[Path]:
     return _snapshots(redo_dir(path), path)
+
+
+def set_aside(path: Path) -> int:
+    """Move the snapshots of a file that was here before into backups/anteriores/ (owner decision,
+    2026-12-24, P0-1): a new workbook starts its own history, so Desfazer and the count of copies never reach
+    the old file's, which stay in the folder for the user. Never deletes; an existing name gets a suffix.
+    Returns how many were moved."""
+    target = backups_dir(path) / "anteriores"
+    moved = 0
+    for snap in list_backups(path):
+        target.mkdir(parents=True, exist_ok=True)
+        dest, n = target / snap.name, 1
+        while dest.exists():
+            dest, n = target / f"{snap.stem}-{n}{snap.suffix}", n + 1
+        os.replace(snap, dest)
+        moved += 1
+    return moved
 
 
 def clear_redo(path: Path) -> None:

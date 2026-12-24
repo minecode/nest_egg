@@ -7,6 +7,7 @@
 > 2. A app mostra os anos até ao ano atual mais um horizonte, por omissão 10 anos. O horizonte é uma definição do livro.
 > 3. Os anos do ficheiro depois do horizonte ficam escondidos e nunca são apagados.
 > 4. O livro em branco de quem começa do zero é gerado pelo motor no browser, não é um ficheiro-modelo servido pelo SaaS. O openpyxl pode escrever esse ficheiro novo. Um livro do utilizador continua a nunca ser gravado com o openpyxl.
+> 5. (2026-12-24) Ao criar o livro em branco numa pasta que já tem cópias de segurança de um ficheiro anterior, essas cópias passam para `backups/anteriores/`: nunca são apagadas, e o Desfazer e a contagem de cópias começam com o livro novo.
 
 ## Contexto
 Até aqui, o motor não sabia acrescentar um ano. A 1 de janeiro, qualquer escrita no ano novo dava `year_missing` e a app pedia ao utilizador que acrescentasse os separadores do ano no Excel. Era jargão de folha e um passo manual (#195). A P0-1 (#48) também precisa de um livro novo para quem não tem ficheiro: o único código que montava um livro era o dos testes (`tests/fixture_workbook.py`), que monta o formato antigo e o converte com a migração.
@@ -26,7 +27,7 @@ A regra «nunca gravar com openpyxl» existe porque o openpyxl perde os gráfico
      O que pende das relações da folha copiada (gráficos, desenhos, comentários, tabelas, hiperligações) não é copiado.
    - Nunca se cria um ano antes do primeiro do ficheiro, entre dois anos do ficheiro, nem depois do horizonte: nesses casos mantém-se o `year_missing`. As operações estruturais (`_commit_structural`, por exemplo acrescentar uma categoria extraordinária) também não criam anos.
    - O horizonte é a chave `year_horizon` de `_app`: um número inteiro de 0 a 50, por omissão 10. Um valor ilegível vale o valor por omissão. Muda-se em Definições › Projeção (`PUT /api/w/{id}/year-horizon`).
-2. **Livro em branco (#274):** o motor gera com o openpyxl só o esqueleto de um ficheiro novo: os modelos, o Sumário, as contas e `_app` com a `TEMPLATE_VERSION` atual. A seguir faz um `_commit` normal, com o recálculo completo e a verificação do XML. O openpyxl nunca abre nem grava um ficheiro que já exista.
+2. **Livro em branco (#274):** o motor gera com o openpyxl só o esqueleto de um ficheiro novo: os modelos, o Sumário, as contas e `_app` com a `TEMPLATE_VERSION` atual. A seguir faz um `_commit` normal, com o recálculo completo e a verificação do XML. O openpyxl nunca abre nem grava um ficheiro que já exista. O livro é feito num diretório temporário fora da pasta e só entra nela no fim, sem nunca escrever por cima de um `data.xlsx`. As cópias de segurança de um ficheiro anterior vão para `backups/anteriores/` e o Refazer dele é limpo.
 
 O formato não muda: a `TEMPLATE_VERSION` mantém-se e a migração não ganha nenhum passo. A chave nova de `_app` é preservada pelas versões antigas da app como qualquer chave desconhecida.
 

@@ -39,6 +39,33 @@ def boot(folder: str, name: str | None = None) -> dict:
     return {"ws_id": FOLDER_ID, "name": fs.name}
 
 
+def create(folder: str, body: str, name: str | None = None) -> dict:
+    """Start from nothing (P0-1, #274): create <folder>/data.xlsx from the setup's answers (JSON text, see
+    blank_workbook.clean), then serve it like boot(). Never over an existing data.xlsx. On failure returns
+    {"code", "detail"} (validation, conflict) and the folder is left as it was."""
+    from . import blank_workbook
+    from .folder import DATA_FILE
+    from .workbook_ops import OpError
+
+    try:
+        params = json.loads(body) if body else None
+    except json.JSONDecodeError:
+        params = None
+    if not isinstance(params, dict):
+        return {"code": "validation", "detail": "Faltam os dados para criar o ficheiro"}
+    try:
+        blank_workbook.create(Path(folder) / DATA_FILE, params)
+    except OpError as exc:
+        return {"code": exc.code, "detail": str(exc)}
+    except FileExistsError:
+        return {"code": "conflict", "detail": "A pasta já tem um ficheiro de dados"}
+    except Exception as exc:  # noqa: BLE001 - never the answers in the log: the type and the frames only
+        frames = "".join(traceback.format_list(traceback.extract_tb(exc.__traceback__)))
+        print(f"engine error {type(exc).__name__} on create\n{frames}", file=sys.stderr)
+        return {"code": "engine_crash", "detail": "Não foi possível criar o ficheiro de dados"}
+    return boot(folder, name)
+
+
 def handle(method: str, path: str, query: dict | None = None, body: str | None = None,
            files: dict | None = None, fields: dict | None = None) -> dict:
     """files: {name: {"name", "type", "bytes"}}. Returns {"status", "body"} with body as JSON
