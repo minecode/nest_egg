@@ -37,6 +37,8 @@ describe('the answers', () => {
     expect(body.start_month).toBe(12)
     expect(body.groups).toHaveLength(5)
     expect(body.accounts).toEqual([{ name: 'Poupança', type: 'Conta poupança', balance: 0 }])
+    expect(body.opening_available).toBe(0)
+    expect(toBody({ ...a, opening: -80.5 }).body.opening_available).toBe(-80.5)
     expect(index.accounts).toEqual([kept.id])
     expect(index.categories[0]).toHaveLength(4)
   })

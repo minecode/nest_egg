@@ -7,13 +7,14 @@ openpyxl writes only the skeleton of this new file (it never opens nor saves a w
 The workbook is the current format (the one `scripts/migrate_workbook.py` produces), with one year, the start
 year, and no amounts:
 
-- 'Configurações': the initial capital (total, savings, investments, read from the accounts) and the
-  Disponível's limit (A5, empty);
+- 'Configurações': the initial capital (savings and investments, read from the accounts; the total also has the
+  main account's opening balance, #298) and the Disponível's limit (A5, empty);
 - 'Template despesas' and 'Despesas YY': the groups and categories, in order; every month of a category at 0
   (a row without numbers reads as a group title), the Total row and the «Despesas temporárias» section, empty;
 - 'Template receitas' and 'Receitas YY': net salary only (ADR-0009), one column per person in each month; from the
   start month on, each person's net salary (when given) not received yet («n»);
-- 'Sumário': December of the year before (the opening balances) and the twelve months of the start year;
+- 'Sumário': December of the year before (the opening balances; the Disponível opens at the main account's) and
+  the twelve months of the start year;
 - 'Tipos de conta', 'Contas', 'Movimentos contas': the starting account types, the accounts, no movements;
 - '_app': template_version and the household's name.
 
@@ -141,8 +142,9 @@ def _whole(value) -> bool:
 
 def clean(params: dict, today: date) -> dict:
     """The setup's answers, checked: household, people [{name, net}], start year and month, groups
-    [{name, categories}], accounts [{name, type, balance}]. Raises OpError (validation / conflict) whose params
-    are {"field", "rule", ...} (see _err)."""
+    [{name, categories}], opening_available (the main account's balance when the start month begins: the Disponível
+    opens at it; none = 0), accounts [{name, type, balance}]. Raises OpError (validation / conflict) whose params are
+    {"field", "rule", ...} (see _err)."""
     household = _name(params.get("household"), "da casa", "household")
     people = []
     for i, p in enumerate(_list(params.get("people"), "As pessoas", "people")):
@@ -194,6 +196,9 @@ def clean(params: dict, today: date) -> dict:
     if reserved:
         raise _err(f"«{reserved[0]}» é um nome reservado: escolhe outro", field=reserved[1], rule="reserved")
 
+    opening = _amount(params.get("opening_available"), "do saldo da conta principal", "opening_available",
+                      negative=True) or 0.0
+
     types = {normalize(t): t for t, _ in ACCOUNT_TYPES}
     accounts = []
     raw_accounts = _list(params.get("accounts"), "As contas", "accounts")
@@ -210,7 +215,7 @@ def clean(params: dict, today: date) -> dict:
                                             negative=True) or 0.0})
     _unique([(a["name"], f"accounts.{i}.name") for i, a in enumerate(accounts)], "nomes de contas")
     return {"household": household, "people": people, "start_year": year, "start_month": month,
-            "groups": groups, "accounts": accounts}
+            "groups": groups, "opening_available": opening, "accounts": accounts}
 
 
 # ------------------------------------------------------------------ the skeleton (openpyxl, a new file only)
@@ -222,6 +227,11 @@ def _L(c: int) -> str:
 
 def _q(sheet: str) -> str:
     return "'" + sheet.replace("'", "''") + "'"
+
+
+def _term(amount: float) -> str:
+    """An amount as the last term of a formula: '+1234.5', '-50.25', or nothing for 0."""
+    return f"{amount:+.2f}" if amount else ""
 
 
 def _tab(prefix: str, year: int) -> str:
@@ -261,7 +271,9 @@ def _skeleton(path: Path, p: dict) -> None:
     accounts_rng = f"{acc.ACCOUNTS}!$C$2:$C$500"
     agrega_rng = f"{acc.ACCOUNTS}!$F$2:$F$500"
     conf.append(["Capital inicial total", "Capital inicial em poupanças", "Capital inicial em investimentos"])
-    conf.append([f'=B2+C2+SUMIFS({accounts_rng},{agrega_rng},"Outras contas")',
+    # the main account is not one of 'Contas': its opening balance is only in the total, and the Sumário's opening
+    # Disponível is the total less the rest
+    conf.append([f'=B2+C2+SUMIFS({accounts_rng},{agrega_rng},"Outras contas"){_term(p["opening_available"])}',
                  f'=SUMIFS({accounts_rng},{agrega_rng},"Poupança")',
                  f'=SUMIFS({accounts_rng},{agrega_rng},"Investimento")'])
     conf["A4"] = "Limite do Disponível"

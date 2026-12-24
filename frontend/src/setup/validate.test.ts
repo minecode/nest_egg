@@ -85,6 +85,16 @@ describe('validateStep 4 and 5: amounts and accounts', () => {
     ])
   })
 
+  it('the main account\'s balance: optional, may be negative, first in the step when it is not a number', () => {
+    expect(validateStep(5, answers({ opening: null }))).toEqual([])
+    expect(validateStep(5, answers({ opening: -80 }))).toEqual([])
+    const a = answers({ openingInvalid: true, openingText: 'abc', accounts: [{ ...newAccount(), id: 'a1', balance: 10 }] })
+    expect(validateStep(5, a)).toEqual([
+      { key: 'opening', step: 5, label: 'Saldo da conta principal', message: NUMBER_FORMAT, own: true },
+      { key: 'account:a1', step: 5, label: 'Conta sem nome', message: 'Escreve o nome da conta.' },
+    ])
+  })
+
   it('step 2 and step 6 have no fields of their own', () => {
     expect(validateStep(2, answers())).toEqual([])
     expect(validateStep(6, answers())).toEqual([])

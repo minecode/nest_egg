@@ -6,7 +6,7 @@ import type { EngineError } from '../transport'
 import type { Answers, SentIndex, Step } from './model'
 import { LIMITS } from './rules'
 import { tidy } from './rules'
-import { DUP_ACCOUNT, DUP_PERSON, EMPTY_GROUP, NEGATIVE_NET, NO_GROUPS, NUMBER_FORMAT, PARENTHESES, nameRuleText, netLabel, reservedText, validateStep, type FieldKey, type NameKind } from './validate'
+import { DUP_ACCOUNT, DUP_PERSON, EMPTY_GROUP, NEGATIVE_NET, NO_GROUPS, NUMBER_FORMAT, OPENING_LABEL, PARENTHESES, nameRuleText, netLabel, reservedText, validateStep, type FieldKey, type NameKind } from './validate'
 
 export const GENERIC = 'Há um campo por corrigir.'
 
@@ -25,6 +25,7 @@ function locate(field: string, index: SentIndex): { step: Step; key: FieldKey | 
   const n = (i: number) => (/^\d+$/.test(p[i] ?? '') ? Number(p[i]) : -1)
   switch (p[0]) {
     case 'household': return p.length === 1 ? { step: 1, key: 'household', kind: 'household' } : null
+    case 'opening_available': return { step: 5, key: 'opening', kind: 'balance' }
     case 'start_year': return { step: 2, key: 'start', kind: 'year' }
     case 'start_month': return { step: 2, key: 'start', kind: 'month' }
     case 'people': {
@@ -117,6 +118,7 @@ export function fieldLabel(a: Answers, key: FieldKey): string {
   switch (kind) {
     case 'household': return 'Nome da casa'
     case 'start': return 'Primeiro mês'
+    case 'opening': return OPENING_LABEL
     case 'groups': return 'Despesas'
     case 'person': return tidy(a.people[person]?.name ?? '') || 'Pessoa sem nome'
     case 'net': return netLabel(a.people[person]?.name ?? '', Math.max(0, person))

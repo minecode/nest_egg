@@ -367,7 +367,7 @@ async function minimalAnswers(page: Page, household?: string) {
   await expect(SETUP_STEP(page, 'As despesas da casa')).toBeVisible()
   await press(page.getByRole('button', { name: 'Continuar', exact: true }))
   await press(page.getByRole('button', { name: 'Continuar sem vencimentos' }))
-  await press(page.getByRole('button', { name: 'Continuar sem contas' }))
+  await press(page.getByRole('button', { name: 'Continuar sem preencher' }))
   await expect(SETUP_STEP(page, 'Confirma antes de criar')).toBeVisible()
 }
 
@@ -428,9 +428,26 @@ test('the setup, keyboard only with reduced motion: an empty folder, six steps, 
   await page.keyboard.type('1234,5')
   await press(page.getByRole('button', { name: 'Continuar', exact: true }))
   await expect(SETUP_STEP(page, 'Contas')).toBeFocused()
-  await press(page.getByRole('button', { name: 'Continuar sem contas' }))
+  // the main account's balance: the Disponível opens at it (#298)
+  await expect(page.getByRole('button', { name: 'Continuar sem preencher' })).toBeVisible()
+  await page.getByRole('textbox', { name: /^Saldo da conta principal no início de / }).focus()
+  await page.keyboard.type('2468,1')
+  // another account, on its own: its name first, with room to write it
+  await press(page.getByRole('button', { name: 'Adicionar conta' }))
+  const name = page.getByRole('textbox', { name: 'Nome da conta' })
+  await expect(name).toBeFocused()
+  await page.keyboard.type('Mealheiro')
+  await page.getByRole('textbox', { name: /^Saldo no início de / }).focus()
+  await page.keyboard.type('100')
+  const nameBox = (await name.boundingBox())!, typeBox = (await page.getByRole('radiogroup', { name: 'Tipo' }).boundingBox())!
+  expect(nameBox.width).toBeGreaterThan(300)
+  expect(nameBox.y + nameBox.height).toBeLessThanOrEqual(typeBox.y)
+  await axeCheck(page, 'setup step 5')
+  await press(page.getByRole('button', { name: 'Continuar', exact: true }))
 
   await expect(SETUP_STEP(page, 'Confirma antes de criar')).toBeFocused()
+  await expect(page.getByText(/^Conta principal\s*2\s468,10\s€$/)).toBeVisible()
+  await expect(page.getByText(/^«Mealheiro» \(Conta poupança\)\s*100,00\s€$/)).toBeVisible()
   await axeCheck(page, 'setup step 6')
   expect(await folder.list(''), 'the folder unchanged before «Criar ficheiro de dados»').toEqual([])
   await press(page.getByRole('button', { name: 'Criar ficheiro de dados' }))
@@ -445,6 +462,9 @@ test('the setup, keyboard only with reduced motion: an empty folder, six steps, 
   await press(page.getByRole('button', { name: 'Começar a usar' }))
   await expect(page.getByRole('heading', { level: 1, name: /Visão geral/ })).toBeVisible()
   await expect(pill).toBeVisible()
+  // the app starts from that money: the Disponível is the main account's balance, the Património has both
+  await expect(page.getByText(/^2\s468,10\s€$/).first()).toBeVisible()
+  await expect(page.getByText(/^2\s568,10\s€$/).first()).toBeVisible()
   // no toast after the setup (Q5)
   await expect(page.getByRole('status').filter({ hasText: /pronta/ })).toHaveCount(0)
 })
@@ -495,7 +515,7 @@ test('the setup with copies of a previous file: a warning before; a write that f
   await expect(casa.getByRole('textbox', { name: 'Categoria em Casa' })).toHaveCount(4)
   await page.getByRole('button', { name: 'Continuar', exact: true }).click()
   await page.getByRole('button', { name: 'Continuar sem vencimentos' }).click()
-  await page.getByRole('button', { name: 'Continuar sem contas' }).click()
+  await page.getByRole('button', { name: 'Continuar sem preencher' }).click()
   await expect(SETUP_STEP(page, 'Confirma antes de criar')).toBeVisible()
 
   await page.getByRole('button', { name: 'Criar ficheiro de dados' }).click()
@@ -666,6 +686,7 @@ test.describe('on a phone', () => {
     await fits('step 4')
     await next('Continuar sem vencimentos')
     await fits('step 5')
+    await page.getByRole('textbox', { name: /^Saldo da conta principal/ }).fill('4321,09')
     await next('Adicionar conta')
     await page.getByRole('textbox', { name: 'Nome da conta' }).fill('Conta Azul')
     await fits('step 5, an account')
@@ -685,7 +706,7 @@ test.describe('on a phone', () => {
       }
       return out.join('\n')
     })
-    for (const answer of ['Casa Pequena', 'Zulmira', 'Conta Azul']) expect(kept).not.toContain(answer)
+    for (const answer of ['Casa Pequena', 'Zulmira', 'Conta Azul', '4321']) expect(kept).not.toContain(answer)
 
     await next('Criar ficheiro de dados')
     await expect(SETUP_STEP(page, 'O ficheiro de dados está criado')).toBeVisible({ timeout: BOOT_MS })

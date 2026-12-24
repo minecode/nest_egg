@@ -24,6 +24,7 @@ describe('engineFieldError: the engine says the field and the rule, the app says
     expect(at({ field: 'groups.0', rule: 'leading_char', char: '+' })).toEqual({ step: 3, key: `group:${a.groups[0].id}`, message: 'O nome não pode começar por «+».' })
     expect(at({ field: 'accounts.0.balance', rule: 'not_number' })).toMatchObject({ step: 5, key: 'balance:a1', message: 'Escreve um número, por exemplo 12,50.' })
     expect(at({ field: 'accounts.0.type', rule: 'invalid' })).toMatchObject({ step: 5, key: 'type:a1' })
+    expect(at({ field: 'opening_available', rule: 'not_number' })).toEqual({ step: 5, key: 'opening', message: 'Escreve um número, por exemplo 12,50.' })
   })
 
   it('never shows the engine\'s detail', () => {
@@ -68,5 +69,6 @@ describe('fieldLabel', () => {
     expect(fieldLabel(a, `cat:${a.groups[0].categories[0].id}`)).toBe(a.groups[0].categories[0].name)
     expect(fieldLabel(a, 'balance:a1')).toBe('Saldo de Poupança')
     expect(fieldLabel(a, 'start')).toBe('Primeiro mês')
+    expect(fieldLabel(a, 'opening')).toBe('Saldo da conta principal')
   })
 })

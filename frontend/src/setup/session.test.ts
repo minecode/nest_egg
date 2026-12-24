@@ -13,6 +13,8 @@ describe('hasAnswers (does leaving lose something?)', () => {
     expect(hasAnswers(named)).toBe(true)
     expect(hasAnswers({ ...named, done: { previousBackups: 0 } })).toBe(false)
     expect(hasAnswers(withAnswers(s, { ...s.answers, people: [{ ...s.answers.people[0], netInvalid: true, netText: 'abc' }] }))).toBe(true)
+    expect(hasAnswers(withAnswers(s, { ...s.answers, opening: 0 }))).toBe(true)
+    expect(hasAnswers(withAnswers(s, { ...s.answers, openingInvalid: true, openingText: 'abc' }))).toBe(true)
   })
 
   it('the household\'s name that follows another folder is not an answer; a name the person wrote stays', () => {
