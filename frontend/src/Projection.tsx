@@ -75,10 +75,10 @@ export function ProjectionSettings({ ws, onDone }: { ws: string; onDone: (msg: s
           <Field label="Projetar até (ano)">
             <input type="number" min={2000} max={2100} value={f.until} placeholder={end ? `fim da folha (${end.year})` : ''} onChange={(e) => set('until', e.target.value)} />
           </Field>
-          <Field label="Receita: subida por ano (%)"><input inputMode="decimal" value={f.income_growth} onChange={(e) => set('income_growth', e.target.value)} /></Field>
-          <Field label="Despesa: subida por ano (%)"><input inputMode="decimal" value={f.expense_growth} onChange={(e) => set('expense_growth', e.target.value)} /></Field>
-          <Field label="Rendimento da poupança (%/ano)"><input inputMode="decimal" value={f.return_savings} onChange={(e) => set('return_savings', e.target.value)} /></Field>
-          <Field label="Rendimento do investimento (%/ano)"><input inputMode="decimal" value={f.return_investments} onChange={(e) => set('return_investments', e.target.value)} /></Field>
+          <Field label="Receita: subida por ano (%)"><input inputMode="decimal" autoComplete="off" value={f.income_growth} onChange={(e) => set('income_growth', e.target.value)} /></Field>
+          <Field label="Despesa: subida por ano (%)"><input inputMode="decimal" autoComplete="off" value={f.expense_growth} onChange={(e) => set('expense_growth', e.target.value)} /></Field>
+          <Field label="Rendimento da poupança (%/ano)"><input inputMode="decimal" autoComplete="off" value={f.return_savings} onChange={(e) => set('return_savings', e.target.value)} /></Field>
+          <Field label="Rendimento do investimento (%/ano)"><input inputMode="decimal" autoComplete="off" value={f.return_investments} onChange={(e) => set('return_investments', e.target.value)} /></Field>
         </div>
         <ErrorText error={save.error} />
         <div className="form-actions">
