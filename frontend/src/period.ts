@@ -13,13 +13,14 @@ export function missingCurrentYear(todayIso: string, years: number[]): number | 
   return years.includes(year) ? null : year
 }
 
-/** Year shown when the user has not picked one: the current year, or the last one in the file if the
- *  current year has no tab. Only for viewing: pages say so (missingCurrentYear) and writes never
+/** Year shown when the user has not picked one: the current year, or the nearest one the app shows (the
+ *  first, for a file that starts after this year; the last, for one that ends before it). Only for viewing: pages say so (missingCurrentYear) and writes never
  *  default to it (see defaultEntryPeriod). */
 export function defaultViewYear(todayIso: string, years: number[]): number | null {
   if (!years.length) return null
   const { year } = ymOf(todayIso)
-  return years.includes(year) ? year : years[years.length - 1]
+  if (years.includes(year)) return year
+  return year < years[0] ? years[0] : years[years.length - 1]
 }
 
 export type EntryPeriod = { year: number; month: number; yearExists: boolean }

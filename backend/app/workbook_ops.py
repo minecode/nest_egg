@@ -143,6 +143,12 @@ def _save(path: Path, values, formulas, doc: XlsxDoc, make_backup: bool) -> dict
     day = _today()  # the day the values below are computed for (store_grids)
     doc.request_full_recalc()
     new_values, new_formulas = Overlay(values), Overlay(formulas)
+    for sheet, (vgrid, fgrid) in doc.created_grids.items():  # a year created in this commit (years.py)
+        # every formula of the new tab without a cached value, so the recalculation writes all of them into
+        # the file (the XML copied holds the source's cached values, the grid the ones refreshed for today)
+        new_formulas.sheets[sheet] = [list(r) for r in fgrid]
+        new_values.sheets[sheet] = [[None if c < len(f) and isinstance(f[c], str) and f[c].startswith("=") else v
+                                     for c, v in enumerate(vr)] for vr, f in zip(vgrid, fgrid + [[]] * len(vgrid))]
     for sheet, ref, kind, payload in doc.edits:
         row, col = split_cell(ref)
         new_formulas.patch(sheet, row, col, payload)
@@ -268,10 +274,19 @@ def _yy(year: int) -> str:
     return f"{year % 100:02d}"
 
 
+def _find_tab(ctx: Context, prefix: str, year: int) -> str | None:
+    return next((n for n in ctx.values if normalize(n) == normalize(f"{prefix} {_yy(year)}")), None)
+
+
 def _tab(ctx: Context, prefix: str, year: int) -> str:
-    for name in ctx.values:
-        if normalize(name) == normalize(f"{prefix} {_yy(year)}"):
-            return name
+    """The year's tab. In a write, a year still to come is created first (years.py, P0-2)."""
+    name = _find_tab(ctx, prefix, year)
+    if name is None and ctx.doc is not None:
+        from . import years
+        if years.ensure_year(ctx.doc, ctx, year):
+            name = _find_tab(ctx, prefix, year)
+    if name:
+        return name
     raise OpError(f"O ficheiro não tem o separador '{prefix} {_yy(year)}'", "year_missing")
 
 
@@ -715,6 +730,7 @@ def _receitas_months(ctx: Context, year: int, month: int, scope: str, until: tup
         return [(year, month)]
     if scope != "a_partir":
         raise OpError("Âmbito inválido (usa 'mes' ou 'a_partir')")
+    _tab(ctx, "Receitas", until[0] if until and until[0] > year else year)  # years still to come: created first (P0-2)
     years = sorted(int("20" + t.split()[-1]) for t in ctx.values if re.fullmatch(r"Receitas \d{2}", t))
     out = []
     for y in (y for y in years if y >= year):
@@ -922,6 +938,12 @@ def _summary_row(ctx: Context, year: int, month: int) -> tuple[str, int, int]:
     event_col = next((i for i, v in enumerate(header, 1) if normalize(v or "") == "eventos"), None)
     if not event_col:
         raise OpError("O Sumário não tem a coluna 'Eventos'", "file_damaged")
+    found = _month_row(ctx, sheet, date_col, year, month)
+    if found:
+        return sheet, found, event_col
+    if ctx.doc is not None and not _has_year_tab(ctx, year):
+        from . import years
+        years.ensure_year(ctx.doc, ctx, year)  # a year still to come is created first (P0-2)
     year_rows = False
     for r, row in enumerate(ctx.values[sheet], 1):
         d = row[date_col - 1] if len(row) >= date_col else None
@@ -936,14 +958,17 @@ def _summary_row(ctx: Context, year: int, month: int) -> tuple[str, int, int]:
     raise OpError(f"O Sumário não tem a linha de {month:02d}/{year}", "file_damaged")
 
 
+def _month_row(ctx: Context, sheet: str, date_col: int, year: int, month: int) -> int | None:
+    from datetime import datetime as dt
+    for r, row in enumerate(ctx.values[sheet], 1):
+        d = row[date_col - 1] if len(row) >= date_col else None
+        if isinstance(d, (dt, date)) and (d.year, d.month) == (year, month):
+            return r
+    return None
+
+
 def _has_year_tab(ctx: Context, year: int) -> bool:
-    for prefix in ("Despesas", "Receitas"):
-        try:
-            _tab(ctx, prefix, year)
-            return True
-        except OpError:
-            pass
-    return False
+    return any(_find_tab(ctx, prefix, year) for prefix in ("Despesas", "Receitas"))
 
 
 def set_event(path: Path, *, year: int, month: int, text: str | None) -> dict:

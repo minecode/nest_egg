@@ -34,6 +34,8 @@ describe('viewing', () => {
     expect(defaultViewYear('2026-12-15', [2025, 2026])).toBe(2026)
     expect(defaultViewYear('2027-01-10', [2025, 2026])).toBe(2026)
     expect(defaultViewYear('2027-01-10', [])).toBeNull()
+    // a file that starts after this year (a new one, P0-1): its first year, not the end of the horizon
+    expect(defaultViewYear('2026-12-24', [2027, 2028, 2029])).toBe(2027)
   })
 
   it('reports the missing current year', () => {

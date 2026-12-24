@@ -297,20 +297,35 @@ YEAR_2028_WRITES = {
     "add_other_income": lambda p: ops.add_other_income(p, year=2028, month=1, amount=10),
     "set_received": lambda p: ops.set_received(p, year=2028, month=1, person_index=0, recebido=True),
     "set_salary": lambda p: ops.set_salary(p, year=2028, month=1, person_index=0, net=1000),
-    # The Sumário has no 2028 rows: this is a year that is not prepared yet, not a damaged file
-    # (docs/design/mensagens.md: year_missing = «Escrever num ano que não existe»).
     "set_event": lambda p: ops.set_event(p, year=2028, month=1, text="Ano novo"),
 }
 
 
 @pytest.mark.parametrize("write", list(YEAR_2028_WRITES), ids=str)
-def test_writing_into_a_year_without_tabs_is_year_missing(book, write):
+def test_writing_into_the_new_year_creates_it_in_the_same_commit(book, write):
+    """P0-2 (#49): on 1 January the first write into a year the file does not have yet creates it, in
+    that write's commit: one backup, so one Desfazer takes back the year and the write together."""
     before = book.read_bytes()
+    backups = book.parent / "backups"
     with today_is(JAN_01_2028):
+        YEAR_2028_WRITES[write](book)
+        assert len(list(backups.glob("*.xlsx"))) == 1
+        r = repo(book, JAN_01_2028)
+        assert r.years() == [2025, 2026, 2027, 2028]
+        s = build_summary(2028, r.income(2028), r.expenses(2028), r.summary_sheet(), r.today)
+        assert s["warnings"] == []
+        ops.undo(book)
+    assert book.read_bytes() == before
+
+
+@pytest.mark.parametrize("year", [2024, 2039], ids=["before_the_first", "after_the_horizon"])
+def test_a_year_that_cannot_be_created_is_year_missing_and_nothing_is_written(book, year):
+    before = book.read_bytes()
+    with today_is(JAN_01_2028):  # horizon: 2028 + 10
         with pytest.raises(ops.OpError) as e:
-            YEAR_2028_WRITES[write](book)
+            ops.add_expense(book, year=year, month=1, category="Supermercados", amount=10)
     assert e.value.code == "year_missing"
-    assert book.read_bytes() == before  # nothing written
+    assert book.read_bytes() == before
 
 
 @pytest.mark.parametrize("today", [DEC_31_2026, JAN_01_2027], ids=str)
@@ -346,7 +361,7 @@ def _text_date(year, month):
 
 
 @pytest.mark.parametrize("edit, year, code", [
-    (None, 2028, "year_missing"),                       # no rows, no tabs: not prepared yet
+    (None, 2028, "year_missing"),                       # no rows, no tabs, and a read: never created here
     (_text_date(2026, 11), 2026, "file_damaged"),        # the year exists, its row is unreadable
     (lambda v, s, c: v.__setitem__("Despesas 28", []), 2028, "file_damaged"),  # tab but no rows
     (lambda v, s, c: v[s][0].__setitem__(c, "Data"), 2026, "file_damaged"),   # no 'Mês' column

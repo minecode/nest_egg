@@ -173,7 +173,6 @@ function SalaryForm({ ws, meta, year, month, initialPerson, onDone }: { ws: stri
   if (untilYear < year) setUntilYear(year)
   const incomeQ = useQuery({ queryKey: qk.income(ws, year), queryFn: () => api.income(ws, year) })
   const currentSlip = incomeQ.data?.payslips.find((p) => p.month === month && p.person === personName)
-  const lastYear = Math.max(...meta.years)
   // State adjusted while rendering when its source changes (instead of an effect: no extra render pass).
   const slipKey = `${currentSlip?.month}|${currentSlip?.person}|${currentSlip?.liquido}|${currentSlip?.recebido}`
   const [slipSeen, setSlipSeen] = useState<string | null>(null)
@@ -217,7 +216,7 @@ function SalaryForm({ ws, meta, year, month, initialPerson, onDone }: { ws: stri
           <Segmented value={scope} onChange={setScope} options={[['mes', 'Só este mês'], ['a_partir', 'Deste mês em diante']]} />
         </Field>
         {scope === 'a_partir' && (
-          <Field label="Até" hint={untilOn ? undefined : `Até dezembro de ${lastYear} (último separador de Receitas).`}>
+          <Field label="Até" hint={untilOn ? undefined : 'Sem limite: até dezembro do último ano em que já registaste alguma coisa.'}>
             <div className="inline">
               <label className="check-inline"><input type="checkbox" checked={untilOn} onChange={(e) => setUntilOn(e.target.checked)} /> limite</label>
               {untilOn && (

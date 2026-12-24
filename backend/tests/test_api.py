@@ -857,3 +857,42 @@ def test_replace_an_unreadable_cell_with_its_value(client):
     r = client.post(f"/api/w/{wid}/expenses/cell/replace-with-value", json=body | {"expected": sup()["amount"]})
     assert r.status_code == 200, r.text
     assert [i["note"] for i in sup()["items"]] == [None]
+
+
+def test_years_still_to_come_are_shown_and_the_first_write_creates_them(client):
+    """P0-2 (#49): the meta lists the years up to this year + the horizon; a write into one creates it; a
+    lower horizon hides the file's later years without deleting them."""
+    from datetime import date
+
+    from app import formula
+    with XLSX.open("rb") as fh:
+        ws = client.post("/api/workspaces", data={"name": "Anos"}, files={"file": ("data.xlsx", fh)}).json()
+    formula.TODAY_OVERRIDE = date(2028, 1, 1)
+    try:
+        meta = client.get(f"/api/w/{ws['id']}/meta").json()
+        assert meta["years"] == list(range(2025, 2039)) and meta["year_horizon"] == 10 and meta["hidden_years"] == []
+        r = client.post(f"/api/w/{ws['id']}/expenses", json={"year": 2029, "month": 2, "category": "Farmácia", "amount": 4})
+        assert r.status_code == 200, r.text
+        rows = client.get(f"/api/w/{ws['id']}/expenses/2029").json()["rows"]
+        assert next(r for r in rows if r["category"] == "Farmácia")["months"]["2"]["amount"] == 4
+        # a year still to come reads like the year its first write creates, and reading writes nothing
+        from app import api
+        store_file = api.store().file(ws["id"])
+        before = store_file.read_bytes()
+        empty = client.get(f"/api/w/{ws['id']}/expenses/2031").json()
+        assert [r["category"] for r in empty["rows"]] == [r["category"] for r in rows if r["section"] == "regular"]
+        assert all(r["total"] == 0 for r in empty["rows"])
+        inc = client.get(f"/api/w/{ws['id']}/income/2031")
+        assert inc.status_code == 200, inc.text
+        assert client.get(f"/api/w/{ws['id']}/summary/2031").status_code == 200
+        assert client.get(f"/api/w/{ws['id']}/expenses/2039").status_code == 404  # after the horizon
+        assert store_file.read_bytes() == before
+        bad = client.post(f"/api/w/{ws['id']}/expenses", json={"year": 2039, "month": 1, "category": "Farmácia", "amount": 4})
+        assert bad.status_code == 400 and bad.json()["code"] == "year_missing"
+        assert client.put(f"/api/w/{ws['id']}/year-horizon", json={"years": 0}).status_code == 200
+        meta = client.get(f"/api/w/{ws['id']}/meta").json()
+        assert meta["years"] == [2025, 2026, 2027, 2028] and meta["hidden_years"] == [2029]
+        assert meta["year_horizon"] == 0
+        assert client.put(f"/api/w/{ws['id']}/year-horizon", json={"years": 51}).status_code == 422
+    finally:
+        formula.TODAY_OVERRIDE = None

@@ -27,7 +27,7 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 ## Invariantes: não quebrar
 - **Nada de rede no motor** (`backend/app/`): nem imports de rede nem subprocessos. No frontend, só `transport/fetch.ts` (API em dev) e `engine/worker.ts` (ficheiros do motor, com verificação de mesma origem) chamam `fetch`; o teste estático de rede garante-o.
 - **O motor tem de correr em Pyodide:** só stdlib, `openpyxl`, `pydantic` e `pdfplumber`, sem extensões nativas novas. O `fastapi` só pode aparecer em `main.py` e nos testes.
-- **Escrita cirúrgica:** só mudam as células tocadas, e gráficos, estilos e fórmulas ficam intactos. Nunca gravar com openpyxl. Manter `_check_xml` e o recálculo completo depois de escrever: a app lê os valores em cache (Sumário, totais das categorias), por isso o avaliador é o motor de cálculo da app e não só um serviço ao Excel (ADR-0008).
+- **Escrita cirúrgica:** só mudam as células tocadas, e gráficos, estilos e fórmulas ficam intactos. Nunca gravar com openpyxl um livro que já existe (só o esqueleto de um livro novo, ADR-0010). Manter `_check_xml` e o recálculo completo depois de escrever: a app lê os valores em cache (Sumário, totais das categorias), por isso o avaliador é o motor de cálculo da app e não só um serviço ao Excel (ADR-0008).
 - **Uma ação do utilizador = um commit = um save, um backup, um Desfazer.** O commit é `transaction()`/`_commit` ou, para alterações estruturais, `_commit_structural`, que não pode correr dentro de uma transação. Nada de escrever fora de `workbook_ops` nem de saltar o lock ou o backup.
 - **Formato do livro (ADR-0008):** `valor+N("nota")`, o prefixo «dd/mm», a inserção de categorias como linha e os nomes de folhas e rótulos são o formato que a app lê. Mudá-los exige `TEMPLATE_VERSION` nova e um passo no script de migração. A edição à mão do ficheiro é lida e detetada, mas não é suportada.
 - **I/O de ficheiros:** os backups, o redo e os restauros passam só por `storage.py`, e substituir é sempre atómico. Ainda há I/O legado em `xlsx_writer.save`, `workspaces.py`, `api._upload_to_temp` e nos `unlink` de `workbook_ops`: não acrescentar mais fora de `storage.py`.
@@ -98,7 +98,7 @@ Consulta o especialista quando a tarefa entra na área dele. Não chames a equip
 Se encontrares um conflito entre o código e os documentos de design, assinala-o; não o resolvas em silêncio.
 
 ## Roadmap e decisões
-- Decisões de arquitetura versionadas: [docs/adr/](docs/adr/README.md) (ADR-0001..0009). Uma decisão nova ou alterada entra lá.
+- Decisões de arquitetura versionadas: [docs/adr/](docs/adr/README.md) (ADR-0001..0010). Uma decisão nova ou alterada entra lá.
 - O plano de trabalho (fases, P0–P3, pacotes FE/DW, progresso, decisões do dono) vive fora do repositório, em `~/.claude/plans/pasted-content-id-2945-i-want-toasty-lemur.md`, com uma cópia `.pt.md` que tem de se manter sincronizada. Os IDs P0-x, FE-x e DW-x que aparecem nos commits e nos comentários vêm daí.
 - Não faças commit, push nem PR sem pedido explícito. O `main` está no remoto público `minecode/nest_egg` (`origin`), com o quadro do plano no GitHub (Project «Pé-de-meia — plano»).
 

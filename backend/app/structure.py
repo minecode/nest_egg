@@ -166,7 +166,7 @@ def insert_rows(doc: XlsxDoc, sheets: list[str], at: int, n: int = 1) -> None:
 def clone_row(doc: XlsxDoc, sheet: str, src: int, dst: int, cell) -> None:
     """Create row `dst` (which must be empty) as a copy of row `src`'s styles/attributes.
 
-    cell(col_letter, formula | None, value_xml_cell | None) -> ('formula', text) | ('value', v) | None
+    cell(col_letter, formula | None, value_xml_cell | None) -> ('formula', text) | ('value', v) | ('date', datetime) | None
     decides each cell's content; formulas are given already translated to row `dst`.
     """
     from openpyxl.formula.translate import Translator
@@ -193,6 +193,11 @@ def clone_row(doc: XlsxDoc, sheet: str, src: int, dst: int, cell) -> None:
         elif what[0] == "formula":
             cells.append(f'<c r="{ref}"{style}><f>{escape(what[1][1:])}</f></c>')
             doc.edits.append((sheet, ref, "formula", what[1]))
+        elif what[0] == "date":  # a date: its serial number in the file, the date in the edits (like the reader)
+            from .formula import EXCEL_EPOCH
+            serial = (what[1] - EXCEL_EPOCH).days
+            cells.append(f'<c r="{ref}"{style}><v>{serial}</v></c>')
+            doc.edits.append((sheet, ref, "value", what[1]))
         else:
             v = what[1]
             if isinstance(v, (int, float)) and not isinstance(v, bool):
@@ -203,13 +208,28 @@ def clone_row(doc: XlsxDoc, sheet: str, src: int, dst: int, cell) -> None:
                 cells.append(f'<c r="{ref}"{style} t="inlineStr"><is><t xml:space="preserve">{escape(str(v))}</t></is></c>')
             doc.edits.append((sheet, ref, "value", v))
     new_row = f'<row r="{dst}"{attrs}>{"".join(cells)}</row>'
+    old = re.search(r'<row r="%d"(?:\s[^>]*?)?(?:/>|>(.*?)</row>)' % dst, xml, re.S)
+    if old:  # a row with formatting only (Excel and Sheets save those): replaced, never a second <row r=dst>
+        if re.search(r"<(?:v|f|is)[\s>/]", old.group(1) or ""):
+            raise ValueError(f"{sheet}: row {dst} is not empty")
+        xml = xml[: old.start()] + new_row + xml[old.end():]
+        doc.set_text(part, _grow_to(xml, cells, dst))
+        return
     for m in re.finditer(r'<row r="(\d+)"', xml):
         if int(m.group(1)) > dst:
             xml = xml[: m.start()] + new_row + xml[m.start():]
             break
     else:
         xml = xml.replace("</sheetData>", new_row + "</sheetData>")
-    doc.set_text(part, xml)
+    doc.set_text(part, _grow_to(xml, cells, dst))
+
+
+def _grow_to(xml: str, cells: list[str], row: int) -> str:
+    """The sheet's <dimension> widened to the row just written (openpyxl read-only and Excel trust it)."""
+    from .xlsx_writer import _grow_dimension
+    for c in cells:
+        xml = _grow_dimension(xml, re.match(r'<c r="([A-Z]+\d+)"', c).group(1))
+    return xml
 
 
 __all__ = ["insert_rows", "clone_row", "shift_refs", "cell_ref", "split_cell", "col_index"]

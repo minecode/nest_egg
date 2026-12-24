@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { api, fmt, MONTH_SHORT, type StatementExcluded, type StatementItem, type StatementPeriod, type StatementResult, type StatementStatus, type StatementTx } from './api'
-import { ymOf } from './period'
 import { qk } from './queryKeys'
 import { StatementMonthEnd } from './Reconciliation'
 import { ErrorText, Field, Segmented } from './ui'
@@ -145,9 +144,8 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
   const excludedRef = useRef<HTMLDetailsElement>(null)
   const focusPeriod = useRef(false)
 
-  // years in the book plus the next one, which still has to be prepared before anything is recorded in it
+  // the years the app shows: the file's and the ones still to come, which the import creates (P0-2)
   const years = useMemo(() => [...(meta.data?.years ?? [])].sort((a, b) => a - b), [meta.data])
-  const nextYear = meta.data ? (years.length ? years[years.length - 1] + 1 : ymOf(meta.data.today).year) : null
   const yearReady = year != null && years.includes(year)
   const missing: Missing | null = !kind ? 'kind' : year == null ? 'year' : !yearReady ? 'yearNotReady'
     : kind === 'mensal' && month == null ? 'month' : !file ? 'file' : null
@@ -348,7 +346,6 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
                     aria-describedby={year != null && !yearReady ? ids.yearNote : undefined}>
                     <option value="">Escolher ano</option>
                     {years.map((y) => <option key={y} value={y}>{y}</option>)}
-                    {nextYear != null && <option value={nextYear}>{nextYear} (ainda não preparado)</option>}
                   </select>
                 </Field>
                 {kind === 'mensal' && (

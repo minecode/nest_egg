@@ -7,7 +7,7 @@ import { ToastProvider } from './Toast'
 
 const pending = () => new Promise<never>(() => {})
 const ws = { id: 'w1', name: 'Casa', created_at: '', updated_at: '', original_filename: null, settings: {} }
-const meta = { workspace: ws, years: [2025, 2026], tabs: [], people: ['A'], today: '2027-01-10' } as Meta
+const meta = { workspace: ws, years: [2025, 2026], year_horizon: 10, hidden_years: [], tabs: [], people: ['A'], today: '2027-01-10' } as Meta
 const expenses: ExpensesDetail = {
   year: 2026, tab: 'Despesas 26',
   rows: [{ section: 'regular', group: 'Casa', category: 'Renda', total: 100, months: { 1: { amount: 100, items: [{ expr: '100', amount: 100, note: 'jan' }] } } }],
@@ -37,7 +37,7 @@ describe('App shell (smoke)', () => {
     expect(within(year).getByText('2026')).toBeTruthy()
     const next = within(year).getByRole('button', { name: 'Ano seguinte' })
     expect(next.getAttribute('aria-disabled')).toBe('true')
-    expect(document.getElementById(next.getAttribute('aria-describedby')!)?.textContent).toBe('O ficheiro não tem anos depois de 2026.')
+    expect(document.getElementById(next.getAttribute('aria-describedby')!)?.textContent).toBe('Só vês os anos até 2026. Podes mostrar mais em Definições › Projeção.')
     fireEvent.click(within(year).getByRole('button', { name: 'Ano anterior' }))
     expect(await within(year).findByText('2025')).toBeTruthy()
   })

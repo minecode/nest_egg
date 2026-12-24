@@ -5,7 +5,7 @@ import { api } from './api'
 import { qk } from './queryKeys'
 import { ColorPick } from './colors'
 import { usePalette } from './colorsContext'
-import { ColorsSettings, AvailableLimitSettings } from './SettingsMore'
+import { ColorsSettings, AvailableLimitSettings, YearHorizonSettings } from './SettingsMore'
 import { ProjectionSettings } from './Projection'
 import { PeopleSettings } from './SettingsMore'
 import { ErrorText } from './ui'
@@ -46,7 +46,7 @@ export function SettingsPage({ ws, years, defaultYear, onDone, section = 'catego
 
   if (section === 'contas') return <div className="grid"><AccountsSettings ws={ws} onDone={onDone} /><AvailableLimitSettings ws={ws} onDone={onDone} /></div>
   if (section === 'pessoas') return <div className="grid"><PeopleSettings ws={ws} onDone={onDone} /></div>
-  if (section === 'projecao') return <div className="grid"><ProjectionSettings ws={ws} onDone={onDone} /></div>
+  if (section === 'projecao') return <div className="grid"><ProjectionSettings ws={ws} onDone={onDone} /><YearHorizonSettings ws={ws} onDone={onDone} /></div>
   if (section === 'aparencia') return <div className="grid">{appearance}<ColorsSettings ws={ws} years={years} defaultYear={defaultYear} /></div>
 
   const label = (text: string, r: Rename, cls = '') => renaming && renaming.old === text && renaming.section === r.section && renaming.year === r.year ? (

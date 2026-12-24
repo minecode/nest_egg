@@ -44,6 +44,7 @@ exports[`api.ts ↔ transport parity > builds the same requests as before FE-1 (
   "DELETE /api/w/w1/emergency-fund",
   "GET /api/w/w1/projection",
   "PUT /api/w/w1/projection {"until":2030,"income_growth":0.02,"expense_growth":0.02,"return_savings":0.01,"return_investments":0.04}",
+  "PUT /api/w/w1/year-horizon {"years":5}",
   "GET /api/w/w1/savings-rule",
   "PUT /api/w/w1/savings-rule {"limit":5000}",
   "GET /api/w/w1/reconciliation",

@@ -52,6 +52,7 @@ export function apiCalls(api: typeof Api): [name: keyof typeof Api, call: () => 
     ['removeEmergencyFund', () => api.removeEmergencyFund(W)],
     ['projection', () => api.projection(W)],
     ['setProjection', () => api.setProjection(W, { until: 2030, income_growth: 0.02, expense_growth: 0.02, return_savings: 0.01, return_investments: 0.04 })],
+    ['setYearHorizon', () => api.setYearHorizon(W, 5)],
     ['savingsRule', () => api.savingsRule(W)],
     ['setAvailableLimit', () => api.setAvailableLimit(W, 5000)],
     ['reconciliation', () => api.reconciliation(W)],

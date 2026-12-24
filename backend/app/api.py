@@ -19,7 +19,9 @@ from . import people as ppl
 from . import reconciliation as rec
 from . import savings_rule as srule
 from . import statement as stmt
+from . import app_settings
 from . import workbook_ops as ops
+from . import years as yrs
 from .config import load_settings
 from .engine import Workbook
 from .repository import (
@@ -133,19 +135,33 @@ def delete_workspace(ws_id: str):
 @router.get("/api/w/{ws_id}/meta")
 def meta(ws_id: str):
     r = repo(ws_id)
+    book = wb(ws_id)
+    horizon = yrs.horizon(book.values())
+    shown = yrs.visible(r.tab_names(), ops._today(), horizon)  # the same «today» as the writes
     return {
-        "workspace": store().get(ws_id) | {"settings": wb(ws_id).settings()},
-        "years": r.years(),
+        "workspace": store().get(ws_id) | {"settings": book.settings()},
+        # the years the app shows: the file's up to this year + the horizon, then the ones still to come (P0-2);
+        # a year still to come reads as empty and the first write into it creates it
+        "years": shown,
+        "year_horizon": horizon,
+        "hidden_years": [y for y in r.years() if y not in shown],  # in the file, after the horizon: never deleted
         "tabs": r.tab_names(),
         "people": r.people(),
         "today": r.today.isoformat(),
     }
 
 
+def _year(ws_id: str, year: int):
+    """(repository, income, expenses) of a year. A year still to come (P0-2) reads as its first write would
+    create it, without writing."""
+    r = repo(ws_id)
+    years = yrs.WithYearsToCome(r, ops._today(), yrs.horizon(wb(ws_id).values()))
+    return r, years.income(year), years.expenses(year)
+
+
 @router.get("/api/w/{ws_id}/summary/{year}")
 def summary(ws_id: str, year: int):
-    r = repo(ws_id)
-    income, expenses = r.income(year), r.expenses(year)
+    r, income, expenses = _year(ws_id, year)
     if income is None and expenses is None:
         raise ApiError(404, f"Sem dados para {year}")
     return build_summary(year, income, expenses, r.summary_sheet(), r.today)
@@ -153,8 +169,7 @@ def summary(ws_id: str, year: int):
 
 @router.get("/api/w/{ws_id}/income/{year}")
 def income(ws_id: str, year: int):
-    r = repo(ws_id)
-    data = r.income(year)
+    r, data, _ = _year(ws_id, year)
     if data is None:
         raise ApiError(404, f"Sem separador de receitas para {year}")
     return income_detail(data, r.today)
@@ -162,7 +177,7 @@ def income(ws_id: str, year: int):
 
 @router.get("/api/w/{ws_id}/expenses/{year}")
 def expenses(ws_id: str, year: int):
-    data = repo(ws_id).expenses(year)
+    _, _, data = _year(ws_id, year)
     if data is None:
         raise ApiError(404, f"Sem separador de despesas para {year}")
     return expenses_detail(data)
@@ -182,6 +197,16 @@ class ProjectionIn(BaseModel):
     expense_growth: float = Field(default=0, ge=-0.5, le=0.5)
     return_savings: float = Field(default=0, ge=-0.5, le=0.5)
     return_investments: float = Field(default=0, ge=-0.5, le=0.5)
+
+
+class YearHorizonIn(BaseModel):
+    years: int = Field(ge=0, le=yrs.MAX_HORIZON)
+
+
+@router.put("/api/w/{ws_id}/year-horizon")
+def put_year_horizon(ws_id: str, body: YearHorizonIn):
+    """How many years after this one the app shows (P0-2). Years of the file after it are hidden, never deleted."""
+    return _done(ws_id, app_settings.write(store().file(ws_id), **{yrs.KEY: body.years}))
 
 
 @router.get("/api/w/{ws_id}/projection")

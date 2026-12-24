@@ -21,7 +21,9 @@ export function useWorkspace() {
 
   const meta = useQuery({ queryKey: qk.meta(ws), queryFn: () => api.meta(ws!), enabled: !!ws })
   const [picked, setPicked] = useState<{ ws: string | null; year: number } | null>(null)
-  const year = picked && picked.ws === ws ? picked.year : meta.data ? defaultViewYear(meta.data.today, meta.data.years) : null
+  // a year picked that the app no longer shows (the horizon was lowered in Definições) falls back to the default
+  const year = picked && picked.ws === ws && (!meta.data || meta.data.years.includes(picked.year))
+    ? picked.year : meta.data ? defaultViewYear(meta.data.today, meta.data.years) : null
   const setYear = (y: number) => setPicked({ ws, year: y })
 
   return { workspaces, ws, setWs, meta, year, setYear }
