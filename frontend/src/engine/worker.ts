@@ -367,8 +367,12 @@ async function sync(py: Pyodide, asked = false): Promise<Omit<WorkerResponseMess
     if (asked || !since || since.write.length || since.remove.length) emit({ type: 'saving' })
     await writeChanges(target.handle, py.FS, ENGINE_DIR, changes, {
       beforeCommit: check,
-      // the stamp follows data.xlsx itself: if a later step fails, the retry must not take our own save for an outside one
-      onWritten: async (rel) => { if (rel === DATA_FILE) target.stamp = await diskStamp(target.handle).catch(() => target.stamp) },
+      // what is on disk is known file by file: if a later step fails, a retry writes only what is missing, and does
+      // not take our own data.xlsx for a change made outside
+      onWritten: async (rel) => {
+        target.synced.set(rel, now.get(rel)!)
+        if (rel === DATA_FILE) target.stamp = await diskStamp(target.handle).catch(() => target.stamp)
+      },
     })
   } catch (e) {
     target.failed = now

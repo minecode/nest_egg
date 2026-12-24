@@ -689,6 +689,17 @@ test('data.xlsx saved but a copy not deleted: the retry finishes the job and is 
   // the page has read everything again: a read still under way would repeat the save by itself, before the click below
   await expect(page.getByRole('status').filter({ hasText: 'desfeita' })).toBeVisible()
 
+  // reads repeat only what is missing: data.xlsx is in place and is not written again each time (#304)
+  const written = async () => (await folder.list('')).find((e) => e.path === 'data.xlsx')!.lastModified
+  const at = await written()
+  const refusedBefore = await refused()
+  await page.goto('/#receitas')
+  await expect.poll(refused, { message: 'a read repeated the save' }).toBeGreaterThan(refusedBefore)
+  await expect(page.getByRole('heading', { level: 1, name: /Receitas/ })).toBeVisible()
+  expect(await written(), 'data.xlsx was not written again').toBe(at)
+  let last = -1
+  await expect.poll(async () => { const was = last; last = await refused(); return last === was }, { intervals: [700] }).toBe(true)
+
   await failWrites(page, 'removals', null)
   await pill.click()
   await page.locator('.storage-popover').getByRole('button', { name: 'Tentar outra vez' }).click()
@@ -696,6 +707,13 @@ test('data.xlsx saved but a copy not deleted: the retry finishes the job and is 
   await expect(pill).toHaveAttribute('data-state', 'ready')
   expect(await xlsxIn(folder, 'backups')).toEqual([])
   expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(true)
+
+  // and the next change goes through: the app knows the file on disk as its own
+  await page.goto('/#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible()
+  await addExpense(page)
+  await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(false)
+  await expect(pill).toHaveAttribute('data-state', 'ready')
 })
 
 /** The engine's total for one category in one month of a workbook on disk (scripts/expense_total.py). */
