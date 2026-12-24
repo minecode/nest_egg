@@ -10,7 +10,7 @@ import { Splash } from '../Splash'
 import { useToast } from '../toastContext'
 import { DEMO_UNAVAILABLE, hasData, notDownloaded, type FolderState, type FolderStore } from './folderStore'
 import { FolderContext, PRIVACY } from './folderContext'
-import { hasUnsaved, indicatorView } from './indicator'
+import { hasUnsaved, indicatorView, onlyInWindow } from './indicator'
 
 // the setup (P0-1) is its own chunk, fetched while the entry screen that offers it is up
 const SETUP_MODULE = () => import('../setup/Setup')
@@ -66,8 +66,9 @@ export function FolderGate({ store, engine, children }: { store: FolderStore; en
     return () => toast.dismiss('storage')
   }, [problem, status, store, toast])
 
-  // limited mode: the browser's own question when leaving with changes not downloaded (§5.4)
-  const dirty = notDownloaded(state)
+  // the browser's own question when leaving would lose a change: in limited mode, not downloaded (§5.4); with a
+  // folder, not in it yet (QA-D14). Only while it is true: with everything saved, closing never asks
+  const dirty = notDownloaded(state) || onlyInWindow(state)
   useEffect(() => {
     if (!dirty) return
     const onLeave = (e: BeforeUnloadEvent) => { e.preventDefault(); store.markLeaving() }

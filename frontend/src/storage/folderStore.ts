@@ -9,7 +9,7 @@ import { EngineError, isEngineError, type EngineFile } from '../transport'
 import type { EngineClient } from '../engine/client'
 import type { EngineEvent, FolderEmptyBody, SetupBody } from '../engine/protocol'
 import type { HandleStore, SavedFolder } from './handles'
-import { hasUnsaved } from './indicator'
+import { hasUnsaved, onlyInWindow } from './indicator'
 
 export type SaveState =
   | { state: 'idle' }
@@ -34,7 +34,8 @@ export type FolderState =
   /** data.xlsx is not a workbook we can read (§3d); `format`: it is one, of another format (ADR-0007) */
   | { status: 'unreadable'; name: string; format?: 'old' | 'newer' }
   | { status: 'ready'; name: string; ws: string; save: SaveState; backups: number }
-  | { status: 'lost'; name: string; ws: string }
+  /** `unsaved`: a change made here is still only in memory (not when the access was lost with everything saved) */
+  | { status: 'lost'; name: string; ws: string; unsaved?: boolean }
   | { status: 'locked-elsewhere'; name: string; ws: string }
   /** `unsaved`: a change made here is still only in memory («Usar a versão do ficheiro» keeps it as a backup) */
   | { status: 'external-change'; name: string; ws: string; unsaved?: boolean }
@@ -341,7 +342,8 @@ export class FolderStore {
     const s = this.state
     if (s.status !== 'ready' || !this.saved) return
     const perm = await (this.saved.handle as PermissionHandle).queryPermission?.({ mode: 'readwrite' }).catch(() => 'prompt' as const)
-    if (perm && perm !== 'granted') return this.set({ status: 'lost', name: s.name, ws: s.ws })
+    // (a save may have ended while the browser was being asked: the state now, not `s`)
+    if (perm && perm !== 'granted') return this.set({ status: 'lost', name: s.name, ws: s.ws, unsaved: onlyInWindow(this.state) })
     try {
       const r = await this.d.engine.control({ op: 'check' })
       if ((r.body as { changed?: boolean })?.changed && this.state === s) this.set({ status: 'external-change', name: s.name, ws: s.ws, unsaved: hasUnsaved(s) })
@@ -356,7 +358,7 @@ export class FolderStore {
     const s = this.state
     if (!hasData(s) || s.status === 'limited') return
     if (e.code === 'external_change') this.set({ status: 'external-change', name: s.name, ws: s.ws, unsaved: hasUnsaved(s) })
-    else if (e.code === 'permission_lost') this.set({ status: 'lost', name: s.name, ws: s.ws })
+    else if (e.code === 'permission_lost') this.set({ status: 'lost', name: s.name, ws: s.ws, unsaved: onlyInWindow(s) })
     // access is back but the disk is full, say: not «Sem acesso» any more
     else if (e.code === 'write_failed' && (s.status === 'ready' || s.status === 'lost')) {
       this.set({ status: 'ready', name: s.name, ws: s.ws, save: { state: 'failed', reason: String(e.params?.reason ?? 'io') },
@@ -371,7 +373,11 @@ export class FolderStore {
       else if (e.type === 'saved') this.set({ ...s, save: { state: 'saved', at: e.at }, backups: e.backups })
       else if (e.type === 'save_failed' && e.code === 'write_failed') this.set({ ...s, save: { state: 'failed', reason: e.reason ?? 'io' }, backups: e.backups ?? s.backups })
       else if (e.type === 'save_failed' && e.code === 'external_change') this.set({ status: 'external-change', name: s.name, ws: s.ws, unsaved: true })
-      else if (e.type === 'save_failed') this.set({ status: 'lost', name: s.name, ws: s.ws })
+      else if (e.type === 'save_failed') this.set({ status: 'lost', name: s.name, ws: s.ws, unsaved: true })
+    } else if (s.status === 'lost' || s.status === 'external-change') {
+      // a save that was under way, or that a read repeated: whether a change is still only here
+      if (e.type === 'saved') this.set({ ...s, unsaved: false })
+      else if (e.type === 'save_failed') this.set({ ...s, unsaved: true })
     } else if (s.status === 'limited' && e.type === 'changed' && !s.demo) {
       if (this.limitedFile) this.limitedFile = { ...this.limitedFile, bytes: e.bytes }
       this.set({ ...s, dirty: s.dirty + 1, firstDirtyAt: s.firstDirtyAt ?? e.at })

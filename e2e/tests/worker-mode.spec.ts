@@ -846,6 +846,68 @@ test('data.xlsx saved but a copy not deleted: the retry finishes the job and is 
   expect(await xlsxIn(folder, 'backups'), 'the copy was not deleted').toHaveLength(1)
 })
 
+test('closing the window with a change that is only in it: the browser asks, for as long as the change is not in the folder; with everything saved it never does (QA-D14, #307)', async ({ page, folder, syntheticXlsx }) => {
+  page.setDefaultTimeout(20_000)
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const popover = page.locator('.storage-popover')
+  /** Tries to close the window: the browser must ask, and the answer is to stay. */
+  const asksAndStays = async (what: string) => {
+    const dialog = page.waitForEvent('dialog', { timeout: 5_000 }).catch(() => null)
+    await page.close({ runBeforeUnload: true })
+    const d = await dialog
+    expect(d?.type(), `${what}: the browser asks`).toBe('beforeunload')
+    await d!.dismiss()
+  }
+  // the outside version used below: another valid file (an expense added here, then undone)
+  await addExpense(page)
+  await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(false)
+  const outside = await folder.readFile('data.xlsx')
+  await page.locator('[data-slot="undo"]').click()
+  await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(true)
+
+  // the save fails, and then the file is also changed outside the app
+  await failWrites(page, 'all', 'QuotaExceededError')
+  await tryExpense(page)
+  await expect(pill).toHaveAttribute('data-save', 'failed')
+  await asksAndStays('a failed save')
+  await folder.writeFile('data.xlsx', outside)
+  await failWrites(page, 'all', null)
+  await page.goto('/#receitas') // a read repeats the save, which notices it
+  await expect(pill).toHaveAttribute('data-state', 'external-change')
+  await asksAndStays('changed outside the app')
+  await pill.click()
+  await popover.getByRole('button', { name: 'Usar a versão do ficheiro' }).click()
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+
+  // the access is lost in the middle of a save
+  await page.goto('/#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible()
+  await failWrites(page, 'all', 'NotAllowedError')
+  await tryExpense(page)
+  await expect(pill).toHaveAttribute('data-state', 'lost')
+  await asksAndStays('access lost')
+  await failWrites(page, 'all', null)
+  await pill.click()
+  await popover.getByRole('button', { name: 'Dar acesso outra vez' }).click()
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+  await expect(pill).toHaveAttribute('data-save', 'saved')
+
+  // everything is in the folder: nothing is asked, even with the access lost
+  await folder.configure({ permission: 'prompt' })
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(pill).toHaveAttribute('data-state', 'lost')
+  let asked = false
+  page.on('dialog', (d) => { asked = true; void d.accept() })
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'Continuar com «Casa Teste»?' })).toBeVisible({ timeout: BOOT_MS })
+  expect(asked, 'nothing is asked with everything saved').toBe(false)
+})
+
 /** The engine's total for one category in one month of a workbook on disk (scripts/expense_total.py). */
 function expenseTotal(xlsx: string, month: number, category: string, year = YEAR): number {
   const backend = join(REPO_DIR, 'backend')

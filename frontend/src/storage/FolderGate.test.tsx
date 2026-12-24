@@ -106,4 +106,27 @@ describe('FolderGate: a change that is not in the folder yet (QA-D11)', () => {
     go({ status: 'external-change', name: 'Casa Teste', ws: 'pasta' })
     expect(screen.queryByRole('alert')).toBeNull()
   })
+
+  it('closing the tab asks while a change is only in this window, and never with everything saved (QA-D14)', () => {
+    const asks = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented }
+    const saved = ready({ state: 'saved', at: 1 })
+    const folder = { name: 'Casa Teste', ws: 'pasta' }
+    const { go } = renderMoving(saved)
+    expect(asks()).toBe(false)
+    const cases: [string, FolderState, boolean][] = [
+      ['a save under way', ready({ state: 'saving' }), true],
+      ['a failed save', failed, true],
+      ['access lost with a change pending', { status: 'lost', ...folder, unsaved: true }, true],
+      ['access lost, everything saved', { status: 'lost', ...folder, unsaved: false }, false],
+      ['changed outside the app with a change pending', { status: 'external-change', ...folder, unsaved: true }, true],
+      ['changed outside the app, everything saved', { status: 'external-change', ...folder, unsaved: false }, false],
+      ['another window has the folder', { status: 'locked-elsewhere', ...folder }, false],
+    ]
+    for (const [what, state, expected] of cases) {
+      go(state)
+      expect(asks(), what).toBe(expected)
+      go(saved)
+      expect(asks(), `saved after: ${what}`).toBe(false)
+    }
+  })
 })
