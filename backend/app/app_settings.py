@@ -28,7 +28,8 @@ HEADER = ["Chave", "Valor (JSON)"]
 CHUNK = 30000  # Excel allows 32,767 characters per cell
 # keys the app writes. Older ones it no longer uses (salary_mode, irs_profiles, irs_periods: ADR-0009) stay in
 # the sheet like any unknown key
-KEYS = ("colors", "projection", "income_rules", "import_rules", "income_categories", "emergency_fund", "year_horizon")
+KEYS = ("colors", "projection", "income_rules", "import_rules", "income_categories", "emergency_fund", "year_horizon",
+        "household")
 VERSION_KEY = "template_version"
 TEMPLATE_VERSION = 2  # the one format the app opens (ADR-0007); 2: no Google Sheets formulas (#230, ADR-0008)
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -63,6 +64,8 @@ def _clean(key: str, value):
     if key == "year_horizon":
         from . import years
         return years.clean_horizon(value)
+    if key == "household":  # the household's name (the setup of a new workbook, P0-1)
+        return " ".join(str(value).split())[:60] if isinstance(value, str) else None
     if key == "emergency_fund":
         from . import emergency_fund
         return emergency_fund.clean(value)
