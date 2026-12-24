@@ -557,17 +557,18 @@ test('a save that fails: «Erro ao guardar», the file on disk unchanged, the ch
     const before = await folder.readFile('data.xlsx')
     const copiesBefore = await realCopies()
     const refused = await failWrites(page, c.match, c.error)
-    await tryExpense(page)
-    const dialog = page.getByRole('dialog', { name: 'Adicionar' })
-    const chosen = await dialog.getByRole('combobox', { name: /^Categoria/ }).inputValue()
+    const chosen = await tryExpense(page)
 
-    // state 6: the indicator says so, the dialog too, and nothing was confirmed
+    // state 6: the indicator says so, and a toast that stays; the expense is in the app, so the dialog closes (a form
+    // still open would add it again, QA-D11), but nothing says it is saved
     await expect(pill, label).toHaveAttribute('data-save', 'failed')
     await expect(pill).toHaveAccessibleName(/Erro ao guardar/)
-    await expect(dialog.getByText(/Não foi possível guardar/), `${label}: the dialog says it`).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Adicionar' }), `${label}: no form to submit again`).toBeHidden()
+    const toast = page.locator('.ui-toast').filter({ hasText: `Não foi possível guardar. ${c.detail} As tuas alterações continuam aqui.` })
+    await expect(toast, `${label}: the toast says it`).toHaveCount(1)
     await expect(page.getByRole('status').filter({ hasText: 'Despesa de' })).toHaveCount(0)
-    await page.keyboard.press('Escape')
-    await expect(dialog).toBeHidden()
+    // the change is made, so it can be undone, even the first one ever (no copy in the folder yet)
+    await expect(page.locator('[data-slot="undo"]'), `${label}: Desfazer is enabled`).not.toHaveAttribute('aria-disabled', 'true')
 
     // the folder: data.xlsx as it was; no new copy (or, if only data.xlsx failed, the file before the save)
     expect((await folder.readFile('data.xlsx')).equals(before), `${label}: data.xlsx unchanged`).toBe(true)
@@ -601,6 +602,7 @@ test('a save that fails: «Erro ao guardar», the file on disk unchanged, the ch
     await openPopover()
     await popover.getByRole('button', { name: 'Tentar outra vez' }).click()
     await expect(pill, `${label}: saved after the retry`).toHaveAttribute('data-save', 'saved')
+    await expect(toast, `${label}: nothing on screen still says it is not saved`).toHaveCount(0)
     await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(kept), { message: `${label}: data.xlsx is what was kept` }).toBe(true)
     const added = (await realCopies()).filter((x) => !copiesBefore.includes(x))
     expect(added, `${label}: one copy for the save`).toHaveLength(1)
@@ -616,6 +618,67 @@ test('a save that fails: «Erro ao guardar», the file on disk unchanged, the ch
     await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(before), { message: `${label}: Desfazer brings the file back` }).toBe(true)
     await expect(page.getByRole('status').filter({ hasText: 'desfeita' })).toBeHidden({ timeout: 15_000 })
   }
+})
+
+test('an action whose save failed is never made twice: the page shows it as made, and the toast saves it (QA-D11, #304)', async ({ page, folder, syntheticXlsx }, testInfo) => {
+  page.setDefaultTimeout(20_000) // a missing control fails in seconds (the boot waits have their own limit)
+  await openFolder(page, folder, syntheticXlsx, '#planear/objetivos')
+  const add = page.getByRole('button', { name: 'Adicionar objetivo', exact: true })
+  await expect(add).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const toast = page.locator('.ui-toast')
+  const goals = page.locator('.goals .goal-top b')
+  const existing = await goals.allTextContents()
+  for (const name of ['Carro', 'Obras', 'Viagem']) {
+    await add.click()
+    await page.getByRole('textbox', { name: 'Nome' }).fill(name)
+    await page.getByRole('textbox', { name: 'Valor objetivo (€)' }).fill('1000')
+    await page.getByRole('button', { name: 'Guardar objetivo' }).click()
+    await expect(goals.filter({ hasText: name })).toHaveCount(1)
+  }
+  const goalsNow = async () => (await goals.allTextContents()).filter((g) => !existing.includes(g)).sort()
+
+  // goals are deleted by their row in the file: with the old list on screen, a second «Apagar» would take the next one
+  const refused = await failWrites(page, 'all', 'QuotaExceededError')
+  await page.locator('.goal').filter({ hasText: 'Carro' }).getByRole('button', { name: 'Apagar' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Apagar objetivo' }).click()
+  await expect(pill).toHaveAttribute('data-save', 'failed')
+  await expect.poll(goalsNow, { message: 'the list has the change, although it is not saved' }).toEqual(['Obras', 'Viagem'])
+  // reads repeat the save in silence: one toast, and the indicator does not go back and forth
+  await expect(toast.filter({ hasText: 'Não foi possível guardar.' })).toHaveCount(1)
+  // wait for those reads: one still under way would save by itself before the click below
+  let last = -1
+  await expect.poll(async () => { const was = last; last = await refused(); return last === was }, { intervals: [700] }).toBe(true)
+  await failWrites(page, 'all', null)
+  await toast.getByRole('button', { name: 'Tentar outra vez' }).click()
+  await expect(pill).toHaveAttribute('data-save', 'saved')
+  await expect(toast.filter({ hasText: 'Não foi possível guardar.' })).toHaveCount(0)
+
+  // access lost while saving: the expense is in the app, and giving access back saves it, once
+  await page.goto('/#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible()
+  const before = await folder.readFile('data.xlsx')
+  await failWrites(page, 'all', 'NotAllowedError')
+  const category = await tryExpense(page)
+  await expect(pill).toHaveAttribute('data-state', 'lost')
+  await expect(page.getByRole('dialog', { name: 'Adicionar' }), 'no form to submit again').toBeHidden()
+  await expect(page.getByRole('status').filter({ hasText: 'Despesa de' })).toHaveCount(0)
+  await failWrites(page, 'all', null)
+  await toast.filter({ hasText: 'Sem acesso à pasta «Casa Teste».' }).getByRole('button', { name: 'Dar acesso outra vez' }).click()
+  await expect(pill).toHaveAttribute('data-save', 'saved')
+  const total = async (bytes: Buffer, name: string) => {
+    const file = testInfo.outputPath(name)
+    await writeFile(file, bytes)
+    return expenseTotal(file, 3, category)
+  }
+  const after = await folder.readFile('data.xlsx')
+  expect(Math.round(((await total(after, 'after.xlsx')) - (await total(before, 'before.xlsx'))) * 100) / 100, 'added once').toBe(12.34)
+
+  // what is in the folder, read again from the start
+  await page.goto('/#planear/objetivos')
+  await page.reload()
+  await expect(add).toBeVisible({ timeout: BOOT_MS })
+  await expect.poll(goalsNow, { message: 'only the goal that was deleted is gone' }).toEqual(['Obras', 'Viagem'])
 })
 
 test('a change made outside the app after a failed save is never overwritten: not by «Tentar outra vez», not by a read that repeats the save; both versions are kept (QA-D9, #164)', async ({ page, folder, syntheticXlsx }) => {
@@ -654,6 +717,8 @@ test('a change made outside the app after a failed save is never overwritten: no
     } else await popover.getByRole('button', { name: 'Tentar outra vez' }).click()
     await expect(pill, `${by}: the outside change is noticed`).toHaveAttribute('data-state', 'external-change')
     expect((await disk()).equals(outside), `${by}: the outside version is still there`).toBe(true)
+    // the page shows the change made here (QA-D11): the toast says where it goes and how to get it back
+    await expect(page.locator('.ui-toast').filter({ hasText: 'a tua versão vai para uma cópia de segurança' })).toHaveCount(1)
 
     // leaving the folder now would lose the change made here: it asks first
     await expect(popover).toBeHidden()
@@ -732,6 +797,23 @@ test('data.xlsx saved but a copy not deleted: the retry finishes the job and is 
   await expect(pill).toHaveAttribute('data-save', 'failed')
   expect(await refused()).toBeGreaterThan(0)
   expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx), 'data.xlsx was written').toBe(true)
+  // the page has read everything again: a read still under way would repeat the save by itself, before the click below
+  await expect(page.getByRole('status').filter({ hasText: 'desfeita' })).toBeVisible()
+
+  // reads repeat only what is missing: data.xlsx is in place and is not written again each time (#304)
+  const written = async () => (await folder.list('')).find((e) => e.path === 'data.xlsx')!.lastModified
+  const at = await written()
+  const refusedBefore = await refused()
+  await page.goto('/#receitas')
+  await expect.poll(refused, { message: 'a read repeated the save' }).toBeGreaterThan(refusedBefore)
+  await expect(page.getByRole('heading', { level: 1, name: /Receitas/ })).toBeVisible()
+  expect(await written(), 'data.xlsx was not written again').toBe(at)
+  /** no read under way still repeating the save */
+  const settled = async () => {
+    let last = -1
+    await expect.poll(async () => { const was = last; last = await refused(); return last === was }, { intervals: [700] }).toBe(true)
+  }
+  await settled()
 
   await failWrites(page, 'removals', null)
   await pill.click()
@@ -740,6 +822,28 @@ test('data.xlsx saved but a copy not deleted: the retry finishes the job and is 
   await expect(pill).toHaveAttribute('data-state', 'ready')
   expect(await xlsxIn(folder, 'backups')).toEqual([])
   expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(true)
+
+  // and the next change goes through: the app knows the file on disk as its own
+  await page.goto('/#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible()
+  await addExpense(page)
+  await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(false)
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+
+  // the same failure, and this time the file is saved outside the app before the retry: only the deletion is
+  // missing, but the folder is not «Guardado» with a version the app has not read, and the copy stays (#304)
+  const outside = await folder.readFile('data.xlsx')
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+  await failWrites(page, 'removals', 'NoModificationAllowedError')
+  await page.locator('[data-slot="undo"]').click()
+  await expect(pill).toHaveAttribute('data-save', 'failed')
+  await settled()
+  await folder.writeFile('data.xlsx', outside)
+  await failWrites(page, 'removals', null)
+  await page.goto('/#receitas')
+  await expect(pill).toHaveAttribute('data-state', 'external-change')
+  expect((await folder.readFile('data.xlsx')).equals(outside), 'the outside version is still there').toBe(true)
+  expect(await xlsxIn(folder, 'backups'), 'the copy was not deleted').toHaveLength(1)
 })
 
 /** The engine's total for one category in one month of a workbook on disk (scripts/expense_total.py). */
@@ -870,16 +974,19 @@ test('two windows on one folder: the second reads but cannot save, «Usar aqui»
   await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(afterB), { message: 'back to B\'s save' }).toBe(true)
 })
 
-/** Fill the expense dialog and submit, without expecting it to close (the save may be refused). */
-async function tryExpense(page: Page) {
+/** Fill the expense dialog and submit, without expecting it to close (the save may be refused). Returns the category. */
+async function tryExpense(page: Page): Promise<string> {
   await page.getByRole('main').getByRole('button', { name: 'Adicionar despesa', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Adicionar' })
   await expect(dialog).toBeVisible()
   await dialog.getByRole('combobox', { name: 'Ano', exact: true }).selectOption(String(YEAR))
   await dialog.getByRole('combobox', { name: 'Mês', exact: true }).selectOption('3')
-  await expect(dialog.getByRole('combobox', { name: /^Categoria/ })).toBeEnabled()
+  const category = dialog.getByRole('combobox', { name: /^Categoria/ })
+  await expect(category).toBeEnabled()
+  const chosen = await category.inputValue()
   await dialog.getByRole('textbox', { name: /^Valor/ }).fill('12,34')
   await dialog.getByRole('textbox', { name: /^Nota/ }).press('Enter')
+  return chosen
 }
 
 // ---------------------------------------------------------------- the setup in an empty folder (P0-1, #276)

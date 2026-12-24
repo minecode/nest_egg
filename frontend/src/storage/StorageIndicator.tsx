@@ -202,7 +202,8 @@ export function StorageIndicator({ state, store, onDownload, privacy, people, ho
       </Popover>
       <span className="sr-only" id={hintId}>{STORAGE_HINT}</span>
       <span className="sr-only" aria-live="polite">{announced}</span>
-      {view.announce === 'alert' && (
+      {/* a save that failed and access lost are announced by the FolderGate's toast, which a dialog does not hide */}
+      {view.announce === 'alert' && state.status === 'limited' && (
         <p className="sr-only" role="alert">{view.title} {view.detail}</p>
       )}
     </div>

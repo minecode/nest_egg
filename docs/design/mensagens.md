@@ -13,6 +13,9 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 ---
 
 
+> **Decisão do dono do produto (2026-12-24, #304)**: prevalece sobre o resto deste documento:
+> - `external_change` com uma alteração feita na app que ainda não está guardada: o corpo passa a «Para não perderes nada, a tua versão vai para uma cópia de segurança. Depois de usares a versão do ficheiro, «Desfazer» volta à tua.» Aparece no indicador e num toast persistente. Sem alterações por guardar, o texto fica igual («… vamos usar a versão do ficheiro.»).
+
 > **Decisões do dono do produto (2026-12-24, assistente de início, #276, [assistente/assistente.md](assistente/assistente.md) §15–16)**: prevalecem sobre o resto deste documento:
 > - **Erros de validação com campo e regra:** o motor envia `params.field` (o caminho do campo, com pontos e índices a partir de 0, por exemplo `groups.2.categories.1`) e `params.rule` em cada erro de validação; a app escolhe o texto neste catálogo (§3.1) e o `detail` fica só em **Detalhes para o suporte**, como para os outros códigos. Vale para o assistente e para o motor em geral. Não há código de erro novo.
 > - **Tipos de conta** (`accounts.py`, procurar «'Agrega em' tem de ser um de»): os tipos que aparecem são os do ficheiro, «Conta à ordem», «Conta poupança» e «Investimento» (glossário §4). O texto passa a «Escolhe o tipo da conta: Conta à ordem, Conta poupança ou Investimento.» (era «Escolhe em que total entra: Poupança, Investimento ou Outra.»).
@@ -267,7 +270,7 @@ Contrato proposto para FE-1 (`EngineError`): `{ code, params?, field?, detail? }
 | `precondition` | Falta um passo antes (ex.: contas não escolhidas) | **Falta um passo.** {o quê} | Botão para o passo | Inline | — |
 | `year_missing` | Escrever num ano que não existe (P0-12) | **{ano} ainda não está preparado.** Antes de registar despesas de {ano}, prepara o ano novo. | **Preparar {ano}** | Diálogo | — |
 | `permission_lost` | O navegador perdeu acesso à pasta | **Sem acesso à pasta «{pasta}».** As alterações que ainda não foram guardadas continuam aqui. | **Dar acesso outra vez** | Estado de armazenamento (7) + toast | — |
-| `external_change` | O ficheiro foi alterado fora da app desde a última leitura | **O ficheiro foi alterado noutro programa.** Para não perderes nada, vamos usar a versão do ficheiro. | **Usar a versão do ficheiro** | Estado (8) | — |
+| `external_change` | O ficheiro foi alterado fora da app desde a última leitura | **O ficheiro foi alterado noutro programa.** Para não perderes nada, vamos usar a versão do ficheiro. · Com alterações por guardar: Para não perderes nada, a tua versão vai para uma cópia de segurança. Depois de usares a versão do ficheiro, «Desfazer» volta à tua. | **Usar a versão do ficheiro** | Estado (8); com alterações por guardar, também toast persistente | — |
 | `locked_elsewhere` | Outra janela/separador tem a pasta aberta para escrita | **Esta pasta está aberta noutra janela.** Só uma janela pode guardar de cada vez. | **Usar aqui** | Estado (9) | — |
 | `read_only` | Subscrição terminada (`params.reason: subscription`) ou ficheiro mais recente que a app (`reason: newer_file`) | Subscrição: **Só leitura.** A tua subscrição terminou; podes ver e descarregar tudo. · Ficheiro: **Este ficheiro precisa de uma versão mais recente da app.** | **Renovar subscrição** / **Recarregar** | Estado (12/13); botão de escrita desativado com a razão | — |
 | `writes_paused` | Kill switch remoto (P0-8) | **Alterações em pausa.** Estamos a corrigir um problema; os teus dados estão como estavam. Tenta daqui a pouco. ⚖ | — | Banner | — |
