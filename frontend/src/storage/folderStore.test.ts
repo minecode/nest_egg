@@ -5,6 +5,7 @@ import { EngineError, type EngineResult } from '../transport'
 import { FolderStore, writeBlock, type FolderDeps, type Locks } from './folderStore'
 import { GatedTransport } from './gatedTransport'
 import type { HandleStore, SavedFolder } from './handles'
+import { hasUnsaved } from './indicator'
 
 const tick = () => new Promise((r) => setTimeout(r, 0))
 
@@ -213,6 +214,38 @@ describe('FolderStore: saving and problems', () => {
     engine.controlAnswer = async () => ({ status: 200, body: { changed: true } })
     await store.recheck()
     expect(store.getState().status).toBe('external-change')
+  })
+
+  it('a retry refused because the file changed outside the app: nothing is confirmed as saved, and the change here counts as unsaved (QA-D9)', async () => {
+    const { store, engine } = await ready()
+    engine.emit({ type: 'save_failed', code: 'write_failed', reason: 'busy' })
+    engine.controlAnswer = async () => { throw new EngineError('external_change', 'x', { status: 409 }) }
+    await store.retrySave()
+    expect(store.getState()).toMatchObject({ status: 'external-change', unsaved: true })
+    expect(hasUnsaved(store.getState())).toBe(true)
+    // the version kept as a backup by «Usar a versão do ficheiro» is no longer unsaved
+    engine.controlAnswer = async () => ({ status: 200, body: { ws_id: 'pasta', name: 'Casa Teste', backups: 3 } })
+    await store.useFileVersion()
+    expect(hasUnsaved(store.getState())).toBe(false)
+  })
+
+  it('the engine refuses a save on its own (a read that repeats it): external change, and later answers keep it unsaved (QA-D9)', async () => {
+    const { store, engine } = await ready()
+    engine.emit({ type: 'save_failed', code: 'external_change' })
+    expect(store.getState()).toMatchObject({ status: 'external-change', unsaved: true })
+    store.onRequestError(new EngineError('external_change', 'x', { status: 409 }))
+    expect(hasUnsaved(store.getState())).toBe(true)
+  })
+
+  it('noticed on coming back to the tab: unsaved only after a failed save (QA-D9)', async () => {
+    for (const failed of [false, true]) {
+      const { store, engine } = await ready()
+      if (failed) engine.emit({ type: 'save_failed', code: 'write_failed', reason: 'busy' })
+      engine.controlAnswer = async () => ({ status: 200, body: { changed: true } })
+      await store.recheck()
+      expect(store.getState().status).toBe('external-change')
+      expect(hasUnsaved(store.getState())).toBe(failed)
+    }
   })
 
   it('forgetting the folder only drops the handle', async () => {

@@ -9,6 +9,7 @@ import { EngineError, isEngineError, type EngineFile } from '../transport'
 import type { EngineClient } from '../engine/client'
 import type { EngineEvent, FolderEmptyBody, SetupBody } from '../engine/protocol'
 import type { HandleStore, SavedFolder } from './handles'
+import { hasUnsaved } from './indicator'
 
 export type SaveState =
   | { state: 'idle' }
@@ -35,7 +36,8 @@ export type FolderState =
   | { status: 'ready'; name: string; ws: string; save: SaveState; backups: number }
   | { status: 'lost'; name: string; ws: string }
   | { status: 'locked-elsewhere'; name: string; ws: string }
-  | { status: 'external-change'; name: string; ws: string }
+  /** `unsaved`: a change made here is still only in memory («Usar a versão do ficheiro» keeps it as a backup) */
+  | { status: 'external-change'; name: string; ws: string; unsaved?: boolean }
   /** subscription ended or a newer file (§4.6): no engine signal yet, kept for the indicator */
   | { status: 'read-only'; name: string; ws: string; reason: 'subscription' | 'newer-file' }
   /** `fresh`: created here by the setup (P0-1) and never downloaded: it exists only in this window */
@@ -339,7 +341,7 @@ export class FolderStore {
     if (perm && perm !== 'granted') return this.set({ status: 'lost', name: s.name, ws: s.ws })
     try {
       const r = await this.d.engine.control({ op: 'check' })
-      if ((r.body as { changed?: boolean })?.changed && this.state === s) this.set({ status: 'external-change', name: s.name, ws: s.ws })
+      if ((r.body as { changed?: boolean })?.changed && this.state === s) this.set({ status: 'external-change', name: s.name, ws: s.ws, unsaved: hasUnsaved(s) })
     } catch (e) {
       this.onRequestError(e)
     }
@@ -350,7 +352,7 @@ export class FolderStore {
     if (!isEngineError(e)) return
     const s = this.state
     if (!hasData(s) || s.status === 'limited') return
-    if (e.code === 'external_change') this.set({ status: 'external-change', name: s.name, ws: s.ws })
+    if (e.code === 'external_change') this.set({ status: 'external-change', name: s.name, ws: s.ws, unsaved: hasUnsaved(s) })
     else if (e.code === 'permission_lost') this.set({ status: 'lost', name: s.name, ws: s.ws })
     else if (e.code === 'write_failed' && s.status === 'ready') this.set({ ...s, save: { state: 'failed', reason: String(e.params?.reason ?? 'io') } })
   }
@@ -361,6 +363,7 @@ export class FolderStore {
       if (e.type === 'saving') this.set({ ...s, save: { state: 'saving' } })
       else if (e.type === 'saved') this.set({ ...s, save: { state: 'saved', at: e.at }, backups: e.backups })
       else if (e.type === 'save_failed' && e.code === 'write_failed') this.set({ ...s, save: { state: 'failed', reason: e.reason ?? 'io' } })
+      else if (e.type === 'save_failed' && e.code === 'external_change') this.set({ status: 'external-change', name: s.name, ws: s.ws, unsaved: true })
       else if (e.type === 'save_failed') this.set({ status: 'lost', name: s.name, ws: s.ws })
     } else if (s.status === 'limited' && e.type === 'changed' && !s.demo) {
       if (this.limitedFile) this.limitedFile = { ...this.limitedFile, bytes: e.bytes }

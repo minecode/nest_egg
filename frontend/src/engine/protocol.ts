@@ -32,7 +32,8 @@ export type ControlMessage =
    *  file's bytes as `file` in memory mode; or an error {detail, code, params?}: validation / conflict (params
    *  {field, rule, …}), permission_lost / write_failed (folder), engine_crash. */
   | { op: 'create'; target: CreateTarget; answers: SetupBody }
-  /** Write to the folder whatever is still unsaved (after write_failed / permission_lost). Answer: {ok: true, backups}. */
+  /** Write to the folder whatever is still unsaved (after write_failed / permission_lost). Answer: {ok: true, backups},
+   *  or external_change when data.xlsx was changed outside the app meanwhile (nothing is written). */
   | { op: 'sync' }
   /** Was data.xlsx changed outside the app since the last read or save? Answer: {changed: boolean}. */
   | { op: 'check' }
@@ -65,8 +66,8 @@ export type EngineEvent =
   | { type: 'saving' }
   /** The folder on disk now matches the engine. `at` = epoch ms; `backups` = how many Desfazer can use now. */
   | { type: 'saved'; at: number; backups: number }
-  /** Writing to the folder failed; the change is still in memory. */
-  | { type: 'save_failed'; code: 'permission_lost' | 'write_failed'; reason?: string }
+  /** Writing to the folder failed, or was refused because data.xlsx changed outside the app; the change is still in memory. */
+  | { type: 'save_failed'; code: 'permission_lost' | 'write_failed' | 'external_change'; reason?: string }
   /** Limited mode: the workbook changed in memory; `bytes` is the new data.xlsx (to download, or to boot a restarted worker). */
   | { type: 'changed'; bytes: ArrayBuffer; at: number }
 
