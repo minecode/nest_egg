@@ -8,3 +8,6 @@
 /* Field (ui.tsx): the label wraps only the label text and the control; the hint sits outside it
    (aria-describedby) so it is not read as part of the control's name (QA-D3). Same layout as .field. */
 .field-main { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+
+/* <small> never goes below the smallest text size (#285): the browser's «smaller» made 10–11 px text */
+small { font-size: var(--text-xs-size); }
