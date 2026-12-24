@@ -87,7 +87,7 @@ class LegacyRepository:
 
 
 def _r(x: float | None) -> float | None:
-    return None if x is None else round(x + 0.0, 2)
+    return None if x is None else round(x, 2) + 0.0  # + 0.0 after rounding: never -0.0, which reads «-0,00 €»
 
 
 def _num(v) -> float | None:

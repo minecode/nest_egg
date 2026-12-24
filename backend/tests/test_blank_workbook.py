@@ -3,6 +3,7 @@
 Invented names and amounts only. "Today" is fixed with formula.TODAY_OVERRIDE, reset in a finally.
 """
 import json
+import re
 import zipfile
 from contextlib import contextmanager
 from datetime import date
@@ -11,7 +12,7 @@ import pytest
 
 from app import app_settings, blank_workbook as bw, formula, storage, workbook_format, workspaces, years
 from app import workbook_ops as ops
-from app.repository import LegacyRepository, build_summary
+from app.repository import LegacyRepository, build_summary, timeline
 from app.sources import XlsxSource
 from app.workbook_cache import forget, workbook_grids
 
@@ -89,6 +90,98 @@ def test_the_opening_balances_are_the_accounts(book):
     assert opening[col["Disponível"]] == 0 and opening[col["Total"]] == 1650
     assert december[col["Total"]] == 1650  # no movements, no amounts: the same all year
     assert values["Configurações"][1][0] == 1650
+
+
+def sumario(path):
+    values, _ = workbook_grids(path, refresh=False)
+    head, *rows = values["Sumário"]
+    return [dict(zip(head, row)) for row in rows]  # [0]: the opening balances; [m]: month m of the start year
+
+
+@pytest.mark.parametrize("amount", [1234.56, -80.1, 0.07, 1_250_000])
+def test_the_disponivel_opens_at_the_main_account_balance(tmp_path, amount):
+    """#298: the opening row, the totals, and every month after it while nothing moves."""
+    path = tmp_path / "data.xlsx"
+    with today_is(TODAY):
+        bw.create(path, answers(opening_available=amount))
+        rows = sumario(path)
+        assert len(rows) == 13
+        for row in rows:
+            assert row["Disponível"] == pytest.approx(amount, abs=1e-6)
+            assert row["Total"] == pytest.approx(1650 + amount, abs=1e-6)
+            assert row["Total (sem investimentos)"] == pytest.approx(1250 + amount, abs=1e-6)
+            assert (row["Poupança"], row["Investimento"], row["Outras contas"]) == (1000, 400, 250)
+        assert all(row["Lucro (total)"] == pytest.approx(0, abs=1e-6) for row in rows[1:])  # it is not a gain
+        r = repo(path)
+        s = build_summary(2026, r.income(2026), r.expenses(2026), r.summary_sheet(), r.today)
+    assert s["warnings"] == []
+    assert workbook_format.file_status(path) == workbook_format.CURRENT
+
+
+@pytest.mark.parametrize("given", [{}, {"opening_available": None}, {"opening_available": 0}, {"opening_available": -0.001}])
+def test_without_a_main_account_balance_the_disponivel_opens_at_zero(tmp_path, given):
+    path = tmp_path / "data.xlsx"
+    with today_is(TODAY):
+        bw.create(path, answers(**given))
+    assert sumario(path)[0]["Disponível"] == 0
+    _, formulas = workbook_grids(path, refresh=False)
+    assert formulas["Configurações"][1][0].endswith('"Outras contas")')  # no term left over
+
+
+def test_a_disponivel_of_zero_is_never_minus_zero(tmp_path):
+    """Balances with cents leave the opening Disponível at -1e-13 in the file: the app must read 0, not «-0,00 €»."""
+    path = tmp_path / "data.xlsx"
+    with today_is(TODAY):
+        bw.create(path, answers(accounts=[{"name": "Poupança", "type": "Conta poupança", "balance": 1000.1},
+                                          {"name": "Corretora", "type": "Investimento", "balance": 400.2},
+                                          {"name": "À ordem", "type": "Conta à ordem", "balance": 250.3}]))
+        assert sumario(path)[0]["Disponível"] < 0  # the case this is about
+        r = repo(path)
+        served = json.dumps([build_summary(2026, r.income(2026), r.expenses(2026), r.summary_sheet(), r.today),
+                             timeline(r.summary_sheet(), r.today)], default=str)
+    assert '"available": 0.0' in served and "-0.0" not in re.findall(r"-?\d+(?:\.\d+)?", served)
+
+
+def test_the_first_month_moves_the_opening_disponivel_and_desfazer_brings_it_back(tmp_path):
+    """The salary received and the expenses of the start month add to the balance it began with; money put in
+    another account leaves the Disponível, not the total."""
+    from app import accounts
+    path = tmp_path / "data.xlsx"
+    with today_is(TODAY):
+        bw.create(path, answers(opening_available=800.5))
+        before = path.read_bytes()
+        ops.set_received(path, year=2026, month=12, person_index=0, recebido=True)
+        ops.add_expense(path, year=2026, month=12, category="Supermercado", amount=100.25)
+        accounts.set_movement(path, year=2026, month=12, account="Poupança", reforco=300)
+        november, december = sumario(path)[11:13]
+        assert december["Disponível"] == pytest.approx(800.5 + 1500 - 100.25 - 300)
+        assert december["Total"] == pytest.approx(1650 + 800.5 + 1500 - 100.25)
+        assert november["Disponível"] == pytest.approx(800.5)  # before the start month
+        for _ in range(3):
+            ops.undo(path)
+    assert path.read_bytes() == before
+
+
+def test_an_account_added_later_leaves_the_opening_disponivel_as_it_was(tmp_path):
+    from app import accounts
+    path = tmp_path / "data.xlsx"
+    with today_is(TODAY):
+        bw.create(path, answers(opening_available=800.5))
+        accounts.add_account(path, name="Conta nova", type="Conta à ordem", initial=70)
+        opening = sumario(path)[0]
+    assert opening["Disponível"] == pytest.approx(800.5) and opening["Total"] == pytest.approx(1650 + 800.5 + 70)
+
+
+def test_the_opening_disponivel_reaches_the_year_after_the_start(tmp_path):
+    """The turn of the year (P0-2): a file started in December, first written in January."""
+    path = tmp_path / "data.xlsx"
+    with today_is(date(2026, 12, 31)):
+        bw.create(path, answers(opening_available=800.5))
+    with today_is(date(2027, 1, 1)):
+        ops.add_expense(path, year=2027, month=1, category="Farmácia", amount=8)
+        rows = sumario(path)
+    assert rows[12]["Disponível"] == pytest.approx(800.5)  # December: the salary is still to be received
+    assert rows[13]["Disponível"] == pytest.approx(800.5 - 8)
 
 
 def test_every_page_loads_on_a_blank_workbook(tmp_path, monkeypatch):
@@ -191,6 +284,9 @@ def test_it_never_writes_over_an_existing_file(book):
     ({"people": [{"name": "=1+1"}]}, "validation", "people.0.name", "leading_char", {"char": "="}),
     ({"people": [{"name": "Ana", "net": -1}]}, "validation", "people.0.net", "negative", {}),
     ({"people": [{"name": "Ana", "net": float("nan")}]}, "validation", "people.0.net", "not_number", {}),
+    ({"opening_available": "muito"}, "validation", "opening_available", "not_number", {}),
+    ({"opening_available": True}, "validation", "opening_available", "not_number", {}),
+    ({"opening_available": float("inf")}, "validation", "opening_available", "not_number", {}),
     ({"people": [{"name": f"P{i}"} for i in range(7)]}, "validation", "people", "too_many", {"max": 6}),
     ({"start_year": 2028}, "validation", "start_year", "out_of_range", {"min": 2000, "max": 2027}),
     ({"start_year": 1999}, "validation", "start_year", "out_of_range", {"min": 2000, "max": 2027}),  # 'Despesas 99' would read as 2099

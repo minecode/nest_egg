@@ -20,6 +20,8 @@ export type SetupBody = {
   start_year: number
   start_month: number
   groups: { name: string; categories: string[] }[]
+  /** the main account's balance when the start month begins: the Disponível opens at it (#298) */
+  opening_available: number
   accounts: { name: string; type: string; balance: number }[]
 }
 
