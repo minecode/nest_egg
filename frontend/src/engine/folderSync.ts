@@ -119,25 +119,30 @@ async function entries(dir: FileSystemDirectoryHandle): Promise<[string, FileSys
   return out
 }
 
-/** What the folder holds. How many backups it has is the engine's to say (worker.ts backupCount, #270). */
-export type FolderContents = { hasData: boolean; otherFiles: boolean }
+/** What the folder holds. How many backups it has is the engine's to say (worker.ts backupCount, #270).
+ *  `stamp` is of the data.xlsx that was read, taken from the same File as its content: a save made outside the app
+ *  while the rest is copied is a different stamp (QA-D10). */
+export type FolderContents = { hasData: boolean; otherFiles: boolean; stamp: DiskStamp }
 
 /** Copies the app's files from the folder into memory under `root` (emptied first). */
 export async function copyIn(handle: FileSystemDirectoryHandle, fs: MemFS, root: string): Promise<FolderContents> {
   clear(fs, root)
   fs.mkdirTree(root)
   let hasData = false, otherFiles = false
+  let stamp: DiskStamp = null
   for (const [name, h] of await entries(handle)) {
     if (name === DATA_FILE && h.kind === 'file') {
-      fs.writeFile(`${root}/${DATA_FILE}`, new Uint8Array(await (await (h as FileSystemFileHandle).getFile()).arrayBuffer()))
+      const file = await (h as FileSystemFileHandle).getFile()
+      fs.writeFile(`${root}/${DATA_FILE}`, new Uint8Array(await file.arrayBuffer()))
       hasData = true
+      stamp = { size: file.size, lastModified: file.lastModified }
     } else if (name === 'backups' && h.kind === 'directory') {
       await copyDir(h as FileSystemDirectoryHandle, fs, `${root}/backups`)
     } else if (!name.startsWith('.')) {
       otherFiles = true  // the user's own files: noted for ligar-pasta §3c, never read
     }
   }
-  return { hasData, otherFiles }
+  return { hasData, otherFiles, stamp }
 }
 
 async function copyDir(dir: FileSystemDirectoryHandle, fs: MemFS, to: string): Promise<void> {

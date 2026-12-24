@@ -217,19 +217,23 @@ async function boot(py: Pyodide, source: BootSource): Promise<Omit<WorkerRespons
     if (problem) return fail(400, 'file_invalid', 'Este ficheiro não é um ficheiro de dados do Pé-de-meia nem do Excel.', { reason: 'not_template' })
     writeMem(py, `${ENGINE_DIR}/${DATA_FILE}`, source.seed.bytes)
     try {
+      // looked at again right before writing: a sync service may have brought the file since the folder was read (#303)
+      if (await diskStamp(handle)) return fail(409, 'conflict', 'Esta pasta já tem um ficheiro de dados.')
       await writeChanges(handle, py.FS, ENGINE_DIR, { write: [DATA_FILE], remove: [] })
     } catch (e) {
       const { code, reason } = classify(e)
       return fail(code === 'permission_lost' ? 403 : 500, code, code === 'permission_lost' ? permissionText(name) : writeFailedText(reason), { reason })
     }
-    contents = { ...contents, hasData: true }
+    contents = { ...contents, hasData: true, stamp: await diskStamp(handle).catch(() => null) }
   }
   if (!contents.hasData) {
     return fail(409, 'folder_empty', 'A pasta não tem um ficheiro de dados', { other_files: contents.otherFiles })
   }
   const res = bootEngine(py, name)
   if (res.status !== 200) return res
-  served = { kind: 'folder', handle, name, synced: snapshot(py.FS, ENGINE_DIR), stamp: await diskStamp(handle).catch(() => null) }
+  // The stamp of the version read above, never of what is on disk by now: another program may have saved meanwhile,
+  // and the next write has to see that as an outside change (QA-D10).
+  served = { kind: 'folder', handle, name, synced: snapshot(py.FS, ENGINE_DIR), stamp: contents.stamp }
   return json(200, { ...(res.body as BootResult), backups: backupCount(py) })
 }
 

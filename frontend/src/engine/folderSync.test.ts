@@ -13,12 +13,39 @@ describe('copyIn', () => {
     })
     const fs = fakeMemFS()
     const c = await copyIn(dir, fs, ROOT)
-    expect(c).toEqual({ hasData: true, otherFiles: true })
+    expect(c).toEqual({ hasData: true, otherFiles: true, stamp: await diskStamp(dir) })
     expect(fs.files()).toEqual({ '/pasta/data.xlsx': 'livro', '/pasta/backups/data-1.xlsx': 'b1', '/pasta/backups/redo/data-2.xlsx': 'r1' })
   })
 
   it('reports an empty folder', async () => {
-    expect(await copyIn(fakeDirectory('Vazia'), fakeMemFS(), ROOT)).toEqual({ hasData: false, otherFiles: false })
+    expect(await copyIn(fakeDirectory('Vazia'), fakeMemFS(), ROOT)).toEqual({ hasData: false, otherFiles: false, stamp: null })
+  })
+
+  it('stamps the version it read: a save made outside before the copy ends shows up as a change (QA-D10)', async () => {
+    const dir = fakeDirectory('Casa Teste', { 'data.xlsx': 'v1', 'backups/data-1.xlsx': 'b1' })
+    const before = await diskStamp(dir)
+    const entries = dir.entries.bind(dir)
+    dir.entries = async function* () {
+      for await (const [name, h] of entries()) {
+        yield [name, name !== 'data.xlsx' ? h : { ...h, getFile: async () => {
+          const f = await (h as FileSystemFileHandle).getFile()
+          const read = f.arrayBuffer.bind(f)
+          f.arrayBuffer = async () => {
+            const bytes = await read()
+            const w = await (await dir.getFileHandle('data.xlsx')).createWritable()
+            await w.write(enc('v2 from Excel'))
+            await w.close()
+            return bytes
+          }
+          return f
+        } }] as [string, FileSystemHandle]
+      }
+    } as typeof dir.entries
+    const fs = fakeMemFS()
+    const { stamp } = await copyIn(dir, fs, ROOT)
+    expect(fs.files()['/pasta/data.xlsx']).toBe('v1')
+    expect(stamp).toEqual(before)
+    expect(sameStamp(stamp, await diskStamp(dir))).toBe(false)
   })
 })
 
