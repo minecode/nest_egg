@@ -11,7 +11,7 @@
  */
 import type { Locator, Page, Worker } from '@playwright/test'
 import { expect, test } from '../fixtures/test'
-import type { MockFolder } from '../fixtures/fsa-mock'
+import { MockFolder } from '../fixtures/fsa-mock'
 import { E2E_DIR, REPO_DIR } from '../fixtures/paths'
 import { execFileSync } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
@@ -266,3 +266,82 @@ test('limited mode (no folder access, as in Firefox and Safari): open a file, ch
   await page.goto('about:blank')
   expect(askedAgain).toBe(false)
 })
+
+test('two windows on one folder: the second reads but cannot save, «Usar aqui» moves the lock, no double write (#76)', async ({ page, context, folder, syntheticXlsx }, testInfo) => {
+  // two pages of one browser context share OPFS, IndexedDB (the saved folder) and Web Locks, like two Chrome windows
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pillA = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  await expect(pillA).toHaveAttribute('data-state', 'ready')
+  const category = await addExpense(page) // A writes: backup 1
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+  const afterA = await folder.readFile('data.xlsx')
+
+  // B opens the saved folder by itself (permission granted), without the lock
+  const pageB = await context.newPage()
+  const folderB = await MockFolder.install(pageB)
+  await pageB.goto('/#despesas')
+  await expect(pageB.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pillB = pageB.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  await expect(pillB).toHaveAttribute('data-state', 'locked-elsewhere')
+  const noticeB = pageB.getByText('Esta pasta está aberta noutra janela. Só uma pode guardar de cada vez.')
+  await expect(noticeB).toBeVisible()
+  await expect(pillA).toHaveAttribute('data-state', 'ready') // opening B took nothing from A
+
+  // B tries to save: refused before the engine, nothing written
+  await tryExpense(pageB)
+  await expect(pageB.getByText(/Esta pasta está aberta noutra janela\. Só uma janela pode guardar/).first()).toBeVisible()
+  await pageB.keyboard.press('Escape')
+  expect(await xlsxIn(folderB, 'backups')).toHaveLength(1)
+  expect((await folderB.readFile('data.xlsx')).equals(afterA), 'B wrote nothing').toBe(true)
+
+  // «Usar aqui» in B: B takes the lock and reads the files again; A turns read-only at once
+  await pageB.getByRole('button', { name: 'Usar aqui' }).first().click()
+  await expect(pillB).toHaveAttribute('data-state', 'ready', { timeout: BOOT_MS })
+  await expect(noticeB).toHaveCount(0)
+  await expect(pillA).toHaveAttribute('data-state', 'locked-elsewhere')
+  await expect(page.getByRole('button', { name: 'Usar aqui' }).first()).toBeVisible()
+
+  await addExpense(pageB) // B writes on top of A's change: backup 2 is A's file
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(2)
+  const afterB = await folder.readFile('data.xlsx')
+  const backups = await xlsxIn(folder, 'backups')
+  expect((await folder.readFile(backups[1])).equals(afterA), 'B saved over the file A left, not an older copy').toBe(true)
+
+  // A, with its stale copy in memory, is refused too
+  await tryExpense(page)
+  await expect(page.getByText(/Esta pasta está aberta noutra janela\. Só uma janela pode guardar/).first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  expect(await xlsxIn(folder, 'backups')).toHaveLength(2)
+  expect((await folder.readFile('data.xlsx')).equals(afterB), 'A wrote nothing').toBe(true)
+
+  // «Usar aqui» back in A: A reads B's change from the folder, and its next save keeps both changes
+  await page.getByRole('button', { name: 'Usar aqui' }).first().click()
+  await expect(pillA).toHaveAttribute('data-state', 'ready', { timeout: BOOT_MS })
+  await expect(pillB).toHaveAttribute('data-state', 'locked-elsewhere')
+  await addExpense(page)
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(3)
+  const original = testInfo.outputPath('original.xlsx')
+  const final = testInfo.outputPath('final.xlsx')
+  await writeFile(original, syntheticXlsx)
+  await writeFile(final, await folder.readFile('data.xlsx'))
+  expect(expenseTotal(final, 3, category)).toBeCloseTo(expenseTotal(original, 3, category) + 3 * 12.34, 2)
+
+  // closing B (it holds no lock) changes nothing in A, and A's Desfazer undoes its own last save only
+  await pageB.close()
+  await page.locator('[data-slot="undo"]').click()
+  await expect(page.getByRole('status').filter({ hasText: 'desfeita' })).toBeVisible()
+  await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(afterB), { message: 'back to B\'s save' }).toBe(true)
+})
+
+/** Fill the expense dialog and submit, without expecting it to close (the save may be refused). */
+async function tryExpense(page: Page) {
+  await page.getByRole('main').getByRole('button', { name: 'Adicionar despesa', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Adicionar' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('combobox', { name: 'Ano', exact: true }).selectOption(String(YEAR))
+  await dialog.getByRole('combobox', { name: 'Mês', exact: true }).selectOption('3')
+  await expect(dialog.getByRole('combobox', { name: /^Categoria/ })).toBeEnabled()
+  await dialog.getByRole('textbox', { name: /^Valor/ }).fill('12,34')
+  await dialog.getByRole('textbox', { name: /^Nota/ }).press('Enter')
+}
