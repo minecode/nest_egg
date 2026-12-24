@@ -30,7 +30,7 @@ def settings(raw: dict | None) -> dict:
 
 
 def _r(x: float) -> float:
-    return round(x, 2)
+    return round(x, 2) + 0.0  # never -0.0 (repository._r)
 
 
 def extend(rows: list[dict], cfg: dict, fired: dict | None = None) -> list[dict]:

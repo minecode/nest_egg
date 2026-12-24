@@ -357,7 +357,7 @@ describe('GatedTransport', () => {
 describe('FolderStore: a new file from the setup (P0-1)', () => {
   const answers = {
     household: 'Casa Nova', people: [{ name: 'Ana', net: null }], start_year: 2026, start_month: 12,
-    groups: [{ name: 'Casa', categories: ['Supermercado'] }], accounts: [],
+    groups: [{ name: 'Casa', categories: ['Supermercado'] }], opening_available: 0, accounts: [],
   }
   const empty = () => {
     const t = setup()

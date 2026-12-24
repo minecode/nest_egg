@@ -97,7 +97,7 @@ describe('the wizard', () => {
     click('Continuar')
     click('Continuar')
     click('Continuar sem vencimentos')
-    click('Continuar sem contas')
+    click('Continuar sem preencher')
     expect(h1()).toBe('Confirma antes de criar')
     const button = screen.getByRole('button', { name: 'A preparar a app… 60%' })
     expect(button.getAttribute('aria-disabled')).toBe('true')
@@ -117,7 +117,7 @@ describe('the wizard', () => {
     expect(h1()).toBe('As despesas da casa')
     click('Continuar')
     click('Continuar sem vencimentos')
-    click('Continuar sem contas')
+    click('Continuar sem preencher')
     expect(h1()).toBe('Confirma antes de criar')
     await act(async () => { click('Criar ficheiro de dados') })
     expect(create).toHaveBeenCalledTimes(1)
@@ -137,7 +137,7 @@ describe('the wizard', () => {
     click('Começar do zero')
     await screen.findByRole('heading', { level: 1, name: 'A tua casa' })
     fireEvent.change(screen.getByRole('textbox', { name: 'Nome da pessoa 1' }), { target: { value: 'Ana' } })
-    for (const name of ['Continuar', 'Continuar', 'Continuar', 'Continuar sem vencimentos', 'Continuar sem contas']) click(name)
+    for (const name of ['Continuar', 'Continuar', 'Continuar', 'Continuar sem vencimentos', 'Continuar sem preencher']) click(name)
     expect(h1()).toBe('Confirma antes de criar')
   }
 
@@ -251,6 +251,7 @@ it('Desfazer never goes over the limit: it waits, and says why, until there is r
 
 it.each([
   ['a salary', 4, /^Vencimento líquido de Ana/, () => {}],
+  ['the main account\'s balance', 5, /^Saldo da conta principal/, () => {}],
   ['a balance', 5, /^Saldo no início de/, () => { click('Adicionar conta'); type('Nome da conta', 'Um') }],
 ] as const)('%s that is not a number is still there, with its message, after leaving the step and coming back', async (_what, step, name, prepare) => {
   renderGate(empty())
@@ -275,6 +276,75 @@ it.each([
   expect(field().value).toBe('12,00')
   click(/^Continuar/)
   expect(h1()).not.toBe(title)
+})
+
+describe('the main account\'s balance (#298)', () => {
+  const summary = () => screen.getByText('Contas', { selector: 'dt' }).nextElementSibling!
+  const fill = (value: string) => {
+    const field = screen.getByRole('textbox', { name: /^Saldo da conta principal no início de/ })
+    fireEvent.focus(field); fireEvent.change(field, { target: { value } }); fireEvent.blur(field)
+  }
+
+  it('goes to the engine on its own, is in the review, and is not one of the accounts', async () => {
+    const create = vi.fn().mockResolvedValue({ previousBackups: 0 })
+    renderGate(empty(), create)
+    await toStep(5)
+    expect(screen.queryByText(/O Disponível começa em 0,00 €/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Continuar sem preencher' })).toBeTruthy()
+    fill('1234,5')
+    click('Continuar')
+    expect(h1()).toBe('Confirma antes de criar')
+    expect(summary().textContent).toMatch(/^Saldos no início de .+ de \d{4}Conta principal 1\s234,50\s€Sem outras contas\. Podes acrescentar na app\.$/)
+    await act(async () => { click('Criar ficheiro de dados') })
+    expect(create.mock.calls[0][0]).toMatchObject({ opening_available: 1234.5, accounts: [] })
+  })
+
+  it('left empty it starts at 0, and the review says so (it cannot be changed in the app); 0 is an answer', async () => {
+    renderGate(empty())
+    await toStep(5)
+    click('Adicionar conta')
+    type('Nome da conta', 'Mealheiro')
+    click('Continuar')
+    expect(summary().textContent).toMatch(/Conta principal 0,00\s€«Mealheiro» \(Conta poupança\) 0,00\s€$/)
+    cleanup()
+    history.replaceState(null, '')
+    renderGate(empty())
+    await toStep(5)
+    fill('0')
+    click('Continuar')
+    expect(summary().textContent).toMatch(/Conta principal 0,00\s€Sem outras contas/)
+  })
+
+  it('text that is not a number: «Continuar» stops, and the review reached by the step list never shows it as 0', async () => {
+    renderGate(empty())
+    await toStep(6)
+    click('Alterar contas')
+    fill('abc')
+    click(/^Contas|^Vencimentos/)
+    await screen.findByRole('heading', { level: 1, name: 'Vencimentos' })
+    click(/^Rever/)
+    expect(summary().textContent).toMatch(/Conta principal por corrigir/)
+    click(/^Contas/)
+    expect(screen.queryByRole('button', { name: 'Continuar sem preencher' })).toBeNull()
+  })
+
+  it('the review says of which month the balances are, also after the first month changes', async () => {
+    renderGate(empty())
+    await toStep(5)
+    fill('10')
+    click('Continuar')
+    click('Alterar primeiro mês')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Mês' }), { target: { value: '3' } })
+    click('Voltar à revisão')
+    expect(summary().textContent).toMatch(/^Saldos no início de março de \d{4}Conta principal 10,00/)
+  })
+
+  it('Enter in the field does not leave the step before the accounts are seen', async () => {
+    renderGate(empty())
+    await toStep(5)
+    const field = screen.getByRole('textbox', { name: /^Saldo da conta principal/ })
+    expect(fireEvent.keyDown(field, { key: 'Enter' })).toBe(false)  // prevented: the browser does not submit
+  })
 })
 
 describe('with the real folder store', () => {

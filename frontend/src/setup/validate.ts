@@ -4,7 +4,8 @@ import { ignoredAccount, type Answers, type Step } from './model'
 import { isReserved, LIMITS, nameProblem, normalize, tidy } from './rules'
 
 /** A field of the setup: 'household', 'person:<id>', 'net:<id>', 'group:<id>', 'cat:<id>', 'account:<id>',
- *  'balance:<id>', 'groups' (the editor as a whole), 'start' (the first month). */
+ *  'balance:<id>', 'opening' (the main account's balance), 'groups' (the editor as a whole), 'start' (the first
+ *  month). */
 export type FieldKey = string
 
 export type FieldError = {
@@ -57,6 +58,9 @@ function nameError(kind: NameKind, key: FieldKey, step: Step, name: string): Fie
   if (!p) return null
   return { key, step, label: labelOf(kind, name), message: nameRuleText(kind, p.rule, p)! }
 }
+
+/** The summary's label of the main account's opening balance. */
+export const OPENING_LABEL = 'Saldo da conta principal'
 
 /** «Vencimento de Ana» (the summary's label of a salary). */
 export const netLabel = (name: string, i: number) => `Vencimento de ${tidy(name) || `pessoa ${i + 1}`}`
@@ -132,6 +136,7 @@ function validateSalaries(a: Answers): FieldError[] {
 
 function validateAccounts(a: Answers): FieldError[] {
   const out: FieldError[] = []
+  if (a.openingInvalid) out.push({ key: 'opening', step: 5, label: OPENING_LABEL, message: NUMBER_FORMAT, own: true })
   const seen = new Set<string>()
   for (const x of a.accounts) {
     if (ignoredAccount(x)) continue

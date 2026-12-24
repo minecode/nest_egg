@@ -2,7 +2,6 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 import { fmt } from '../api'
 import { Button, IconButton } from '../primitives/Button'
-import { Notice } from '../primitives/Feedback'
 import { Field, Input, Select } from '../primitives/Field'
 import { Icon } from '../primitives/Icon'
 import { NumberField } from '../primitives/NumberField'
@@ -159,6 +158,7 @@ export function StepAccounts({ ctl }: { ctl: SetupCtl }) {
   const full = a.accounts.length >= LIMITS.accounts
   const limitId = useId()
   const hintId = useId()
+  const othersId = useId()
   const start = monthYear(a.month, a.year)
 
   const add = () => {
@@ -187,60 +187,71 @@ export function StepAccounts({ ctl }: { ctl: SetupCtl }) {
 
   return (
     <>
-      <Notice tone="info">
-        O Disponível começa em 0,00 € e mostra o que sobra de cada mês a partir de {start}. O saldo das contas que acrescentares aqui conta para o Património, mesmo o da conta onde recebes o vencimento.
-      </Notice>
-      {!a.accounts.length && !undo ? (
-        <div className="setup-empty">
-          <p>Ainda não acrescentaste contas.</p>
-          <Button variant="primary" icon="plus" onClick={add}>Adicionar conta</Button>
-        </div>
-      ) : (
-        <>
-          <ul className="setup-list">
-            {a.accounts.map((x, i) => {
-              const key = `account:${x.id}`, bkey = `balance:${x.id}`
-              const name = tidy(x.name)
-              return (
-                <li key={x.id} className="setup-list__item">
-                  {undo && Math.min(undo.index, a.accounts.length) === i && undoLine}
-                  <div className="setup-account">
-                    <div className="setup-account__name">
-                      <Field label="Nome da conta" error={ctl.error(key)}>
-                        <Input id={fieldId(key)} value={x.name} autoComplete="off" onChange={(e) => set(x.id, { name: e.target.value }, key)}
-                          onBlur={() => { if (tidy(x.name) !== x.name) set(x.id, { name: tidy(x.name) }); ctl.touch(key) }}
-                          onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} />
-                      </Field>
-                    </div>
-                    <div className="setup-account__type">
-                      <Field label="Tipo">
-                        <Segmented value={x.type} onChange={(v) => set(x.id, { type: v }, `type:${x.id}`)}
-                          options={ACCOUNT_TYPES.map((t) => [t, t] as const)} />
-                      </Field>
-                    </div>
-                    <div className="setup-account__balance">
-                      <Field label={`Saldo no início de ${start}`} error={ctl.error(bkey)}>
-                        <NumberField id={fieldId(bkey)} value={x.balance} invalidText={x.balanceText} suffix="€" aria-describedby={hintId}
-                          onValueChange={(v, st) => set(x.id, { balance: v, balanceInvalid: st.invalid, balanceText: st.text }, bkey)} onBlur={() => ctl.touch(bkey)}
-                          onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} />
-                      </Field>
-                    </div>
-                    <div className="setup-account__remove">
-                      <IconButton icon="trash" label={name ? `Remover a conta ${name}` : `Remover a conta ${i + 1}`} onClick={() => remove(i)} />
-                    </div>
-                  </div>
-                </li>
-              )
-            })}
-            {undo && undo.index >= a.accounts.length && <li className="setup-list__item">{undoLine}</li>}
-          </ul>
-          <p className="field-hint" id={hintId}>Quanto tinhas na conta nesse dia. Se deixares vazio, fica 0,00 €.</p>
-          <div className="setup-add">
-            <Button variant="secondary" icon="plus" onClick={add} aria-disabled={full || undefined} aria-describedby={full ? limitId : undefined}>Adicionar conta</Button>
-            {full && <span className="setup-muted" id={limitId}>{ACCOUNTS_LIMIT}</span>}
+      {/* the main account: not one of the list below (the Disponível is its balance, #298) */}
+      <Field label={`Saldo da conta principal no início de ${start}`} error={ctl.error('opening')}
+        hint={<>
+          <span className="setup-hint-line">A conta onde recebes o vencimento e de onde pagas o dia a dia. Se forem várias, soma os saldos.</span>
+          <span className="setup-hint-line">Escreve o saldo antes do vencimento e das despesas desse mês. Se deixares vazio, fica 0,00 €. Não podes mudar este valor depois na app.</span>
+        </>}>
+        <NumberField id={fieldId('opening')} value={a.opening} invalidText={a.openingText} suffix="€"
+          onValueChange={(v, st) => ctl.update((s) => ({ ...s, opening: v, openingInvalid: st.invalid, openingText: st.text }), 'opening')}
+          onBlur={() => ctl.touch('opening')} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} />
+      </Field>
+      <fieldset className="setup-fieldset" aria-describedby={othersId}>
+        <legend className="field-label">Poupanças e outras contas</legend>
+        <p className="field-hint" id={othersId}>Poupanças, investimentos ou outras contas à ordem. Não ponhas aqui o que já contaste na conta principal, para não contar duas vezes. Podes acrescentar mais depois na app.</p>
+        {!a.accounts.length && !undo ? (
+          <div className="setup-empty">
+            <p>Ainda não acrescentaste contas.</p>
+            <Button variant="primary" icon="plus" onClick={add}>Adicionar conta</Button>
           </div>
-        </>
-      )}
+        ) : (
+          <>
+            <ul className="setup-list">
+              {a.accounts.map((x, i) => {
+                const key = `account:${x.id}`, bkey = `balance:${x.id}`
+                const name = tidy(x.name)
+                return (
+                  <li key={x.id} className="setup-list__item">
+                    {undo && Math.min(undo.index, a.accounts.length) === i && undoLine}
+                    <div className="setup-account">
+                      <div className="setup-account__name">
+                        <Field label="Nome da conta" error={ctl.error(key)}>
+                          <Input id={fieldId(key)} value={x.name} autoComplete="off" onChange={(e) => set(x.id, { name: e.target.value }, key)}
+                            onBlur={() => { if (tidy(x.name) !== x.name) set(x.id, { name: tidy(x.name) }); ctl.touch(key) }}
+                            onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} />
+                        </Field>
+                      </div>
+                      <div className="setup-account__type">
+                        <Field label="Tipo">
+                          <Segmented value={x.type} onChange={(v) => set(x.id, { type: v }, `type:${x.id}`)}
+                            options={ACCOUNT_TYPES.map((t) => [t, t] as const)} />
+                        </Field>
+                      </div>
+                      <div className="setup-account__balance">
+                        <Field label={`Saldo no início de ${start}`} error={ctl.error(bkey)}>
+                          <NumberField id={fieldId(bkey)} value={x.balance} invalidText={x.balanceText} suffix="€" aria-describedby={hintId}
+                            onValueChange={(v, st) => set(x.id, { balance: v, balanceInvalid: st.invalid, balanceText: st.text }, bkey)} onBlur={() => ctl.touch(bkey)}
+                            onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} />
+                        </Field>
+                      </div>
+                      <div className="setup-account__remove">
+                        <IconButton icon="trash" label={name ? `Remover a conta ${name}` : `Remover a conta ${i + 1}`} onClick={() => remove(i)} />
+                      </div>
+                    </div>
+                  </li>
+                )
+              })}
+              {undo && undo.index >= a.accounts.length && <li className="setup-list__item">{undoLine}</li>}
+            </ul>
+            <p className="field-hint" id={hintId}>Quanto tinhas na conta nesse dia. Se deixares vazio, fica 0,00 €.</p>
+            <div className="setup-add">
+              <Button variant="secondary" icon="plus" onClick={add} aria-disabled={full || undefined} aria-describedby={full ? limitId : undefined}>Adicionar conta</Button>
+              {full && <span className="setup-muted" id={limitId}>{ACCOUNTS_LIMIT}</span>}
+            </div>
+          </>
+        )}
+      </fieldset>
     </>
   )
 }
@@ -248,11 +259,14 @@ export function StepAccounts({ ctl }: { ctl: SetupCtl }) {
 // ---------------------------------------------------------------- 6 · Rever
 const STEP_LINK: Record<number, string> = { 1: 'Alterar casa', 2: 'Alterar primeiro mês', 3: 'Alterar despesas', 4: 'Alterar vencimentos', 5: 'Alterar contas' }
 
+/** An amount that is not a number: the step list can lead here without checking it («Criar» goes back to it). */
+const TO_FIX = 'por corrigir'
+
 export function StepReview({ ctl, onChange, busy }: { ctl: SetupCtl; onChange: (step: Step) => void; busy: boolean }) {
   const { answers: a } = ctl
   const people = a.people.map((p) => tidy(p.name))
   const accounts = a.accounts.filter((x) => !ignoredAccount(x))
-  const anyNet = a.people.some((p) => p.net != null)
+  const anyNet = a.people.some((p) => p.net != null || p.netInvalid)
   const change = (step: Step) => (
     <Button variant="link" size="sm" aria-label={STEP_LINK[step]} aria-disabled={busy || undefined} onClick={() => onChange(step)}>Alterar</Button>
   )
@@ -284,7 +298,7 @@ export function StepReview({ ctl, onChange, busy }: { ctl: SetupCtl; onChange: (
         <dt>Vencimentos</dt>
         <dd>
           {anyNet
-            ? <ul className="setup-summary__lines">{a.people.map((p) => <li key={p.id}>{tidy(p.name)}: {p.net != null ? `${fmt.eur(p.net)} por mês` : 'por preencher'}</li>)}</ul>
+            ? <ul className="setup-summary__lines">{a.people.map((p) => <li key={p.id}>{tidy(p.name)}: {p.net != null ? `${fmt.eur(p.net)} por mês` : p.netInvalid ? TO_FIX : 'por preencher'}</li>)}</ul>
             : 'Por preencher. Podes acrescentar na app.'}
         </dd>
         <dd className="setup-summary__act">{change(4)}</dd>
@@ -292,9 +306,14 @@ export function StepReview({ ctl, onChange, busy }: { ctl: SetupCtl; onChange: (
       <div className="setup-summary__row">
         <dt>Contas</dt>
         <dd>
-          {accounts.length
-            ? <ul className="setup-summary__lines">{accounts.map((x) => <li key={x.id}>«{tidy(x.name)}» ({x.type}) <span className="setup-num">{fmt.eur(x.balance ?? 0)}</span></li>)}</ul>
-            : 'Nenhuma. Podes acrescentar na app.'}
+          {/* the month: changing it in step 2 changes what these amounts mean */}
+          Saldos no início de {monthYear(a.month, a.year)}
+          <ul className="setup-summary__lines">
+            {/* always, even at 0: it cannot be changed in the app afterwards */}
+            <li>Conta principal <span className="setup-num">{a.openingInvalid ? TO_FIX : fmt.eur(a.opening ?? 0)}</span></li>
+            {accounts.map((x) => <li key={x.id}>«{tidy(x.name)}» ({x.type}) <span className="setup-num">{x.balanceInvalid ? TO_FIX : fmt.eur(x.balance ?? 0)}</span></li>)}
+            {!accounts.length && <li>Sem outras contas. Podes acrescentar na app.</li>}
+          </ul>
         </dd>
         <dd className="setup-summary__act">{change(5)}</dd>
       </div>

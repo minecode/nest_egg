@@ -307,16 +307,20 @@ html[data-motion="reduced"] .menu { animation: fade-in var(--motion-duration-fad
 
 /* pessoas, vencimentos, contas */
 .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.acc { display: grid; grid-template-columns: minmax(0, 1.2fr) auto minmax(140px, .8fr) 40px; gap: 10px; align-items: start; padding: 12px; border: 1px solid var(--color-border); border-radius: var(--radius-control); }
+.acc { display: grid; grid-template-columns: auto minmax(0, 1fr) 40px; gap: 10px; align-items: end; padding: 12px; border: 1px solid var(--color-border); border-radius: var(--radius-control); }
 .acc .field > label { font-weight: 500; }
+.acc > .field:nth-child(1) { grid-column: 1 / 3; }
+.acc > .icon-btn { grid-row: 1; grid-column: 3; }
+.acc > .field:nth-child(3) { grid-column: 2 / -1; }
 .seg-ctl { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: var(--radius-control); background: var(--color-surface-sunken); }
 .seg-ctl label { position: relative; }
 .seg-ctl input { position: absolute; opacity: 0; inset: 0; margin: 0; }
 .seg-ctl span { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 10px; font-size: var(--text-sm-size); color: var(--color-text-muted); white-space: nowrap; border: 1px solid transparent; transition: background-color var(--motion-duration-fade) linear; }
 .seg-ctl input:checked + span { background: var(--color-surface); color: var(--color-text); font-weight: 700; border-color: var(--color-border-strong); }
 .seg-ctl input:focus-visible + span { outline: var(--focus-width) solid var(--color-focus); outline-offset: 1px; }
-@media (max-width: 1023px) { .acc { grid-template-columns: minmax(0, 1fr) 40px; } .acc > .field:nth-child(2), .acc > .field:nth-child(3) { grid-column: 1 / -1; } .acc > .icon-btn { grid-row: 1; grid-column: 2; } }
+@media (max-width: 767px) { .acc { grid-template-columns: minmax(0, 1fr) 40px; } .acc > .field:nth-child(1) { grid-column: 1; } .acc > .field:nth-child(2), .acc > .field:nth-child(3) { grid-column: 1 / -1; } .acc > .icon-btn { grid-row: 1; grid-column: 2; } }
 .frame[data-narrow] .acc { grid-template-columns: minmax(0, 1fr) 40px; }
+.frame[data-narrow] .acc > .field:nth-child(1) { grid-column: 1; }
 .frame[data-narrow] .acc > .field:nth-child(2), .frame[data-narrow] .acc > .field:nth-child(3) { grid-column: 1 / -1; }
 .frame[data-narrow] .acc > .icon-btn { grid-row: 1; grid-column: 2; }
 
@@ -468,7 +472,7 @@ html[data-motion="reduced"] .done-mark.is-draw .icon, html[data-motion="reduced"
     household: mode() === 'folder' ? FOLDER : '', householdTouched: false,
     people: [{ id: id('p'), name: '', net: '' }],
     month: TODAY.getMonth() + 1, year: TODAY.getFullYear(),
-    groups: freshGroups(), accounts: [],
+    groups: freshGroups(), opening: '', accounts: [],
   });
   const mode = () => $('#d-mode').value;
   let A = null;                  // respostas (só em memória)
@@ -531,6 +535,7 @@ html[data-motion="reduced"] .done-mark.is-draw .icon, html[data-motion="reduced"
       });
     }
     if (key === 's5') {
+      if (parseMoney(A.opening).bad) e['opening'] = 'Escreve um número, por exemplo 12,50.';
       const seen = new Set();
       A.accounts.forEach((a) => {
         const m = parseMoney(a.balance);
@@ -603,6 +608,7 @@ html[data-motion="reduced"] .done-mark.is-draw .icon, html[data-motion="reduced"
       if (t === 'acc' || t === 'bal') return (find(A.accounts) || {}).name || 'Conta sem nome';
       if (t === 'net') return 'Vencimento de ' + ((find(A.people) || {}).name || 'pessoa');
       if (t === 'household') return 'Nome da casa';
+      if (t === 'opening') return 'Saldo da conta principal';
       return 'Lista';
     };
     return `<div class="notice notice--neg">${ic('i-error')}<div><p class="notice__title" tabindex="-1" id="sum-title">Há ${ks.length} campos por corrigir.</p><ul>${ks.map((k) => `<li><button type="button" class="linkish" data-act="goto" data-target="${esc(k)}">${esc(label(k))}: ${esc(errors[k].replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase()))}</button></li>`).join('')}</ul></div></div>`;
@@ -705,11 +711,14 @@ html[data-motion="reduced"] .done-mark.is-draw .icon, html[data-motion="reduced"
       <div class="field"><span class="legend" id="at-${a.id}">Tipo</span><div class="seg-ctl" role="radiogroup" aria-labelledby="at-${a.id}">${TYPES.map((t) => `<label><input type="radio" name="t-${a.id}" data-k="type:${a.id}" value="${t}"${a.type === t ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></div>
       <div class="field"><label for="ab-${a.id}">Saldo no início de ${monthYear()}</label><div class="money"><input class="inp" id="ab-${a.id}" data-k="bal:${a.id}" inputmode="decimal" value="${esc(a.balance)}" autocomplete="off"${inv('bal:' + a.id)} aria-describedby="${errors['bal:' + a.id] ? `e-bal:${a.id} ` : ''}h-bal"><span class="money__suf" aria-hidden="true">€</span></div>${errHtml('bal:' + a.id)}</div>
       <button type="button" class="icon-btn" style="margin-top:26px" data-act="rm-acc" data-id="${a.id}" aria-label="Remover a conta ${esc(tidy(a.name) || i + 1)}">${ic('i-trash')}</button></li>`).join('');
-    return `<p class="lead">Onde tens dinheiro além do dia a dia: poupanças, investimentos ou outras contas. <strong>Podes preencher depois na app.</strong></p>
+    return `<p class="lead">Com quanto dinheiro começas e em que contas está.</p>
     ${summaryHtml()}
-    <div class="notice notice--info">${ic('i-info')}<p>O Disponível começa em 0,00 € e mostra o que sobra de cada mês a partir de ${monthYear()}. O saldo das contas que acrescentares aqui conta para o Património, mesmo o da conta onde recebes o vencimento.</p></div>
+    <div class="field"><label for="opening">Saldo da conta principal no início de ${monthYear()}</label><div class="money"><input class="inp" id="opening" data-k="opening" inputmode="decimal" value="${esc(A.opening)}" autocomplete="off"${inv('opening')} aria-describedby="${errors.opening ? 'e-opening ' : ''}h-opening"><span class="money__suf" aria-hidden="true">€</span></div>${errHtml('opening')}
+      <div id="h-opening"><p class="hint">A conta onde recebes o vencimento e de onde pagas o dia a dia. Se forem várias, soma os saldos.</p><p class="hint">Escreve o saldo antes do vencimento e das despesas desse mês. Se deixares vazio, fica 0,00 €. Não podes mudar este valor depois na app.</p></div></div>
+    <fieldset aria-describedby="h-others"><legend class="legend">Poupanças e outras contas</legend>
+    <p class="hint" id="h-others">Poupanças, investimentos ou outras contas à ordem. Não ponhas aqui o que já contaste na conta principal, para não contar duas vezes. Podes acrescentar mais depois na app.</p>
     ${A.accounts.length || undo?.where?.startsWith('acc:') ? `<ul class="list">${rows}${undoRow('acc:' + A.accounts.length)}</ul><p class="hint" id="h-bal">Quanto tinhas na conta nesse dia. Se deixares vazio, fica 0,00 €.</p>` : '<div class="empty"><p>Ainda não acrescentaste contas.</p></div>'}
-    <div class="actions"><button type="button" class="btn ${A.accounts.length ? 'btn--ghost' : 'btn--primary'}" data-act="add-acc" data-k="add-acc">${ic('i-plus')}Adicionar conta</button></div>`;
+    <div class="actions"><button type="button" class="btn ${A.accounts.length ? 'btn--ghost' : 'btn--primary'}" data-act="add-acc" data-k="add-acc">${ic('i-plus')}Adicionar conta</button></div></fieldset>`;
   }
   function s6() {
     const lim = mode() === 'limited';
@@ -730,7 +739,7 @@ html[data-motion="reduced"] .done-mark.is-draw .icon, html[data-motion="reduced"
       ${row('Primeiro mês', monthYear(), 's2')}
       ${row('Despesas', `${plural(A.groups.length, 'grupo', 'grupos')}, ${plural(nc, 'categoria', 'categorias')}<ul class="cats-summary">${A.groups.map((g) => `<li><b>${esc(tidy(g.name))}</b>${esc(g.cats.map((c) => tidy(c.name)).join(', '))}</li>`).join('')}</ul>`, 's3')}
       ${row('Vencimentos', anyNet ? nets.join('<br>') : '<span class="muted">Por preencher. Podes acrescentar na app.</span>', 's4')}
-      ${row('Contas', accs.length ? accs.map((a) => { const m = parseMoney(a.balance); return `«${esc(tidy(a.name))}» <span class="muted">(${esc(a.type)})</span> ${eur(m.empty ? 0 : m.v)}`; }).join('<br>') : '<span class="muted">Nenhuma. Podes acrescentar na app.</span>', 's5')}
+      ${row('Contas', `Saldos no início de ${monthYear()}<br>Conta principal ${eur(parseMoney(A.opening).v || 0)}<br>` + (accs.length ? accs.map((a) => { const m = parseMoney(a.balance); return `«${esc(tidy(a.name))}» <span class="muted">(${esc(a.type)})</span> ${eur(m.empty ? 0 : m.v)}`; }).join('<br>') : '<span class="muted">Sem outras contas. Podes acrescentar na app.</span>'), 's5')}
     </dl>
     ${engine ? '<div class="engine" id="engine-wait"><span>A preparar a app… 60%</span><div class="engine__bar" role="progressbar" aria-label="A preparar a app" aria-valuenow="60" aria-valuemin="0" aria-valuemax="100"><div class="engine__fill"></div></div></div>' : ''}`;
   }
@@ -814,7 +823,7 @@ html[data-motion="reduced"] .done-mark.is-draw .icon, html[data-motion="reduced"
   }
   function nextLabel() {
     if (screen === 's4' && A.people.every((p) => parseMoney(p.net).empty)) return 'Continuar sem vencimentos';
-    if (screen === 's5' && !A.accounts.some((a) => tidy(a.name) || !parseMoney(a.balance).empty)) return 'Continuar sem contas';
+    if (screen === 's5' && parseMoney(A.opening).empty && !A.accounts.some((a) => tidy(a.name) || !parseMoney(a.balance).empty)) return 'Continuar sem preencher';
     return 'Continuar';
   }
   function go(to, { push = true } = {}) {
@@ -989,6 +998,7 @@ html[data-motion="reduced"] .done-mark.is-draw .icon, html[data-motion="reduced"
     if (t === 'net') A.people.find((x) => x.id === i).net = v;
     if (t === 'acc') A.accounts.find((x) => x.id === i).name = v;
     if (t === 'bal') A.accounts.find((x) => x.id === i).balance = v;
+    if (t === 'opening') A.opening = v;
     if (t === 'type') A.accounts.find((x) => x.id === i).type = v;
     if (k === 'month' || k === 'year') { A[k] = +v; $('#preview').innerHTML = previewText(); return; }
     const nx = $('#next'); if (nx) nx.textContent = nextLabel();
@@ -997,7 +1007,7 @@ html[data-motion="reduced"] .done-mark.is-draw .icon, html[data-motion="reduced"
   main.addEventListener('change', (e) => { const k = e.target.dataset.k; if (k === 'month' || k === 'year') { A[k] = +e.target.value; $('#preview').innerHTML = previewText(); } });
   main.addEventListener('focusout', (e) => {
     const el = e.target, k = el.dataset?.k; if (!k || el.tagName !== 'INPUT' || el.type === 'radio') return;
-    const t = tidy(el.value); if (t !== el.value && !/^(net|bal):/.test(k)) { el.value = t; el.dispatchEvent(new Event('input', { bubbles: true })); }
+    const t = tidy(el.value); if (t !== el.value && !/^(net:|bal:|opening$)/.test(k)) { el.value = t; el.dispatchEvent(new Event('input', { bubbles: true })); }
     touched.add(k);
     const now = validate(screen); const before = errors[k];
     if (now[k] && t) errors[k] = now[k]; else if (!now[k]) delete errors[k];
