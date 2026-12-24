@@ -43,7 +43,7 @@ export function NumberField({ value, onValueChange, decimals = 2, allowNegative 
     <span className={['ui-number', width === 'full' && 'ui-number--full', className].filter(Boolean).join(' ')}>
       <span className="ui-number__box">
         <input {...rest} type="text" inputMode="decimal" autoComplete="off" spellCheck={false}
-          className={`ui-input ui-number__input${suffix ? ' ui-number__input--suffix' : ''}`}
+          className={`ui-input ui-number__input${suffix ? ` ui-number__input--suffix${suffix.length > 1 ? ' ui-number__input--suffix-long' : ''}` : ''}`}
           value={text}
           aria-invalid={error ? true : rest['aria-invalid']}
           aria-describedby={describedBy}

@@ -422,6 +422,8 @@
   .ui-number__input { text-align: end; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
   .ui-number:not(.ui-number--full) .ui-number__input { inline-size: 10em; }
   .ui-number__input--suffix { padding-inline-end: var(--space-8); }
+  /* a word («meses») needs more room than «€»: the value must never run under it */
+  .ui-number__input--suffix-long { padding-inline-end: var(--space-10); }
   .ui-number__suffix {
     position: absolute;
     inset-block: 0;

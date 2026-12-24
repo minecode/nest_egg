@@ -303,7 +303,7 @@ function LiqForm({ acc, ws, year, init, onDone, onClose }: {
           </select>
         </Field>
         <Field label="Valor (€)">
-          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={saldo != null ? `saldo ${fmt.eur(saldo)}` : ''} required />
+          <input inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={saldo != null ? `saldo ${fmt.eur(saldo)}` : ''} required />
         </Field>
       </div>
       <Field label="Para onde foi">

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useRef, useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
@@ -149,5 +149,37 @@ describe('SidePanel (painel.md §5.1; owner 2026-12-18, #206: modal over a blurr
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.querySelector('main')!.hasAttribute('inert')).toBe(false)
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Abrir' }))
+  })
+  describe('Android «back» (telemovel.md §4.4): a CloseWatcher, where the browser has one', () => {
+    class FakeWatcher {
+      static last: FakeWatcher | null = null
+      onclose: (() => void) | null = null
+      destroyed = false
+      constructor() { FakeWatcher.last = this }
+      destroy() { this.destroyed = true }
+    }
+
+    it('closes the panel and gives the focus back; the watcher goes away with the panel', async () => {
+      const w = window as { CloseWatcher?: unknown }
+      w.CloseWatcher = FakeWatcher
+      try {
+        const user = userEvent.setup()
+        render(<Host />)
+        await user.click(screen.getByRole('button', { name: 'Abrir' }))
+        const watcher = FakeWatcher.last!
+        expect(watcher.destroyed).toBe(false)
+        act(() => watcher.onclose!())
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(watcher.destroyed).toBe(true)
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Abrir' }))
+      } finally { delete w.CloseWatcher }
+    })
+
+    it('without CloseWatcher, nothing changes', async () => {
+      const user = userEvent.setup()
+      render(<Host />)
+      await user.click(screen.getByRole('button', { name: 'Abrir' }))
+      expect(screen.getByRole('dialog', { name: 'Por completar' })).toBeTruthy()
+    })
   })
 })

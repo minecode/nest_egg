@@ -10,6 +10,9 @@ export const OPEN_EVENT = 'ui-side-panel-open'
  *  to both, so they do nothing while no panel is open. */
 export const CLOSE_EVENT = 'ui-side-panel-close'
 
+/** The part of CloseWatcher the panel uses (not in every TypeScript DOM lib yet). */
+type CloseWatcherLike = { onclose: (() => void) | null; destroy: () => void }
+
 const otherLayerOpen = () =>
   !!document.querySelector('dialog[open]') || !!document.activeElement?.closest('[popover]')
 
@@ -120,6 +123,18 @@ export function SidePanel({ id: givenId, title, description, onClose, returnFocu
     // panel even while the tooltip of «Fechar» (focused on opening) is showing
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+
+  // Android's «back» gesture closes the panel (telemovel.md §4.4), where the browser has CloseWatcher: a
+  // <dialog> gets this for free, the panel is not one. No history entry: the address does not change. Esc is
+  // handled above, and preventDefault there keeps the watcher from closing a second time.
+  useEffect(() => {
+    const Watcher = (window as { CloseWatcher?: new () => CloseWatcherLike }).CloseWatcher
+    if (!Watcher) return
+    let watcher: CloseWatcherLike
+    try { watcher = new Watcher() } catch { return }
+    watcher.onclose = () => onCloseRef.current()
+    return () => watcher.destroy()
   }, [])
 
   return createPortal(
