@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { api, fmt, MONTH_SHORT } from './api'
 import { qk } from './queryKeys'
 import { ErrorText } from './ui'
+import { PHONE, useMedia } from './useMedia'
 
 function parse(text: string): number | null {
   const t = text.trim().replace(/\s|€/g, '')
@@ -87,10 +88,20 @@ export function StatementMonthEnd({ ws, monthEnd, onDone }: {
   const rec = useQuery({ queryKey: qk.reconciliation(ws), queryFn: () => api.reconciliation(ws) })
   const save = useMutation({
     mutationFn: () => api.setRealBalances(ws, monthEnd.map((m) => ({ year: m.year, month: m.month, account: 'Conta principal', real: m.balance, note: `extrato (${m.date})` }))),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); onDone(`Saldo final de ${monthEnd.length} mês(es) gravado como saldo real da conta principal`) },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); onDone(monthEnd.length === 1 ? 'Saldo final de 1 mês guardado como saldo real da conta principal' : `Saldo final de ${monthEnd.length} meses guardado como saldo real da conta principal`) },
   })
+  const phone = useMedia(PHONE)
   if (!monthEnd.length) return null
   const sheet = (y: number, m: number) => rec.data?.rows[rec.data.main].find((r) => r.year === y && r.month === m)?.sheet
+  const rows = monthEnd.map((m) => {
+    const s = sheet(m.year, m.month)
+    const diff = s != null ? Math.round((m.balance - s) * 100) / 100 : null
+    return {
+      key: `${m.year}-${m.month}`, month: `${MONTH_SHORT[m.month - 1]} ${m.year}`, last: new Date(m.date).toLocaleDateString('pt-PT'),
+      balance: fmt.eur(m.balance), sheet: fmt.eur(s),
+      diff: diff == null ? '—' : Math.abs(diff) < 0.005 ? <span className="badge ok">✓</span> : <span className="badge pending">{diff > 0 ? '+' : ''}{fmt.eur(diff)}</span>,
+    }
+  })
   return (
     <section className="card span-12">
       <div className="card-head">
@@ -100,24 +111,28 @@ export function StatementMonthEnd({ ws, monthEnd, onDone }: {
         </div>
         <button className="primary" onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? 'A gravar…' : 'Gravar como saldo do banco'}</button>
       </div>
-      <table>
-        <thead><tr><th>Mês</th><th>Último movimento</th><th>Saldo no extrato</th><th>Saldo na folha</th><th>Diferença</th></tr></thead>
-        <tbody>
-          {monthEnd.map((m) => {
-            const s = sheet(m.year, m.month)
-            const diff = s != null ? Math.round((m.balance - s) * 100) / 100 : null
-            return (
-              <tr key={`${m.year}-${m.month}`}>
-                <td>{MONTH_SHORT[m.month - 1]} {m.year}</td>
-                <td>{new Date(m.date).toLocaleDateString('pt-PT')}</td>
-                <td>{fmt.eur(m.balance)}</td>
-                <td>{fmt.eur(s)}</td>
-                <td>{diff == null ? '—' : Math.abs(diff) < 0.005 ? <span className="badge ok">✓</span> : <span className="badge pending">{diff > 0 ? '+' : ''}{fmt.eur(diff)}</span>}</td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+      {phone ? (
+        <ul className="phone-list data-blocks">
+          {rows.map((r) => (
+            <li key={r.key} className="phone-list__row">
+              <span className="phone-list__name">{r.month}</span>
+              <dl>
+                <div><dt>Último movimento</dt><dd>{r.last}</dd></div>
+                <div><dt>Saldo no extrato</dt><dd>{r.balance}</dd></div>
+                <div><dt>Saldo na folha</dt><dd>{r.sheet}</dd></div>
+                <div><dt>Diferença</dt><dd>{r.diff}</dd></div>
+              </dl>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <table>
+          <thead><tr><th>Mês</th><th>Último movimento</th><th>Saldo no extrato</th><th>Saldo na folha</th><th>Diferença</th></tr></thead>
+          <tbody>
+            {rows.map((r) => <tr key={r.key}><td>{r.month}</td><td>{r.last}</td><td>{r.balance}</td><td>{r.sheet}</td><td>{r.diff}</td></tr>)}
+          </tbody>
+        </table>
+      )}
       <ErrorText error={save.error} />
     </section>
   )

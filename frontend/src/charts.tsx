@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { fmt, MONTH_SHORT, SERIES, type Goal, type TimelineRow } from './api'
-import { AXIS, CHART, hatch, type ChartTable } from './chartKit'
+import { AXIS, CHART, MONEY_AXIS, hatch, type ChartTable } from './chartKit'
 import { ChartFrame } from './ChartFrame'
 import { goalPlan, mix } from './goalPlan'
 import { Segmented } from './ui'
+import { NARROW, useMedia } from './useMedia'
 
 // Recharts is never imported here: every chart draws through <ChartFrame>, which hands over the
 // lazily loaded module (`R`), so Recharts stays out of the pages' chunks (FE-3).
@@ -28,6 +29,7 @@ export function Legend({ rows }: { rows: TipRow[] }) {
  *  dashed (the sheet's projection). */
 export function NetWorthChart({ rows, today, goals = [], sheetEnd, title }: { rows: TimelineRow[]; today: string; goals?: Goal[]; sheetEnd?: { year: number; month: number } | null; title: string }) {
   const [mode, setMode] = useState<'lines' | 'stacked'>('lines')
+  const narrow = useMedia(NARROW)
   const parts: TipRow[] = [
     { key: 'savings', label: 'Poupança', color: SERIES[0] },
     { key: 'investments', label: 'Investimento', color: SERIES[2] },
@@ -52,6 +54,8 @@ export function NetWorthChart({ rows, today, goals = [], sheetEnd, title }: { ro
   const t = new Date(today)
   const todayRow = rows.find((r) => r.year === t.getFullYear() && r.month === t.getMonth() + 1)
   const events = rows.filter((r) => r.event)
+  // on a narrow phone more than 2 names on the plot overlap: the events are in the tooltip and in the table
+  const named = (n: number) => !narrow || n <= 2
   const extended = rows.some((r) => r.extrapolated)
   const endRow = sheetEnd ? rows.find((r) => r.year === sheetEnd.year && r.month === sheetEnd.month) : undefined
   // one tick per year up to ~10 years, then every 2, 5… years
@@ -60,7 +64,7 @@ export function NetWorthChart({ rows, today, goals = [], sheetEnd, title }: { ro
   const shown = mode === 'lines' ? [total, ...parts] : parts
   const table: ChartTable = {
     columns: ['Mês', ...parts.map((p) => p.label), 'Total'],
-    rows: data.map((d) => ({ label: d.name, values: [...parts.map((p) => d[p.key as 'savings']), d.total] })),
+    rows: data.map((d) => ({ label: d.event ? `${d.name} · ${d.event}` : d.name, values: [...parts.map((p) => d[p.key as 'savings']), d.total] })),
   }
   return (
     <ChartFrame title={title} table={table} height={320}
@@ -68,10 +72,10 @@ export function NetWorthChart({ rows, today, goals = [], sheetEnd, title }: { ro
       actions={<Segmented value={mode} onChange={setMode} options={[['lines', 'Componentes'], ['stacked', 'Empilhado']]} />}>
       {(R, anim) => (
         <R.ResponsiveContainer width="100%" height={320}>
-          <R.ComposedChart data={data} margin={{ top: 36, right: 12, left: 0, bottom: 0 }}>
+          <R.ComposedChart data={data} margin={{ top: 36, right: narrow ? 24 : 12, left: 0, bottom: 0 }}>
             <R.CartesianGrid vertical={false} />
             <R.XAxis dataKey="x" {...AXIS} interval={tickEvery - 1} />
-            <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={64} />
+            <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={MONEY_AXIS} />
             <R.ReferenceLine y={0} stroke={CHART.muted} strokeOpacity={0.4} />
             <R.Tooltip
               cursor={{ stroke: CHART.muted, strokeDasharray: '3 3' }}
@@ -100,15 +104,15 @@ export function NetWorthChart({ rows, today, goals = [], sheetEnd, title }: { ro
               ])}
             {events.map((e, i) => (
               <R.ReferenceLine key={`${e.year}-${e.month}`} x={label(e)} stroke={CHART.muted} strokeDasharray="2 4"
-                label={years > 12 ? undefined : { value: e.event!, position: 'top', offset: i % 2 ? 4 : 18, fill: CHART.muted }} />
+                label={years > 12 || !named(events.length) ? undefined : { value: e.event!, position: 'top', offset: i % 2 ? 4 : 18, fill: CHART.muted }} />
             ))}
-            {goals.filter((g) => g.metric === 'total').map((g) => {
+            {goals.filter((g) => g.metric === 'total').map((g, _i, all) => {
               const d = new Date(g.target_date)
               const x = `${MONTH_SHORT[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`
               if (!data.some((p) => p.x === x)) return null
               return (
                 <R.ReferenceDot key={`goal-${g.row}`} x={x} y={g.value} r={6} ifOverflow="extendDomain" fill={CHART.surface} stroke={CHART.text} strokeWidth={2}
-                  label={{ value: `◎ ${g.name}`, position: 'left', fill: CHART.text }} />
+                  label={named(all.length) ? { value: `◎ ${g.name}`, position: 'left', fill: CHART.text } : undefined} />
               )
             })}
             {todayRow && (
@@ -239,7 +243,7 @@ export function GoalPlanChart({ g, rows, today, field, height = 300 }: { g: Goal
           <R.ComposedChart data={data} margin={{ top: 20, right: 16, left: 0, bottom: 0 }}>
             <R.CartesianGrid vertical={false} />
             <R.XAxis dataKey="x" {...AXIS} interval="preserveStartEnd" minTickGap={40} />
-            <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={64} domain={[0, 'auto']} />
+            <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={MONEY_AXIS} domain={[0, 'auto']} />
             <R.ReferenceLine y={g.value} stroke={CHART.text} strokeDasharray="4 4"
               label={{ value: `objetivo ${fmt.eurShort(g.value)}`, position: 'insideTopLeft', fill: CHART.text }} />
             {p.targetIx >= start && p.targetIx <= end && (
@@ -307,7 +311,7 @@ export function YearsChart({ data, title }: { data: YearPoint[]; title: string }
           <R.BarChart data={chart} margin={{ top: 16, right: 8, left: 0, bottom: 0 }} barGap={4} barCategoryGap="26%">
             <R.CartesianGrid vertical={false} />
             <R.XAxis dataKey="year" {...AXIS} />
-            <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={64} />
+            <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={MONEY_AXIS} />
             <R.Tooltip
               cursor={{ fill: CHART.grid, opacity: 0.6 }}
               content={({ active, payload }) => {

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useId, useState, type ReactNode } from 'react'
 import { api, fmt, MONTH_SHORT, SERIES, type Analytics } from './api'
-import { AXIS, CHART, hatch, type ChartTable } from './chartKit'
+import { AXIS, CHART, MONEY_AXIS, hatch, useMonthTicks, type ChartTable } from './chartKit'
 import { ChartFrame, TableToggle } from './ChartFrame'
 import { Legend, type TipRow } from './charts'
 import { CardWait, DashCard, DashGrid, MoreLink, NoForecast } from './DashGrid'
@@ -14,6 +14,7 @@ import { SidePanel } from './primitives/SidePanel'
 import { qk } from './queryKeys'
 import type { Go } from './routing'
 import { spaces } from './styles/tokens'
+import { PHONE, useMedia } from './useMedia'
 import {
   balanceLabel, categoryChanges, changesScope, cumulative, deltaText, expensesFoot, expensesLabel, incomeFoot, incomeLabel,
   monthButtonName, monthPanelTitle, NO_FALL, NO_RISE, NO_YEAR_FORECAST, noCompareText, noExtraordinary, noYearData,
@@ -23,8 +24,14 @@ import {
 type Panel = { kind: 'month'; month: number } | { kind: 'cat'; key: string; name: string }
 type View = 'mes' | 'acc'
 
-/** The plot's y axis is as wide as a spacing token, so the month buttons under the plot line up with its bars. */
+/** The plot's y axis is as wide as a spacing token, so the month buttons under the plot line up with its bars. On a
+ *  phone the buttons are a grid of their own (12 of them, 44 px each, do not fit a line), so the axis names the months
+ *  and the y axis takes only what its numbers need. */
 const Y_AXIS = parseInt(spaces['space-10'], 10)
+function useYearAxes() {
+  const phone = useMedia(PHONE), interval = useMonthTicks()
+  return { x: { hide: !phone, interval }, y: { width: phone ? MONEY_AXIS : Y_AXIS } }
+}
 const PLOT_RIGHT = parseInt(spaces['space-2'], 10)
 
 /**
@@ -192,6 +199,7 @@ function YearChartCard({ a, f, p, year, wait, empty, go, openMonth, onMonth }: {
 const rowLabel = (f: YearFigures, i: number) => `${MONTH_SHORT[i]} ${f.year}${f.months[i].projected ? ' (previsão)' : ''}`
 
 function MonthsChart({ f, shown, tableId, openMonth, onMonth }: { f: YearFigures; shown: boolean; tableId: string; openMonth: number | null; onMonth: (m: number) => void }) {
+  const axes = useYearAxes()
   const rows: TipRow[] = [
     { key: 'income', label: 'Receitas', color: SERIES[0] },
     { key: 'expenses', label: 'Despesas', color: SERIES[1] },
@@ -214,8 +222,8 @@ function MonthsChart({ f, shown, tableId, openMonth, onMonth }: { f: YearFigures
             <R.BarChart data={data} margin={{ top: 8, right: PLOT_RIGHT, left: 0, bottom: 0 }} barGap={2} barCategoryGap="22%"
               onClick={(s: { activeTooltipIndex?: number | string | null }) => { if (s?.activeTooltipIndex != null) onMonth(Number(s.activeTooltipIndex) + 1) }}>
               <R.CartesianGrid vertical={false} />
-              <R.XAxis dataKey="name" hide />
-              <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={Y_AXIS} />
+              <R.XAxis dataKey="name" {...AXIS} {...axes.x} />
+              <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} {...axes.y} />
               <R.Tooltip cursor={{ fill: CHART.grid, opacity: 0.6 }} content={({ active, payload }) => {
                 const d = payload?.[0]?.payload as (typeof data)[number] | undefined
                 if (!active || !d || d.income == null) return null
@@ -245,6 +253,7 @@ function MonthsChart({ f, shown, tableId, openMonth, onMonth }: { f: YearFigures
 function RunningChart({ f, prev, shown, tableId, openMonth, onMonth }: {
   f: YearFigures; prev: YearFigures | null; shown: boolean; tableId: string; openMonth: number | null; onMonth: (m: number) => void
 }) {
+  const axes = useYearAxes()
   const now = cumulative(f), before = cumulative(prev)
   const lastReal = f.months.reduce((k, m, i) => (m.present && !m.projected ? i : k), -1)
   const data = now.map((v, i) => ({
@@ -274,8 +283,8 @@ function RunningChart({ f, prev, shown, tableId, openMonth, onMonth }: {
             <R.ComposedChart data={data} margin={{ top: 8, right: PLOT_RIGHT, left: 0, bottom: 0 }}
               onClick={(s: { activeTooltipIndex?: number | string | null }) => { if (s?.activeTooltipIndex != null) onMonth(Number(s.activeTooltipIndex) + 1) }}>
               <R.CartesianGrid vertical={false} />
-              <R.XAxis dataKey="name" hide />
-              <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} width={Y_AXIS} />
+              <R.XAxis dataKey="name" {...AXIS} {...axes.x} />
+              <R.YAxis {...AXIS} tickFormatter={fmt.eurShort} {...axes.y} />
               <R.ReferenceLine y={0} stroke={CHART.muted} strokeOpacity={0.5} />
               <R.Tooltip cursor={{ stroke: CHART.muted, strokeDasharray: '3 3' }} content={({ active, payload }) => {
                 const d = payload?.[0]?.payload as (typeof data)[number] | undefined
@@ -300,7 +309,8 @@ function RunningChart({ f, prev, shown, tableId, openMonth, onMonth }: {
   )
 }
 
-/** The x axis as buttons (one per month, centred under its bars): the keyboard way into a month. */
+/** The x axis as buttons (one per month, centred under its bars; on a phone, a grid under the plot): the keyboard way
+ *  into a month. */
 function MonthButtons({ f, openMonth, onMonth }: { f: YearFigures; openMonth: number | null; onMonth: (m: number) => void }) {
   return (
     <ul className="dash-ano__months" aria-label="Meses">

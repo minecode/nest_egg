@@ -13,6 +13,7 @@ import { MoneyDisplay } from './primitives/MoneyDisplay'
 import { Segmented } from './primitives/Segmented'
 import { qk } from './queryKeys'
 import type { Go } from './routing'
+import { PHONE, useMedia } from './useMedia'
 import { noExtraordinary } from './yearData'
 
 /**
@@ -81,7 +82,8 @@ export function ExpenseCategoriesPage({ d, ws, todayIso, go }: { d: ExpensesDeta
 }
 
 /** The categories with their value, the reference and a diverging bar (above: right, below: left), the difference in
- *  words with its sign and an arrow (never colour alone). Each row opens the category's panel. */
+ *  words with its sign and an arrow (never colour alone). Each row opens the category's panel. On a phone, two lines
+ *  a row (name and value, then the reference with its name and the difference) and no bar. */
 function MovesList({ moves, mode, year, open, onOpen }: { moves: Move[]; mode: MoveMode; year: number; open: string | null; onOpen: (m: Move) => void }) {
   const max = Math.max(...moves.map((m) => Math.abs(m.diff)), 0.01)
   return (
@@ -99,7 +101,7 @@ function MovesList({ moves, mode, year, open, onOpen }: { moves: Move[]; mode: M
               aria-label={moveName(m, mode, year)} onClick={() => onOpen(m)}>
               <span className="dash-desp__name">{m.category}</span>
               <span className="dash-desp__num">{fmt.eur(m.now)}</span>
-              <span className="dash-desp__num dash-muted">{fmt.eur(m.ref)}</span>
+              <span className="dash-desp__num dash-muted"><span className="phone-tag">{mode === 'mes' ? 'Previsto' : year - 1} </span>{fmt.eur(m.ref)}</span>
               <svg className="dash-desp__bar" aria-hidden focusable="false">
                 <rect className="dash-desp__bar-axis" x="50%" y="0" width="1" height="100%" />
                 {(up || down) && <rect className={`dash-desp__bar-fill dash-desp__bar-fill--${up ? 'up' : 'down'}`}
@@ -115,18 +117,22 @@ function MovesList({ moves, mode, year, open, onOpen }: { moves: Move[]; mode: M
   )
 }
 
+const monthsText = (months: (number | null)[]) => months.map((v, i) => `${MONTH_SHORT[i]} ${v == null ? '—' : fmt.eur(v)}`).join(', ')
+
 const SORTS: [CategorySort, string][] = [['valor', 'Valor'], ['nome', 'Nome'], ['diferenca', 'Diferença']]
 
 /**
  * «Todas as categorias» (`#despesas/analise/categorias`; painel.md §4.3 P3): a detail page (it scrolls). Every category
  * of the year, regular and extraordinary, with a search, the sorting, its share of its section, the year before and
- * the line of its 12 months.
+ * the line of its 12 months. A table; on a phone a list, each category in two lines and its 12 months under them
+ * (telemovel.md §7.4).
  */
 export function AllCategoriesPage({ d, ws }: { d: ExpensesDetail; ws: string }) {
   const analytics = useQuery({ queryKey: qk.analytics(ws), queryFn: () => api.analytics(ws) })
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<CategorySort>('valor')
   const searchId = useId()
+  const phone = useMedia(PHONE)
   const lines = categoryLines(d, analytics.data ?? null, query, sort)
   return (
     <div className="dash-detail">
@@ -140,7 +146,24 @@ export function AllCategoriesPage({ d, ws }: { d: ExpensesDetail; ws: string }) 
           <Segmented value={sort} onChange={setSort} label="Ordenar por" options={SORTS} />
         </div>
         <p className="desp-all__count" aria-live="polite">{lines.length === 1 ? '1 categoria' : `${lines.length} categorias`}</p>
-        {lines.length ? (
+        {!lines.length ? <p className="dash-empty">Nenhuma categoria tem esse nome.</p> : phone ? (
+          <ul className="phone-list" aria-label={`Despesas de ${d.year} por categoria`}>
+            {lines.map((l) => (
+              <li key={l.key} className="phone-list__row">
+                <div className="phone-list__line">
+                  <span className="phone-list__name">{l.category}</span>
+                  <b className="phone-list__value">{fmt.eur(l.total)}</b>
+                </div>
+                <div className="phone-list__line phone-list__line--sub">
+                  <span>{[l.group, l.share == null ? null : fmt.pct(l.share)].filter(Boolean).join(' · ')}</span>
+                  {l.diff != null && Math.abs(l.diff) >= 0.005 && <span className="phone-list__value">{`${fmt.eurSigned(l.diff)} face a ${d.year - 1}`}</span>}
+                </div>
+                <Sparkline values={l.months} className="desp-all__spark" />
+                <span className="sr-only">{monthsText(l.months)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
           <table className="dash-table desp-all__table">
             <caption className="sr-only">{`Despesas de ${d.year} por categoria`}</caption>
             <thead>
@@ -162,13 +185,13 @@ export function AllCategoriesPage({ d, ws }: { d: ExpensesDetail; ws: string }) 
                   <td className="num">{l.diff == null || Math.abs(l.diff) < 0.005 ? '—' : fmt.eurSigned(l.diff)}</td>
                   <td>
                     <Sparkline values={l.months} className="desp-all__spark" />
-                    <span className="sr-only">{l.months.map((v, i) => `${MONTH_SHORT[i]} ${v == null ? '—' : fmt.eur(v)}`).join(', ')}</span>
+                    <span className="sr-only">{monthsText(l.months)}</span>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        ) : <p className="dash-empty">Nenhuma categoria tem esse nome.</p>}
+        )}
       </section>
     </div>
   )

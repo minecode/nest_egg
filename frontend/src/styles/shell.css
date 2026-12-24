@@ -254,7 +254,7 @@
   .page-head h1:focus { outline: none; }
   .page-head h1:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); border-radius: var(--radius-cell); }
   .page-back {
-    flex: none; display: inline-flex; align-items: center; min-block-size: var(--size-control-sm); color: var(--color-text-muted);
+    flex: none; display: inline-flex; align-items: center; gap: var(--space-1); min-block-size: var(--size-control-sm); color: var(--color-text-muted);
     font-size: var(--text-sm-size); font-weight: 600; text-decoration: none; border-radius: var(--radius-cell); white-space: nowrap;
   }
   .page-back:hover { color: var(--color-text); text-decoration: underline; }

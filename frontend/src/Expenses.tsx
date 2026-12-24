@@ -21,6 +21,7 @@ import { SidePanel } from './primitives/SidePanel'
 import { qk } from './queryKeys'
 import { spaces } from './styles/tokens'
 import { ErrorText } from './ui'
+import { NARROW, PHONE, useMedia } from './useMedia'
 
 type Section = 'regular' | 'temporaria'
 type Sel = { cat: string; section: Section; month: number }
@@ -101,29 +102,33 @@ export function ExpensesMonthPage({ d, ws, todayIso, onDone, highlight = false }
 const isOn = (sel: Sel | null, section: Section, cat: string, month: number) => !!sel && sel.cat === cat && sel.section === section && sel.month === month
 
 /** The month's categories: a column header, then the rows paginated by height (the group's name repeated). Each row
- *  is a button that opens the cell's panel. */
+ *  is a button that opens the cell's panel. On a phone each row takes two lines (name and value, then forecast and
+ *  difference, telemovel.md §7.1) and every row shows: the forecast says what it is, there is no column header. */
 function MonthTable({ rows, month, sel, waiting, onOpen }: {
   rows: MonthRow[]; month: number; sel: Sel | null; waiting: boolean; onOpen: (s: Sel) => void
 }) {
   return (
     <div className="dash-desp__list">
-      <div className="dash-desp__cols" aria-hidden>
+      <div className="dash-desp__cols dash-desp__cols--month" aria-hidden>
         <span>Categoria</span><span>Valor</span><span>Previsto</span><span>Diferença</span>
       </div>
       <PagedList items={rows} keyOf={(r) => r.key} label={`Categorias de ${MONTHS_LONG[month - 1]}`} groups={monthRowGroups}
-        resetKey={String(month)} className="dash-desp__rows"
+        resetKey={String(month)} className="dash-desp__rows" phoneRows="all"
         render={(r) => r.kind === 'group'
           ? <span className="dash-desp__group">{r.name}</span>
           : (
-            <button type="button" className="dash-desp__row" aria-label={rowName(r, month)}
+            <button type="button" className="dash-desp__row dash-desp__row--month" aria-label={rowName(r, month)}
               aria-expanded={isOn(sel, r.section, r.category, month)}
               onClick={() => onOpen({ cat: r.category, section: r.section, month })}>
               <span className="dash-desp__name">
                 {r.category}{r.unnamed > 0 && <Icon name="edit" size={16} className="dash-desp__unnamed" />}
               </span>
               <span className={`dash-desp__num${r.value ? '' : ' dash-muted'}`}>{fmt.eur(r.value)}</span>
-              <span className="dash-desp__num dash-muted">{waiting ? '…' : r.forecast == null ? '—' : fmt.eur(r.forecast)}</span>
-              <span className="dash-desp__num">{r.diff == null || Math.abs(r.diff) < 0.005 ? '—' : fmt.eurSigned(r.diff)}</span>
+              <span className="dash-desp__num dash-muted"><span className="phone-tag">Previsto </span>{waiting ? '…' : r.forecast == null ? '—' : fmt.eur(r.forecast)}</span>
+              <span className="dash-desp__num dash-desp__gap">
+                {r.diff == null || Math.abs(r.diff) < 0.005 ? '—'
+                  : <><Icon name={r.diff > 0 ? 'arrowUp' : 'arrowDown'} size={16} className="phone-arrow" />{fmt.eurSigned(r.diff)}</>}
+              </span>
             </button>
           )} />
     </div>
@@ -175,10 +180,12 @@ const NAME_COL = MONTH_COL * 2.5
 /**
  * «Ano inteiro» (painel.md §4.3): the categories × months grid on the whole page. It shows the months that fit (12 from
  * about 1440 px, fewer below, ‹ › to move the window) and pages its rows by the measured height, the group's name
- * repeated. The months' totals stay in the table's foot. Each cell opens its panel.
+ * repeated. The months' totals stay in the table's foot. Each cell opens its panel. On a phone: 2 months and the year
+ * below 480 px, 3 up to 767, and every row (telemovel.md §7.2).
  */
 function YearGrid({ d, month, sel, onOpen, viewSwitch }: { d: ExpensesDetail; month: number; sel: Sel | null; onOpen: (s: Sel) => void; viewSwitch: ReactNode }) {
   const wrap = useRef<HTMLDivElement>(null)
+  const phone = useMedia(PHONE), narrow = useMedia(NARROW)
   const [fit, setFit] = useState<{ months: number; rows: number } | null>(null)
   const [start, setStart] = useState<number | null>(null)
   const [page, setPage] = useState(0)
@@ -187,7 +194,7 @@ function YearGrid({ d, month, sel, onOpen, viewSwitch }: { d: ExpensesDetail; mo
   const count = rows.length
   useLayoutEffect(() => {
     const el = wrap.current
-    if (!el) return
+    if (!el || phone) return
     const measure = () => {
       const w = el.clientWidth, h = el.clientHeight
       const row = el.querySelector('tbody tr')?.getBoundingClientRect().height ?? 0
@@ -205,11 +212,11 @@ function YearGrid({ d, month, sel, onOpen, viewSwitch }: { d: ExpensesDetail; mo
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [count])
-  const size = fit?.months ?? 12
+  }, [count, phone])
+  const size = phone ? (narrow ? 2 : 3) : fit?.months ?? 12
   // by default the window ends with the chosen month (the months before it are the ones to look back at)
   const shown = monthWindow(start ?? month - size + 1, size)
-  const pages = paginate(rows, fit?.rows ?? count, yearRowGroups)
+  const pages = paginate(rows, phone ? count : fit?.rows ?? count, yearRowGroups)
   const current = Math.min(page, pages.length - 1)
   const range = pageRange(pages, current, yearRowGroups.isHead)
   const step = (dir: -1 | 1) => setStart(Math.max(1, Math.min(13 - size, shown[0] + dir * size)))

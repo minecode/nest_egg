@@ -1,8 +1,9 @@
 /* The no-scroll dashboard (painel.md §3, D5; #197): the 12 × 6 grid of the main pages (DashGrid.tsx), its
    cards, the lists paginated by height and their pager, and the side panels' content of Visão geral › Geral.
    Tokens only. Media queries cannot read custom properties, so they repeat the values:
-   --breakpoint-h-compact 760px (compact density; secondary text `.dash-y1` yields), the large density from
-   2000 × 1100, and the fallback below 1024 × 600 (cards stacked in P1 order, the page may scroll, §2). */
+   --breakpoint-h-compact 760px (compact density; secondary text `.dash-y1` yields; only on the grid, stacked cards
+   have all the height they need), the large density from 2000 × 1100, and the fallback below 1024 × 600 (cards
+   stacked in P1 order, the page may scroll, §2; the phone's rules are in phone-pages.css). */
 @layer components {
   /* the density: local names, so the tokens keep their meaning (a token cannot refer to itself) */
   .dash {
@@ -11,7 +12,7 @@
     --dash-row: var(--size-row);
     --dash-pager: var(--size-pager);
   }
-  @media (max-height: 759px) {
+  @media (min-width: 1024px) and (min-height: 600px) and (max-height: 759px) {
     .dash {
       --dash-gap: var(--space-3);
       --dash-pad: var(--space-4);
@@ -176,7 +177,7 @@
   .dash-end p { margin: 0; }
   .dash-end__line { font-size: var(--text-sm-size); font-weight: 700; font-variant-numeric: tabular-nums; }
   .dash-end__short { display: none; }
-  @media (max-height: 759px) {
+  @media (min-width: 1024px) and (min-height: 600px) and (max-height: 759px) {
     .dash-end__long { display: none; }
     .dash-end__short { display: inline; }
     /* compact: the forecast may take two lines, so the change keeps one: the decorative line yields */
@@ -199,7 +200,7 @@
   }
   .dash-limit .ui-icon { flex: none; margin-block-start: 1px; color: var(--color-warning); }
   .dash-limit__short { display: none; }
-  @media (max-height: 759px) {
+  @media (min-width: 1024px) and (min-height: 600px) and (max-height: 759px) {
     .dash-limit__long { display: none; }
     .dash-limit__short { display: inline; }
     /* the alert takes room the compact card does not have: the forecast keeps its line, the change yields */
@@ -239,7 +240,7 @@
     .dash-ring__chart { display: none; }
   }
   .dash-ring__share { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: end; }
-  @media (max-height: 759px) {
+  @media (min-width: 1024px) and (min-height: 600px) and (max-height: 759px) {
     /* compact: the table's head only for screen readers, so the four rows fit the ring's place */
     .dash-ring .chart-table thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   }
@@ -545,7 +546,7 @@
   /* 2 rows (#182): the lines never shrink (a clipped line would hide from the no-scroll check), the gaps do */
   .dash-autonomia__total .dash-card__body { gap: var(--space-1); }
   .dash-autonomia__total .dash-card__body > * { flex: none; }
-  @media (max-height: 759px) { .dash-autonomia__total .dash-card__body { gap: 0; } }
+  @media (min-width: 1024px) and (min-height: 600px) and (max-height: 759px) { .dash-autonomia__total .dash-card__body { gap: 0; } }
   /* the basis may take two lines (#285): the card has the room, the sentence is the only place that says it */
   .dash-autonomia__basis { margin-block-start: auto; color: var(--color-text-muted); font-size: var(--text-sm-size); line-height: 1.35; font-variant-numeric: tabular-nums; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   /* the chart fills the card; its table takes the plot's place and scrolls inside it */

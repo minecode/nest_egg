@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { useId, useState, useSyncExternalStore } from 'react'
+import { useId, useState } from 'react'
 import { api, fmt, MONTH_SHORT, type Meta } from './api'
 import {
   basisLine, expenseBasis, fundSourceKey, monthsDecimal, NO_FORECAST_MONTHS, RANGE_FEW, RANGE_FLAT, RANGE_WHY, rangeText, reserveParts, runwayBySource, runwayHistory,
   runwayRange, untilShort, untilText, type SourceRunway,
 } from './autonomy'
-import { AXIS, CHART, type ChartTable } from './chartKit'
+import { AXIS, CHART, useMonthTicks, type ChartTable } from './chartKit'
 import { ChartFrame, TableToggle } from './ChartFrame'
 import { DashCard, DashGrid, NoForecast, PagedList } from './DashGrid'
 import { FundCard } from './EmergencyFund'
@@ -16,6 +16,7 @@ import { Icon } from './primitives/Icon'
 import { qk } from './queryKeys'
 import type { Go } from './routing'
 import { NavLink } from './TopBar'
+import { PHONE, useMedia } from './useMedia'
 
 /** The assumptions the numbers rest on, said on the page (#181). */
 export const ALONE_NOTE = 'Cada origem conta sozinha, como se fosse o único dinheiro.'
@@ -33,20 +34,9 @@ function Wait({ error, retry }: { error: unknown; retry: () => void }) {
   )
 }
 
-/** The compact density of the dashboard (dashboard.css: --breakpoint-h-compact, 760 px): media queries cannot read
- *  tokens, so the value is repeated, as in the CSS. */
-const COMPACT = '(max-height: 759px)'
-function useCompact(): boolean {
-  return useSyncExternalStore(
-    (cb) => {
-      const m = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(COMPACT) : null
-      m?.addEventListener('change', cb)
-      return () => m?.removeEventListener('change', cb)
-    },
-    () => typeof window !== 'undefined' && !!window.matchMedia?.(COMPACT).matches,
-    () => false,
-  )
-}
+/** The compact density of the dashboard's grid (dashboard.css: --breakpoint-h-compact, 760 px): media queries cannot read
+ *  tokens, so the values are repeated, as in the CSS. Stacked cards (below 1024 × 600) have the height they need. */
+const COMPACT = '(min-width: 1024px) and (min-height: 600px) and (max-height: 759px)'
 
 /**
  * Planear › Autonomia (#181, painel.md §4.7; ADR-0006 decision 3): if all income stopped today, how long would each
@@ -119,7 +109,7 @@ export function AutonomyPage({ ws, meta, go, notify }: { ws: string; meta: Meta;
               <p className="dash-autonomia__head" aria-hidden>
                 <span>Origem</span><span>Valor</span><span>Dura</span><span>Acaba</span>
               </p>
-              <PagedList items={sources} keyOf={(s) => s.key} label="Quanto dura cada origem" render={(s) => <SourceRow s={s} fund={s.key === fundKey} />} />
+              <PagedList items={sources} keyOf={(s) => s.key} label="Quanto dura cada origem" phoneRows="all" render={(s) => <SourceRow s={s} fund={s.key === fundKey} />} />
               <p className="dash-foot">{!basis && <>{NO_FORECAST_MONTHS} </>}{ALONE_NOTE} {SELL_NOTE}{!byAccounts && <> {NO_ACCOUNTS_NOTE}</>}</p>
             </>}
       </DashCard>
@@ -127,8 +117,10 @@ export function AutonomyPage({ ws, meta, go, notify }: { ws: string; meta: Meta;
   )
 }
 
-/** One source: its name, its value, its months and the month it runs out, in words (no colour alone). */
+/** One source: its name, its value, its months and the month it runs out, in words (no colour alone). On a phone, two
+ *  lines: name and value, then the months and the end. */
 function SourceRow({ s, fund }: { s: SourceRunway; fund: boolean }) {
+  const phone = useMedia(PHONE)  // no column heads there: the months say what they are
   const money = s.value < 0 ? fmt.eurSigned(s.value) : fmt.eur(s.value)
   return (
     <div className={`dash-row dash-autonomia__row dash-autonomia__row--${s.kind}`}>
@@ -138,7 +130,7 @@ function SourceRow({ s, fund }: { s: SourceRunway; fund: boolean }) {
         {fund && <span className="dash-autonomia__tag"><Icon name="umbrella" size={16} />fundo</span>}
       </span>
       <span className="dash-row__value">{money}</span>
-      <span className="dash-autonomia__months">{s.months == null ? '—' : monthsDecimal(s.months)}</span>
+      <span className="dash-autonomia__months">{s.months == null ? '—' : `${phone ? 'Dura ' : ''}${monthsDecimal(s.months)}`}</span>
       <span className="dash-autonomia__end">{s.until ? `até ${untilShort(s.until)}` : s.months == null ? '—' : 'sem reserva'}</span>
     </div>
   )
@@ -156,7 +148,8 @@ function HistoryCard({ ready, error, retry, history, forecast }: { ready: boolea
     rows: history.map((p) => ({ label: `${MONTH_SHORT[p.month - 1]} ${p.year}`, values: [monthsDecimal(p.months), p.reserve] })),
   }
   const has = history.length > 1
-  const compact = useCompact()
+  const compact = useMedia(COMPACT)
+  const interval = useMonthTicks()
   const first = history[0], last = history.at(-1)
   return (
     <DashCard className="dash-autonomia__history" title="Nos últimos 12 meses"
@@ -179,7 +172,7 @@ function HistoryCard({ ready, error, retry, history, forecast }: { ready: boolea
                 <R.ResponsiveContainer width="100%" height="100%">
                   <R.LineChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                     <R.CartesianGrid vertical={false} />
-                    <R.XAxis dataKey="short" {...AXIS} />
+                    <R.XAxis dataKey="short" {...AXIS} interval={interval} />
                     <R.YAxis {...AXIS} allowDecimals={false} width={32} />
                     <R.Tooltip cursor={{ stroke: CHART.muted, strokeDasharray: '3 3' }}
                       content={({ active, payload }) => !active || !payload?.length ? null : (

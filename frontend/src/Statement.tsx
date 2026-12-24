@@ -3,7 +3,9 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import { api, fmt, MONTH_SHORT, type StatementExcluded, type StatementItem, type StatementPeriod, type StatementResult, type StatementStatus, type StatementTx } from './api'
 import { qk } from './queryKeys'
 import { StatementMonthEnd } from './Reconciliation'
-import { ErrorText, Field, Segmented } from './ui'
+import { Choice as Options } from './primitives/Choice'
+import { ErrorText, Field } from './ui'
+import { PHONE, useMedia } from './useMedia'
 
 type Filter = 'em_falta' | 'registada' | 'diferencas' | 'receitas' | 'todas'
 const DIFF: StatementStatus[] = ['valor_diferente', 'dividida', 'com_devolucao', 'devolucao', 'devolucao_registada']
@@ -134,6 +136,7 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
   const history = useQuery({ queryKey: qk.incomeHistory(ws), queryFn: () => api.incomeHistory(ws) })
   const meta = useQuery({ queryKey: qk.meta(ws), queryFn: () => api.meta(ws) })
   const incomeCats = history.data?.categories ?? []
+  const phone = useMedia(PHONE)
 
   const id = useId()
   const ids = { kindErr: `${id}-kind-err`, yearNote: `${id}-year-note`, reason: `${id}-reason`, changeNote: `${id}-change-note`, excluded: `${id}-excluded` }
@@ -299,6 +302,12 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
   const setNote = (id: number, patch: Partial<NoteChoice>) => { setDirty(true); setNotes((c) => ({ ...c, [id]: { ...c[id], ...patch } })) }
   const noteable = Object.keys(notes).length
   const withCheck = filter === 'em_falta' || filter === 'registada' || filter === 'receitas'
+  const rowProps = (t: StatementTx): RowProps => ({
+    t, res: res!, choice: choices[t.id], noteChoice: notes[t.id], withCheck,
+    set: (p) => set(t.id, p), setNote: (p) => setNote(t.id, p),
+    income: filter === 'receitas' ? incomes[t.id] : undefined, setIncome: (p) => setIncome(t.id, p), incomeCats,
+    onFix: () => fix.mutate(t), fixing: fix.isPending && fix.variables?.id === t.id,
+  })
 
   const effect = !kind ? null
     : kind === 'mensal'
@@ -405,7 +414,7 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
             {res.transactions.length > 0 && (
               <div className="stmt-review-actions">
                 {changeButton}
-                <Segmented value={filter} onChange={setFilter} label="Mostrar"
+                <Options value={filter} onChange={setFilter} label="Mostrar"
                   options={[['em_falta', 'Em falta'], ['registada', 'Já registadas'], ['diferencas', `Diferenças${diffCount ? ` (${diffCount})` : ''}`], ['receitas', 'Receitas'], ['todas', 'Todas']]} />
               </div>
             )}
@@ -430,10 +439,16 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
             <>
               {filter !== 'registada' && noteable > 0 && (
                 <div className="notice">
-                  {noteable} despesa(s) já registada(s) não têm descrição.{' '}
-                  <button className="link" onClick={() => setFilter('registada')}>Ver em “Já registadas”</button> para lhes juntar a descrição do extrato.
+                  {noteable} {plural(noteable, 'despesa já registada não tem', 'despesas já registadas não têm')} descrição.{' '}
+                  <button className="link" onClick={() => setFilter('registada')}>Ver em «Já registadas»</button> para {plural(noteable, 'lhe', 'lhes')} juntar a descrição do extrato.
                 </div>
               )}
+              {phone ? (
+                <ul className="phone-list" aria-label="Movimentos do extrato">
+                  {shown.map((t) => <MoveBlock key={t.id} {...rowProps(t)} />)}
+                  {!shown.length && <li className="empty">Nada nesta vista.</li>}
+                </ul>
+              ) : (
               <div className="table-wrap">
                 <table className="statement">
                   <thead>
@@ -443,42 +458,37 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
                     </tr>
                   </thead>
                   <tbody>
-                    {shown.map((t) => <Row key={t.id} t={t} res={res} choice={choices[t.id]} noteChoice={notes[t.id]} withCheck={withCheck}
-                      set={(p) => set(t.id, p)} setNote={(p) => setNote(t.id, p)}
-                      income={filter === 'receitas' ? incomes[t.id] : undefined} setIncome={(p) => setIncome(t.id, p)} incomeCats={incomeCats}
-                      onFix={() => fix.mutate(t)} fixing={fix.isPending && fix.variables?.id === t.id} />)}
+                    {shown.map((t) => <Row key={t.id} {...rowProps(t)} />)}
                     {!shown.length && <tr><td colSpan={5} className="empty">Nada nesta vista.</td></tr>}
                   </tbody>
                 </table>
               </div>
-              <ErrorText error={apply.error} />
-              <ErrorText error={saveNotes.error} />
+              )}
               <ErrorText error={fix.error} />
-              <ErrorText error={saveIncome.error} />
               {filter === 'diferencas' && <Unmatched items={res.unmatched_items ?? []} />}
               {filter === 'diferencas' ? (
                 <p className="hint">Movimentos que só batem com a folha de outra forma: dividido por várias despesas do mês, compra com a devolução descontada, devolução registada como despesa negativa, ou valor próximo mas diferente (≤ 1 € ou 3%). Só combina despesas do mesmo mês.</p>
               ) : filter === 'receitas' ? (
-                <div className="form-actions">
-                  <span className="hint">Os créditos em falta entram em “Outras receitas” do mês como <code>valor+N("[Categoria] dd/mm descrição")</code>; os já registados recebem a categoria e a descrição. Vencimentos ficam como estão. A categoria fica memorizada para este ordenante.</span>
+                <ReviewActions error={saveIncome.error}
+                  hint={<>Os créditos em falta entram em «Outras receitas» do mês como <code>valor+N("[Categoria] dd/mm descrição")</code>; os já registados recebem a categoria e a descrição. Vencimentos ficam como estão. A categoria fica memorizada para este ordenante.</>}>
                   <button className="primary" disabled={!incomeSel.length || saveIncome.isPending} onClick={() => saveIncome.mutate()}>
-                    {saveIncome.isPending ? 'A gravar…' : `Gravar ${incomeSel.length} receita(s)`}
+                    {saveIncome.isPending ? 'A guardar…' : `Guardar ${incomeSel.length} ${plural(incomeSel.length, 'receita', 'receitas')}`}
                   </button>
-                </div>
+                </ReviewActions>
               ) : filter === 'registada' ? (
-                <div className="form-actions">
-                  <span className="hint">A descrição fica na própria despesa (<code>valor+N("dd/mm descrição")</code>), sem mudar valores nem totais. Confirma as de confiança baixa: com valores iguais, a associação pode não ser a certa.</span>
+                <ReviewActions error={saveNotes.error}
+                  hint={<>A descrição fica na própria despesa (<code>valor+N("dd/mm descrição")</code>), sem mudar valores nem totais. Confirma as de confiança baixa: com valores iguais, a associação pode não ser a certa.</>}>
                   <button className="primary" disabled={!toNote.length || saveNotes.isPending} onClick={() => saveNotes.mutate()}>
-                    {saveNotes.isPending ? 'A gravar…' : `Adicionar descrição a ${toNote.length} despesa(s)`}
+                    {saveNotes.isPending ? 'A guardar…' : `Adicionar descrição a ${toNote.length} ${plural(toNote.length, 'despesa', 'despesas')}`}
                   </button>
-                </div>
+                </ReviewActions>
               ) : (
-              <div className="form-actions">
-                <span className="hint">Cada despesa fica na folha como <code>valor+N("dd/mm descrição")</code>; a categoria escolhida é memorizada para este comerciante.</span>
-                <button className="primary" disabled={!selected.length || apply.isPending} onClick={() => apply.mutate()}>
-                  {apply.isPending ? 'A gravar…' : `Adicionar ${selected.length} despesa(s) · ${fmt.eur(selected.reduce((a, t) => a - t.amount, 0))}`}
-                </button>
-              </div>
+                <ReviewActions error={apply.error}
+                  hint={<>Cada despesa fica na folha como <code>valor+N("dd/mm descrição")</code>; a categoria escolhida é memorizada para este comerciante.</>}>
+                  <button className="primary" disabled={!selected.length || apply.isPending} onClick={() => apply.mutate()}>
+                    {apply.isPending ? 'A guardar…' : `Adicionar ${selected.length} ${plural(selected.length, 'despesa', 'despesas')} · ${fmt.eur(selected.reduce((a, t) => a - t.amount, 0))}`}
+                  </button>
+                </ReviewActions>
               )}
             </>
           )}
@@ -497,18 +507,32 @@ function Excluded({ res, id, detailsRef, changeButton }: {
   const p = res.assigned_period
   const label = periodLabel(p)
   const { outside, invalid } = splitExcluded(res)
-  const table = (rows: StatementExcluded[]) => (
+  const phone = useMedia(PHONE)
+  const when = (t: StatementExcluded) => (t.reason === 'invalid_date' ? (t.date_text || '—') : shortDate(t.date))
+  const why = (t: StatementExcluded) => (t.reason === 'outside_period' ? `Data fora de ${label}` : invalidRowText(t.date_text, p.year))
+  const table = (rows: StatementExcluded[]) => phone ? (
+    <ul className="phone-list">
+      {rows.map((t, i) => (
+        <li key={`${t.date ?? 'x'}-${i}`} className="phone-list__row">
+          <div className="phone-list__line">
+            <span className="phone-list__name">{t.description}</span>
+            <span className={`phone-list__value ${t.amount > 0 ? 'pos' : ''}`}>{fmt.eur(t.amount)}</span>
+          </div>
+          <div className="phone-list__line phone-list__line--sub"><span>{when(t)}</span><span>{why(t)}</span></div>
+        </li>
+      ))}
+    </ul>
+  ) : (
     <div className="table-wrap">
       <table className="statement">
         <thead><tr><th>Data</th><th>Descrição</th><th className="num">Valor</th><th>Estado</th></tr></thead>
         <tbody>
           {rows.map((t, i) => (
             <tr key={`${t.date ?? 'x'}-${i}`}>
-              <td className="nowrap">{t.reason === 'invalid_date' ? (t.date_text || '—') : shortDate(t.date)}</td>
+              <td className="nowrap">{when(t)}</td>
               <td>{t.description}</td>
               <td className={`num ${t.amount > 0 ? 'pos' : ''}`}>{fmt.eur(t.amount)}</td>
-              <td><span className="badge">{t.reason === 'outside_period' ? `Data fora de ${label}`
-                : invalidRowText(t.date_text, p.year)}</span></td>
+              <td><span className="badge">{why(t)}</span></td>
             </tr>
           ))}
         </tbody>
@@ -559,8 +583,10 @@ function IncomeMoves({ ws, res, cats, onDone }: { ws: string; res: StatementResu
       onDone(`${r.moved.length} valor(es) passaram de despesa negativa para “Outras receitas” · total de despesas e de receitas sobem o mesmo, a poupança não muda`)
     },
   })
+  const phone = useMedia(PHONE)
   if (!rows.length) return null
   const set = (id: number, p: Partial<MoveChoice>) => setSel((c) => ({ ...c, [id]: { ...c[id], ...p } }))
+  const inSheet = (t: StatementTx) => `${t.match!.category} · ${MONTH_SHORT[t.match!.month - 1]} ${t.match!.year}: ${fmt.eur(t.match!.amount)}`
   return (
     <section className="card span-12 income-moves">
       <div className="card-head">
@@ -573,6 +599,31 @@ function IncomeMoves({ ws, res, cats, onDone }: { ws: string; res: StatementResu
           </p>
         </div>
       </div>
+      {phone ? (
+        <ul className="phone-list">
+          {rows.map((t) => {
+            const c = sel[t.id] ?? { on: false, cat: '', note: '' }
+            return (
+              <li key={t.id} className="phone-list__row stmt-move">
+                <div className="phone-list__line">
+                  <span className="phone-list__name">{t.description}</span>
+                  <span className="phone-list__value">{fmt.eur(t.amount)}</span>
+                </div>
+                <div className="phone-list__line phone-list__line--sub"><span>{ddmm(t.date)}</span><span>Na folha: {inSheet(t)}</span></div>
+                <Field label="Categoria de receita">
+                  <input list="income-move-cats" value={c.cat} onChange={(e) => set(t.id, { cat: e.target.value })} placeholder="ex.: Transferências" />
+                </Field>
+                <Field label="Descrição na receita">
+                  <input value={c.note} onChange={(e) => set(t.id, { note: e.target.value })} maxLength={120} />
+                </Field>
+                <label className="check-inline">
+                  <input type="checkbox" checked={c.on} onChange={(e) => set(t.id, { on: e.target.checked })} aria-label={`Mover para receitas: ${t.description}`} />Mover para receitas
+                </label>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
       <div className="table-wrap">
         <table className="statement">
           <thead><tr><th aria-label="Mover" /><th>Data</th><th>Descrição</th><th className="num">Valor</th><th>Na folha</th><th>Categoria de receita</th><th>Descrição na receita</th></tr></thead>
@@ -585,7 +636,7 @@ function IncomeMoves({ ws, res, cats, onDone }: { ws: string; res: StatementResu
                   <td className="nowrap">{ddmm(t.date)}</td>
                   <td>{t.description}</td>
                   <td className="num">{fmt.eur(t.amount)}</td>
-                  <td className="nowrap"><small>{t.match!.category} · {MONTH_SHORT[t.match!.month - 1]} {t.match!.year}: {fmt.eur(t.match!.amount)}</small></td>
+                  <td className="nowrap"><small>{inSheet(t)}</small></td>
                   <td>
                     <input list="income-move-cats" value={c.cat} onChange={(e) => set(t.id, { cat: e.target.value })} placeholder="ex.: Transferências" aria-label="Categoria de receita" />
                   </td>
@@ -595,11 +646,12 @@ function IncomeMoves({ ws, res, cats, onDone }: { ws: string; res: StatementResu
             })}
           </tbody>
         </table>
-        <datalist id="income-move-cats">{[...new Set([...cats, 'Transferências', 'Reembolsos', 'Vendas'])].map((c) => <option key={c} value={c} />)}</datalist>
       </div>
+      )}
+      <datalist id="income-move-cats">{[...new Set([...cats, 'Transferências', 'Reembolsos', 'Vendas'])].map((c) => <option key={c} value={c} />)}</datalist>
       <ErrorText error={move.error} />
       <div className="form-actions">
-        <span className="hint">Tira o <code>−X</code> da despesa e junta <code>X+N("[Categoria] descrição")</code> às “Outras receitas” do mesmo mês. Dá para desfazer.</span>
+        <span className="hint">Tira o <code>−X</code> da despesa e junta <code>X+N("[Categoria] descrição")</code> às «Outras receitas» do mesmo mês. Dá para desfazer.</span>
         <button className="primary" disabled={!pick.length || move.isPending} onClick={() => move.mutate()}>
           {move.isPending ? 'A mover…' : `Mover ${pick.length} para receitas · ${fmt.eur(pick.reduce((a, t) => a + t.amount, 0))}`}
         </button>
@@ -628,98 +680,146 @@ function Unmatched({ items }: { items: StatementItem[] }) {
   )
 }
 
-function Row({ t, res, choice, noteChoice, withCheck, set, setNote, onFix, fixing, income, setIncome, incomeCats }: {
+interface RowProps {
   t: StatementTx; res: StatementResult; choice?: Choice; noteChoice?: NoteChoice; withCheck: boolean
   set: (p: Partial<Choice>) => void; setNote: (p: Partial<NoteChoice>) => void; onFix: () => void; fixing: boolean
   income?: IncomeChoice; setIncome: (p: Partial<IncomeChoice>) => void; incomeCats: string[]
-}) {
-  const st = STATUS[t.status]
-  const cats = res.categories[String(t.year)] ?? []
+}
+
+/** What to tick on a movement: add it, record it as income, or give its description to the expense. */
+function check({ t, choice, income, noteChoice, set, setIncome, setNote }: RowProps) {
+  if (choice) return { on: choice.on, toggle: (on: boolean) => set({ on }), name: `Adicionar ${t.description}`, short: 'Incluir' }
+  if (income) return { on: income.on, toggle: (on: boolean) => setIncome({ on }), name: `Gravar receita ${t.description}`, short: 'Incluir' }
+  if (noteChoice) return { on: noteChoice.on, toggle: (on: boolean) => setNote({ on }), name: `Adicionar descrição a ${t.description}`, short: 'Adicionar descrição' }
+  return null
+}
+
+function Row(p: RowProps) {
+  const { t, withCheck } = p
+  const c = check(p)
   return (
     <tr className={t.amount > 0 ? 'credit' : ''}>
-      {withCheck && (
-        <td>
-          {choice && <input type="checkbox" checked={choice.on} onChange={(e) => set({ on: e.target.checked })} aria-label={`Adicionar ${t.description}`} />}
-          {income && <input type="checkbox" checked={income.on} onChange={(e) => setIncome({ on: e.target.checked })} aria-label={`Gravar receita ${t.description}`} />}
-          {noteChoice && <input type="checkbox" checked={noteChoice.on} onChange={(e) => setNote({ on: e.target.checked })} aria-label={`Adicionar descrição a ${t.description}`} />}
-        </td>
-      )}
+      {withCheck && <td>{c && <input type="checkbox" checked={c.on} onChange={(e) => c.toggle(e.target.checked)} aria-label={c.name} />}</td>}
       <td className="nowrap">{ddmm(t.date)}<small className="muted"> {t.year}</small></td>
       <td>
         <div className="desc">{t.description}</div>
         {t.hint && <div className="hint warn">{t.hint}</div>}
       </td>
       <td className={`num ${t.amount > 0 ? 'pos' : ''}`}>{fmt.eur(t.amount)}</td>
-      <td>
-        {t.maybe_previous_year && <span className="badge pending stmt-prev-year">Pode ser de {t.year - 1}</span>}
-        {income ? (
-          <div className="dest">
-            {t.status === 'receita_registada' && t.match && (
-              <span><span className={`badge ${st.cls}`}>{st.label}</span> {MONTH_SHORT[t.match.month - 1]} {t.match.year}</span>
-            )}
-            <select value={income.cat} onChange={(e) => setIncome({ cat: e.target.value, on: true })} aria-label="Categoria da receita">
-              <option value="">— sem categoria —</option>
-              {[...new Set([...incomeCats, ...(income.cat ? [income.cat] : [])])].map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            {t.status === 'receita' && (
-              <select value={income.month} onChange={(e) => setIncome({ month: Number(e.target.value) })} aria-label={`Mês de ${t.description}`}>
-                {MONTH_SHORT.map((l, i) => <option key={l} value={i + 1}>{l}</option>)}
-              </select>
-            )}
-            <input value={income.note} onChange={(e) => setIncome({ note: e.target.value, on: true })} aria-label="Descrição" maxLength={120} />
-            {t.status === 'receita' && <small className="muted">{t.learned ? 'categoria memorizada' : 'não está nas receitas — marca para juntar às “Outras receitas”'}</small>}
-          </div>
-        ) : t.status === 'em_falta' && choice ? (
-          <div className="dest">
-            <select value={choice.cat} onChange={(e) => set({ cat: e.target.value, on: !!e.target.value })} aria-label="Categoria">
-              <option value="">— escolher categoria —</option>
-              {(['regular', 'temporaria'] as const).map((s) => (
-                <optgroup key={s} label={s === 'regular' ? 'Regulares' : 'Temporárias'}>
-                  {cats.filter((c) => c.section === s).map((c) => <option key={c.category} value={`${s}|${c.category}`}>{c.category}</option>)}
-                </optgroup>
-              ))}
-            </select>
-            <select value={choice.month} onChange={(e) => set({ month: Number(e.target.value) })} aria-label={`Mês de ${t.description}`}>
+      <td><Destination {...p} /></td>
+    </tr>
+  )
+}
+
+/** One movement on a phone (telemovel.md §7.10): what it is, where it goes, and «Incluir». */
+function MoveBlock(p: RowProps) {
+  const { t, withCheck } = p
+  const c = check(p)
+  return (
+    <li className="phone-list__row stmt-move">
+      <div className="phone-list__line">
+        <span className="phone-list__name">{t.description}</span>
+        <span className={`phone-list__value ${t.amount > 0 ? 'pos' : ''}`}><b>{fmt.eur(t.amount)}</b></span>
+      </div>
+      <div className="phone-list__line phone-list__line--sub"><span>{shortDate(t.date)}</span></div>
+      {t.hint && <div className="hint warn">{t.hint}</div>}
+      <Destination {...p} />
+      {withCheck && c && (
+        <label className="check-inline">
+          <input type="checkbox" checked={c.on} onChange={(e) => c.toggle(e.target.checked)} aria-label={`${c.short}: ${t.description}`} />{c.short}
+        </label>
+      )}
+    </li>
+  )
+}
+
+/** Under the list: what the action writes, and the action. On a phone it stays above the bottom navigation, with
+ *  its error, while the list scrolls (§7.10). */
+function ReviewActions({ hint, error, children }: { hint: ReactNode; error: unknown; children: ReactNode }) {
+  const phone = useMedia(PHONE)
+  if (!phone) return <><ErrorText error={error} /><div className="form-actions"><span className="hint">{hint}</span>{children}</div></>
+  return (
+    <>
+      <p className="hint">{hint}</p>
+      <div className="phone-save"><ErrorText error={error} />{children}</div>
+    </>
+  )
+}
+
+/** The state of a movement, or where it is going to be recorded. */
+function Destination({ t, res, choice, noteChoice, withCheck, set, setNote, onFix, fixing, income, setIncome, incomeCats }: RowProps) {
+  const st = STATUS[t.status]
+  const cats = res.categories[String(t.year)] ?? []
+  return (
+    <>
+      {t.maybe_previous_year && <span className="badge pending stmt-prev-year">Pode ser de {t.year - 1}</span>}
+      {income ? (
+        <div className="dest">
+          {t.status === 'receita_registada' && t.match && (
+            <span><span className={`badge ${st.cls}`}>{st.label}</span> {MONTH_SHORT[t.match.month - 1]} {t.match.year}</span>
+          )}
+          <select value={income.cat} onChange={(e) => setIncome({ cat: e.target.value, on: true })} aria-label="Categoria da receita">
+            <option value="">— sem categoria —</option>
+            {[...new Set([...incomeCats, ...(income.cat ? [income.cat] : [])])].map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          {t.status === 'receita' && (
+            <select value={income.month} onChange={(e) => setIncome({ month: Number(e.target.value) })} aria-label={`Mês de ${t.description}`}>
               {MONTH_SHORT.map((l, i) => <option key={l} value={i + 1}>{l}</option>)}
             </select>
-            <input value={choice.note} onChange={(e) => set({ note: e.target.value })} aria-label="Nota" />
-            {t.suggestion && <small className="muted">sugestão: {t.suggestion.source}</small>}
-          </div>
-        ) : DIFF.includes(t.status) ? (
-          <span>
-            <span className={`badge ${st.cls}`}>{st.label}</span>{' '}
-            {t.status === 'dividida' && t.matches
-              ? <>{t.matches.map(itemLabel).join(' + ')} · {MONTH_SHORT[t.matches[0].month - 1]}</>
-              : t.match && <>{itemLabel(t.match)} · {MONTH_SHORT[t.match.month - 1]} {t.match.year}</>}
-            {t.status === 'com_devolucao' && t.refund && <small className="muted"> · menos a devolução de {fmt.eur(t.refund.amount)} a {ddmm(t.refund.date)}</small>}
-            {t.status === 'devolucao' && t.refund_of && <small className="muted"> · da compra de {fmt.eur(Math.abs(t.refund_of.amount))} a {ddmm(t.refund_of.date)}</small>}
-            {t.status === 'devolucao_registada' && <small className="muted"> · registada como despesa negativa{t.income_move ? ' — parece uma receita (ver acima)' : ''}</small>}
-            {t.status === 'valor_diferente' && t.diff != null && (
-              <>
-                <small className="warn"> · na folha {t.diff > 0 ? '+' : ''}{fmt.eur(t.diff)}</small>{' '}
-                <button className="link" disabled={fixing} onClick={onFix}>{fixing ? 'A corrigir…' : `Corrigir para ${fmt.eur(Math.abs(t.amount))}`}</button>
-              </>
-            )}
-          </span>
-        ) : t.match ? (
-          <span>
-            <span className={`badge ${st.cls}`}>{st.label}</span>{' '}
-            {t.match.category ?? t.match.kind}{t.match.who ? ` (${t.match.who})` : ''} · {MONTH_SHORT[t.match.month - 1]} {t.match.year}
-            {t.match.note ? <small className="muted"> · {t.match.note}</small> : null}
-            {t.confidence && t.confidence !== 'alta' && <small className={t.confidence === 'baixa' ? 'warn' : 'muted'}> · confiança {t.confidence}</small>}
-            {noteChoice && withCheck && (
-              <input className="note-input" value={noteChoice.note} onChange={(e) => setNote({ note: e.target.value, on: true })}
-                aria-label="Descrição a adicionar" maxLength={120} />
-            )}
-          </span>
-        ) : (
-          <span>
-            <span className={`badge ${st.cls}`}>{st.label}</span>{' '}
-            {t.status === 'receita' && <small className="muted">não encontrada nas receitas — vê em “Receitas” para a juntar</small>}
-            {t.status === 'sem_separador' && <small className="muted">não há “Despesas {String(t.year).slice(2)}” na folha</small>}
-          </span>
-        )}
-      </td>
-    </tr>
+          )}
+          <input value={income.note} onChange={(e) => setIncome({ note: e.target.value, on: true })} aria-label="Descrição" maxLength={120} />
+          {t.status === 'receita' && <small className="muted">{t.learned ? 'categoria memorizada' : 'não está nas receitas — marca para juntar às “Outras receitas”'}</small>}
+        </div>
+      ) : t.status === 'em_falta' && choice ? (
+        <div className="dest">
+          <select value={choice.cat} onChange={(e) => set({ cat: e.target.value, on: !!e.target.value })} aria-label="Categoria">
+            <option value="">— escolher categoria —</option>
+            {(['regular', 'temporaria'] as const).map((s) => (
+              <optgroup key={s} label={s === 'regular' ? 'Regulares' : 'Temporárias'}>
+                {cats.filter((c) => c.section === s).map((c) => <option key={c.category} value={`${s}|${c.category}`}>{c.category}</option>)}
+              </optgroup>
+            ))}
+          </select>
+          <select value={choice.month} onChange={(e) => set({ month: Number(e.target.value) })} aria-label={`Mês de ${t.description}`}>
+            {MONTH_SHORT.map((l, i) => <option key={l} value={i + 1}>{l}</option>)}
+          </select>
+          <input value={choice.note} onChange={(e) => set({ note: e.target.value })} aria-label="Nota" />
+          {t.suggestion && <small className="muted">sugestão: {t.suggestion.source}</small>}
+        </div>
+      ) : DIFF.includes(t.status) ? (
+        <span>
+          <span className={`badge ${st.cls}`}>{st.label}</span>{' '}
+          {t.status === 'dividida' && t.matches
+            ? <>{t.matches.map(itemLabel).join(' + ')} · {MONTH_SHORT[t.matches[0].month - 1]}</>
+            : t.match && <>{itemLabel(t.match)} · {MONTH_SHORT[t.match.month - 1]} {t.match.year}</>}
+          {t.status === 'com_devolucao' && t.refund && <small className="muted"> · menos a devolução de {fmt.eur(t.refund.amount)} a {ddmm(t.refund.date)}</small>}
+          {t.status === 'devolucao' && t.refund_of && <small className="muted"> · da compra de {fmt.eur(Math.abs(t.refund_of.amount))} a {ddmm(t.refund_of.date)}</small>}
+          {t.status === 'devolucao_registada' && <small className="muted"> · registada como despesa negativa{t.income_move ? ' — parece uma receita (ver acima)' : ''}</small>}
+          {t.status === 'valor_diferente' && t.diff != null && (
+            <>
+              <small className="warn"> · na folha {t.diff > 0 ? '+' : ''}{fmt.eur(t.diff)}</small>{' '}
+              <button className="link" disabled={fixing} onClick={onFix}>{fixing ? 'A corrigir…' : `Corrigir para ${fmt.eur(Math.abs(t.amount))}`}</button>
+            </>
+          )}
+        </span>
+      ) : t.match ? (
+        <span>
+          <span className={`badge ${st.cls}`}>{st.label}</span>{' '}
+          {t.match.category ?? t.match.kind}{t.match.who ? ` (${t.match.who})` : ''} · {MONTH_SHORT[t.match.month - 1]} {t.match.year}
+          {t.match.note ? <small className="muted"> · {t.match.note}</small> : null}
+          {t.confidence && t.confidence !== 'alta' && <small className={t.confidence === 'baixa' ? 'warn' : 'muted'}> · confiança {t.confidence}</small>}
+          {noteChoice && withCheck && (
+            <input className="note-input" value={noteChoice.note} onChange={(e) => setNote({ note: e.target.value, on: true })}
+              aria-label="Descrição a adicionar" maxLength={120} />
+          )}
+        </span>
+      ) : (
+        <span>
+          <span className={`badge ${st.cls}`}>{st.label}</span>{' '}
+          {t.status === 'receita' && <small className="muted">não encontrada nas receitas — vê em “Receitas” para a juntar</small>}
+          {t.status === 'sem_separador' && <small className="muted">não há “Despesas {String(t.year).slice(2)}” na folha</small>}
+        </span>
+      )}
+    </>
   )
 }

@@ -1,4 +1,5 @@
 import { cloneElement, isValidElement, useId, type InputHTMLAttributes, type ReactElement, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react'
+import { Choice } from './Choice'
 import { Icon } from './Icon'
 import { Segmented } from './Segmented'
 
@@ -7,7 +8,7 @@ type Props = Record<string, unknown>
 /**
  * A labelled control. The hint and the error are not part of the control's name: they are linked with
  * aria-describedby, and an error also sets aria-invalid on the control. Around a <Segmented> (a radio
- * group) the label names the group instead of wrapping it (QA-D3).
+ * group) or a <Choice> (a radio group, or a select on a phone) the label names it instead of wrapping it (QA-D3).
  */
 export function Field({ label, hint, error, children }: { label: string; hint?: ReactNode; error?: ReactNode; children: ReactNode }) {
   const id = useId()
@@ -19,7 +20,7 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
     {error && <span className="ui-field__error" id={errorId}><Icon name="error" size={16} />{error}</span>}
     {hint && <span className="field-hint" id={hintId}>{hint}</span>}
   </>
-  if (only?.type === Segmented) {
+  if (only?.type === Segmented || only?.type === Choice) {
     return (
       <div className="field ui-field">
         <span className="field-label" id={`${id}-label`}>{label}</span>
