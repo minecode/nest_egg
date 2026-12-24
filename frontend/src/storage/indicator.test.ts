@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { indicatorView, savedLabel } from './indicator'
+import { FRESH_DETAIL, indicatorView, pendingView, savedLabel } from './indicator'
 
 const at = new Date(2026, 11, 16, 14, 5).getTime()
 const min = 60_000
@@ -44,5 +44,21 @@ describe('indicatorView', () => {
     expect(indicatorView({ ...lim, dirty: 1 }, at)).toMatchObject({ label: 'Modo limitado · 1 alteração por descarregar', tone: 'warning' })
     expect(indicatorView({ ...lim, dirty: 3, leaving: true }, at)).toMatchObject({ label: 'Modo limitado · 3 alterações por descarregar', tone: 'error', announce: 'alert' })
     expect(indicatorView({ ...lim, dirty: 0, demo: true }, at)).toMatchObject({ label: 'Nada é guardado', tone: 'neutral' })
+  })
+})
+
+describe('the setup (P0-1, assistente.md §16 P7)', () => {
+  it('before the file exists', () => {
+    expect(pendingView({ status: 'empty', name: 'Casa Teste', otherFiles: false, backups: 0 })).toMatchObject({ label: 'Ficheiro por criar', tone: 'neutral' })
+    expect(pendingView({ status: 'empty', name: 'Casa Teste', otherFiles: false, backups: 0 })?.detail).toContain('A pasta «Casa Teste» ainda não tem um ficheiro de dados.')
+    expect(pendingView({ status: 'limited-pick' })).toMatchObject({ label: 'Modo limitado · ficheiro por criar', tone: 'neutral' })
+    expect(pendingView({ status: 'unsupported' })?.label).toBe('Modo limitado · ficheiro por criar')
+    expect(pendingView({ status: 'ready', name: 'x', ws: 'x', save: { state: 'saved', at }, backups: 0 })).toBeNull()
+  })
+
+  it('a new file in limited mode is «por descarregar» until downloaded, even with no changes', () => {
+    const lim = { name: 'data.xlsx', ws: 'w', status: 'limited' as const, demo: false, firstDirtyAt: at, leaving: false, dirty: 0, fresh: true }
+    expect(indicatorView(lim, at)).toMatchObject({ label: 'Modo limitado · ficheiro por descarregar', tone: 'warning', detail: FRESH_DETAIL })
+    expect(indicatorView({ ...lim, leaving: true }, at)).toMatchObject({ tone: 'error' })
   })
 })

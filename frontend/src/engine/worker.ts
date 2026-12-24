@@ -10,8 +10,8 @@
  *    difference (edited in Excel) refuses the write with external_change.
  *  - Static assets are fetched from this origin only (public/engine/, built by `npm run engine`). */
 import type { WireFile, WorkerControlMessage, WorkerEventMessage, WorkerRequestMessage, WorkerResponseMessage } from '../transport/worker'
-import { classify, copyIn, DATA_FILE, diff, diskStamp, sameStamp, snapshot, writeChanges, type DiskStamp, type MemFS, type Snapshot } from './folderSync'
-import { ENGINE_DIR, type BootResult, type BootSource, type ControlMessage, type EngineEvent } from './protocol'
+import { classify, copyIn, DATA_FILE, diff, diskStamp, sameStamp, snapshot, writeChanges, writeNewFile, type DiskStamp, type MemFS, type Snapshot } from './folderSync'
+import { ENGINE_DIR, type BootResult, type BootSource, type ControlMessage, type CreateResult, type CreateTarget, type EngineEvent, type SetupBody } from './protocol'
 import { engineBaseURL } from './paths'
 
 type PyProxy = { toJs(opts?: object): unknown; destroy(): void }
@@ -104,11 +104,18 @@ def _pdm_boot(folder, name):
     forget(Path(folder, "data.xlsx"))
     return {"ws_id": "pasta", "name": name}
 
+def _pdm_create(folder, body, name):
+    return worker_api.create(folder, body, name)
+
 def _pdm_backup(folder):
     storage.backup(Path(folder, "data.xlsx"))
 
 def _pdm_backups(folder):
     return len(storage.list_backups(Path(folder, "data.xlsx")))
+
+def _pdm_previous(folder):
+    path = Path(folder, "data.xlsx")
+    return len(storage.list_backups(path)) + len(storage.list_redo(path))
 
 def _pdm_validate(path):
     try:
@@ -157,15 +164,16 @@ const pyCall = (py: Pyodide, fn: string, ...args: unknown[]) => {
 /** How many backups Desfazer can use: the engine's own count (storage.list_backups), so a file the user put in
  *  backups/ by hand is never counted (#270). It runs after a write is already on disk, so it must never fail it:
  *  on any error it says 0 (Desfazer disabled, never wrongly enabled). */
-const backupCount = (py: Pyodide): number => {
+const backupCount = (py: Pyodide, fn: '_pdm_backups' | '_pdm_previous' = '_pdm_backups'): number => {
   try {
-    return Number(pyCall(py, '_pdm_backups', ENGINE_DIR)) || 0
+    return Number(pyCall(py, fn, ENGINE_DIR)) || 0
   } catch {
     return 0
   }
 }
 
 /** A workbook of another format (ADR-0007): the engine's own code and text, never converted. */
+const CONFLICT_TEXT = 'Esta pasta já tem um ficheiro de dados.'
 const FORMAT_CODES = ['file_old_format', 'file_newer_format'] as const
 const formatCode = (code: unknown): (typeof FORMAT_CODES)[number] | null =>
   FORMAT_CODES.find((c) => c === code) ?? null
@@ -188,6 +196,23 @@ const writeMem = (py: Pyodide, path: string, bytes: ArrayBuffer) => {
   py.FS.writeFile(path, new Uint8Array(bytes))
 }
 
+/** copyIn, with an empty data.xlsx (a creation cut short) taken for what it is: no data file, so the setup can
+ *  start again. Only when the engine finds no copies of its own next to it: with copies it may be a real file
+ *  that was damaged, and the app says it cannot read it (P0-1). */
+async function readFolder(py: Pyodide, handle: FileSystemDirectoryHandle, opts?: { previous?: boolean }) {
+  const contents = await copyIn(handle, py.FS, ENGINE_DIR, opts)
+  if (!contents.empty || backupCount(py, '_pdm_previous') > 0) return contents
+  py.FS.unlink(`${ENGINE_DIR}/${DATA_FILE}`)
+  return { ...contents, hasData: false }
+}
+
+/** Something else wrote data.xlsx since `atStart` (null, or the empty file of a creation cut short): a new file
+ *  never goes over it. */
+async function appeared(handle: FileSystemDirectoryHandle, atStart: DiskStamp): Promise<boolean> {
+  const now = await diskStamp(handle)
+  return !!now && !sameStamp(now, atStart)
+}
+
 async function boot(py: Pyodide, source: BootSource): Promise<Omit<WorkerResponseMessage, 'id'>> {
   served = null
   if (source.kind !== 'folder') {
@@ -201,14 +226,16 @@ async function boot(py: Pyodide, source: BootSource): Promise<Omit<WorkerRespons
   }
   const { handle, name } = source
   let contents
+  let atStart: DiskStamp = null
   try {
-    contents = await copyIn(handle, py.FS, ENGINE_DIR)
+    if (source.seed) atStart = await diskStamp(handle)
+    contents = await readFolder(py, handle)
   } catch (e) {
     const { code, reason } = classify(e)
     return fail(code === 'permission_lost' ? 403 : 500, code, permissionText(name), { reason })
   }
   if (source.seed) {
-    if (contents.hasData) return fail(409, 'conflict', 'Esta pasta já tem um ficheiro de dados.')
+    if (contents.hasData) return fail(409, 'conflict', CONFLICT_TEXT)
     writeMem(py, '/tmp/seed.xlsx', source.seed.bytes)
     const problem = pyCall(py, '_pdm_validate', '/tmp/seed.xlsx') as { code?: string; detail?: string } | null
     py.FS.unlink('/tmp/seed.xlsx')
@@ -217,8 +244,7 @@ async function boot(py: Pyodide, source: BootSource): Promise<Omit<WorkerRespons
     if (problem) return fail(400, 'file_invalid', 'Este ficheiro não é um ficheiro de dados do Pé-de-meia nem do Excel.', { reason: 'not_template' })
     writeMem(py, `${ENGINE_DIR}/${DATA_FILE}`, source.seed.bytes)
     try {
-      // looked at again right before writing: a sync service may have brought the file since the folder was read (#303)
-      if (await diskStamp(handle)) return fail(409, 'conflict', 'Esta pasta já tem um ficheiro de dados.')
+      if (await appeared(handle, atStart)) return fail(409, 'conflict', CONFLICT_TEXT)
       await writeChanges(handle, py.FS, ENGINE_DIR, { write: [DATA_FILE], remove: [] })
     } catch (e) {
       const { code, reason } = classify(e)
@@ -227,7 +253,8 @@ async function boot(py: Pyodide, source: BootSource): Promise<Omit<WorkerRespons
     contents = { ...contents, hasData: true, stamp: await diskStamp(handle).catch(() => null) }
   }
   if (!contents.hasData) {
-    return fail(409, 'folder_empty', 'A pasta não tem um ficheiro de dados', { other_files: contents.otherFiles })
+    // copies of a previous file (the data file was deleted), the undone ones too: what «Começar do zero» sets aside
+    return fail(409, 'folder_empty', 'A pasta não tem um ficheiro de dados', { other_files: contents.otherFiles, backups: backupCount(py, '_pdm_previous') })
   }
   const res = bootEngine(py, name)
   if (res.status !== 200) return res
@@ -235,6 +262,67 @@ async function boot(py: Pyodide, source: BootSource): Promise<Omit<WorkerRespons
   // and the next write has to see that as an outside change (QA-D10).
   served = { kind: 'folder', handle, name, synced: snapshot(py.FS, ENGINE_DIR), stamp: contents.stamp }
   return json(200, { ...(res.body as BootResult), backups: backupCount(py) })
+}
+
+// ---------------------------------------------------------------- a new file (P0-1)
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+const CREATE_STATUS: Record<string, number> = { validation: 400, conflict: 409 }
+
+/** Thrown by the check before publishing: data.xlsx appeared in the folder meanwhile (another window). */
+class AlreadyThere extends Error {}
+
+/** The engine's create, in memory. Answers the engine's error as is ({code, detail, params}), or null. */
+function createInMemory(py: Pyodide, answers: SetupBody, name: string): Omit<WorkerResponseMessage, 'id'> | CreateResult {
+  const r = pyCall(py, '_pdm_create', ENGINE_DIR, JSON.stringify(answers), name) as
+    (Partial<CreateResult> & { code?: string; detail?: string; params?: Record<string, unknown> }) | null
+  if (r?.ws_id) return { ws_id: r.ws_id, name: r.name ?? name, household: r.household ?? answers.household, previous_backups: Number(r.previous_backups) || 0 }
+  const code = typeof r?.code === 'string' ? r.code : 'engine_crash'
+  return fail(CREATE_STATUS[code] ?? 500, code, r?.detail ?? 'Não foi possível criar o ficheiro de dados', r?.params)
+}
+
+async function create(py: Pyodide, target: CreateTarget, answers: SetupBody): Promise<Omit<WorkerResponseMessage, 'id'>> {
+  if (target.kind === 'memory') {
+    served = null
+    clearDir(py.FS, ENGINE_DIR)
+    py.FS.mkdirTree(ENGINE_DIR)
+    const made = createInMemory(py, answers, target.name)
+    if ('status' in made) return made
+    served = { kind: 'memory', name: target.name, demo: false, last: snapshot(py.FS, ENGINE_DIR) }
+    const bytes = py.FS.readFile(`${ENGINE_DIR}/${DATA_FILE}`).slice().buffer
+    return { status: 200, body: { ...made, previous_backups: 0, backups: backupCount(py) } satisfies CreateResult, file: { name: DATA_FILE, type: XLSX_TYPE, bytes } }
+  }
+  const { handle, name } = target
+  const failed = (e: unknown) => {
+    if (e instanceof AlreadyThere) return fail(409, 'conflict', CONFLICT_TEXT)
+    const { code, reason } = classify(e)
+    return fail(code === 'permission_lost' ? 403 : 500, code, code === 'permission_lost' ? permissionText(name) : writeFailedText(reason), { reason })
+  }
+  let contents
+  let atStart: DiskStamp  // null, or the empty data.xlsx of a creation cut short: the only one written over
+  try {
+    atStart = await diskStamp(handle)
+    // a data file: refused before touching what this worker serves (it may be this very folder, just created)
+    if (atStart?.size) return fail(409, 'conflict', CONFLICT_TEXT)
+    served = null
+    contents = await readFolder(py, handle, { previous: true })
+  } catch (e) {
+    return failed(e)
+  }
+  if (contents.hasData) return fail(409, 'conflict', CONFLICT_TEXT)
+  const before = snapshot(py.FS, ENGINE_DIR)
+  const made = createInMemory(py, answers, name)
+  if ('status' in made) return made
+  const after = snapshot(py.FS, ENGINE_DIR)
+  try {
+    // never over a data.xlsx that another window created meanwhile
+    await writeNewFile(handle, py.FS, ENGINE_DIR, diff(before, after), async () => {
+      if (await appeared(handle, atStart)) throw new AlreadyThere()
+    })
+  } catch (e) {
+    return failed(e)
+  }
+  served = { kind: 'folder', handle, name, synced: after, stamp: await diskStamp(handle).catch(() => null) }
+  return json(200, { ...made, backups: backupCount(py) } satisfies CreateResult)
 }
 
 function clearDir(fs: MemFS, path: string) {
@@ -333,6 +421,7 @@ async function request(py: Pyodide, m: WorkerRequestMessage): Promise<Omit<Worke
 async function control(py: Pyodide, c: ControlMessage): Promise<Omit<WorkerResponseMessage, 'id'>> {
   switch (c.op) {
     case 'boot': return boot(py, c.source)
+    case 'create': return create(py, c.target, c.answers)
     case 'sync': return (await sync(py)) ?? json(200, { ok: true, backups: backupCount(py) })
     case 'check':
       try {

@@ -1,0 +1,95 @@
+{
+  "_comment": "Engine rules the setup wizard checks before calling create (backend/app/blank_workbook.py). backend/tests/test_blank_workbook.py checks this file against the engine.",
+  "groups": [
+    {
+      "name": "Casa",
+      "categories": [
+        "Renda ou prestação",
+        "Supermercado",
+        "Água, luz e gás",
+        "Internet e telemóvel"
+      ]
+    },
+    {
+      "name": "Transportes",
+      "categories": [
+        "Combustível",
+        "Transportes públicos",
+        "Manutenção do carro"
+      ]
+    },
+    {
+      "name": "Saúde",
+      "categories": [
+        "Consultas e exames",
+        "Farmácia"
+      ]
+    },
+    {
+      "name": "Lazer",
+      "categories": [
+        "Restaurantes",
+        "Viagens",
+        "Subscrições"
+      ]
+    },
+    {
+      "name": "Outras",
+      "categories": [
+        "Roupa",
+        "Educação",
+        "Seguros",
+        "Outras despesas"
+      ]
+    }
+  ],
+  "accountTypes": [
+    "Investimento",
+    "Conta poupança",
+    "Conta à ordem"
+  ],
+  "reserved": [
+    "categoria/mes",
+    "despesas temporarias",
+    "outras receitas",
+    "recebido (s/n)",
+    "total",
+    "vencimento liquido"
+  ],
+  "reservedPrefix": "despesas temporarias",
+  "limits": {
+    "people": 6,
+    "name": 60,
+    "firstYear": 2000,
+    "groups": 30,
+    "categories": 200,
+    "accounts": 100
+  },
+  "forbiddenFirst": "=+-@",
+  "normalizeCases": [
+    [
+      "Água, luz e gás",
+      "agua, luz e gas"
+    ],
+    [
+      "  Despesas   Temporárias ",
+      "despesas temporarias"
+    ],
+    [
+      "ÉÇÃÕ ñ",
+      "ecao n"
+    ],
+    [
+      "Supermercado",
+      "supermercado"
+    ],
+    [
+      "Ｔｏｔａｌ",
+      "total"
+    ],
+    [
+      "água",
+      "agua"
+    ]
+  ]
+}
