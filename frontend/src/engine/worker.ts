@@ -250,7 +250,7 @@ async function boot(py: Pyodide, source: BootSource): Promise<Omit<WorkerRespons
       const { code, reason } = classify(e)
       return fail(code === 'permission_lost' ? 403 : 500, code, code === 'permission_lost' ? permissionText(name) : writeFailedText(reason), { reason })
     }
-    contents = { ...contents, hasData: true }
+    contents = { ...contents, hasData: true, stamp: await diskStamp(handle).catch(() => null) }
   }
   if (!contents.hasData) {
     // copies of a previous file (the data file was deleted), the undone ones too: what «Começar do zero» sets aside
@@ -258,7 +258,9 @@ async function boot(py: Pyodide, source: BootSource): Promise<Omit<WorkerRespons
   }
   const res = bootEngine(py, name)
   if (res.status !== 200) return res
-  served = { kind: 'folder', handle, name, synced: snapshot(py.FS, ENGINE_DIR), stamp: await diskStamp(handle).catch(() => null) }
+  // The stamp of the version read above, never of what is on disk by now: another program may have saved meanwhile,
+  // and the next write has to see that as an outside change (QA-D10).
+  served = { kind: 'folder', handle, name, synced: snapshot(py.FS, ENGINE_DIR), stamp: contents.stamp }
   return json(200, { ...(res.body as BootResult), backups: backupCount(py) })
 }
 
