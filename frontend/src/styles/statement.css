@@ -22,5 +22,52 @@
   .stmt-excluded summary { cursor: pointer; font-weight: 600; color: var(--color-text); }
   .stmt-excluded summary:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
   .stmt-excluded h3 { margin: 12px 0 4px; font-size: var(--text-sm-size); color: var(--color-text); }
-  .stmt-prev-year { display: inline-block; margin-bottom: 4px; }
+  .stmt-prev-year { margin-block-start: var(--space-1); }
+
+  /* ── the review (StatementReview.tsx, #327): one list in two groups. The description takes the lines it needs, so it is
+     read in full and never runs under the amount; fixed columns, so both groups line up. ── */
+  .stmt-desc { white-space: normal; overflow-wrap: anywhere; }
+  .stmt-list { table-layout: fixed; }
+  .stmt-list td { white-space: normal; }
+  .stmt-list :is(.num, .nowrap) { white-space: nowrap; }
+  .stmt-list__check { inline-size: calc(var(--size-target-min) + var(--space-4)); }
+  @media (pointer: coarse) { .stmt-list__check { inline-size: calc(var(--size-target-touch) + var(--space-4)); } }
+  .stmt-list__date { inline-size: 104px; }
+  .stmt-list__desc { inline-size: 36%; }
+  .stmt-list__value { inline-size: 120px; }
+  .stmt-all-row, .stmt-group__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+  .stmt-all-row { margin-block-start: var(--space-4); }
+  .stmt-all-row .hint, .stmt-group__head :is(h3, .hint) { margin: 0; }
+  .stmt-group { margin-block-start: var(--space-5); }
+  .stmt-group__head { margin-block-end: var(--space-2); }
+  .stmt-group__head .stmt-all { margin-inline-start: auto; }
+  .stmt-all { font-weight: 600; cursor: pointer; }
+  .stmt-locked, .stmt-locked .num.pos { color: var(--color-text-muted); }
+  .stmt-fields { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: var(--space-2); }
+  .stmt-fields > select { inline-size: 100%; min-inline-size: 0; }
+  .stmt-fields > :is(textarea, small, div, p) { grid-column: 1 / -1; margin: 0; }
+  .stmt-fields > textarea {
+    box-sizing: border-box; inline-size: 100%; min-block-size: var(--size-control-sm); padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); background: var(--color-surface-raised);
+    color: var(--color-text); font: inherit; resize: vertical; field-sizing: content;
+  }
+  /* as the other fields (phone-dialogs.css): with less than 16 px, Safari on the iPhone zooms in on focus */
+  @media (max-width: 767px), (pointer: coarse) { .stmt-fields > textarea { font-size: var(--text-body-size); } }
+  .stmt-fields > textarea:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
+  .stmt-record { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
+  .stmt-record__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+  .stmt-record__actions a { display: inline-flex; align-items: center; min-block-size: var(--space-6); color: var(--color-link); font-weight: 550; }
+  .stmt-bar {
+    position: sticky; inset-block-end: var(--space-3); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+    gap: var(--space-2) var(--space-4); margin-block-start: var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-card); background: var(--color-surface-raised); box-shadow: var(--shadow-2);
+  }
+  /* a narrow window: the category has a line of its own, wide enough to read its name */
+  @media (max-width: 1099px) {
+    .stmt-list__date { inline-size: 92px; }
+    .stmt-list__desc { inline-size: 32%; }
+    .stmt-list__value { inline-size: 104px; }
+    .stmt-fields > select:first-child { grid-column: 1 / -1; }
+  }
+  .stmt-bar__text { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 }

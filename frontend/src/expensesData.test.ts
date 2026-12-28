@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Analytics, AnalyticsMonth, ExpensesDetail, TimelineRow } from './api'
 import {
   categoryLines, categoryMoves, defaultMonth, extraordinaryYear, largest, monthForecast, monthRowGroups, monthRows, monthTotal,
-  monthWindow, moveModes, moveName, movesScope, regularFoot, regularYear, rowName,
+  monthWindow, moveModes, moveName, movesScope, regularFoot, regularYear, rowName, uncategorisedCell,
 } from './expensesData'
 import { paginate } from './paging'
 
@@ -180,6 +180,25 @@ describe('Por categoria (#221): «Este mês» and «Ano até hoje» around the t
     expect(sp(regularFoot(r))).toBe('Média de 510,42 € por mês (12 meses).')
     expect(regularYear(detail(2027), '2026-12-31').mean).toBeNull()
     expect(extraordinaryYear(detail())).toEqual({ total: 1200, rows: [{ key: 'temporaria|Obras', category: 'Obras', total: 1200 }] })
+  })
+})
+
+describe('expenses to categorise (#327)', () => {
+  const withUncat = (months: object, year = 2026) => ({ ...detail(year), rows: [...detail(year).rows,
+    { section: 'temporaria', group: null, category: 'Sem categoria', months, total: 0 }] }) as unknown as ExpensesDetail
+  it('opens the latest month up to today with one: December on 31 Dec, the same December on 1 Jan', () => {
+    const d = withUncat({ 3: cell([9, 'Loja']), 12: cell([4, 'Café']) })
+    expect(uncategorisedCell(d, '2026-11-30')).toEqual({ cat: 'Sem categoria', section: 'temporaria', month: 3 })
+    expect(uncategorisedCell(d, '2026-12-31')).toEqual({ cat: 'Sem categoria', section: 'temporaria', month: 12 })
+    expect(uncategorisedCell(d, '2027-01-01')).toEqual({ cat: 'Sem categoria', section: 'temporaria', month: 12 })
+    expect(uncategorisedCell(withUncat({ 1: cell([4, 'Café']) }, 2027), '2027-01-01')).toMatchObject({ month: 1 })
+    // the month of the entry chosen in «Por completar», if it still has one
+    expect(uncategorisedCell(d, '2026-12-31', 3)).toMatchObject({ month: 3 })
+    expect(uncategorisedCell(d, '2026-12-31', 5)).toMatchObject({ month: 12 })
+  })
+  it('nothing to open without them, or once they were all moved to a category', () => {
+    expect(uncategorisedCell(detail(), '2026-12-31')).toBeNull()
+    expect(uncategorisedCell(withUncat({ 3: { amount: 0, items: [] } }), '2026-12-31')).toBeNull()
   })
 })
 

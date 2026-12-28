@@ -173,37 +173,53 @@ class Workbook:
         learn = [(x["merchant"], x["category"]) for x in [*add, *notes] if x.get("merchant") and x.get("category")]
         out: dict = {}
         with self.transaction() as tx:
+            if notes:  # first: they point at items by index, and an addition drops an empty item before them
+                out |= ops.set_other_income_notes(self.path, [{k: v for k, v in x.items() if k != "merchant"} for x in notes])
             if add:
                 out |= ops.add_other_incomes(self.path, [{k: x.get(k) for k in ("year", "month", "amount", "note", "category", "date")}
                                                          | {"strict_date": False} for x in add])
-            if notes:
-                out |= ops.set_other_income_notes(self.path, [{k: v for k, v in x.items() if k != "merchant"} for x in notes])
             if learn:
                 rules = self.settings().get("income_rules", {})
                 rules.update(dict(learn))
                 self.save_settings(income_rules=rules)
         return out | tx.result
 
-    def apply_statement(self, lines: list[dict]) -> dict:
-        """Debits of a statement as expenses, and the merchant → category rules they teach."""
+    def apply_statement(self, lines: list[dict], notes: list[dict] = (), income: dict | None = None) -> dict:
+        """What the user accepted of a statement, in one save: debits as expenses (with the merchant →
+        category rules they teach), the description of expenses already there (`notes`), and the
+        credits (`income`: see statement_income). A debit with no category goes to the extraordinary
+        category «Sem categoria» of its year, created when missing, and teaches nothing."""
+        income = income or {}
+        credits, credit_notes = income.get("add") or [], income.get("notes") or []
+        if not (lines or notes or credits or credit_notes):
+            raise OpError("Nada para adicionar")
         items = [{
-            "year": i["year"], "month": i["month"], "category": i["category"], "section": i.get("section", "regular"),
+            "year": i["year"], "month": i["month"], "category": i.get("category") or stmt.UNCATEGORISED,
+            "section": i.get("section", "regular") if i.get("category") else "temporaria",
             "amount": round(abs(i["amount"]), 2), "note": stmt.note_text(i["description"], i.get("note")),
             "date": i["date"], "strict_date": False,  # the bank's day, even if the user picked another month
-            "new_category": i.get("new_category", False),
+            "new_category": i.get("new_category", False) or not i.get("category"),
         } for i in lines]
+        out = {"added": [], "income_added": 0, "updated": 0, "skipped": 0}
         with self.transaction() as tx:
-            result = ops.add_expenses(self.path, items)
-            rules = self.settings().get("import_rules", {})
-            learnt = False
-            for i in lines:
-                key = stmt.merchant_key(i["description"])
-                if i.get("learn", True) and key:
-                    rules[key] = {"category": i["category"], "section": i.get("section", "regular")}
-                    learnt = True
-            if learnt:
-                self.save_settings(import_rules=rules)
-        return result | tx.result
+            # the descriptions first: they point at items by index, and an addition may move them
+            if notes:
+                r = ops.set_expense_notes(self.path, list(notes))
+                out["updated"] += r["updated"]
+                out["skipped"] += len(r["skipped"])
+            if credits or credit_notes:
+                r = self.statement_income(credits, credit_notes)
+                out["income_added"] = len(r.get("added", []))
+                out["updated"] += r.get("updated", 0)
+                out["skipped"] += len(r.get("skipped", []))
+            if items:
+                out["added"] = ops.add_expenses(self.path, items)["added"]
+            learn = {stmt.merchant_key(i["description"]): {"category": i["category"], "section": i.get("section", "regular")}
+                     for i in lines if i.get("learn", True) and i.get("category")}
+            learn.pop("", None)
+            if learn:
+                self.save_settings(import_rules=self.settings().get("import_rules", {}) | learn)
+        return out | tx.result
 
     def statement_to_income(self, items: list[dict]) -> dict:
         """Negative expenses that are really income: move them to "Outras receitas"."""

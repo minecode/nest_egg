@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from app import app_settings, storage, workbook_ops as ops
+from app import app_settings, formula, storage, workbook_ops as ops
 from app.engine import OpError, Workbook
 from app.workbook_cache import forget
 
@@ -47,6 +47,52 @@ def test_statement_apply_learns_rules_in_the_same_save(wb):
 def test_statement_income_needs_something(wb):
     with pytest.raises(OpError):
         wb.statement_income([], [])
+    with pytest.raises(OpError):
+        wb.apply_statement([])
+
+
+def test_a_statement_debit_without_category_in_a_year_still_to_come(wb):
+    """#327: the year and its category «Sem categoria» are created in the same save (P0-2)."""
+    n = backups(wb)
+    formula.TODAY_OVERRIDE = date(2026, 12, 31)
+    try:
+        wb.apply_statement([{"date": "2027-01-02", "description": "LOJA NOVA", "amount": -5, "year": 2027, "month": 1, "category": None}])
+        rows = {(line.section, line.category): line.amount for line in wb.repo.expenses(2027).lines if line.month == 1 and line.amount}
+    finally:
+        formula.TODAY_OVERRIDE = None
+    assert backups(wb) == n + 1
+    assert rows[("temporaria", "Sem categoria")] == 5
+
+
+def test_a_statement_describes_the_incomes_already_there_before_adding_others(wb):
+    """The descriptions point at items by index, and an addition drops an empty item before them: written after it,
+    the description of the 10 € already there would go to the 10 € just added."""
+    def edit(doc, ctx):
+        sheet, row, col = ops._other_cell(ctx, 2026, 11)
+        ops._write_items(doc, sheet, row, col, [{"expr": "0"}, {"expr": "10", "note": "a"}])
+        return {}
+    ops._commit(wb.path, edit)
+    wb.apply_statement([], income={
+        "notes": [{"year": 2026, "month": 11, "index": 1, "expected": 10, "note": "descrita", "date": "2026-11-04"}],
+        "add": [{"year": 2026, "month": 11, "amount": 10, "note": "nova", "date": "2026-11-05"}]})
+    month = next(h for h in wb.repo.income(2026).household if h.month == 11)
+    assert [(i["date"], i["description"]) for i in month.items if i["amount"]] == [("2026-11-04", "descrita"), ("2026-11-05", "nova")]
+
+
+@pytest.mark.parametrize(("day", "to"), [("2026-12-31", (2027, 1)), ("2027-01-01", (2026, 12)), ("2026-10-15", (2026, 11))])
+def test_a_movement_recorded_in_the_month_next_to_its_own_is_not_offered_again(wb, day, to):
+    """#327: it was still «Por registar» after the save, selected, so a second click recorded it twice."""
+    year, month = int(day[:4]), int(day[5:7])
+    tx = {"date": day, "description": "LOJA NOVA DE EXEMPLO", "amount": -871.37, "year": year, "month": month}
+    parsed = {"transactions": [tx], "period": [day, day], "assigned_period": {"year": year, "month": month}}
+    formula.TODAY_OVERRIDE = date.fromisoformat(day)
+    try:
+        assert wb.reconcile_statement(parsed)["transactions"][0]["status"] == "em_falta"
+        wb.apply_statement([tx | {"year": to[0], "month": to[1], "category": None}])
+        row = wb.reconcile_statement(parsed)["transactions"][0]
+    finally:
+        formula.TODAY_OVERRIDE = None
+    assert (row["status"], row["match"]["year"], row["match"]["month"], row["match"]["date"]) == ("registada", *to, day)
 
 
 def test_category_rename_carries_colour_and_rules(wb):

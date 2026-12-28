@@ -38,6 +38,8 @@ FULL_MONTHS = {"janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho
                "outubro", "novembro", "dezembro", "january", "february", "march", "april", "june", "july",
                "august", "september", "october", "november", "december"}
 
+UNCATEGORISED = "Sem categoria"  # extraordinary category of the debits the user adds with no category
+
 _DATE_FULL = re.compile(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$")
 _DATE_ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _DATE_SHORT = re.compile(r"^(\d{1,2})[-/.](\d{1,2})$")
@@ -651,6 +653,10 @@ def _dated(it: dict, year: int, month: int, income: bool = False) -> tuple[str |
     return (when.isoformat() if when else None), desc
 
 
+def is_uncategorised(section: str, category: str) -> bool:
+    return section == "temporaria" and normalize(category) == normalize(UNCATEGORISED)
+
+
 def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict | None = None) -> dict:
     rules = rules or {}
     income_rules = income_rules or {}
@@ -671,7 +677,7 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
                 when, note = _dated(it, y, line.month)  # the note without its «dd/mm» date
                 items.append({"year": y, "month": line.month, "section": line.section, "category": line.category,
                               "index": i, "amount": it["amount"], "note": note, "date": when})
-                if note:
+                if note and not is_uncategorised(line.section, line.category):  # it says nothing about the shop
                     k = merchant_key(note)
                     if k:
                         notes_index.setdefault(k.split()[0] if len(k.split()[0]) > 3 else k,
@@ -707,7 +713,9 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
             if abs(abs(t["amount"]) - c["amount"]) > 0.005:
                 continue
             dist = _month_distance(ym, (c["year"], c["month"]))
-            if dist > 1 or (dist == 1 and not _near_turn(d, (c["year"], c["month"]))):
+            # recorded in the month next to its own: at the turn of the month, or with exactly this date (the user
+            # chose that month for this movement, so it is not offered again)
+            if dist > 1 or (dist == 1 and c.get("date") != t["date"] and not _near_turn(d, (c["year"], c["month"]))):
                 continue
             # the item's date (its «dd/mm», read by the reader) is the day and month of the movement
             same_day = bool(c.get("date")) and c["date"][5:] == t["date"][5:]
@@ -802,7 +810,7 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
         "counts": dict(counts),
         "transactions": out,
         "unmatched_items": unmatched,
-        "categories": {y: c for y, c in categories_by_year.items() if y in years},
+        "categories": categories_by_year,  # the years next to it too: a movement can be recorded across the turn of the year
     }
 
 

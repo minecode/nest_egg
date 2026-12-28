@@ -3,6 +3,7 @@
 import { fmt, type IncomeHistory, type OtherIncomeItem, type Payslip, type Summary } from './api'
 import { MONTHS_LONG } from './overviewData'
 import type { Grouping } from './paging'
+import { UNCAT } from './incomplete'
 import { splitByDate } from './itemDates'
 
 const cents = (n: number) => Math.round(n * 100) / 100
@@ -137,7 +138,7 @@ export const slipPanelTitle = (person: string, month: number, year: number) => `
 
 // ── Outras receitas ──
 
-export const UNCAT = 'Sem categoria'
+export { UNCAT }
 /** The filters of the list: a category, «Sem categoria» or the items without a description. */
 export type OtherFilter = { kind: 'all' } | { kind: 'cat'; name: string } | { kind: 'nodesc' }
 

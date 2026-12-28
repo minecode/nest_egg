@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, type Meta, type StatementExcluded, type StatementPeriod, type StatementResult, type StatementTx } from './api'
+import { api, fmt, MONTH_SHORT, type Meta, type StatementExcluded, type StatementPeriod, type StatementResult, type StatementTx } from './api'
 import { qk } from './queryKeys'
 import { StatementImport } from './Statement'
 
@@ -182,7 +182,7 @@ describe('StatementImport: period chosen before reading (STMT-1)', () => {
     vi.spyOn(api, 'readStatement').mockResolvedValue(result({ year: 2026, month: 3 },
       [tx(1, '2026-03-04', 'Mercado Exemplo', -12.5, { suggestion: { category: 'Supermercado', section: 'regular', source: 'memória' } })],
       [out('2026-04-01', 'Livraria Exemplo', -15)], ['2026-03-04', '2026-04-01']))
-    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], recalculated: 3, backup: 'b' } as never)
+    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, recalculated: 3, backup: 'b' } as never)
     const user = userEvent.setup()
     const onDone = renderImport()
     await pickMonthly(user, '2026', '3')
@@ -190,7 +190,7 @@ describe('StatementImport: period chosen before reading (STMT-1)', () => {
     await user.click(readButton())
     await screen.findByText('1 movimento não vai ser registado porque a data não é de março de 2026.', { exact: false })
     expect(screen.getByText('2 movimentos no PDF, de 4 mar a 1 abr 2026. 1 é de março de 2026.')).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: /Adicionar 1 despesa/ }))
+    await user.click(screen.getByRole('button', { name: /Adicionar 1 movimento/ }))
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(
       '1 despesa do extrato adicionada. 1 movimento não foi registado porque a data não é de março de 2026.'))
   })
@@ -253,7 +253,7 @@ describe('StatementImport: period chosen before reading (STMT-1)', () => {
   it('yearly: the month of a kept line can be changed and is the one written', async () => {
     vi.spyOn(api, 'readStatement').mockResolvedValue(result({ year: 2026, month: null },
       [tx(1, '2026-06-30', 'Mercado Exemplo', -12.5, { suggestion: { category: 'Supermercado', section: 'regular', source: 'memória' } })]))
-    const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], recalculated: 1, backup: 'b' } as never)
+    const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, recalculated: 1, backup: 'b' } as never)
     const user = userEvent.setup()
     renderImport()
     await user.click(screen.getByRole('radio', { name: 'Anual' }))
@@ -261,9 +261,9 @@ describe('StatementImport: period chosen before reading (STMT-1)', () => {
     await pickFile(user)
     await user.click(readButton())
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Mês de Mercado Exemplo' }), '7')
-    await user.click(screen.getByRole('button', { name: /Adicionar 1 despesa/ }))
+    await user.click(screen.getByRole('button', { name: /Adicionar 1 movimento/ }))
     await waitFor(() => expect(apply).toHaveBeenCalled())
-    expect(apply.mock.calls[0][1][0]).toMatchObject({ year: 2026, month: 7, category: 'Supermercado', section: 'regular' })
+    expect(apply.mock.calls[0][1].items![0]).toMatchObject({ year: 2026, month: 7, category: 'Supermercado', section: 'regular' })
   })
 
   it('promises only what we control about the PDF', () => {
@@ -363,7 +363,7 @@ describe('StatementImport: period chosen before reading (STMT-1)', () => {
       [tx(1, '2026-03-04', 'Mercado Exemplo', -12.5, { suggestion: { category: 'Supermercado', section: 'regular', source: 'memória' } })],
       [out('2026-04-01', 'Livraria Exemplo', -15), out('2026-04-02', 'Café Exemplo', -1.2), invalid('29.02', 'Padaria Exemplo', -3.2)],
       ['2026-03-04', '2026-04-02']))
-    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}, {}], recalculated: 1, backup: 'b' } as never)
+    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}, {}], income_added: 0, recalculated: 1, backup: 'b' } as never)
     const user = userEvent.setup()
     const onDone = renderImport()
     await readMarch(user)
@@ -372,7 +372,7 @@ describe('StatementImport: period chosen before reading (STMT-1)', () => {
     const details = screen.getByText('Não registados (3)').closest('details')!
     expect(within(details).getByRole('heading', { level: 3, name: 'Fora de março de 2026 (2)' })).toBeTruthy()
     expect(within(details).getByRole('heading', { level: 3, name: 'Data que não existe em 2026 (1)' })).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: /Adicionar 1 despesa/ }))
+    await user.click(screen.getByRole('button', { name: /Adicionar 1 movimento/ }))
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(
       '2 despesas do extrato adicionadas. 3 movimentos não foram registados: 2 com data fora de março de 2026 e 1 com data que não existe em 2026.'))
   })
@@ -381,11 +381,11 @@ describe('StatementImport: period chosen before reading (STMT-1)', () => {
     vi.spyOn(api, 'readStatement').mockResolvedValue(result({ year: 2026, month: 3 },
       [tx(1, '2026-03-04', 'Mercado Exemplo', -12.5, { suggestion: { category: 'Supermercado', section: 'regular', source: 'memória' } })],
       [invalid('29.02', 'Padaria Exemplo', -3.2), invalid('30.02', 'Café Exemplo', -1)], ['2026-03-04', '2026-03-04']))
-    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], recalculated: 1, backup: 'b' } as never)
+    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, recalculated: 1, backup: 'b' } as never)
     const user = userEvent.setup()
     const onDone = renderImport()
     await readMarch(user)
-    await user.click(await screen.findByRole('button', { name: /Adicionar 1 despesa/ }))
+    await user.click(await screen.findByRole('button', { name: /Adicionar 1 movimento/ }))
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(
       '1 despesa do extrato adicionada. 2 movimentos não foram registados porque as datas não existem em 2026.'))
   })
@@ -394,11 +394,11 @@ describe('StatementImport: period chosen before reading (STMT-1)', () => {
     vi.spyOn(api, 'readStatement').mockResolvedValue(result({ year: 2026, month: 3 },
       [tx(1, '2026-03-04', 'Mercado Exemplo', -12.5, { suggestion: { category: 'Supermercado', section: 'regular', source: 'memória' } })],
       [invalid('29.02', 'Padaria Exemplo', -3.2)], ['2026-03-04', '2026-03-04']))
-    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], recalculated: 1, backup: 'b' } as never)
+    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, recalculated: 1, backup: 'b' } as never)
     const user = userEvent.setup()
     const onDone = renderImport()
     await readMarch(user)
-    await user.click(await screen.findByRole('button', { name: /Adicionar 1 despesa/ }))
+    await user.click(await screen.findByRole('button', { name: /Adicionar 1 movimento/ }))
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(
       '1 despesa do extrato adicionada. 1 movimento não foi registado porque 29 de fevereiro não existe em 2026.'))
   })
@@ -440,7 +440,7 @@ describe('StatementImport: period chosen before reading (STMT-1)', () => {
     expect(screen.getAllByText('Pode ser de 2025')).toHaveLength(2)
     expect((screen.getByRole('checkbox', { name: 'Adicionar Mercado Exemplo' }) as HTMLInputElement).checked).toBe(true)
     expect(screen.queryByText(/Não registados/)).toBeNull()
-    expect(screen.getByRole('button', { name: /Adicionar 3 despesa/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Adicionar 3 movimentos/ })).toBeTruthy()
   })
 
   it('yearly, maybe previous year (singular)', async () => {
@@ -450,5 +450,267 @@ describe('StatementImport: period chosen before reading (STMT-1)', () => {
     await readYear(user)
     expect(await screen.findByText('Este extrato parece começar em 2025: há 1 movimento de dezembro antes dos de janeiro. Fica em dezembro de 2026; confirma-o antes de o registar.')).toBeTruthy()
     expect(screen.getAllByText('Pode ser de 2025')).toHaveLength(1)
+  })
+})
+
+describe('the review of a statement in one list (#327)', () => {
+  const match = (extra: object) => ({ year: 2026, month: 3, amount: 12.5, ...extra })
+  const LONG = 'Compra Exemplo 05.03.2026 10:15 LOJA COM UM NOME MESMO MUITO COMPRIDO Numéro de carte: 500000******0000 e mais texto do banco'
+  const rows = [
+    tx(0, '2026-03-02', 'Mercado Exemplo', -20, { suggestion: { category: 'Supermercado', section: 'regular', source: 'palavra-chave' } }),
+    tx(1, '2026-03-03', LONG, -7),
+    tx(2, '2026-03-04', 'Farmácia Exemplo', -12.5, { status: 'registada', confidence: 'alta', match: match({ section: 'regular', category: 'Saúde', index: 2, note: 'farmácia', date: '2026-03-04' }) }),
+    tx(3, '2026-03-05', 'Loja Partida', -50, { status: 'dividida', matches: [
+      { year: 2026, month: 3, section: 'regular', category: 'Supermercado', index: 0, amount: 20 }, { year: 2026, month: 3, section: 'regular', category: 'Saúde', index: 0, amount: 30 }] }),
+    tx(4, '2026-03-06', 'Restaurante Exemplo', -30, { status: 'valor_diferente', diff: -0.5, match: match({ section: 'regular', category: 'Saúde', index: 1, amount: 29.5 }) }),
+    tx(5, '2026-03-07', 'Ana Exemplo', 40, { status: 'receita', note_suggestion: 'Transf. de Ana', merchant: 'ana exemplo' }),
+    tx(6, '2026-03-25', 'Empresa Exemplo', 1500, { status: 'receita_registada', confidence: 'alta', match: match({ kind: 'vencimento', who: 'Ana', amount: 1500 }) }),
+  ]
+  const sample = (transactions = rows): StatementResult => ({
+    ...result({ year: 2026, month: 3 }, transactions),
+    unmatched_items: [{ year: 2026, month: 3, section: 'regular', category: 'Viagens', index: 0, amount: 99 }],
+    categories: { 2026: [
+      { section: 'regular', group: null, category: 'Supermercado' }, { section: 'regular', group: null, category: 'Saúde' },
+      { section: 'temporaria', group: null, category: 'Sem categoria' }] },
+  })
+  async function review(res = sample()) {
+    const read = vi.spyOn(api, 'readStatement').mockResolvedValue(res)
+    const user = userEvent.setup()
+    const onDone = renderImport()
+    await pickMonthly(user, '2026', '3')
+    await pickFile(user)
+    await user.click(readButton())
+    await screen.findAllByRole('heading', { name: /^(Débitos|Créditos)$/ })
+    return { user, onDone, read }
+  }
+  const box = (name: string | RegExp) => screen.getByRole<HTMLInputElement>('checkbox', { name })
+
+  beforeEach(() => {
+    vi.spyOn(api, 'meta').mockResolvedValue(meta([2025, 2026]))
+    vi.spyOn(api, 'incomeHistory').mockResolvedValue({ today: '2026-03-20', people: [], categories: ['Transferências'], years: [], items: [] })
+    vi.spyOn(api, 'reconciliation').mockResolvedValue({ main: 0, rows: [] } as never)
+  })
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('no views to switch: every movement is under «Débitos» or «Créditos», the recorded ones locked', async () => {
+    await review()
+    expect(screen.queryByRole('radiogroup', { name: 'Mostrar' })).toBeNull()
+    const debits = screen.getByRole('table', { name: 'Débitos' }), credits = screen.getByRole('table', { name: 'Créditos' })
+    expect(within(debits).getAllByRole('row')).toHaveLength(1 + 5)
+    expect(within(credits).getAllByRole('row')).toHaveLength(1 + 2)
+    expect(screen.getByText('3 por registar · 4 já registados')).toBeTruthy()
+    // locked: no checkbox and no fields; what «Diferenças» said is on the row
+    const locked = within(debits).getByText('Farmácia Exemplo').closest('tr')!
+    expect(within(locked).queryAllByRole('checkbox')).toHaveLength(0)
+    expect(within(locked).queryAllByRole('combobox')).toHaveLength(0)
+    expect(locked.textContent).toContain('Já registado')
+    expect(within(debits).getByText('Loja Partida').closest('tr')!.textContent).toContain(`Supermercado ${fmt.eur(20)} + Saúde ${fmt.eur(30)}`)
+    expect(within(debits).getByText('Restaurante Exemplo').closest('tr')!.textContent).toContain(`Está registado com ${fmt.eur(29.5)}.`)
+    // what is not one expense or income is edited in its own page
+    expect(screen.getByRole('link', { name: 'Editar em Receitas: Empresa Exemplo' }).getAttribute('href')).toBe('#receitas/vencimentos')
+    expect(screen.getByText('Registadas, mas não aparecem neste extrato (1)')).toBeTruthy()
+  })
+
+  it('a long description is there in full, and the field to save it holds its first 60 characters', async () => {
+    await review()
+    expect(screen.getByText(LONG).className).toBe('stmt-desc')
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: `Descrição a guardar de ${LONG}` })
+    expect(field.tagName).toBe('TEXTAREA')
+    expect(field.value).toBe(LONG.slice(0, 60))
+  })
+
+  it('«Selecionar todos» for the list and for each group; part of them is neither on nor off', async () => {
+    const { user } = await review()
+    const all = box('Selecionar todos os movimentos (3)'), debits = box('Selecionar todos os débitos (2)'), credits = box('Selecionar todos os créditos (1)')
+    expect([all.checked, all.indeterminate, debits.indeterminate, credits.checked]).toEqual([false, true, true, false])
+    await user.click(all)
+    expect([all.checked, all.indeterminate, debits.checked, credits.checked]).toEqual([true, false, true, true])
+    expect(screen.getByRole('button', { name: 'Adicionar 3 movimentos' })).toBeTruthy()
+    expect(screen.getByText('2 despesas e 1 receita · 2 sem categoria')).toBeTruthy()
+    await user.click(debits)
+    expect(box('Adicionar Mercado Exemplo').checked).toBe(false)
+    expect([all.indeterminate, credits.checked]).toEqual([true, true])
+    await user.click(credits)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Adicionar movimentos' }).disabled).toBe(true)
+  })
+
+  it('adds expenses and incomes together, with no category needed, and says what is left to categorise', async () => {
+    const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}, {}], income_added: 1, updated: 0, skipped: 0, recalculated: 1, backup: 'b' } as never)
+    const { user, onDone } = await review()
+    await user.click(box('Selecionar todos os movimentos (3)'))
+    await user.click(screen.getByRole('button', { name: 'Adicionar 3 movimentos' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(
+      '2 despesas e 1 receita do extrato adicionadas. 2 ficaram sem categoria: estão em «Por completar» de 2026.'))
+    expect(apply).toHaveBeenCalledTimes(1)  // one call, one save, one Desfazer
+    const body = apply.mock.calls[0][1]
+    expect(body.items).toEqual([
+      expect.objectContaining({ description: 'Mercado Exemplo', category: 'Supermercado', section: 'regular' }),
+      expect.objectContaining({ description: LONG, category: null })])
+    expect(body.income!.add).toEqual([expect.objectContaining({ amount: 40, note: 'Transf. de Ana', category: undefined, merchant: 'ana exemplo' })])
+  })
+
+  it('«Sem categoria» is one option, not also an extraordinary category; choosing a category selects the movement', async () => {
+    const { user } = await review()
+    const select = screen.getByRole<HTMLSelectElement>('combobox', { name: `Categoria de ${LONG}` })
+    expect(within(select).getAllByRole('option', { name: 'Sem categoria' })).toHaveLength(1)
+    expect(box(`Adicionar ${LONG}`).checked).toBe(false)
+    await user.selectOptions(select, 'regular|Saúde')
+    expect(box(`Adicionar ${LONG}`).checked).toBe(true)
+    await user.selectOptions(select, '')
+    expect(box(`Adicionar ${LONG}`).checked).toBe(true)  // still selected: it can go without one
+  })
+
+  it('«Editar» unlocks a recorded movement; saving keeps the list and the choices not saved yet', async () => {
+    const edit = vi.spyOn(api, 'editExpenseItem').mockResolvedValue({ recalculated: 1, backup: 'b' } as never)
+    const { user, onDone, read } = await review()
+    await user.click(box(`Adicionar ${LONG}`))
+    let answer!: (r: StatementResult) => void
+    read.mockReturnValue(new Promise<StatementResult>((r) => { answer = r }))
+
+    await user.click(screen.getByRole('button', { name: 'Editar Farmácia Exemplo' }))
+    const cat = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Categoria de Farmácia Exemplo' })
+    expect(document.activeElement).toBe(cat)
+    expect(cat.value).toBe('regular|Saúde')
+    expect(within(cat).queryByRole('option', { name: 'Sem categoria' })).toBeNull()
+    await user.selectOptions(cat, 'regular|Supermercado')
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(edit).toHaveBeenCalledWith('w1', { year: 2026, month: 3, section: 'regular', category: 'Saúde', index: 2, expected: 12.5,
+      note: 'farmácia', to_category: 'Supermercado', to_section: 'regular' }))
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+    // the PDF is being read again: the list is still there, and nothing can be added twice meanwhile
+    expect(screen.getByRole('table', { name: 'Débitos' })).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Adicionar 2 movimentos' }).disabled).toBe(true)
+    await act(async () => { answer(sample()) })
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Adicionar 2 movimentos' }).disabled).toBe(false))
+    expect(box(`Adicionar ${LONG}`).checked).toBe(true)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Editar Farmácia Exemplo' }))
+    expect(onDone).toHaveBeenCalledWith('Movimento atualizado.')
+  })
+
+  it('an expense waiting in «Sem categoria» is categorised with «Editar»', async () => {
+    const edit = vi.spyOn(api, 'editExpenseItem').mockResolvedValue({ recalculated: 1, backup: 'b' } as never)
+    const { user } = await review(sample([tx(0, '2026-03-02', 'Loja Nova', -9, { status: 'registada', confidence: 'alta',
+      match: match({ section: 'temporaria', category: 'Sem categoria', index: 0, amount: 9, note: 'Loja Nova', date: '2026-03-02' }) })]))
+    await user.click(screen.getByRole('button', { name: 'Editar Loja Nova' }))
+    const cat = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Categoria de Loja Nova' })
+    expect(cat.value).toBe('')
+    await user.selectOptions(cat, 'regular|Saúde')
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(edit).toHaveBeenCalledWith('w1', expect.objectContaining({ section: 'temporaria', category: 'Sem categoria', to_category: 'Saúde', to_section: 'regular' })))
+  })
+
+  it('fills in the descriptions missing from recorded movements in one go, the probable matches left out', async () => {
+    const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [], income_added: 0, updated: 2, skipped: 0 } as never)
+    const noted = (id: number, extra: Partial<StatementTx>) => tx(id, '2026-03-04', `Movimento ${id}`, -5, { status: 'registada', note_suggestion: `nota ${id}`, confidence: 'alta',
+      match: match({ section: 'regular', category: 'Saúde', index: id, amount: 5 }), ...extra })
+    const { user, onDone } = await review(sample([noted(0, {}), noted(1, { confidence: 'baixa' }),
+      noted(2, { amount: 5, status: 'receita_registada', income_suggestion: 'Transferências', match: match({ kind: 'outras receitas', index: 2, amount: 5 }) })]))
+    expect(screen.getByText(/2 movimentos já registados não têm descrição\./)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Completar com a descrição do extrato' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('2 movimentos completados com a descrição do extrato.'))
+    expect(apply.mock.calls[0][1].notes).toEqual([expect.objectContaining({ category: 'Saúde', index: 0, note: 'nota 0', date: '2026-03-04' })])
+    // the category the engine guesses is not on screen, so it is neither saved nor learned
+    expect(apply.mock.calls[0][1].income!.notes).toEqual([{ year: 2026, month: 3, index: 2, expected: 5, note: 'nota 2', date: '2026-03-04' }])
+  })
+
+  it('a recorded income with only its category missing is not «to complete»: «Editar» opens on the suggested one', async () => {
+    const edit = vi.spyOn(api, 'editOtherIncome').mockResolvedValue({ recalculated: 1, backup: 'b' } as never)
+    const { user } = await review(sample([tx(0, '2026-03-04', 'Bruno Exemplo', 5, { status: 'receita_registada', confidence: 'alta', note_suggestion: 'Transf. de Bruno',
+      income_suggestion: 'Transferências', match: match({ kind: 'outras receitas', index: 2, amount: 5, description: 'Transf. de Bruno', date: '2026-03-04' }) })]))
+    expect(screen.queryByRole('button', { name: /^Completar/ })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Editar Bruno Exemplo' }))
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Categoria de Bruno Exemplo' }).value).toBe('Transferências')
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(edit).toHaveBeenCalledWith('w1', { year: 2026, month: 3, index: 2, expected: 5, note: 'Transf. de Bruno', category: 'Transferências' }))
+  })
+
+  describe('across the turn of the year', () => {
+    const cats = (...extra: string[]) => ['Supermercado', 'Saúde'].map((category) => ({ section: 'regular' as const, group: null, category }))
+      .concat(extra.map((category) => ({ section: 'temporaria' as never, group: null, category })))
+    const turn = (t: StatementTx): StatementResult => ({ ...result({ year: t.year, month: t.month }, [t]), categories: { 2026: cats('Obras'), 2027: cats() } })
+    const months = (name: string) => within(screen.getByRole('combobox', { name })).getAllByRole('option').map((o) => o.textContent)
+
+    it('1 Jan recorded in December: «Editar» shows its month and category, and moves it to January of the right year', async () => {
+      const edit = vi.spyOn(api, 'editExpenseItem').mockResolvedValue({ recalculated: 1, backup: 'b' } as never)
+      const { user } = await review(turn({ ...tx(0, '2027-01-01', 'Loja Exemplo', -9, { status: 'registada', confidence: 'media',
+        match: { year: 2026, month: 12, section: 'temporaria', category: 'Obras', index: 0, amount: 9, note: 'loja', date: '2027-01-01' } }), year: 2027, month: 1 }))
+      await user.click(screen.getByRole('button', { name: 'Editar Loja Exemplo' }))
+      const month = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Mês de Loja Exemplo' }), cat = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Categoria de Loja Exemplo' })
+      expect(month.selectedOptions[0].textContent).toBe('dez 2026')
+      expect(cat.value).toBe('temporaria|Obras')
+      await user.selectOptions(month, 'jan')
+      // «Obras» is of 2026 only: another category has to be chosen before saving
+      expect(cat.value).toBe('')
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Guardar' }).disabled).toBe(true)
+      await user.selectOptions(cat, 'regular|Saúde')
+      await user.click(screen.getByRole('button', { name: 'Guardar' }))
+      await waitFor(() => expect(edit).toHaveBeenCalledWith('w1', { year: 2026, month: 12, section: 'temporaria', category: 'Obras', index: 0, expected: 9, note: 'loja',
+        to_year: 2027, to_month: 1, to_category: 'Saúde', to_section: 'regular' }))
+    })
+
+    it('31 Dec can be added to January of the next year, and nowhere else outside its year', async () => {
+      const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, updated: 0, skipped: 0 } as never)
+      const { user } = await review(turn(tx(0, '2026-12-31', 'Loja Exemplo', -9)))
+      expect(months('Mês de Loja Exemplo')).toEqual([...MONTH_SHORT, 'jan 2027'])
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Mês de Loja Exemplo' }), 'jan 2027')
+      await user.click(box('Adicionar Loja Exemplo'))
+      await user.click(screen.getByRole('button', { name: 'Adicionar 1 movimento' }))
+      await waitFor(() => expect(apply.mock.calls[0][1].items).toEqual([expect.objectContaining({ year: 2027, month: 1, date: '2026-12-31', category: null })]))
+    })
+  })
+
+  it('a movement recorded in a far month is not offered again: not selected, not in «Selecionar todos», and the row says so', async () => {
+    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, updated: 0, skipped: 0 } as never)
+    const { user, read } = await review()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Mês de Mercado Exemplo' }), 'jul')
+    await user.click(screen.getByRole('button', { name: 'Adicionar 1 movimento' }))
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+    await screen.findByText('Registado há pouco em jul 2026. Seleciona-o só se o quiseres registar outra vez.')
+    expect(box('Adicionar Mercado Exemplo').checked).toBe(false)
+    await user.click(box('Selecionar todos os movimentos (2)'))
+    expect(box('Adicionar Mercado Exemplo').checked).toBe(false)
+    expect(screen.getByText('2 por registar · 5 já registados')).toBeTruthy()
+  })
+
+  it('«Mudar período» while a save is running: the statement read next stays, the old one is not read again', async () => {
+    let saved!: () => void
+    vi.spyOn(api, 'applyStatement').mockReturnValue(new Promise((r) => { saved = () => r({ added: [{}], income_added: 0, updated: 0, skipped: 0 } as never) }))
+    const { user, read } = await review()
+    await user.click(screen.getByRole('button', { name: 'Adicionar 1 movimento' }))
+    await user.click(screen.getByRole('button', { name: 'Mudar período do extrato' }))
+    read.mockResolvedValue({ ...sample(), assigned_period: { year: 2026, month: 4 } })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Mês do extrato' }), '4')
+    await user.click(readButton())
+    await screen.findByRole('heading', { name: 'Extrato de abril de 2026' })
+    await act(async () => { saved() })
+    expect(read.mock.calls.map((c) => c[2].month)).toEqual([3, 4])
+    expect(screen.getByRole('heading', { name: 'Extrato de abril de 2026' })).toBeTruthy()
+  })
+
+  it('the reason for a category goes away with it; what cannot be recorded is not counted as recorded', async () => {
+    const { user } = await review(sample([rows[0], tx(1, '2026-03-02', 'Sem valor', 0), tx(2, '2031-03-02', 'Ano por vir', -3, { status: 'sem_separador' })]))
+    expect(screen.getByText('Categoria sugerida pelo nome')).toBeTruthy()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Categoria de Mercado Exemplo' }), 'regular|Saúde')
+    expect(screen.queryByText('Categoria sugerida pelo nome')).toBeNull()
+    expect(screen.getByText('1 por registar')).toBeTruthy()
+  })
+
+  it('an answer that arrives after «Mudar período» does not bring the old list back; a failed new comparison shows no list', async () => {
+    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, updated: 0, skipped: 0 } as never)
+    const { user, read } = await review()
+    let answer!: (r: StatementResult) => void
+    read.mockReturnValueOnce(new Promise<StatementResult>((r) => { answer = r }))
+    await user.click(screen.getByRole('button', { name: 'Adicionar 1 movimento' }))
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+    await user.click(screen.getByRole('button', { name: 'Mudar período do extrato' }))
+    await act(async () => { answer(sample()) })
+    expect(screen.queryByRole('table', { name: 'Débitos' })).toBeNull()
+
+    await user.click(readButton())
+    await screen.findByRole('table', { name: 'Débitos' })
+    read.mockRejectedValueOnce(new Error('Não foi possível ler este PDF.'))
+    await user.click(screen.getByRole('button', { name: 'Adicionar 1 movimento' }))
+    await screen.findByText(/Não foi possível ler este PDF\./)
+    expect(screen.queryByRole('table', { name: 'Débitos' })).toBeNull()  // it would offer again what was just added
   })
 })

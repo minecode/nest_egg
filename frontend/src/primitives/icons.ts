@@ -33,6 +33,8 @@ export const ICON_PATHS = {
   // Planear › Autonomia, the emergency fund (#182): an umbrella, «for the unexpected»
   umbrella: 'M3 12a9 9 0 0 1 18 0zm9 0v6a2 2 0 0 0 4 0M12 3V2',
   table: 'M5.5 5h13a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3.5 10h17M3.5 14.5h17M10 5v14',
+  // a movement already recorded in the review of a statement (#327): locked until «Editar»
+  lock: 'M6 11h12v9H6zm2 0V8a4 4 0 0 1 8 0v3',
   // states (Notice, Badge, Toast, Field error): never colour alone
   check: 'm5 12 5 5L20 7',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-5v-5m0-3h.01',

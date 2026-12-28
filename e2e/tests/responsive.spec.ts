@@ -105,9 +105,9 @@ const FORMS: Surface[] = [
     await page.getByLabel('Mês do extrato').selectOption('11')
     await page.getByLabel('Extrato do banco (PDF)').setInputFiles({ name: 'extrato.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF') })
     await page.getByRole('button', { name: 'Ler extrato' }).click()
-    // a list on a phone, a row of options from 768 px (Choice)
-    if (page.viewportSize()!.width < 768) await page.getByRole('combobox', { name: 'Mostrar' }).selectOption('todas')
-    else await page.getByRole('radio', { name: 'Todas' }).click()
+    // the list has every movement; the two folded lists under it open too
+    await page.getByText('Não registados (2)').click()
+    await page.getByText(/^Registadas, mas não aparecem neste extrato/).click()
     return page.locator('body')
   } },
 ]

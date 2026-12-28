@@ -12,6 +12,7 @@
  */
 import { fmt, type Analytics, type ExpenseItem, type ExpensesDetail, type TimelineRow } from './api'
 import { categoryForecast, expenseBasis } from './autonomy'
+import { isUncategorised } from './incomplete'
 import { dayOf, MONTHS_LONG, PACE_TOLERANCE, type PaceState } from './overviewData'
 import { closedMonths } from './yearData'
 import type { Grouping } from './paging'
@@ -36,6 +37,16 @@ export function defaultMonth(d: ExpensesDetail, todayIso: string, unnamed = fals
   if (!unnamed) return base
   for (let m = base; m >= 1; m--) if (d.rows.some((r) => unnamedOf(r.months[String(m)]?.items) > 0)) return m
   return base
+}
+
+/** Coming from «Por completar» to categorise: the month of the entry chosen there (`at`), or else the latest one, up
+ *  to the default month, with expenses in «Sem categoria». */
+export function uncategorisedCell(d: ExpensesDetail, todayIso: string, at: number | null = null): { cat: string; section: Section; month: number } | null {
+  const row = d.rows.find(isUncategorised)
+  const has = (m: number) => !!row?.months[String(m)]?.items?.some((i) => i.amount)
+  let m = at != null && has(at) ? at : defaultMonth(d, todayIso)
+  while (m >= 1 && !has(m)) m--
+  return row && m >= 1 ? { cat: row.category, section: row.section, month: m } : null
 }
 
 /** Items with an amount and no description (the ones «Por completar» counts). */

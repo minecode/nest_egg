@@ -140,13 +140,13 @@ def test_statement_adds_descriptions_to_registered_expenses(client):
     before = _totals(client, wid)
     item = {"year": m["year"], "month": m["month"], "section": m["section"], "category": m["category"],
             "index": m["index"], "expected": m["amount"], "note": t["note_suggestion"], "date": t["date"]}
-    r = client.post(f"/api/w/{wid}/statement/notes", json={"items": [item]})
+    r = client.post(f"/api/w/{wid}/statement/apply", json={"notes": [item]})
     assert r.status_code == 200 and r.json()["updated"] == 1, r.text
     assert _totals(client, wid) == before  # a note never changes a value
     again = client.post(f"/api/w/{wid}/statement", data=dec, files={"file": ("e.pdf", pdf, "application/pdf")}).json()["transactions"][0]
     assert again["confidence"] == "alta" and "note_suggestion" not in again
-    stale = client.post(f"/api/w/{wid}/statement/notes", json={"items": [item | {"expected": 1.23}]}).json()
-    assert stale["updated"] == 0 and stale["skipped"]
+    stale = client.post(f"/api/w/{wid}/statement/apply", json={"notes": [item | {"expected": 1.23}]}).json()
+    assert stale["updated"] == 0 and stale["skipped"] == 1
 
 
 def _ws(client, name="T"):
@@ -446,11 +446,12 @@ def test_income_history_and_statement_income(client, tmp_path):
     y26 = next(y for y in h["years"] if y["year"] == 2026)
     first = next(i for i in h["items"] if i["year"] == 2026 and i["amount"] > 0)
     n = _backups(tmp_path, wid)
-    r = client.post(f"/api/w/{wid}/statement/income", json={
+    r = client.post(f"/api/w/{wid}/statement/apply", json={"income": {
         "add": [{"year": 2026, "month": 4, "amount": 12.5, "category": "Cashback", "note": "04/04 cashback", "merchant": "cashback card"}],
         "notes": [{"year": first["year"], "month": first["month"], "index": first["index"], "expected": first["amount"],
-                   "note": "MB WAY", "category": "Reembolsos"}]})
+                   "note": "MB WAY", "category": "Reembolsos"}]}})
     assert r.status_code == 200, r.text
+    assert (r.json()["income_added"], r.json()["updated"], r.json()["added"]) == (1, 1, [])
     assert _backups(tmp_path, wid) == n + 1  # add + notes: one save, one Desfazer
     h2 = client.get(f"/api/w/{wid}/income-history").json()
     y = next(y for y in h2["years"] if y["year"] == 2026)
@@ -637,6 +638,64 @@ def test_statement_apply_with_rules_is_one_save(client, tmp_path):
     assert r.status_code == 200, r.text
     assert _backups(tmp_path, wid) == n + 1
     assert client.get(f"/api/w/{wid}/meta").json()["workspace"]["settings"]["import_rules"]
+
+
+def test_statement_apply_expenses_incomes_and_descriptions_is_one_save(client, tmp_path):
+    """#327: «Adicionar N movimentos» writes the debits, the credits and the descriptions in one save, and one
+    Desfazer takes all of them back."""
+    wid = _ws(client, "Tudo")
+    before, n = _totals(client, wid), _backups(tmp_path, wid)
+    sup = next(x for x in client.get(f"/api/w/{wid}/expenses/2026").json()["rows"] if x["category"] == "Supermercados")
+    old = sup["months"]["12"]["items"][0]
+    r = client.post(f"/api/w/{wid}/statement/apply", json={
+        "items": [{"date": "2026-12-02", "description": "PINGO DOCE LISBOA", "amount": -12.3, "year": 2026, "month": 12,
+                   "category": "Supermercados"},
+                  {"date": "2026-12-03", "description": "LOJA NOVA", "amount": -7, "year": 2026, "month": 12}],
+        "notes": [{"year": 2026, "month": 12, "category": "Supermercados", "index": 0, "expected": old["amount"], "note": "Loja da esquina"}],
+        "income": {"add": [{"year": 2026, "month": 12, "amount": 30, "note": "Transf. de Ana", "date": "2026-12-04"}]}})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert (len(body["added"]), body["income_added"], body["updated"], body["skipped"]) == (2, 1, 1, 0)
+    assert _backups(tmp_path, wid) == n + 1
+    assert _totals(client, wid) != before
+    assert client.post(f"/api/w/{wid}/undo").status_code == 200
+    assert _totals(client, wid) == before
+    assert client.post(f"/api/w/{wid}/statement/apply", json={}).status_code == 400  # nothing chosen: nothing written
+
+
+def test_statement_debit_without_a_category_can_be_categorised_later(client):
+    """#327: it goes to the extraordinary category «Sem categoria» of its year, teaches no rule and suggests
+    nothing; the next reading of the statement knows it is there; moving it to a category is a normal edit."""
+    pytest.importorskip("fpdf")
+    from tests.test_statement import PT_HEADER, _pdf
+
+    wid = _ws(client, "Sem categoria")
+    rows = [["02-12-2026", "02-12-2026", "OFICINA XPTO", "871,37", "", ""], ["03-12-2026", "03-12-2026", "OFICINA XPTO", "8,41", "", ""]]
+    form = {"data": {"year": "2026", "month": "12"}, "files": {"file": ("e.pdf", _pdf(rows, PT_HEADER), "application/pdf")}}
+    txs = client.post(f"/api/w/{wid}/statement", **form).json()["transactions"]
+    assert [t["status"] for t in txs] == ["em_falta", "em_falta"]
+    line = {k: txs[0][k] for k in ("date", "description", "amount", "year", "month")}
+    for category in (None, None):  # the second one finds the category already there
+        r = client.post(f"/api/w/{wid}/statement/apply", json={"items": [line | {"category": category}]})
+        assert r.status_code == 200, r.text
+    detail = [x for x in client.get(f"/api/w/{wid}/expenses/2026").json()["rows"] if x["category"] == "Sem categoria"]
+    assert [x["section"] for x in detail] == ["temporaria"]
+    items = detail[0]["months"]["12"]["items"]
+    assert [(i["amount"], i["note"], i["date"]) for i in items] == [(871.37, "OFICINA XPTO", "2026-12-02")] * 2
+    assert not client.get(f"/api/w/{wid}/meta").json()["workspace"]["settings"].get("import_rules")
+
+    again = client.post(f"/api/w/{wid}/statement", **form).json()["transactions"]
+    assert again[0]["status"] == "registada" and again[0]["match"]["category"] == "Sem categoria"
+    assert again[1]["status"] == "em_falta" and again[1]["suggestion"] is None  # not «Sem categoria»
+
+    m = again[0]["match"]
+    r = client.post(f"/api/w/{wid}/expenses/item", json={
+        "year": 2026, "month": 12, "section": "temporaria", "category": "Sem categoria", "index": m["index"],
+        "expected": m["amount"], "to_category": "Supermercados", "to_section": "regular"})
+    assert r.status_code == 200, r.text
+    last = client.post(f"/api/w/{wid}/statement", **form).json()["transactions"]
+    assert last[0]["status"] == "registada" and last[0]["match"]["category"] == "Supermercados"
+    assert last[1]["suggestion"]["category"] == "Supermercados"  # now the earlier note does suggest it
 
 
 def test_salary_api_is_net_only(client):

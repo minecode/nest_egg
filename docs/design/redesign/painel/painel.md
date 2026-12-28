@@ -410,7 +410,7 @@ Página de detalhe   | [‹ Visão geral] Importar extrato ··········�
   - **O ano da contagem:** o ano escolhido. Nas páginas sem ano, é o último ano escolhido na app ou, se não houver, o atual (decisão 31).
   - **A 0 desaparece** (decisão 31). Quando desaparece, nada mais na barra se mexe.
   - **O clique abre o painel lateral** «Por completar», em qualquer página:
-    - subtítulo «Despesas e receitas sem descrição ou sem categoria, até hoje.»;
+    - subtítulo «Despesas e receitas sem descrição ou sem categoria, até hoje.» (desde a #327 as despesas também podem estar sem categoria);
     - cada linha leva ao movimento;
     - quando a lista fica vazia com o painel aberto: «Está tudo completo.» e «Todas as despesas e receitas de 2026 têm descrição e categoria.»
 - **Importar extrato:**

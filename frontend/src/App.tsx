@@ -39,7 +39,7 @@ export default function App() {
   const [theme, setTheme] = useTheme()
   const { workspaces, ws, setWs, meta, year, setYear } = useWorkspace()
   const [add] = useState(addParam)
-  const { route, focus, go, pending, headingSeq } = useRoute(add)
+  const { route, focus, focusAt, go, pending, headingSeq } = useRoute(add)
   const { page, sub } = route
   const motionOK = useMotionOK()
   const heading = useRef<HTMLHeadingElement>(null)
@@ -134,7 +134,7 @@ export default function App() {
         <IncompletePanel id={panelId} data={incomplete} onClose={() => setPanelOpen(false)}
           // back to the counter; once it is gone (everything complete), to «Importar extrato», else <main>
           returnFocus={() => counter.current ?? document.querySelector<HTMLElement>('.topbar-rec-import') ?? document.getElementById(MAIN_ID)}
-          onGo={(t, instant) => { setPanelOpen(false); const [p, sb] = TARGET_ROUTE[t]; go(p, sb, t, { focusHeading: true, instant }) }} />
+          onGo={(t, instant, month) => { setPanelOpen(false); const [p, sb] = TARGET_ROUTE[t]; go(p, sb, t, { focusHeading: true, instant, month }) }} />
       )}
 
       <main className="main" id={MAIN_ID} tabIndex={-1} aria-busy={pending || undefined}>
@@ -193,7 +193,7 @@ export default function App() {
             <PageTransition key={`${page}/${sub}`} motionOK={motionOK}>
               <div className="page-body">
                 <ErrorBoundary key={`${page}|${ws}`}>
-                  <PageBody ws={ws} meta={meta.data} year={year} route={route} focus={focus} go={go} notify={notifyWrite}
+                  <PageBody ws={ws} meta={meta.data} year={year} route={route} focus={focus} focusAt={focusAt} go={go} notify={notifyWrite}
                     onEditSalary={(month, person) => { setSalaryEdit({ month, person }); setDialog('add') }}
                     theme={theme} setTheme={setTheme} />
                 </ErrorBoundary>

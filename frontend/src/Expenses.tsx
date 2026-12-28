@@ -6,7 +6,7 @@ import { pageRange, paginate } from './paging'
 import {
   defaultMonth, forecastLine, largest, largestTitle, monthForecast, monthName, monthRowGroups, monthRows, monthTableTitle,
   monthTotal, monthTotalTitle, monthWindow, NO_LARGEST, rowName, totalFoot, yearRowGroups, yearRows, yearTotals,
-  type Forecast, type LargeItem, type MonthRow,
+  type Forecast, type LargeItem, type MonthRow, uncategorisedCell,
 } from './expensesData'
 import { ItemDateInput } from './ItemDateInput'
 import { dateClearedNote, dayMonth, inMonth, splitByDate } from './itemDates'
@@ -45,16 +45,19 @@ function num(text: string): number | null {
  * description, add, edit, move, copy and delete. The weekly work stays on the main page (§5.3). Writes go through the
  * same calls as before (one action = one commit).
  */
-export function ExpensesMonthPage({ d, ws, todayIso, onDone, highlight = false }: {
+export function ExpensesMonthPage({ d, ws, todayIso, onDone, missing = null, missingMonth = null }: {
   d: ExpensesDetail; ws: string; todayIso: string; onDone: (msg: string) => void
-  /** coming from «Por completar»: open the latest month with expenses without a description */
-  highlight?: boolean
+  /** coming from «Por completar»: the latest month with expenses without a description, or the open panel of the
+   *  ones without a category (#327) */
+  missing?: 'nota' | 'categoria' | null
+  /** the month of the entry chosen there */
+  missingMonth?: number | null
 }) {
   const analytics = useQuery({ queryKey: qk.analytics(ws), queryFn: () => api.analytics(ws) })
   const timeline = useQuery({ queryKey: qk.timeline(ws), queryFn: () => api.timeline(ws) })
   const [view, setView] = useState<View>('mes')
-  const [month, setMonth] = useState(() => defaultMonth(d, todayIso, highlight))
-  const [sel, setSel] = useState<Sel | null>(null)
+  const [sel, setSel] = useState<Sel | null>(() => (missing === 'categoria' ? uncategorisedCell(d, todayIso, missingMonth) : null))
+  const [month, setMonth] = useState(() => sel?.month ?? defaultMonth(d, todayIso, missing === 'nota'))
   const open = (next: Sel) => setSel((cur) => (cur && cur.cat === next.cat && cur.section === next.section && cur.month === next.month ? null : next))
   const a = analytics.data
   const f: Forecast = a ? monthForecast(a, timeline.data?.rows, todayIso, d.year, month) : { byCategory: {}, total: null }

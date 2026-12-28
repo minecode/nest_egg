@@ -89,7 +89,7 @@ td.neg { color: var(--critical); }
 .table-wrap { overflow-x: auto; }
 
 .badge { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-xs-size); font-weight: 600; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border); color: var(--text-secondary); background: var(--surface-1); box-shadow: none; }
-.badge.ok { color: var(--good); border-color: color-mix(in srgb, currentColor 40%, transparent); background: color-mix(in srgb, var(--good) 9%, var(--surface-1)); }
+.badge.ok { color: var(--good); border-color: color-mix(in srgb, currentColor 40%, transparent); background: color-mix(in srgb, var(--good) 6%, var(--surface-1)); }
 .badge.pending { color: var(--warning); border-color: color-mix(in srgb, currentColor 40%, transparent); background: color-mix(in srgb, var(--warning) 9%, var(--surface-1)); }
 
 .notice { background: var(--warning-bg); color: var(--warning); border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent); border-radius: 12px; padding: 10px 14px; font-size: 13px; margin-bottom: 16px; }
@@ -209,11 +209,6 @@ table.statement .nowrap { white-space: nowrap; }
 /* a movement's box to tick: its cell is the target, not only the 13 px box */
 .stmt-tick { display: inline-flex; align-items: center; justify-content: center; min-inline-size: var(--size-target-min); min-block-size: var(--size-target-min); cursor: pointer; }
 table.statement td > input { inline-size: 100%; min-inline-size: 120px; }
-table.statement .desc { max-width: 360px; overflow-wrap: anywhere; }
-table.statement .dest { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-table.statement .dest select { max-width: 220px; }
-table.statement .dest select { width: auto; }
-table.statement .dest input { flex: 1; min-width: 160px; width: auto; }
 .hint.warn { color: var(--warning); }
 table.statement td { text-align: left; }
 table.statement td.num { text-align: right; }
@@ -302,10 +297,8 @@ tr.future td { color: var(--text-secondary); }
 .color-chips li { display: flex; align-items: center; }
 .color-chips small { color: var(--text-secondary); margin-left: 4px; }
 .swatch.inherit { margin-right: 6px; opacity: 0.85; }
-.statement .note-input { display: block; width: 100%; max-width: 420px; margin-top: 6px; font-size: 12px; padding: 4px 8px; }
-.statement small.warn { color: var(--warning); }
+small.warn { color: var(--warning); }
 .unmatched { margin: 12px 0; }
-.unmatched h3 { font-size: 14px; margin: 0 0 4px; }
 .unmatched ul { list-style: none; padding: 0; margin: 8px 0 0; columns: 2 320px; column-gap: 24px; }
 .unmatched li { padding: 3px 0; break-inside: avoid; font-size: 13px; }
 
