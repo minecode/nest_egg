@@ -189,7 +189,9 @@ registados nem comparados: voltam numa lista à parte (`excluded`, motivo `outsi
 ano (`dd.mm`, `12 nov`) usam o ano escolhido; as que têm ano são comparadas tal como estão. Mudar o
 período é ler o PDF outra vez. O leitor é genérico:
 linhas que começam por data (`dd-mm-aaaa`, `dd/mm/aaaa`, `dd.mm`, `aaaa-mm-dd`, `12 nov`), valores
-em formato PT ou EN; o sinal vem das colunas Débito/Crédito, da variação do saldo ou do `-`.
+em formato PT, EN ou suíço (`1'234.50`); o sinal vem das colunas Débito/Crédito, da variação do saldo ou do `-`.
+O saldo impresso é comparado com a soma dos movimentos desde o saldo anterior (há bancos que só o imprimem no último
+movimento do dia); se não bater, aparece um aviso. Os valores são lidos como euros, seja qual for a moeda do extrato.
 Cada débito é comparado com os itens já na folha (mesmo valor; no mesmo mês, ou no mês ao lado só na viragem do mês — 7 primeiros/últimos dias; a
 nota com o mesmo `dd/mm` dá confiança alta), um-para-um; entre valores iguais ganha o item cuja
 categoria condiz com o comerciante (Hospital → Hospital/Dentista, ATM → Levantamentos). Um reforço de
@@ -221,7 +223,8 @@ reforço negativo da conta, não receita).
 Em **Já registadas**, as despesas sem nota recebem a descrição do extrato, limpa de nº de cartão,
 referências e IBAN (`03/06 PayPal Europe`, `08/06 Levantamento BTA CENTRO`), só como nota
 (`valor+N("…")`) — valores e totais não mudam. Confiança baixa vem desmarcada. Testado com o
-Millennium bcp (datas `mm.dd`, data do cabeçalho `aa/mm/dd`, milhares com espaço `1 241.60`).
+Millennium bcp (datas `mm.dd`, data do cabeçalho `aa/mm/dd`, milhares com espaço `1 241.60`) e com um extrato
+suíço em francês (colunas `Valeur`, `Débit`, `Crédit` e `Solde`; a descrição fica sem nº de cartão, hora, telefone nem referência).
 O parser está em `backend/app/statement.py`.
 
 Separadores reconhecidos: `Receitas AA` (N colunas por mês = N pessoas; nomes vindos do Sumário),
