@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { api, fmt, MONTH_SHORT, type Goal, type GoalMetric, type TimelineRow } from './api'
+import { api, fmt, MONTH_SHORT, type Goal, type GoalMetric, type GoalShown, type TimelineRow } from './api'
 import { qk } from './queryKeys'
 import { GoalPlanChart } from './charts'
 import { goalField, goalPlan, type GoalPlan } from './goalPlan'
@@ -8,7 +8,13 @@ import { GOAL_STATE_BADGE, goalDateLabel, goalState, months, verdict, ymLabel } 
 import { Button } from './primitives/Button'
 import { Badge } from './primitives/Feedback'
 import { useConfirm } from './primitives/confirmContext'
+import { EngineError } from './transport/errors'
 import { ErrorText, Field, Segmented } from './ui'
+
+const isConflict = (e: unknown) => e instanceof EngineError && e.code === 'conflict'
+/** mensagens.md §3, `conflict`: the engine's own words, for a goal that left the list by itself. */
+const CHANGED = 'Isto mudou entretanto. Mostramos agora a versão mais recente. Tenta outra vez.'
+const shownOf = (g: Goal): GoalShown => ({ name: g.name, value: g.value, when: g.date, metric: g.metric, note: g.note })
 
 export function GoalsPanel({ ws, goals, rows, today, startAdding = false }: {
   ws: string; goals: Goal[]; rows: TimelineRow[]; today: string
@@ -20,10 +26,25 @@ export function GoalsPanel({ ws, goals, rows, today, startAdding = false }: {
   const [adding, setAdding] = useState(startAdding)
   const [editing, setEditing] = useState<number | null>(null)
   const [open, setOpen] = useState<number | null>(goals[0]?.row ?? null)
+  // why the last thing asked for was not done: above the list, which can be long, so the focus goes there
+  const [problem, setProblem] = useState<unknown>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { if (problem) heading.current?.focus() }, [problem])
+  const refresh = () => qc.invalidateQueries({ queryKey: qk.ws(ws) })
+  // a goal that changed in the meantime: the list is read again
+  const refused = (e: unknown) => { setProblem(e); if (isConflict(e)) void refresh() }
   const del = useMutation({
-    mutationFn: (row: number) => api.deleteGoal(ws, row),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.ws(ws) }),
+    mutationFn: (g: Goal) => api.deleteGoal(ws, g.row, shownOf(g)),
+    onSuccess: refresh,
+    onError: refused,
   })
+  const close = (row: number) => setEditing((now) => (now === row ? null : now))
+  // the goal left the list under its open form (Desfazer in the top bar): say so, and forget its row, which may
+  // hold another goal later
+  if (editing != null && !goals.some((g) => g.row === editing)) {
+    setEditing(null)
+    setProblem(new Error(CHANGED))
+  }
   const selected = goals.find((g) => g.row === open) ?? goals[0]
   const plans = new Map(goals.map((g) => [g.row, goalPlan(g, rows, today)]))
   return (
@@ -31,14 +52,15 @@ export function GoalsPanel({ ws, goals, rows, today, startAdding = false }: {
       <section className="card span-12">
         <div className="card-head">
           <div>
-            <h2>Objetivos</h2>
+            <h2 ref={heading} tabIndex={-1}>Objetivos</h2>
             <p className="hint">Guardados no separador “Objetivos” do ficheiro. O ritmo é quanto o valor subiu em média nos últimos 12 meses.</p>
           </div>
           {adding
             ? <Button size="sm" onClick={() => { setAdding(false); setEditing(null) }}>Fechar</Button>
-            : <Button size="sm" variant="primary" icon="plus" onClick={() => { setAdding(true); setEditing(null) }}>Adicionar objetivo</Button>}
+            : <Button size="sm" variant="primary" icon="plus" onClick={() => { setProblem(null); setAdding(true); setEditing(null) }}>Adicionar objetivo</Button>}
         </div>
-        {adding && <GoalForm ws={ws} onDone={() => setAdding(false)} autoFocus={startAdding} />}
+        {problem ? <div role="alert"><ErrorText error={problem} /></div> : null}
+        {adding && <GoalForm ws={ws} onDone={() => { setProblem(null); setAdding(false) }} autoFocus={startAdding} />}
         {goals.length === 0 && !adding && <div className="empty">Ainda não há objetivos. Por exemplo, «Entrada da casa: 60 000 € de poupança em 2028».</div>}
         <div className="goals">
           {goals.map((g) => {
@@ -47,7 +69,8 @@ export function GoalsPanel({ ws, goals, rows, today, startAdding = false }: {
             const v = verdict(g, p)
             if (editing === g.row) return (
               <div className="goal editing" key={g.row}>
-                <GoalForm ws={ws} goal={g} onDone={() => setEditing(null)} />
+                <GoalForm ws={ws} goal={g} onDone={() => { setProblem(null); close(g.row) }}
+                  onConflict={(e) => { close(g.row); refused(e) }} />
               </div>
             )
             return (
@@ -67,16 +90,16 @@ export function GoalsPanel({ ws, goals, rows, today, startAdding = false }: {
                 <div className="hint">{g.metric_label} · até {goalDateLabel(g)}{g.note ? ` · ${g.note}` : ''}</div>
                 <p className={`goal-verdict ${v.tone}`}>{v.text}</p>
                 <div className="goal-actions" onClick={(e) => e.stopPropagation()}>
-                  <button className="link" onClick={() => { setEditing(g.row); setAdding(false) }}>Editar</button>
-                  <button className="link danger" onClick={async () => {
-                    if (await ask({ title: `Apagar o objetivo «${g.name}»?`, confirmLabel: 'Apagar objetivo', tone: 'danger' })) del.mutate(g.row)
+                  <button className="link" onClick={() => { setProblem(null); setEditing(g.row); setAdding(false) }}>Editar</button>
+                  <button className="link danger" disabled={del.isPending} onClick={async () => {
+                    setProblem(null)
+                    if (await ask({ title: `Apagar o objetivo «${g.name}»?`, confirmLabel: 'Apagar objetivo', tone: 'danger' })) del.mutate(g)
                   }}>Apagar</button>
                 </div>
               </div>
             )
           })}
         </div>
-        <ErrorText error={del.error} />
       </section>
       {selected && <GoalDetail g={selected} p={plans.get(selected.row)!} rows={rows} today={today} />}
     </>
@@ -115,8 +138,13 @@ function splitWhen(g?: Goal): { precision: 'ano' | 'mes' | 'dia'; y: string; m: 
   return { precision: g.precision, y, m: String(Number(m)), d: g.precision === 'dia' ? g.target_date : '' }
 }
 
-function GoalForm({ ws, goal, onDone, autoFocus = false }: { ws: string; goal?: Goal; onDone: () => void; autoFocus?: boolean }) {
+function GoalForm({ ws, goal: current, onDone, onConflict, autoFocus = false }: {
+  ws: string; goal?: Goal; onDone: () => void; onConflict?: (e: unknown) => void; autoFocus?: boolean
+}) {
   const qc = useQueryClient()
+  // the goal the form was opened with: if the list is read again meanwhile, its row may hold another one, and what
+  // is typed here is a change to this one
+  const [goal] = useState(current)
   // arriving through «Adicionar objetivo» (#201): the focus on the first field once the form is mounted (not a
   // dialog, so not data-autofocus; the page's own heading focus does not run for this navigation)
   const first = useRef<HTMLInputElement>(null)
@@ -134,9 +162,10 @@ function GoalForm({ ws, goal, onDone, autoFocus = false }: { ws: string; goal?: 
   const mut = useMutation({
     mutationFn: () => {
       const body = { name, value: Number(value.replace(/\s/g, '').replace(',', '.')), when, metric, note: note || undefined }
-      return goal ? api.updateGoal(ws, goal.row, body) : api.addGoal(ws, body)
+      return goal ? api.updateGoal(ws, goal.row, { ...body, expected: shownOf(goal) }) : api.addGoal(ws, body)
     },
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); onDone() },
+    onError: (e) => { if (isConflict(e)) onConflict?.(e) },
   })
   return (
     <form className="form goal-form" onSubmit={(e) => { e.preventDefault(); mut.mutate() }} onClick={(e) => e.stopPropagation()}>

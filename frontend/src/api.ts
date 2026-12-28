@@ -107,6 +107,8 @@ export type GoalTracking = {
   projection_eta: string | null; projection_eta_diff_months: number | null; reliable_pace?: boolean
   pace_months?: number; pace_from?: { year: number; month: number }; pace_history_months?: number
 }
+/** What the screen shows of a goal: the engine checks it before changing the row (#106). `when` is the goal's `date`. */
+export type GoalShown = { name: string; value: number; when: string; metric: GoalMetric; note: string | null }
 export type Goal = {
   row: number
   name: string
@@ -407,9 +409,9 @@ export const api = {
   setEvent: (ws: string, body: { year: number; month: number; text: string }) => send<WriteResult>('POST', `/api/w/${ws}/events`, body),
   addGoal: (ws: string, body: { name: string; value: number; when: string; metric: GoalMetric; note?: string }) =>
     send<WriteResult>('POST', `/api/w/${ws}/goals`, body),
-  updateGoal: (ws: string, row: number, body: { name: string; value: number; when: string; metric: GoalMetric; note?: string }) =>
+  updateGoal: (ws: string, row: number, body: { name: string; value: number; when: string; metric: GoalMetric; note?: string; expected: GoalShown }) =>
     send<WriteResult>('PUT', `/api/w/${ws}/goals/${row}`, body),
-  deleteGoal: (ws: string, row: number) => send<WriteResult>('DELETE', `/api/w/${ws}/goals/${row}`),
+  deleteGoal: (ws: string, row: number, expected: GoalShown) => send<WriteResult>('POST', `/api/w/${ws}/goals/${row}/delete`, { expected }),
   setColor: (ws: string, body: { kind: ColorKind; name: string; color: string | null }) => send<{ colors: ColorMap }>('PUT', `/api/w/${ws}/colors`, body),
   emergencyFund: (ws: string, opts?: RequestOptions) => get<EmergencyFundState>(`/api/w/${ws}/emergency-fund`, opts),
   setEmergencyFund: (ws: string, fund: EmergencyFund) => send<WriteResult & EmergencyFundState>('PUT', `/api/w/${ws}/emergency-fund`, fund),

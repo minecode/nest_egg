@@ -638,7 +638,7 @@ test('an action whose save failed is never made twice: the page shows it as made
   }
   const goalsNow = async () => (await goals.allTextContents()).filter((g) => !existing.includes(g)).sort()
 
-  // goals are deleted by their row in the file: with the old list on screen, a second «Apagar» would take the next one
+  // goals are deleted by their row in the file, which has to hold the goal on screen (#75): the list must be up to date
   const refused = await failWrites(page, 'all', 'QuotaExceededError')
   await page.locator('.goal').filter({ hasText: 'Carro' }).getByRole('button', { name: 'Apagar' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Apagar objetivo' }).click()

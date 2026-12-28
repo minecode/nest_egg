@@ -1,4 +1,4 @@
-import type { api as Api, EntryBody } from '../api'
+import type { api as Api, EntryBody, GoalShown } from '../api'
 
 /** One call of every api.ts function, with invented values. The parity suite runs them through each
  *  transport; a test fails when api.ts gains a function that is missing here. */
@@ -8,6 +8,7 @@ export const pdf = () => new File(['%PDF-1.7 invented'], 'extrato.pdf', { type: 
 const W = 'w1'
 const yearMonth = { year: 2026, month: 3 }
 const entry: EntryBody = { type: 'movimento', ...yearMonth, amount: 20, source: { kind: 'main', name: null }, target: { kind: 'account', name: 'Conta B' }, note: 'Plano', income: null }
+const goalShown: GoalShown = { name: 'Férias', value: 900, when: '2027-06', metric: 'total', note: null }
 
 export function apiCalls(api: typeof Api): [name: keyof typeof Api, call: () => Promise<unknown>][] {
   return [
@@ -51,8 +52,8 @@ export function apiCalls(api: typeof Api): [name: keyof typeof Api, call: () => 
     ['statementToIncome', () => api.statementToIncome(W, [{ ...yearMonth, section: 'regular', category: 'Luz', index: 0, expected: -5, date: '2026-03-07' }])],
     ['setEvent', () => api.setEvent(W, { ...yearMonth, text: 'Mudança' })],
     ['addGoal', () => api.addGoal(W, { name: 'Férias', value: 900, when: '2027-06', metric: 'savings' as never })],
-    ['updateGoal', () => api.updateGoal(W, 7, { name: 'Férias', value: 1000, when: '2027-06', metric: 'savings' as never })],
-    ['deleteGoal', () => api.deleteGoal(W, 7)],
+    ['updateGoal', () => api.updateGoal(W, 7, { name: 'Férias', value: 1000, when: '2027-06', metric: 'savings' as never, expected: goalShown })],
+    ['deleteGoal', () => api.deleteGoal(W, 7, goalShown)],
     ['setColor', () => api.setColor(W, { kind: 'people', name: 'Ana', color: '#123456' })],
     ['emergencyFund', () => api.emergencyFund(W)],
     ['setEmergencyFund', () => api.setEmergencyFund(W, { target: { kind: 'months', value: 6 }, source: { kind: 'account', name: 'Conta Poupança' } })],
