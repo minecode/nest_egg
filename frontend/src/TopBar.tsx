@@ -170,7 +170,8 @@ export function TopBar({ page, go, people, household, workspaces, ws, onSelectWs
   const indicator = folder
     ? <StorageIndicator state={folder.state} store={folder.store} privacy={privacySentence(folder.state, folder.store)} people={people} household={household} extra={extra}
       onDownload={async () => {
-        try { saveFile(await api.downloadWorkspaceFile(folder.state.ws)) } catch { /* the indicator already says what is wrong */ }
+        // without an engine, what could not be saved is still here; the indicator already says what is wrong
+        try { saveFile(await api.downloadWorkspaceFile(folder.state.ws)) } catch { folder.store.downloadUnsaved() }
       }} />
     : <HarnessFolder workspaces={workspaces} ws={ws} people={people} onSelect={onSelectWs} onManage={onManage} extra={extra} />
 

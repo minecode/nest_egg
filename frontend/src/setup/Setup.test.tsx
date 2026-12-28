@@ -354,7 +354,7 @@ describe('with the real folder store', () => {
     let picked = 0
     const counts = { created: 0 }
     const engine = {
-      subscribeLoad: () => () => {}, getLoad: () => READY, onEvent: () => () => {},
+      subscribeLoad: () => () => {}, getLoad: () => READY, onEvent: () => () => {}, onCrash: () => () => {}, unsavedFile: () => null,
       boot: async (s: { name: string }) => {
         if (folders[s.name] === 'empty') throw new EngineError('folder_empty', '', { status: 409, params: { other_files: false, backups: 0 } })
         return { ws_id: 'pasta', name: s.name, backups: 0 }

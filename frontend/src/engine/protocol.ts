@@ -1,12 +1,19 @@
 /** Control messages and events between the page and the engine worker (src/engine/worker.ts), on top
  *  of the API wire contract in transport/worker.ts. Shared by both sides; types only. */
+import type { DiskStamp } from './folderSync'
 
 /** What the engine serves. The folder's files are copied into the worker's memory; changes are
  *  written back to the folder before each answer. 'file' and 'demo' live in memory only (limited mode). */
 export type BootSource =
-  | { kind: 'folder'; handle: FileSystemDirectoryHandle; name: string; seed?: { name: string; bytes: ArrayBuffer } }
+  /** `unsaved`: what the worker before this one could not save. It goes back into memory, still to be saved. */
+  | { kind: 'folder'; handle: FileSystemDirectoryHandle; name: string; seed?: { name: string; bytes: ArrayBuffer }; unsaved?: Unsaved }
   | { kind: 'file'; name: string; bytes: ArrayBuffer }
   | { kind: 'demo' }
+
+/** What a failed save left only in the worker's memory: data.xlsx, the copies that go with it, and the copies to
+ *  delete. The page keeps it, because the worker may die (QA-D15). `stamp`: the data.xlsx on disk that this version was
+ *  made from; any other one there is a change made outside the app. */
+export type Unsaved = { files: Record<string, ArrayBuffer>; removed: string[]; stamp: DiskStamp }
 
 /** Where a new file is created (P0-1): in the folder (written there at once) or in memory (limited mode). */
 export type CreateTarget =
@@ -79,6 +86,9 @@ export type EngineEvent =
    *  Comes before the answer to the request, which is the engine's own unless the file changed outside the app.
    *  `backups`: how many Desfazer can use now, the copy of that change included (also in the params of a failed `sync`). */
   | { type: 'save_failed'; code: 'permission_lost' | 'write_failed' | 'external_change' | 'locked_elsewhere'; reason?: string; backups?: number }
+  /** What is only in memory after a save that failed; null once it is in the folder. Comes before `saved` and
+   *  `save_failed`, and only when it is not what the page was last given. */
+  | { type: 'unsaved'; kept: Unsaved | null }
   /** Limited mode: the workbook changed in memory; `bytes` is the new data.xlsx (to download, or to boot a restarted worker). */
   | { type: 'changed'; bytes: ArrayBuffer; at: number }
 

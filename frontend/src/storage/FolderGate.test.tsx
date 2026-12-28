@@ -8,7 +8,7 @@ import type { FolderState, FolderStore } from './folderStore'
 /** A store and an engine that only answer what the entry screen reads (invented folder name). */
 function renderGate(state: FolderState) {
   const store = {
-    getState: () => state, subscribe: () => () => {}, setOpenedListener: vi.fn(), recheck: vi.fn(), markLeaving: vi.fn(), choose: vi.fn(), reopen: vi.fn(async () => {}),
+    getState: () => state, subscribe: () => () => {}, setOpenedListener: vi.fn(), recheck: vi.fn(), markLeaving: vi.fn(), choose: vi.fn(), reopen: vi.fn(async () => {}), downloadUnsaved: vi.fn(),
   } as unknown as FolderStore
   const load = { state: 'ready' }
   const engine = { subscribeLoad: () => () => {}, getLoad: () => load } as unknown as EngineClient
@@ -40,6 +40,16 @@ describe('FolderGate: a data file of another format (ADR-0007)', () => {
     expect(store.reopen).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'Escolher outra pasta' }))
     expect(store.choose).toHaveBeenCalledTimes(1)
+  })
+
+  it('with a change that is only in this window: it says so and gives the file, and no button there loses it (QA-D15)', () => {
+    const store = renderGate({ status: 'unreadable', name: 'Casa Teste', unsaved: true })
+    expect(screen.getByText('As alterações que ainda não foram guardadas continuam aqui.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Descarregar ficheiro' }))
+    expect(store.downloadUnsaved).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Tentar outra vez' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Escolher outra pasta' })).toBeNull()
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true })), 'closing the tab asks').toBe(false)
   })
 
   it('another format is not read by trying again: no such button', () => {

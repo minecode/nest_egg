@@ -238,12 +238,16 @@ function EntryScreen({ state, store, engine, setup }: { state: FolderState; stor
           </> : <>
             <h1 ref={heading} tabIndex={-1}>Não conseguimos ler o ficheiro de dados desta pasta</h1>
             <p>O ficheiro pode estar danificado ou ter sido criado por outro programa. Não alterámos nada.</p>
+            {state.unsaved && <p>As alterações que ainda não foram guardadas continuam aqui.</p>}
           </>}
           <div className="entry-actions">
             {state.format ? <button type="button" className="primary" onClick={() => void store.choose()}>Escolher outra pasta</button> : <>
               {/* it may only be open or being written in another program: the same folder, once more (QA-D13) */}
               <button type="button" className="primary" onClick={() => void store.reopen()}>Tentar outra vez</button>
-              <button type="button" className="link" onClick={() => void store.choose()}>Escolher outra pasta</button>
+              {/* another folder would lose what is only here (QA-D15) */}
+              {state.unsaved
+                ? <button type="button" onClick={() => store.downloadUnsaved()}>Descarregar ficheiro</button>
+                : <button type="button" className="link" onClick={() => void store.choose()}>Escolher outra pasta</button>}
             </>}
           </div>
         </>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fakeDirectory, fakeMemFS } from '../test/fakeFolder'
-import { changedOutside, classify, copyIn, diff, diskStamp, sameStamp, snapshot, writeChanges, writeNewFile } from './folderSync'
+import { changedOutside, classify, copyIn, diff, diskStamp, keepUnsaved, restoreUnsaved, sameStamp, snapshot, writeChanges, writeNewFile } from './folderSync'
 
 const enc = (s: string) => new TextEncoder().encode(s)
 const ROOT = '/pasta'
@@ -178,6 +178,80 @@ describe('QA cases', () => {
     // the worker keeps the last synced snapshot, so the retry writes everything again
     await writeChanges(dir, fs, ROOT, diff(synced, now))
     expect(dir.files()).toEqual({ 'data.xlsx': 'v2', 'backups/data-2.xlsx': 'v1', 'backups/data-3.xlsx': 'v1b' })
+  })
+})
+
+describe('a change that is not in the folder, in a new worker (QA-D15)', () => {
+  /** A save that failed: a new copy, one copy rotated out, a new data.xlsx, and nothing of it in the folder. */
+  async function failedSave() {
+    const dir = fakeDirectory('Casa Teste', { 'data.xlsx': 'v1', 'backups/data-1.xlsx': 'old' })
+    const fs = fakeMemFS()
+    const { stamp } = await copyIn(dir, fs, ROOT)
+    const synced = snapshot(fs, ROOT)
+    fs.writeFile(`${ROOT}/backups/data-2.xlsx`, enc('v1'))
+    fs.unlink(`${ROOT}/backups/data-1.xlsx`)
+    fs.writeFile(`${ROOT}/data.xlsx`, enc('v2'))
+    return { dir, kept: keepUnsaved(fs, ROOT, diff(synced, snapshot(fs, ROOT)), stamp) }
+  }
+  async function newWorker(dir: FileSystemDirectoryHandle) {
+    const fs = fakeMemFS()
+    const { stamp } = await copyIn(dir, fs, ROOT)
+    return { fs, stamp, inFolder: snapshot(fs, ROOT) }
+  }
+
+  it('is all that is left to save, and saving it ends the same way', async () => {
+    const { dir, kept } = await failedSave()
+    expect(kept.stamp).toEqual(await diskStamp(dir))
+    const { fs, stamp, inFolder } = await newWorker(dir)
+    expect(restoreUnsaved(fs, ROOT, kept, stamp)).toBe(true)
+    const left = diff(inFolder, snapshot(fs, ROOT))
+    expect(left).toEqual({ write: ['backups/data-2.xlsx', 'data.xlsx'], remove: ['backups/data-1.xlsx'] })
+    await writeChanges(dir, fs, ROOT, left)
+    expect(dir.files()).toEqual({ 'data.xlsx': 'v2', 'backups/data-2.xlsx': 'v1' })
+  })
+
+  it('the copy that failed left an empty file under its name: that is not the copy', async () => {
+    const { dir, kept } = await failedSave()
+    const w = await (await (await dir.getDirectoryHandle('backups')).getFileHandle('data-2.xlsx', { create: true })).createWritable()
+    await w.close()
+    const { fs, stamp, inFolder } = await newWorker(dir)
+    restoreUnsaved(fs, ROOT, kept, stamp)
+    expect(fs.files()['/pasta/backups/data-2.xlsx']).toBe('v1')
+    expect(diff(inFolder, snapshot(fs, ROOT)).write).toEqual(['backups/data-2.xlsx', 'data.xlsx'])
+  })
+
+  it('a copy that is in the folder is not written again; with data.xlsx there too, nothing is left', async () => {
+    const { dir, kept } = await failedSave()
+    const first = await newWorker(dir)
+    restoreUnsaved(first.fs, ROOT, kept, first.stamp)
+    await writeChanges(dir, first.fs, ROOT, { write: ['backups/data-2.xlsx'], remove: [] })
+    const second = await newWorker(dir)
+    expect(restoreUnsaved(second.fs, ROOT, kept, second.stamp)).toBe(true)
+    expect(diff(second.inFolder, snapshot(second.fs, ROOT)).write).toEqual(['data.xlsx'])
+    // that worker died after writing data.xlsx and before it could say so
+    await writeChanges(dir, second.fs, ROOT, { write: ['data.xlsx'], remove: [] })
+    const third = await newWorker(dir)
+    expect(restoreUnsaved(third.fs, ROOT, kept, third.stamp)).toBe(false)
+    expect(diff(third.inFolder, snapshot(third.fs, ROOT))).toEqual({ write: [], remove: [] })
+  })
+
+  it('the next change reached the folder with it, and that worker died: it is there, as a copy', async () => {
+    const { dir, kept } = await failedSave()
+    const next = fakeDirectory('Casa Teste', { 'data.xlsx': 'v3 with v2 in it', 'backups/data-2.xlsx': 'v1', 'backups/data-3.xlsx': 'v2' })
+    const there = await newWorker(next)
+    expect(restoreUnsaved(there.fs, ROOT, kept, there.stamp)).toBe(false)
+    expect(there.fs.files()['/pasta/data.xlsx']).toBe('v3 with v2 in it')
+
+    // the copy got there and data.xlsx did not: the change is still to save
+    const half = await (await (await dir.getDirectoryHandle('backups')).getFileHandle('data-3.xlsx', { create: true })).createWritable()
+    await half.write(enc('v2'))
+    await half.close()
+    const back = await newWorker(dir)
+    expect(restoreUnsaved(back.fs, ROOT, kept, back.stamp)).toBe(true)
+    // and with no data.xlsx at all it is put back, never «Pasta pronta para começar»
+    const gone = await newWorker(fakeDirectory('Casa Teste', { 'backups/data-3.xlsx': 'v2' }))
+    expect(restoreUnsaved(gone.fs, ROOT, kept, gone.stamp)).toBe(true)
+    expect(gone.fs.files()['/pasta/data.xlsx']).toBe('v2')
   })
 })
 
