@@ -100,6 +100,26 @@ test.describe('File System Access mock', () => {
     expect((await folder.readFile('backups/data-20261216-101500-000000.xlsx')).equals(syntheticXlsx)).toBe(true)
   })
 
+  test('a read that lands on the browser\'s own swap of the file looks again; a missing file still fails', async ({ page, folder, syntheticXlsx }) => {
+    await folder.writeFile('data.xlsx', syntheticXlsx)
+    // the next `n` looks at a file answer as Chrome does in the middle of a writable's close()
+    const swapping = (method: 'getFileHandle' | 'getFile', n: number) => page.evaluate(([m, times]) => {
+      const proto: any = m === 'getFile' ? FileSystemFileHandle.prototype : FileSystemDirectoryHandle.prototype
+      const real = proto[m]
+      let left = times
+      proto[m] = function (...args: unknown[]) {
+        if (left-- > 0) return Promise.reject(new DOMException('swapping', 'NotFoundError'))
+        proto[m] = real
+        return real.apply(this, args)
+      }
+    }, [method, n] as const)
+    await swapping('getFileHandle', 2)
+    expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(true)
+    await swapping('getFile', 2)
+    expect((await folder.list()).map((e) => [e.path, e.size])).toEqual([['data.xlsx', syntheticXlsx.length]])
+    await expect(folder.readFile('missing.xlsx')).rejects.toThrow(/NotFoundError/)
+  })
+
   test('permission: prompt → request without activation is refused → with a gesture, granted', async ({ page, folder }) => {
     // Chromium can mark the page as user-activated because of Playwright's own protocol traffic
     // (observed: activation turned true between DOMContentLoaded and an awaited call with no
