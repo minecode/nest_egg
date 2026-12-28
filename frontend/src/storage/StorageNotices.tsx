@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useFolder } from './folderContext'
 import type { FolderState, FolderStore } from './folderStore'
-import { FRESH_DETAIL } from './indicator'
+import { FRESH_DETAIL, LOCKED_UNSAVED } from './indicator'
 
 const REMIND_AT_MIN = [3, 10]
 
@@ -13,8 +13,8 @@ export function StorageNotices() {
   const { state, store } = folder
   if (state.status === 'locked-elsewhere') {
     return (
-      <p className="storage-notice storage-notice--warning">
-        <span>Esta pasta está aberta noutra janela. Só uma pode guardar de cada vez.</span>
+      <p className="storage-notice storage-notice--warning" role={state.unsaved ? 'status' : undefined}>
+        <span>Esta pasta está aberta noutra janela. {state.unsaved ? LOCKED_UNSAVED : 'Só uma pode guardar de cada vez.'}</span>
         <button type="button" onClick={() => void store.useHere()}>Usar aqui</button>
       </p>
     )

@@ -986,20 +986,21 @@ test('the engine restarts and cannot read the file: the screen says so and tryin
   await expect(page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })).toHaveAttribute('data-state', 'ready')
 })
 
+/** Tries to close the window: the browser must ask, and the answer is to stay. */
+async function asksAndStays(page: Page, what: string) {
+  const dialog = page.waitForEvent('dialog', { timeout: 5_000 }).catch(() => null)
+  await page.close({ runBeforeUnload: true })
+  const d = await dialog
+  expect(d?.type(), `${what}: the browser asks`).toBe('beforeunload')
+  await d!.dismiss()
+}
+
 test('closing the window with a change that is only in it: the browser asks, for as long as the change is not in the folder; with everything saved it never does (QA-D14, #307)', async ({ page, folder, syntheticXlsx }) => {
   page.setDefaultTimeout(20_000)
   await openFolder(page, folder, syntheticXlsx, '#despesas')
   await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
   const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
   const popover = page.locator('.storage-popover')
-  /** Tries to close the window: the browser must ask, and the answer is to stay. */
-  const asksAndStays = async (what: string) => {
-    const dialog = page.waitForEvent('dialog', { timeout: 5_000 }).catch(() => null)
-    await page.close({ runBeforeUnload: true })
-    const d = await dialog
-    expect(d?.type(), `${what}: the browser asks`).toBe('beforeunload')
-    await d!.dismiss()
-  }
   // the outside version used below: another valid file (an expense added here, then undone)
   await addExpense(page)
   await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(false)
@@ -1011,12 +1012,12 @@ test('closing the window with a change that is only in it: the browser asks, for
   await failWrites(page, 'all', 'QuotaExceededError')
   await tryExpense(page)
   await expect(pill).toHaveAttribute('data-save', 'failed')
-  await asksAndStays('a failed save')
+  await asksAndStays(page, 'a failed save')
   await folder.writeFile('data.xlsx', outside)
   await failWrites(page, 'all', null)
   await page.goto('/#receitas') // a read repeats the save, which notices it
   await expect(pill).toHaveAttribute('data-state', 'external-change')
-  await asksAndStays('changed outside the app')
+  await asksAndStays(page, 'changed outside the app')
   await pill.click()
   await popover.getByRole('button', { name: 'Usar a versão do ficheiro' }).click()
   await expect(pill).toHaveAttribute('data-state', 'ready')
@@ -1027,7 +1028,7 @@ test('closing the window with a change that is only in it: the browser asks, for
   await failWrites(page, 'all', 'NotAllowedError')
   await tryExpense(page)
   await expect(pill).toHaveAttribute('data-state', 'lost')
-  await asksAndStays('access lost')
+  await asksAndStays(page, 'access lost')
   await failWrites(page, 'all', null)
   await pill.click()
   await popover.getByRole('button', { name: 'Dar acesso outra vez' }).click()
@@ -1174,6 +1175,208 @@ test('two windows on one folder: the second reads but cannot save, «Usar aqui»
   await page.locator('[data-slot="undo"]').click()
   await expect(page.getByRole('status').filter({ hasText: 'desfeita' })).toBeVisible()
   await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(afterB), { message: 'back to B\'s save' }).toBe(true)
+})
+
+/** A second window on the folder `page` has open: it reads, and says that the other one has it. */
+async function secondWindow(page: Page) {
+  const pageB = await page.context().newPage()
+  pageB.setDefaultTimeout(20_000)
+  await MockFolder.install(pageB)
+  await pageB.goto('/#despesas')
+  await expect(pageB.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pillB = pageB.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  await expect(pillB).toHaveAttribute('data-state', 'locked-elsewhere')
+  return { pageB, pillB }
+}
+const KEPT_HERE = 'Esta pasta está aberta noutra janela. As alterações que ainda não foram guardadas continuam aqui. Para as guardares, carrega em «Usar aqui».'
+
+test('the folder is taken by another window while a change here could not be saved: it says so, writes nothing, and «Usar aqui» saves it or keeps both versions (QA-D12, #305)', async ({ page, folder, syntheticXlsx }, testInfo) => {
+  test.setTimeout(240_000)
+  page.setDefaultTimeout(20_000)
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const popover = page.locator('.storage-popover')
+  const notice = page.locator('.storage-notice')
+  const disk = () => folder.readFile('data.xlsx')
+  const copies = async () => (await folder.backups()).filter((b) => (b.size ?? 0) > 0).map((b) => b.path).sort()
+  const added = async (after: Buffer, before: Buffer, category: string) => {
+    const [a, b] = [testInfo.outputPath('after.xlsx'), testInfo.outputPath('before.xlsx')]
+    await writeFile(a, after)
+    await writeFile(b, before)
+    return Math.round((expenseTotal(a, 3, category) - expenseTotal(b, 3, category)) * 100) / 100
+  }
+  const { pageB, pillB } = await secondWindow(page)
+  const takeB = async () => {
+    await pageB.locator('.storage-notice').getByRole('button', { name: 'Usar aqui' }).click()
+    await expect(pillB).toHaveAttribute('data-state', 'ready')
+  }
+
+  await failWrites(page, 'all', 'QuotaExceededError')
+  const category = await tryExpense(page)
+  await expect(pill).toHaveAttribute('data-save', 'failed')
+  await takeB()
+  await expect(pill).toHaveAttribute('data-state', 'locked-elsewhere')
+  await expect(notice).toContainText(KEPT_HERE)
+  await expect(page.locator('.ui-toast').filter({ hasText: 'Não foi possível guardar.' }), 'said once, with what works now').toHaveCount(0)
+
+  // the disk works again: the reads that used to repeat the save write nothing without the lock
+  await failWrites(page, 'all', null)
+  await page.goto('/#receitas')
+  await expect(page.getByRole('heading', { level: 1, name: /Receitas/ })).toBeVisible()
+  await page.goto('/#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  expect((await disk()).equals(syntheticXlsx), 'A wrote nothing').toBe(true)
+  expect(await copies()).toEqual([])
+  await expect(notice).toContainText(KEPT_HERE)
+
+  // leaving would lose the change: the tab and the folder ask
+  await asksAndStays(page, 'the folder taken by another window')
+  await pill.click()
+  await popover.getByRole('button', { name: 'Esquecer esta pasta' }).click()
+  const ask = page.getByRole('alertdialog', { name: 'Esquecer esta pasta sem guardar?' })
+  await ask.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(ask).toBeHidden()
+
+  // «Usar aqui»: B did not write, so the change is saved, once, with one copy
+  await notice.getByRole('button', { name: 'Usar aqui' }).click()
+  await expect(pill).toHaveAttribute('data-save', 'saved')
+  await expect(pillB).toHaveAttribute('data-state', 'locked-elsewhere')
+  await expect(pageB.locator('.storage-notice')).toContainText('Só uma pode guardar de cada vez.')
+  const first = await disk()
+  expect(await added(first, syntheticXlsx, category)).toBe(12.34)
+  const [copy, ...more] = await copies()
+  expect(more).toEqual([])
+  expect((await folder.readFile(copy)).equals(syntheticXlsx)).toBe(true)
+
+  // again, but this time B saves a change of its own: neither is lost
+  await failWrites(page, 'all', 'QuotaExceededError')
+  await tryExpense(page)
+  await expect(pill).toHaveAttribute('data-save', 'failed')
+  await takeB()
+  await addExpense(pageB)
+  await expect.poll(async () => (await disk()).equals(first)).toBe(false)
+  const fromB = await disk()
+  await failWrites(page, 'all', null)
+  await notice.getByRole('button', { name: 'Usar aqui' }).click()
+  await expect(pill).toHaveAttribute('data-state', 'external-change')
+  expect((await disk()).equals(fromB), "B's version is still there").toBe(true)
+  await page.locator('.ui-toast').getByRole('button', { name: 'Usar a versão do ficheiro' }).click()
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+  expect((await disk()).equals(fromB)).toBe(true)
+  const mine = await folder.readFile((await copies()).at(-1)!)
+  expect(mine.equals(fromB)).toBe(false)
+  expect(await added(mine, first, category), 'the change made here is the newest copy').toBe(12.34)
+  await page.locator('[data-slot="undo"]').click()
+  await expect.poll(async () => (await disk()).equals(mine), { message: 'Desfazer brings it back' }).toBe(true)
+})
+
+/** The engine worker's next write of data.xlsx, or of a copy, waits at the last moment: its content written, nothing
+ *  committed. `reached`: it is waiting; `go`: let it end. */
+async function holdNextWrite(page: Page, what: 'data.xlsx' | 'copy') {
+  const engine = page.workers()[0]
+  await engine.evaluate((want) => {
+    const g = self as unknown as { __pdmGo?: (() => void) | null; __pdmHold?: string | null; __pdmHoldPatched?: boolean }
+    g.__pdmHold = want
+    g.__pdmGo = null
+    if (g.__pdmHoldPatched) return
+    g.__pdmHoldPatched = true
+    const FH = (self as unknown as { FileSystemFileHandle: { prototype: Record<string, unknown> } }).FileSystemFileHandle.prototype
+    const create = FH.createWritable as (this: FileSystemFileHandle, o?: unknown) => Promise<FileSystemWritableFileStream>
+    FH.createWritable = async function (this: FileSystemFileHandle, o?: unknown) {
+      const w = await create.call(this, o)
+      if (g.__pdmHold && (g.__pdmHold === 'data.xlsx') === (this.name === 'data.xlsx')) {
+        g.__pdmHold = null
+        const write = w.write.bind(w)
+        w.write = async (data) => {
+          await write(data)
+          await new Promise<void>((r) => { g.__pdmGo = r })
+        }
+      }
+      return w
+    }
+  }, what)
+  return {
+    reached: () => expect.poll(() => engine.evaluate(() => !!(self as unknown as { __pdmGo?: unknown }).__pdmGo)).toBe(true),
+    go: () => engine.evaluate(() => (self as unknown as { __pdmGo: () => void }).__pdmGo()),
+  }
+}
+
+test('the folder is taken by another window in the middle of a save, or of «Usar a versão do ficheiro»: it stops there, what waited is refused, and «Usar aqui» goes on (QA-D12, #305)', async ({ page, folder, syntheticXlsx }) => {
+  page.setDefaultTimeout(20_000)
+  await openFolder(page, folder, syntheticXlsx, '#planear/objetivos')
+  const add = page.getByRole('button', { name: 'Adicionar objetivo', exact: true })
+  await expect(add).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const notice = page.locator('.storage-notice')
+  const goals = page.locator('.goals .goal-top b')
+  const fill = async (name: string) => {
+    await add.click()
+    await page.getByRole('textbox', { name: 'Nome' }).fill(name)
+    await page.getByRole('textbox', { name: 'Valor objetivo (€)' }).fill('1000')
+  }
+  const disk = () => folder.readFile('data.xlsx')
+  await fill('Carro')
+  await page.getByRole('button', { name: 'Guardar objetivo' }).click()
+  await expect(goals.filter({ hasText: 'Carro' })).toHaveCount(1)
+  await expect.poll(async () => (await disk()).equals(syntheticXlsx)).toBe(false)
+  const withCar = await disk()
+  const { pageB, pillB } = await secondWindow(page)
+  const takeB = async () => {
+    await pageB.locator('.storage-notice').getByRole('button', { name: 'Usar aqui' }).click()
+    await expect(pillB).toHaveAttribute('data-state', 'ready')
+    await expect(pill).toHaveAttribute('data-state', 'locked-elsewhere')
+  }
+
+  // A undoes, and that save waits right before data.xlsx is replaced; a second change waits behind it
+  await fill('Obras')
+  const save = await holdNextWrite(page, 'data.xlsx')
+  await page.locator('[data-slot="undo"]').click()
+  await save.reached()
+  await page.getByRole('button', { name: 'Guardar objetivo' }).click()
+  await takeB()
+  await save.go()
+
+  // the first one is made here and not in the folder; the second one is not made at all, and its form is still there
+  await expect(notice).toContainText(KEPT_HERE)
+  await expect(page.getByText(/Esta pasta está aberta noutra janela\. Só uma janela pode guardar/).first()).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Nome' })).toHaveValue('Obras')
+  await expect(goals.filter({ hasText: 'Obras' })).toHaveCount(0)
+  expect((await disk()).equals(withCar), 'nothing written after the folder was taken').toBe(true)
+
+  await notice.getByRole('button', { name: 'Usar aqui' }).click()
+  await expect(pill).toHaveAttribute('data-save', 'saved')
+  expect((await disk()).equals(syntheticXlsx), 'the undone goal, and nothing else').toBe(true)
+
+  // «Usar a versão do ficheiro», cut while it keeps the version made here as a copy
+  await failWrites(page, 'all', 'QuotaExceededError')
+  await page.getByRole('button', { name: 'Guardar objetivo' }).click()
+  await expect(pill).toHaveAttribute('data-save', 'failed')
+  await folder.writeFile('data.xlsx', withCar)
+  await failWrites(page, 'all', null)
+  await page.goto('/#receitas') // a read repeats the save, which notices the other version
+  await expect(pill).toHaveAttribute('data-state', 'external-change')
+  const copies = async () => (await folder.backups()).filter((b) => (b.size ?? 0) > 0).map((b) => b.path).sort()
+  const before = await copies()
+  const reload = await holdNextWrite(page, 'copy')
+  const useFile = page.locator('.ui-toast').getByRole('button', { name: 'Usar a versão do ficheiro' })
+  await useFile.click()
+  await reload.reached()
+  await takeB()
+  await reload.go()
+  await expect(notice).toContainText(KEPT_HERE)
+  expect(await copies(), 'no copy written after the folder was taken').toEqual(before)
+
+  await notice.getByRole('button', { name: 'Usar aqui' }).click()
+  await expect(pill).toHaveAttribute('data-state', 'external-change')
+  await useFile.click()
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+  expect((await disk()).equals(withCar)).toBe(true)
+  expect((await copies()).length, 'the version made here is in the folder').toBeGreaterThan(before.length)
+  await page.locator('[data-slot="undo"]').click()
+  await page.goto('/#planear/objetivos')
+  await expect(goals.filter({ hasText: 'Obras' }), 'and Desfazer brings it back').toHaveCount(1)
 })
 
 test('a change made outside the app: writes are refused, «Usar a versão do ficheiro» keeps the app\'s version as a copy and serves the file (#109)', async ({ page, folder, syntheticXlsx }, testInfo) => {

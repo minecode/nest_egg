@@ -35,7 +35,10 @@ describe('indicatorView', () => {
   it('problems use the §7 labels and tones', () => {
     expect(indicatorView({ ...base, status: 'lost' }, at)).toMatchObject({ label: 'Sem acesso à pasta', tone: 'error', announce: 'alert' })
     expect(indicatorView({ ...base, status: 'external-change' }, at)).toMatchObject({ label: 'Alterado fora da app', tone: 'warning' })
-    expect(indicatorView({ ...base, status: 'locked-elsewhere' }, at)).toMatchObject({ label: 'Aberto noutra janela', tone: 'warning' })
+    expect(indicatorView({ ...base, status: 'locked-elsewhere' }, at)).toMatchObject({ label: 'Aberto noutra janela', tone: 'warning', detail: 'Só uma janela pode guardar de cada vez.' })
+    // a change made here is not in the folder (QA-D12)
+    expect(indicatorView({ ...base, status: 'locked-elsewhere', unsaved: true }, at)?.detail)
+      .toBe('As alterações que ainda não foram guardadas continuam aqui. Para as guardares, carrega em «Usar aqui».')
   })
 
   it('limited mode: neutral, then warning with a count, error when leaving; demo', () => {
