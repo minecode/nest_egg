@@ -164,7 +164,7 @@ describe('Receitas › Outras receitas (#223)', () => {
     it('a salary: from how much to how much, in the month chosen, before it is saved', async () => {
       const { panel, kind, convert, onDone, text } = await open(/^Juros, Juros, 20 de dezembro: /)
       fireEvent.change(kind, { target: { value: 'salary:Bruno' } })
-      expect(text()).toBe('O vencimento de Bruno em dez 2026 passa de 1 200,00 € para 5,00 € e fica como recebido. Inclui 100,00 € de outros valores do recibo, que não mudam.')
+      expect(text()).toBe('O vencimento de Bruno em dez 2026 passa de 1 200,00 € para 5,00 € e fica como recebido. Inclui outros valores do recibo (100,00 €), que não mudam.')
       expect([within(panel).queryByLabelText('Descrição'), within(panel).queryByLabelText(/^Data/)]).toEqual([null, null])
       fireEvent.change(within(panel).getByLabelText('Mês'), { target: { value: '3' } })
       expect(text()).toBe('O vencimento de Bruno em mar 2026 passa de 1 200,00 € para 5,00 €.')

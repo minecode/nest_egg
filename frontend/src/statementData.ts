@@ -193,7 +193,7 @@ export function salaryText(name: string, at: Ym, amount: number, now?: { amount:
   if (!now) return `${who} fica com ${fmt.eur(amount)} e ${end}.`
   if (Math.abs(now.amount - amount) < 0.005) return `${who} fica ${end}.`
   return `${who} passa de ${fmt.eur(now.amount)} para ${fmt.eur(amount)}${now.received === received ? '' : ` e fica ${end}`}.`
-    + (now.extras ? ` Inclui ${fmt.eur(now.extras)} de outros valores do recibo, que não mudam.` : '')
+    + (now.extras ? ` Inclui outros valores do recibo (${fmt.eur(now.extras)}), que não mudam.` : '')
 }
 /** The toast after a recorded income became something else (#348). */
 export const convertedText = ({ kind, name }: Dest, at: Ym, r: { date_cleared?: unknown }) => (kind === 'salary'

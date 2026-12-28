@@ -16,7 +16,7 @@
 > - **Movimento** (§4): dinheiro que passa de uma conta para outra, com **«De»** e **«Para»**. Substitui, na página Contas, «reforço», «liquidação», «saída», «transferência» e «levantamento» como nomes de ações: é tudo um movimento. Os destinos «Voltou para a conta principal», «Passou para outra conta» e «Gastei-o ou levantei-o diretamente» passam a ser a escolha em «Para»: «Conta principal», o nome da conta ou **«Fora das contas»**.
 > - **«Já o registei como receita»** fica, como opção de um movimento de uma conta para a conta principal.
 > - **Rendimento** mantém-se à parte: não tem «De», porque o dinheiro não vem de outra conta.
-> - **Textos propostos na #334**, a confirmar pelo dono: o sinal de um rendimento escolhe-se com **«Ganhou valor»** / **«Perdeu valor»**; **entradas** e **saídas** são os totais dos movimentos de uma conta num mês ou num ano. Só em totais e gráficos, nunca como nome de uma ação.
+> - **Textos da #334**, confirmados pelo dono: o sinal de um rendimento escolhe-se com **«Ganhou valor»** / **«Perdeu valor»**; **entradas** e **saídas** são os totais dos movimentos de uma conta num mês ou num ano. Só em totais e gráficos, nunca como nome de uma ação.
 > - **«Repetir nos meses seguintes»**: grava o mesmo movimento ou rendimento em cada mês, até ao escolhido.
 > - «Reforço» continua fora da página Contas, só nas projeções. Na importação do extrato passa a ser também um **movimento** (#335).
 

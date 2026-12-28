@@ -269,7 +269,7 @@ class Workbook:
         cleared = False
         with self.transaction() as tx:
             if self._is_linked_income(year, month, index):
-                raise OpError("Um movimento em Contas já diz que o dinheiro dele é esta receita. Altera ou apaga primeiro esse movimento", "conflict")
+                raise OpError("Esta receita já está ligada a um movimento em Contas. Altera ou apaga primeiro esse movimento", "conflict")
             item = ops.edit_other_income_item(self.path, year=year, month=month, index=index, expected=expected, delete=True)["deleted"]
             value = round(item["amount"] if amount is None else amount, 2)
             _, when, text = ops.split_item_note(item.get("note"), year, month, with_category=True)
