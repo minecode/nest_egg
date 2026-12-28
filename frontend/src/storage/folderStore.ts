@@ -10,6 +10,7 @@ import type { EngineClient } from '../engine/client'
 import type { EngineEvent, FolderEmptyBody, SetupBody } from '../engine/protocol'
 import type { HandleStore, SavedFolder } from './handles'
 import { hasUnsaved, onlyInWindow } from './indicator'
+import { RecoveryCopies, type CopyInfo, type RecoveryStore } from './recovery'
 
 export type SaveState =
   | { state: 'idle' }
@@ -19,13 +20,20 @@ export type SaveState =
 
 /** Shown where the demo was asked for when it cannot open (missing, refused by the engine). */
 export const DEMO_UNAVAILABLE = 'Os dados de exemplo não estão disponíveis.'
+export const COPY_NOT_DELETED = 'Não foi possível apagar. Tenta outra vez.'
+export const COPY_NOT_OPENED = 'Não foi possível abrir. Tenta outra vez.'
+/** What the engine says about the file itself: trying again changes nothing (a crash is not one of them). */
+const BAD_FILE = ['file_invalid', 'file_damaged', 'file_old_format', 'file_newer_format']
 
 export type FolderState =
   | { status: 'checking' }
   /** No File System Access (Safari, Firefox) or ?storage=limited: limited mode explanation (L0) */
   | { status: 'unsupported' }
-  /** limited mode, choosing a file (L1) */
-  | { status: 'limited-pick'; error?: string }
+  /** limited mode, choosing a file (L1); `copies`: what is still kept in this browser (#294) */
+  | { status: 'limited-pick'; error?: string; copies?: CopyInfo[] }
+  /** a window that is gone left changes not downloaded (#294): go on with them, download or delete them.
+   *  `refused`: that copy is not a file the engine can open (the EngineError code); `shown`: the one on screen first */
+  | { status: 'recover'; copies: CopyInfo[]; error?: string; shown?: string; refused?: { id: string; code: string } }
   | { status: 'no-folder'; problem?: 'denied' | 'demo' }
   | { status: 'needs-permission'; name: string; problem?: 'demo' }
   | { status: 'opening'; name: string }
@@ -43,8 +51,9 @@ export type FolderState =
   | { status: 'external-change'; name: string; ws: string; unsaved?: boolean; failed?: string }
   /** subscription ended or a newer file (§4.6): no engine signal yet, kept for the indicator */
   | { status: 'read-only'; name: string; ws: string; reason: 'subscription' | 'newer-file' }
-  /** `fresh`: created here by the setup (P0-1) and never downloaded: it exists only in this window */
-  | { status: 'limited'; name: string; ws: string; demo: boolean; dirty: number; firstDirtyAt: number | null; leaving: boolean; fresh?: boolean }
+  /** `fresh`: created here by the setup (P0-1) and never downloaded: it exists only in this browser.
+   *  `copy`: whether what is not downloaded is also kept in the browser's storage (#294) */
+  | { status: 'limited'; name: string; ws: string; demo: boolean; dirty: number; firstDirtyAt: number | null; leaving: boolean; fresh?: boolean; copy?: 'kept' | 'failed' }
 
 /** Limited mode with something only this window has: changes, or a new file never downloaded. */
 export const notDownloaded = (s: FolderState) => s.status === 'limited' && !s.demo && (s.dirty > 0 || !!s.fresh)
@@ -77,6 +86,8 @@ type PermissionHandle = FileSystemDirectoryHandle & {
 export type FolderDeps = {
   engine: EngineClient
   handles: HandleStore
+  /** where limited mode keeps its recovery copy (#294), or null when the browser has no storage */
+  recovery: RecoveryStore | null
   locks: Locks
   /** showDirectoryPicker, or null when the browser has none (limited mode) */
   pickDirectory: (() => Promise<FileSystemDirectoryHandle>) | null
@@ -115,11 +126,20 @@ export class FolderStore {
   private openLock: Lock | null = null
   private limitedFile: { name: string; bytes: ArrayBuffer } | null = null
   private readonly d: Required<Pick<FolderDeps, 'now' | 'newId'>> & FolderDeps
+  private readonly copies: RecoveryCopies
+  /** the first look for copies left behind */
+  private looked: Promise<void> = Promise.resolve()
+  /** the last file the person asked to open: an answer to an earlier one changes nothing */
+  private asked = 0
 
   constructor(deps: FolderDeps) {
     this.d = { now: Date.now, newId: () => crypto.randomUUID(), ...deps }
+    this.copies = new RecoveryCopies({ store: deps.recovery, locks: deps.locks, now: this.d.now, newId: this.d.newId, onWritten: (kept) => this.onCopyWritten(kept) })
     deps.engine.onEvent((e) => this.onEngineEvent(e))
   }
+
+  /** No folder can be used here: everything happens on an opened file. */
+  get limitedOnly(): boolean { return !this.d.pickDirectory || !!this.d.forceLimited }
 
   /** set by the UI: "Pasta «X» pronta…" toast after the person opened a folder */
   setOpenedListener(fn: ((name: string) => void) | undefined): void { this.d.onOpened = fn }
@@ -134,16 +154,29 @@ export class FolderStore {
 
   // ------------------------------------------------------------ entry
   async init(): Promise<void> {
-    if (!this.d.pickDirectory || this.d.forceLimited) return this.enter({ status: 'unsupported' })
+    this.looked = this.copies.find()
+    if (!this.d.startDemo) {
+      // before anything else, with a folder too: changes that exist only in a copy would otherwise stay out of
+      // reach in a browser that had no folder mode when they were made
+      await this.looked
+      if (this.offerCopies()) return
+    }
+    return this.entry(!!this.d.startDemo)
+  }
+
+  /** The first screen when there is nothing to recover. `demo`: the address asked for the demo. */
+  private async entry(demo: boolean): Promise<void> {
+    if (this.limitedOnly) return this.enter({ status: 'unsupported' }, demo)
     const saved = await this.inTurn(async () => {
+      await this.leave()  // this can be the second time here, after the demo or the changes left behind
       this.saved = await this.d.handles.get().catch(() => null)
       if (this.saved) await this.markOpen(this.saved.id)
       await this.keep(this.saved)
       return this.saved
     })
-    if (!saved) return this.enter({ status: 'no-folder' })
+    if (!saved) return this.enter({ status: 'no-folder' }, demo)
     // a link to the demo does not open the saved folder: leaving the demo asks for it with one click
-    if (this.d.startDemo) return this.enter({ status: 'needs-permission', name: saved.name })
+    if (demo) return this.enter({ status: 'needs-permission', name: saved.name }, demo)
     const perm = await (saved.handle as PermissionHandle).queryPermission?.({ mode: 'readwrite' }).catch(() => 'prompt' as const)
     if (perm === 'granted') return this.open(false)
     this.set({ status: 'needs-permission', name: saved.name })
@@ -151,10 +184,24 @@ export class FolderStore {
 
   /** The entry screen, or the demo first when the address asked for it. The splash stays up while the demo
    *  boots; if it cannot open, the entry screen says so (never silent, #253). */
-  private async enter(entry: Extract<FolderState, { status: 'unsupported' | 'no-folder' | 'needs-permission' }>): Promise<void> {
-    if (!this.d.startDemo) return this.set(entry)
+  private async enter(entry: Extract<FolderState, { status: 'unsupported' | 'no-folder' | 'needs-permission' }>, demo: boolean): Promise<void> {
+    if (!demo) return this.set(entry)
     if (await this.bootDemo()) return
-    this.set(entry.status === 'unsupported' ? { status: 'limited-pick', error: DEMO_UNAVAILABLE } : { ...entry, problem: 'demo' })
+    await this.looked
+    if (this.offerCopies(DEMO_UNAVAILABLE)) return
+    if (entry.status === 'unsupported') return this.toPick(DEMO_UNAVAILABLE)
+    this.set({ ...entry, problem: 'demo' })
+  }
+
+  /** L1, with what is still kept in this browser. */
+  private pick(error?: string): Extract<FolderState, { status: 'limited-pick' }> {
+    const copies = this.copies.all()
+    return { status: 'limited-pick', ...(error ? { error } : {}), ...(copies.length ? { copies } : {}) }
+  }
+  private toPick(error?: string): void {
+    this.set(this.pick(error))
+    // the browser's storage did not answer in time before: L1 shows what there is as soon as it does
+    if (!this.copies.searched) void this.copies.find().then(() => { if (this.state.status === 'limited-pick') this.set(this.pick(this.state.error)) })
   }
 
   /** [Escolher pasta] / [Usar outra pasta] (a user gesture: the picker needs one). */
@@ -321,9 +368,12 @@ export class FolderStore {
     if (s.status === 'limited-pick' || s.status === 'unsupported') {
       const r = await this.d.engine.create({ kind: 'memory', name: answers.household }, answers)
       this.limitedFile = { name: 'data.xlsx', bytes: r.bytes ?? new ArrayBuffer(0) }
+      this.copies.start()
       this.d.onDataReplaced?.()
       // the reminders to download (§5.4) count from the creation
-      this.set({ status: 'limited', name: r.name, ws: r.ws_id, demo: false, dirty: 0, firstDirtyAt: this.d.now(), leaving: false, fresh: true })
+      const at = this.d.now()
+      this.set({ status: 'limited', name: r.name, ws: r.ws_id, demo: false, dirty: 0, firstDirtyAt: at, leaving: false, fresh: true })
+      this.keepCopy(at)
       return { previousBackups: 0 }
     }
     throw new EngineError('precondition', 'Ainda não há uma pasta aberta.', { status: 409 })
@@ -503,6 +553,7 @@ export class FolderStore {
     } else if (s.status === 'limited' && e.type === 'changed' && !s.demo) {
       if (this.limitedFile) this.limitedFile = { ...this.limitedFile, bytes: e.bytes }
       this.set({ ...s, dirty: s.dirty + 1, firstDirtyAt: s.firstDirtyAt ?? e.at })
+      this.keepCopy(e.at)
     }
   }
 
@@ -521,17 +572,21 @@ export class FolderStore {
   }
 
   // ------------------------------------------------------------ limited mode (§5) and demo
-  continueLimited(): void { this.set({ status: 'limited-pick' }) }
+  continueLimited(): void { this.toPick() }
 
   async openFile(file: File): Promise<void> {
+    const asked = ++this.asked
     const bytes = await file.arrayBuffer()
+    if (asked !== this.asked) return
     try {
       const r = await this.d.engine.boot({ kind: 'file', name: file.name, bytes: bytes.slice(0) })
+      if (asked !== this.asked) return  // the engine was slow, and the person went on with another file
       this.limitedFile = { name: file.name, bytes }
+      this.copies.start(bytes)
       this.d.onDataReplaced?.()
       this.set({ status: 'limited', name: r.name, ws: r.ws_id, demo: false, dirty: 0, firstDirtyAt: null, leaving: false })
     } catch (e) {
-      this.set({ status: 'limited-pick', error: isEngineError(e) ? e.message : 'Não foi possível abrir este ficheiro.' })
+      if (asked === this.asked) this.set(this.pick(isEngineError(e) ? e.message : 'Não foi possível abrir este ficheiro.'))
     }
   }
 
@@ -539,7 +594,7 @@ export class FolderStore {
     const back = this.state
     if (await this.bootDemo()) return
     // never silent (#253): every screen that offers the demo says it could not open
-    if (back.status === 'unsupported' || back.status === 'limited-pick') this.set({ status: 'limited-pick', error: DEMO_UNAVAILABLE })
+    if (back.status === 'unsupported' || back.status === 'limited-pick') this.set(this.pick(DEMO_UNAVAILABLE))
     else if (back.status === 'no-folder') this.set({ status: 'no-folder', problem: 'demo' })
     else this.set(back)
   }
@@ -558,8 +613,10 @@ export class FolderStore {
   }
 
   /** "Começar com os meus dados" from the demo. */
-  leaveDemo(): Promise<void> | void {
-    if (!this.d.pickDirectory || this.d.forceLimited) return this.set({ status: 'limited-pick' })
+  async leaveDemo(): Promise<void> {
+    await this.looked  // a link to the demo does not wait for it
+    if (this.offerCopies()) return
+    if (this.limitedOnly) return this.toPick()
     return this.saved ? this.set({ status: 'needs-permission', name: this.saved.name }) : this.set({ status: 'no-folder' })
   }
 
@@ -567,14 +624,120 @@ export class FolderStore {
   download(): void {
     const s = this.state
     if (s.status !== 'limited' || !this.limitedFile) return
-    const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    this.d.saveFile?.({ name: this.limitedFile.name, type, blob: new Blob([this.limitedFile.bytes], { type }) })
+    this.save(this.limitedFile.name, this.limitedFile.bytes)
+    // the browser never says whether the file was saved, and the person may have cancelled: the copy only gets a mark
+    if (notDownloaded(s)) this.keepCopy(this.d.now(), true)
     this.set({ ...s, dirty: 0, firstDirtyAt: null, leaving: false, fresh: false })
+  }
+
+  private save(name: string, bytes: ArrayBuffer): void {
+    const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    this.d.saveFile?.({ name, type, blob: new Blob([bytes], { type }) })
   }
 
   /** beforeunload with changes not downloaded: the indicator turns to error (§5.4). */
   markLeaving(): void {
     const s = this.state
     if (notDownloaded(s) && s.status === 'limited' && !s.leaving) this.set({ ...s, leaving: true })
+  }
+
+  // ------------------------------------------------------------ the recovery copy (#294, ADR-0011 §3)
+  /** Keeps what is open and not downloaded in this browser. Not waited for: a change never fails because of it. */
+  private keepCopy(at: number, downloaded = false): void {
+    const s = this.state
+    if (s.status !== 'limited' || s.demo || !this.limitedFile) return
+    this.copies.save({
+      name: s.name, fileName: this.limitedFile.name, bytes: this.limitedFile.bytes,
+      changes: s.dirty, fresh: !!s.fresh, firstAt: s.firstDirtyAt ?? at, lastAt: at, downloadedAt: downloaded ? at : null,
+    })
+  }
+
+  private onCopyWritten(kept: boolean): void {
+    const s = this.state
+    const copy = kept ? 'kept' : 'failed'
+    if (s.status === 'limited' && !s.demo && s.copy !== copy) this.set({ ...s, copy })
+  }
+
+  /** The page goes to the background or away (iOS says nothing else): a copy that failed is tried again. */
+  flushCopy(): void { this.copies.retry() }
+  /** The page is back, from the background or from the browser's page cache (`cached`). */
+  restoreCopy(cached: boolean): void { void this.copies.restore(cached) }
+
+  /** The screen of the changes left behind, when there are any. */
+  private offerCopies(error?: string): boolean {
+    const copies = this.copies.pending()
+    if (copies.length) this.set({ status: 'recover', copies, ...(error ? { error } : {}) })
+    return copies.length > 0
+  }
+  /** L1's [Ver]. */
+  showCopies(): void { this.offerCopies() }
+
+  /** [Continuar com estas alterações]: the copy opens as the file it was, with its changes still to download. */
+  async resume(id: string): Promise<void> {
+    const s = this.state
+    const chosen = s.status === 'recover' && s.copies.find((c) => c.id === id)
+    if (!chosen) return
+    this.asked++
+    this.set({ status: 'opening', name: chosen.name })
+    const copy = await this.copies.take(id)
+    if (!copy) return this.lookAgain()  // another window went on with it meanwhile
+    try {
+      const r = await this.d.engine.boot({ kind: 'file', name: copy.fileName, bytes: copy.bytes.slice(0) })
+      this.limitedFile = { name: copy.fileName, bytes: copy.bytes }
+      this.copies.opened(copy)
+      this.d.onDataReplaced?.()
+      const done = copy.downloadedAt != null
+      this.set({
+        status: 'limited', name: copy.name, ws: r.ws_id, demo: false, leaving: false, copy: 'kept',
+        dirty: done ? 0 : copy.changes, firstDirtyAt: done ? null : copy.firstAt, fresh: !done && copy.fresh,
+      })
+    } catch (e) {
+      this.copies.letGo()
+      const code = isEngineError(e) ? e.code : 'unknown'
+      this.set({
+        status: 'recover', copies: s.copies.map((c) => (c.id === id ? { ...c, id: copy.id } : c)), shown: copy.id,
+        ...(BAD_FILE.includes(code) ? { refused: { id: copy.id, code } } : { error: COPY_NOT_OPENED }),
+      })
+    }
+  }
+
+  /** What is on screen is not what is kept any more. */
+  private async lookAgain(): Promise<void> {
+    await this.copies.find()
+    if (!this.offerCopies()) await this.leaveRecover()
+  }
+
+  /** [Descarregar ficheiro] of a copy: from memory, so it works without the engine and inside the person's gesture. */
+  downloadCopy(id: string): void {
+    const s = this.state
+    const copy = this.copies.get(id)
+    if (!copy || (s.status !== 'recover' && s.status !== 'limited-pick')) return
+    this.save(copy.fileName, copy.bytes)
+    this.copies.markDownloaded(id)
+    const copies = s.copies?.map((c) => (c.id === id ? { ...c, downloadedAt: this.d.now() } : c))
+    if (copies) this.set({ ...s, error: undefined, copies })
+  }
+
+  /** Deletes a copy for good (the screen asks first when it was never downloaded). Never a newer one than the one on
+   *  screen. True when it is gone. */
+  async discardCopy(id: string): Promise<boolean> {
+    const done = await this.copies.remove(id)
+    const s = this.state
+    if (s.status === 'recover') {
+      const copies = s.copies.filter((c) => c.id !== id)
+      if (done === 'failed') this.set({ ...s, error: COPY_NOT_DELETED })
+      else if (done === 'newer') await this.lookAgain()
+      else if (copies.length) this.set({ status: 'recover', copies })
+      else await this.leaveRecover()
+    } else if (s.status === 'limited-pick') {
+      this.set(this.pick(done === 'failed' ? COPY_NOT_DELETED : undefined))
+    }
+    return done === 'gone'
+  }
+
+  /** [Abrir outro ficheiro]: nothing is deleted. Straight to L1 (limited mode was explained when these changes were
+   *  made), or to the folder's own entry. */
+  leaveRecover(): Promise<void> | void {
+    return this.limitedOnly ? this.toPick() : this.entry(false)
   }
 }

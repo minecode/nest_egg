@@ -22,6 +22,12 @@
 
 Onde usar: landing, ecrã de boas-vindas, priming da pasta (§5), rodapé de Definições › Ficheiro e cópias, topo de "O que o Pé-de-meia vê".
 
+**No modo limitado** (sem pasta; decisão do dono de 2026-12-28, #294):
+
+> **Os teus dados financeiros ficam neste navegador e no ficheiro que descarregares, e não são enviados para os servidores do Pé-de-meia.** ⚖
+
+Porquê: sem pasta, a frase principal não é verdade. A app deixa uma cópia do ficheiro neste navegador até a pessoa o descarregar, e apaga-a na primeira visita passados 7 dias ([ADR-0011](../adr/0011-telemoveis.md) decisão 3). Onde usar: L0, popover do indicador e assistente, só em modo limitado. A demonstração num browser com pastas mantém a frase principal.
+
 ## 2. Versão curta (≤ 90 caracteres)
 
 > **Os teus números ficam na tua pasta e não chegam aos servidores do Pé-de-meia.** ⚖
@@ -61,6 +67,7 @@ Uso: indicador de estado (popover), rodapé da app, emails. Sempre com ligação
 | Que é impossível tecnicamente o código ler os dados e enviá-los | A app é servida a cada visita; um servidor comprometido, um erro de publicação ou alguém de dentro poderia alterá-la. A garantia é **operacional** (P0-9) | Versão longa, "Porque é que deves confiar" ⚖ |
 | Proteção contra extensões do navegador | Extensões com acesso a "todos os sites" conseguem ler o que a página mostra | Página de ajuda/segurança ⚖ |
 | Proteção contra quem usa o teu computador ou contra vírus | O ficheiro de dados não é encriptado; qualquer pessoa ou programa com acesso à pasta o abre | Página de ajuda |
+| Proteção contra quem usa o mesmo navegador, no modo limitado (2026-12-28) | A cópia neste navegador não é encriptada, e quem abrir a app nesse navegador pode continuar com ela | Política de privacidade do site (§4) ⚖ |
 | Recuperar dados perdidos | Não temos cópia | Versão longa; Ficheiro e cópias |
 | Cópias de segurança fora do computador | As cópias automáticas ficam na mesma pasta/disco | Ficheiro e cópias; DW-7 |
 | Que os servidores não veem nada | Veem email, plano, versão, navegador; e, como qualquer site, o endereço IP no pedido (ver nota em §5) | "O que o Pé-de-meia vê" |
@@ -132,14 +139,16 @@ O Chrome/Edge mostra janelas próprias que não controlamos. O ecrã anterior pr
 
 **Navegador sem suporte** (Safari, Firefox) — antes de entrar na app
 
-> **Neste navegador, o Pé-de-meia funciona em modo limitado.**
-> Podes abrir o teu ficheiro e fazer alterações, mas no fim tens de o **descarregar** para não as perderes. As cópias de segurança automáticas não funcionam.
-> Para guardar diretamente na tua pasta, usa o **Chrome** ou o **Edge** num computador.
+> **Modo limitado** (texto de 2026-12-28, #294)
+> Neste navegador, abres ou crias um ficheiro de dados e, no fim, **descarregas** esse ficheiro. Só conta o que descarregares.
+> Entre visitas, pode ficar uma cópia neste navegador, que a pode apagar sem avisar. Não há cópias de segurança automáticas.
+> Os teus dados financeiros ficam neste navegador e no ficheiro que descarregares, e não são enviados para os servidores do Pé-de-meia. ⚖
+> Para guardar diretamente na tua pasta, usa o Chrome ou o Edge num computador. *(só em ecrãs de computador)*
 > [**Continuar em modo limitado**]  [Como instalar o Chrome]
 
 **Telemóvel / tablet**
 
-Desde 2026-12-24 a app funciona nos telemóveis ([ADR-0011](../adr/0011-telemoveis.md)) e este ecrã sai: o iPhone e o iPad entram pelo modo limitado. O texto do modo limitado no telemóvel fica para o copywriter (#281, §13).
+Desde 2026-12-24 a app funciona nos telemóveis ([ADR-0011](../adr/0011-telemoveis.md)) e este ecrã sai: o iPhone e o iPad entram pelo modo limitado. O texto do modo limitado é o de cima, sem a última linha (2026-12-28, #294).
 
 ## 7. Indicador de estado do armazenamento
 
@@ -158,7 +167,7 @@ Relação com FE-2: cada linha indica o estado da máquina de estados.
 | 7 | `lost` | Sem acesso à pasta | O navegador deixou de ter acesso a «Casa Silva» (a pasta pode ter sido movida, apagada ou o disco desligado). As alterações que ainda não foram guardadas continuam aqui. | **Dar acesso outra vez** · [Escolher outra pasta] · [Descarregar ficheiro] | erro |
 | 8 | `external-change` | Alterado fora da app | O ficheiro de dados foi alterado noutro programa (por exemplo, no Excel) às 15:40. | **Usar a versão do ficheiro** · [Ver diferenças]² | aviso |
 | 9 | `locked-elsewhere` | Aberto noutra janela | Esta pasta está aberta noutra janela ou separador do navegador. Para não haver alterações perdidas, só uma pode guardar. | **Usar aqui** · [Fechar] | aviso |
-| 10 | `limited` | Modo limitado · 3 alterações por descarregar (0 → "Modo limitado · tudo descarregado") | Neste navegador a app não guarda na pasta. Descarrega o ficheiro para não perderes as alterações. | **Descarregar ficheiro** | aviso (erro se ≥ 1 e o utilizador tentar sair) |
+| 10 | `limited` | Modo limitado · 3 alterações por descarregar (0 → "Modo limitado · tudo descarregado") | O que fizeste está só neste navegador, que o pode apagar sem avisar. Descarrega o ficheiro para não o perderes. (2026-12-28; os outros casos em [mensagens.md](mensagens.md) §5) | **Descarregar ficheiro** | aviso (erro se ≥ 1 e o utilizador tentar sair) |
 | 11 | offline | Sem ligação à internet | Continuas a poder trabalhar: os teus dados são guardados na pasta como sempre. Algumas funções (conta, atualizações) voltam quando houver ligação. ³ | — | neutro |
 | 12 | `read-only` · subscrição terminada | Só leitura | A tua subscrição terminou a 3 de março de 2027. Podes ver e descarregar tudo, mas não fazer alterações. | **Renovar subscrição** · [Descarregar ficheiro] | aviso |
 | 13 | `read-only` · ficheiro mais recente que a app | Só leitura | Este ficheiro foi preparado por uma versão mais recente do Pé-de-meia. Recarrega a página para atualizar a app. | **Recarregar** | aviso |
@@ -187,3 +196,4 @@ Relação com FE-2: cada linha indica o estado da máquina de estados.
 | J7 | "Alterações em pausa… os teus dados estão seguros" | Apenas se o kill switch impedir de facto qualquer escrita |
 | J8 | Processador de pagamentos e IP | Política de privacidade RGPD (P0-10) |
 | J9 | Rótulos de situação familiar ("união de facto") | Validação fiscal (ver glossário §5) |
+| J10 | "ficam neste navegador e no ficheiro que descarregares" (modo limitado, 2026-12-28) e a §4 da política de privacidade do site | Revisão jurídica da frase, dos 7 dias e do aviso a quem partilha o navegador |

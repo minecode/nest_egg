@@ -9,6 +9,7 @@ import { takeDemoParam } from './storage/demoLink'
 import { FolderStore } from './storage/folderStore'
 import { GatedTransport } from './storage/gatedTransport'
 import { idbHandleStore } from './storage/handles'
+import { idbRecoveryStore } from './storage/recovery'
 import { setTransport } from './transport'
 
 type DirectoryPicker = (o: { mode: 'readwrite'; id?: string }) => Promise<FileSystemDirectoryHandle>
@@ -22,6 +23,7 @@ export function bootApp(engine: EngineClient | null): ComponentType {
     folder = new FolderStore({
       engine,
       handles: idbHandleStore,
+      recovery: typeof indexedDB === 'undefined' ? null : idbRecoveryStore(indexedDB),
       locks: navigator.locks ?? null,
       pickDirectory: picker ? () => picker.call(window, { mode: 'readwrite', id: 'pe-de-meia' }) : null,
       forceLimited: new URLSearchParams(location.search).get('storage') === 'limited',

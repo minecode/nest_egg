@@ -10,7 +10,7 @@ import { PopoverFreshness } from './PopoverFreshness'
 import { Button } from './primitives/Button'
 import { Popover, Tooltip } from './primitives/Popover'
 import { fromKeyboard, hrefOf, NAV, SETTINGS_LABEL, type Go, type Page } from './routing'
-import { PRIVACY, useFolder } from './storage/folderContext'
+import { privacySentence, useFolder } from './storage/folderContext'
 import { peopleText, STORAGE_HINT } from './storage/indicator'
 import { FolderSwitch, StateIcon, StorageIndicator } from './storage/StorageIndicator'
 import { PHONE, useMedia } from './useMedia'
@@ -168,7 +168,7 @@ export function TopBar({ page, go, people, household, workspaces, ws, onSelectWs
   const record = ws && <RecordButtons page={page} go={go} incomplete={incomplete} panelId={panelId} panelOpen={panelOpen}
     onTogglePanel={onTogglePanel} counterRef={counterRef} importLink={!phone} />
   const indicator = folder
-    ? <StorageIndicator state={folder.state} store={folder.store} privacy={PRIVACY} people={people} household={household} extra={extra}
+    ? <StorageIndicator state={folder.state} store={folder.store} privacy={privacySentence(folder.state, folder.store)} people={people} household={household} extra={extra}
       onDownload={async () => {
         try { saveFile(await api.downloadWorkspaceFile(folder.state.ws)) } catch { /* the indicator already says what is wrong */ }
       }} />

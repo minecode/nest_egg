@@ -4,6 +4,7 @@ import type { BootSource, ControlMessage, CreateResult, CreateTarget, EngineEven
 import { EngineError, type EngineResult } from '../transport'
 import { FolderStore, writeBlock, type FolderDeps, type Locks } from './folderStore'
 import { GatedTransport } from './gatedTransport'
+import { fakeLocks } from '../test/fakeLocks'
 import type { HandleStore, SavedFolder } from './handles'
 import { hasUnsaved, onlyInWindow } from './indicator'
 
@@ -60,58 +61,11 @@ function memoryHandles(initial: SavedFolder | null = null): HandleStore & { valu
   return h
 }
 
-type LockOptions = { ifAvailable?: boolean; steal?: boolean; mode?: 'exclusive' | 'shared' }
-type LockCallback = (l: unknown) => unknown
-type WindowLocks = NonNullable<Locks> & { /** the window is closed: the browser lets go of what it held */ close(): void }
-
-/** Web Locks shared by "tabs" in one test: without options, a request waits for its turn. `window()`: the same locks
- *  seen by one more window, which can be closed. `slow`: a lock let go is free only a moment later. */
-function fakeLocks(slow = false): WindowLocks & { window(): WindowLocks } {
-  type Held = { name: string; mode: 'exclusive' | 'shared'; owner: object; reject: (e: unknown) => void }
-  let held: Held[] = []
-  let waiting: { name: string; mode: Held['mode']; run: () => void }[] = []
-  const free = (name: string, mode: Held['mode']) => held.every((h) => h.name !== name || (mode === 'shared' && h.mode === 'shared'))
-  const next = () => {
-    for (const w of [...waiting]) if (free(w.name, w.mode)) { waiting = waiting.filter((x) => x !== w); w.run() }
-  }
-  const window = (): WindowLocks => {
-    const owner = {}
-    return {
-      request: ((name: string, ...rest: [LockCallback] | [LockOptions, LockCallback]) => {
-        const [opts, cb] = rest.length === 1 ? [{} as LockOptions, rest[0]] : rest
-        const mode = opts.mode ?? 'exclusive'
-        if (opts.steal) {
-          held.filter((h) => h.name === name).forEach((h) => h.reject(new DOMException('stolen', 'AbortError')))
-          held = held.filter((h) => h.name !== name)
-        }
-        if (opts.ifAvailable && !free(name, mode)) return Promise.resolve(cb(null))
-        return new Promise<unknown>((resolve, reject) => {
-          const run = () => {
-            const mine: Held = { name, mode, owner, reject }
-            held.push(mine)
-            void Promise.resolve(cb({ name, mode })).then(async (v) => {
-              if (slow) await tick()
-              held = held.filter((h) => h !== mine)
-              resolve(v)
-              next()
-            })
-          }
-          if (free(name, mode)) run()
-          else waiting.push({ name, mode, run })
-        })
-      }) as never,
-      query: async () => ({ held: held.map(({ name, mode }) => ({ name, mode, clientId: 'x' })), pending: [] }),
-      close: () => { held = held.filter((h) => h.owner !== owner); next() },
-    }
-  }
-  return { ...window(), window }
-}
-
 function setup(over: Partial<FolderDeps> = {}, saved: SavedFolder | null = null) {
   const engine = fakeEngine()
   const handles = memoryHandles(saved)
   const deps: FolderDeps = {
-    engine: engine.client, handles, locks: null,
+    engine: engine.client, handles, recovery: null, locks: null,
     pickDirectory: async () => fakeHandle('Casa Teste') as FileSystemDirectoryHandle,
     onDataReplaced: vi.fn(), onOpened: vi.fn(), saveFile: vi.fn(), now: () => 1_000, newId: () => 'id-1',
     ...over,
@@ -928,7 +882,7 @@ describe('FolderStore: link to the demo (?demo)', () => {
     expect(states).toEqual(['limited'])
     expect(store.getState()).toMatchObject({ status: 'limited', demo: true })
     expect(engine.booted).toEqual([{ kind: 'demo' }])
-    store.leaveDemo()
+    await store.leaveDemo()
     expect(store.getState()).toEqual({ status: 'no-folder' })
   })
 
@@ -937,7 +891,7 @@ describe('FolderStore: link to the demo (?demo)', () => {
     await store.init()
     expect(store.getState()).toMatchObject({ status: 'limited', demo: true })
     expect(engine.booted.map((b) => b.kind)).toEqual(['demo'])
-    store.leaveDemo()
+    await store.leaveDemo()
     expect(store.getState()).toEqual({ status: 'needs-permission', name: 'Casa Teste' })
   })
 
@@ -945,7 +899,7 @@ describe('FolderStore: link to the demo (?demo)', () => {
     const { store } = setup({ startDemo: true, pickDirectory: null })
     await store.init()
     expect(store.getState()).toMatchObject({ status: 'limited', demo: true })
-    store.leaveDemo()
+    await store.leaveDemo()
     expect(store.getState()).toEqual({ status: 'limited-pick' })
   })
 

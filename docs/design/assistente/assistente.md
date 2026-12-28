@@ -76,7 +76,7 @@ pasta mesmo assim» (3c)                                       ├─ Abrir fich
 - **Saltar à frente:** só para passos já visitados, pelo indicador de passos (§3.2). No passo «Rever», cada secção tem «Alterar», que abre o passo com um botão «Voltar à revisão».
 - **Botão «Recuar» do navegador:** cada passo é uma entrada no histórico (`history.pushState`, sem mudar de rota da app); recuar vai ao passo anterior, avançar ao seguinte já visitado. Recuar a partir do passo 1 volta à entrada.
 - **Sair a meio:** nada fica na pasta. Fechar o separador com respostas mudadas mostra a pergunta genérica do navegador (`beforeunload`; o texto não é nosso). Mudar de pasta pelo indicador mantém as respostas (o nome da casa segue o nome da nova pasta se a pessoa não o tinha mudado).
-- **As respostas não são guardadas no navegador** (nem `localStorage`, nem `sessionStorage`, nem IndexedDB): têm nomes e valores, e os dados financeiros só ficam na pasta. Recarregar a página recomeça o assistente.
+- **As respostas não são guardadas no navegador** (nem `localStorage`, nem `sessionStorage`, nem IndexedDB): têm nomes e valores, e ainda não há ficheiro de dados. A cópia neste navegador do modo limitado (#294, 2026-12-28) só existe depois de «Criar ficheiro de dados». Recarregar a página recomeça o assistente.
 
 ## 3. Estrutura comum
 
@@ -251,7 +251,7 @@ A barra continua em modo «assistente» (só a marca e o indicador), mas o fiche
 
 **Modo limitado**
 - Ícone de descarregar; `h1` «O ficheiro de dados está criado»
-- «Por agora, só existe nesta janela. Descarrega-o e guarda-o numa pasta tua para não o perderes.»
+- «Por agora, só existe neste navegador, que o pode apagar sem avisar. Descarrega-o e guarda-o numa pasta tua para não o perderes.» (2026-12-28, #294; sem cópia no navegador: «Por agora, só existe nesta janela. …»)
 - Ações: **[Descarregar ficheiro]** (primária) · «Continuar sem descarregar» (ligação).
 - Depois de descarregar: aparece um `Notice tone="info"` com visto: «Ficheiro descarregado. Da próxima vez, escolhe «Abrir ficheiro de dados» e abre este ficheiro. Se o navegador lhe juntar «(1)» ao nome, é este o mais recente.» A ação principal passa a **[Começar a usar]**. Anúncio `polite`: «Ficheiro descarregado.»
 - «Continuar sem descarregar» entra na app com o indicador em aviso: «Modo limitado · ficheiro por descarregar» (rótulo novo; depois da primeira alteração volta às contagens de ligar-pasta §5.3). Os lembretes aos 3 e 10 min de ligar-pasta §5.4 valem desde a criação.

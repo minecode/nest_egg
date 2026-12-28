@@ -2,12 +2,14 @@
  *  and move categories between groups with the keyboard (Alt+arrows, the row's menu) or the mouse and touch
  *  (drag by the handle). Every move is announced (§7) and keeps the focus on the moved item. */
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { Button, IconButton } from '../primitives/Button'
+import { Button } from '../primitives/Button'
+import { IconButton } from '../primitives/IconButton'
 import { EmptyState } from '../primitives/Feedback'
 import * as ed from './editor'
 import { isSuggested, suggestedGroups, type Group } from './model'
 import { fieldId, type SetupCtl } from './ctl'
-import { ListInput, RowMenu, UNDO_ID, UndoLine, type MenuItem } from './parts'
+import { ListInput, RowMenu, type MenuItem } from './parts'
+import { UNDO_ID, UndoLine } from './UndoLine'
 import { LIMITS, tidy } from './rules'
 import { altKey, countText, removedText, restoredText } from './text'
 

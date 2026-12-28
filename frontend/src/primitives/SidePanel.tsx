@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { IconButton } from './Button'
+import { IconButton } from './IconButton'
 
 /** A modal dialog or an open popover handles its own Esc. */
 /** Fired when a side panel opens: there is one at a time, so any other closes (painel.md §5.1: «abrir

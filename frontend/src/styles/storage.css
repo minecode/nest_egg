@@ -13,6 +13,22 @@
   .entry-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 20px 0 12px; }
   .entry-muted { color: var(--color-text-muted); font-size: var(--text-xs-size); }
   .entry-problem { color: var(--color-negative); font-weight: 600; }
+  /* the file a window that is gone left behind (#294) */
+  .entry-card .entry-file { padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-sunken); overflow-wrap: anywhere; }
+  .entry-more { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-3); }
+  /* the card is narrow: the buttons go under the text at any width, never beside it */
+  .entry-card .ui-notice { flex-wrap: wrap; margin-block-end: var(--space-3); overflow-wrap: anywhere; }
+  .entry-card .ui-notice__action { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+  /* «usa o Chrome ou o Edge num computador»: only where there is a mouse */
+  .entry-desktop { display: none; }
+  @media (hover: hover) and (pointer: fine) { .entry-desktop { display: block; } }
+  @media (pointer: coarse) { .entry-card button { min-block-size: var(--size-target-touch); min-inline-size: var(--size-target-touch); } }
+  @media (max-width: 767px) {
+    .entry { min-block-size: 100dvh; padding: var(--space-4); }
+    .entry-card { padding: var(--space-4); }
+    .entry-actions { flex-direction: column; align-items: stretch; }
+    .entry-actions button { justify-content: center; }
+  }
 
   /* demo strip: above the top bar, scrolls away (the indicator keeps saying «Dados de exemplo») */
   .storage-demo {

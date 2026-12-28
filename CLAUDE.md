@@ -74,7 +74,7 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
   - dinheiro com separador de milhares, `1 234,50 €`;
   - sem jargão de folha (separador, célula, fórmula, Sumário) no texto que aparece por omissão;
   - sem `(s)` nos plurais, sem «!» e sem emojis.
-- A frase de privacidade é exatamente esta: «Os teus dados financeiros ficam guardados na pasta que escolheres e não são enviados para os servidores do Pé-de-meia.» Nunca prometer «grátis para sempre», «100% privado» nem «encriptado».
+- A frase de privacidade é exatamente esta: «Os teus dados financeiros ficam guardados na pasta que escolheres e não são enviados para os servidores do Pé-de-meia.» No modo limitado, sem pasta, é esta (decisão do dono de 2026-12-28, #294): «Os teus dados financeiros ficam neste navegador e no ficheiro que descarregares, e não são enviados para os servidores do Pé-de-meia.» Nunca prometer «grátis para sempre», «100% privado» nem «encriptado».
 - O código ainda tem desvios conhecidos a estas regras: aspas “” e '…', «workspace», `confirm()` nativo, valores e fórmulas no `detail` dos erros, mensagens em inglês em `legacy_reader.py`. Corrige-os só quando o teu trabalho tocar nesses sítios ou quando for pedido.
 
 ## Design e UX
@@ -84,7 +84,7 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 - Respeitar a preferência «Animações» (Sistema / Reduzidas / Completas). Só os números de destaque contam a partir de 0, no máximo 6 por página.
 - A app funciona nos telemóveis (decisão do dono de 2026-12-24, ADR-0011, substitui a #174): não há largura mínima de 768 px nem ecrã «abre no computador». Os layouts de telemóvel e tablet estão em `docs/design/telemovel/telemovel.md` (#281).
 - O modo depende do browser, não da largura: com `showDirectoryPicker` há modo de pasta; sem ele há modo limitado (iPhone e iPad sempre; Android só em modo de pasta depois de verificado num aparelho). Não detetar telemóveis pelo user agent.
-- No telemóvel, o modo limitado é o caso principal: o iOS não avisa ao sair, por isso as alterações por descarregar ficam numa cópia de recuperação local (ADR-0011), que nunca substitui o ficheiro descarregado. O indicador de armazenamento é a principal superfície de confiança.
+- No telemóvel, o modo limitado é o caso principal, e o iOS não avisa ao sair. Por isso, em todo o modo limitado (também no Safari e no Firefox do computador), as alterações por descarregar ficam numa cópia de recuperação no IndexedDB (ADR-0011, `frontend/src/storage/recovery.ts`), que nunca substitui o ficheiro descarregado e, depois de descarregado, se apaga na primeira visita passados 7 dias. Na UI diz-se «uma cópia neste navegador». O indicador de armazenamento é a principal superfície de confiança.
 
 ## Equipa (agentes em `~/.claude/agents/`)
 Consulta o especialista quando a tarefa entra na área dele. Não chames a equipa toda por rotina.

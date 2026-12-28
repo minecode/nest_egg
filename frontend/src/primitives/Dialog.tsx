@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
-import { IconButton } from './Button'
+import { IconButton } from './IconButton'
 import { modalClosed, modalOpened } from './modals'
 
 export type DialogSize = 'sm' | 'md' | 'lg' | 'xl'

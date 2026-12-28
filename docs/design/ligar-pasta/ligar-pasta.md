@@ -5,6 +5,12 @@
 > Texto: [glossário](../glossario.md), [voz](../voz.md), [mensagens](../mensagens.md), [privacidade](../privacidade.md) (§6 priming e §7 estados, que este documento **substitui na parte visual** e completa). Coerente com [../redesign/direcao-b.html](../redesign/direcao-b.html) e [../redesign/ultimas-alteracoes.md](../redesign/ultimas-alteracoes.md).
 > Critério de sucesso (plano, DW-3): **≥ 4 em 5** pessoas de teste ligam uma pasta sem ajuda **e** sabem dizer onde estão os dados.
 
+> **Decisões do dono (2026-12-28): cópia neste navegador** (#294, [ADR-0011](../../adr/0011-telemoveis.md) decisão 3). Prevalecem sobre o resto deste documento. Textos em [../mensagens.md](../mensagens.md) §5.
+> - A cópia faz-se em **todo o modo limitado**, também no Safari e no Firefox do computador (§5.5).
+> - Depois de descarregar, a cópia fica **7 dias** (apaga-se na primeira visita a seguir), com forma de a apagar antes (§5.6).
+> - O modo limitado tem a sua própria frase de privacidade ([../privacidade.md](../privacidade.md) §1), em L0, no popover do indicador e no assistente.
+> - O protótipo `ligar-pasta.html` não foi atualizado com estas decisões.
+
 > **Decisões do dono (2026-12-24): assistente de início** (#276, [../assistente/assistente.md](../assistente/assistente.md)). Prevalecem sobre o resto deste documento.
 > - **3a «Pasta pronta para começar»** passa a ter **[Começar do zero]** (abre o assistente) e [Abrir ficheiro de dados]. O campo «Nome desta casa» sai do 3a e passa para o primeiro passo do assistente. Se a pasta só tem cópias de um ficheiro anterior (o motor conta-as), o 3a avisa logo, sem ação para as repor nesta versão.
 > - **L1**: [Começar um ficheiro novo] passa a **[Começar do zero]**, o mesmo nome nos dois modos.
@@ -95,12 +101,19 @@ Depois de 3b (ou de 3a com «Abrir ficheiro de dados»): entra na app com o esta
 
 ## 5. Modo limitado (Safari, Firefox, iPhone, iPad)
 
-1. **[L0] Explicação** (antes de entrar): "Neste navegador, o Pé-de-meia funciona em modo limitado. Podes abrir o teu ficheiro e fazer alterações, mas no fim tens de o **descarregar** para não as perderes. As cópias de segurança automáticas não funcionam. Para guardar diretamente na tua pasta, usa o Chrome ou o Edge num computador." [**Continuar em modo limitado**] [Como instalar o Chrome] [Ver os dados de exemplo]
-2. **[L1] Abrir**: [**Abrir ficheiro de dados**] (seletor de ficheiro `.xlsx`) · [Começar do zero] (assistente; 2026-12-24) · [Ver os dados de exemplo]. Por baixo: «Se começares do zero, respondes a umas perguntas e criamos o ficheiro nesta janela. No fim, descarrega-o para o guardares.»
+1. **[L0] Explicação** (antes de entrar; texto de 2026-12-28): «Neste navegador, abres ou crias um ficheiro de dados e, no fim, **descarregas** esse ficheiro. Só conta o que descarregares.» · «Entre visitas, pode ficar uma cópia neste navegador, que a pode apagar sem avisar. Não há cópias de segurança automáticas.» · a frase de privacidade do modo limitado · só em ecrãs de computador: «Para guardar diretamente na tua pasta, usa o Chrome ou o Edge num computador.» [**Continuar em modo limitado**] [Como instalar o Chrome] [Ver os dados de exemplo]
+2. **[L1] Abrir**: [**Abrir ficheiro de dados**] (seletor de ficheiro `.xlsx`) · [Começar do zero] (assistente; 2026-12-24) · [Ver os dados de exemplo]. Por baixo: «Se começares do zero, respondes a umas perguntas e criamos o ficheiro nesta janela. No fim, descarrega-o para o guardares.» Por cima das ações, quando há cópias (2026-12-28): aviso «Tens um ficheiro por descarregar: «{ficheiro}».» [Voltar a este ficheiro], e «Descarregaste «{ficheiro}» {quando}. Não encontras o ficheiro?» [Descarregar outra vez] [Apagar a cópia] (com `Confirm`).
 3. **Na app**: indicador **Modo limitado · tudo descarregado** (neutro) → depois da 1.ª alteração **Modo limitado · 3 alterações por descarregar** (aviso, persistente) + botão **Descarregar ficheiro** sempre visível na barra de topo (abaixo de 1280 px só com o ícone, o nome acessível e uma dica visível; 2026-12-16). O ficheiro descarregado tem o mesmo nome (`data.xlsx`); o navegador pode juntar "(1)" — a ajuda diz para substituir o antigo.
 4. **Fechar o separador com alterações por descarregar**: `beforeunload` mostra a **pergunta genérica do navegador** ("Sair do site? As alterações que fizeste podem não ser guardadas.") — o texto não é personalizável. Por isso avisamos **antes**: aos 3 e aos 10 minutos sem descarregar, faixa "Tens 3 alterações por descarregar. [Descarregar ficheiro]"; e o indicador passa a **erro** se a pessoa tentar sair com alterações. Sem alterações por descarregar, fechar não pergunta nada.
-5. Se a pessoa sair na mesma: no computador, as alterações perdem-se (não há cópia). Na próxima visita não há nada a recuperar — dizer isto em L0 ("no fim tens de o descarregar").
-6. **No telemóvel (ADR-0011, 2026-12-24):** o iOS não pergunta nada ao sair, por isso o ponto 4 não protege ninguém. Depois de cada alteração, e em `pagehide` e `visibilitychange`, o ficheiro em memória é copiado para o armazenamento do browser desta origem (cópia de recuperação). Na visita seguinte, se houver alterações por descarregar, a app oferece retomá-las ou descarregá-las. A cópia nunca substitui o ficheiro descarregado, e a app diz que o browser a pode apagar. No iOS, além de «Descarregar ficheiro», há partilha com ficheiro («Guardar em Ficheiros»), e a ajuda diz como substituir o antigo. Ecrã de retomar e textos: designer e copywriter. O texto de [L0] no telemóvel não manda para «o Chrome ou o Edge num computador»: texto próprio do copywriter.
+5. **Se a pessoa sair na mesma, fica uma cópia neste navegador** (2026-12-28, #294; antes, só no telemóvel). Depois de cada alteração, o ficheiro em memória é copiado para o IndexedDB desta origem. No iOS é a única proteção, porque o ponto 4 não funciona lá. A cópia nunca substitui o ficheiro descarregado, e a app diz que o navegador a pode apagar sem avisar. Se a cópia não se conseguir fazer, a faixa aparece logo, sem esperar pelos 3 minutos: «Não conseguimos deixar uma cópia neste navegador. Descarrega o ficheiro antes de fechares esta janela, para não perderes nada.» [Descarregar ficheiro].
+6. **[L2] Retomar, na visita seguinte** (2026-12-28, #294): se houver uma cópia por descarregar, este ecrã vem antes de qualquer outro. Título «Tens {n} alterações por descarregar» ou «Tens um ficheiro novo por descarregar»; o nome do ficheiro e a hora da última alteração; «O que fizeste está só neste navegador, que o pode apagar sem avisar. Descarrega o ficheiro para não o perderes.» [**Continuar com este ficheiro**] [Descarregar ficheiro] · Abrir outro ficheiro · Apagar estas alterações (com `Confirm`).
+   - **Continuar** abre a cópia com as contagens que tinha. O Desfazer do que se fez antes não volta, e o ecrã diz isso antes.
+   - **Descarregar** não apaga a cópia, porque o navegador não confirma se a descarga terminou. O ecrã passa a «Confirma que o ficheiro ficou guardado», com [Já tenho o ficheiro], que a apaga.
+   - **Uma cópia já descarregada** não abre este ecrã: aparece em L1 e apaga-se na primeira visita passados 7 dias, ou antes, quando a pessoa a apaga ou abre o ficheiro descarregado.
+   - **Uma cópia que não abre** (danificada ou de outro formato) não se apaga por isso: pode descarregar-se. O mesmo quando o motor não carrega. Se o motor parar a meio, o ecrã diz que não abriu e «Continuar» fica lá, para tentar outra vez.
+   - **Várias cópias:** uma de cada vez, com «Há mais {n} ficheiros por descarregar.» [Ver o ficheiro seguinte]. A que está aberta noutra janela não aparece.
+   - A demonstração e as respostas do assistente nunca deixam cópia.
+7. **Partilha no iOS** (#295): além de «Descarregar ficheiro», partilha com ficheiro («Guardar em Ficheiros»), e a ajuda diz como substituir o antigo.
 
 ## 6. Telemóvel e ecrãs pequenos
 
@@ -131,7 +144,7 @@ Indicador = botão na **barra de topo fixa** (pílula em B), sempre visível e *
 | 7 | `lost` | Sem acesso à pasta | pasta com × | **erro** | **Dar acesso outra vez** | Escolher outra pasta · Descarregar ficheiro | **sim** | **alert** | bloqueada |
 | 8 | `external-change` | Alterado fora da app | ficheiro com lápis | aviso | **Usar a versão do ficheiro** | — | sim (até escolher) | polite | bloqueada |
 | 9 | `locked-elsewhere` | Aberto noutra janela | duas janelas | aviso | **Usar aqui** | Fechar | sim | polite | bloqueada |
-| 10 | `limited` | Modo limitado · tudo descarregado / · 3 alterações por descarregar | descarregar | neutro (0) / aviso (≥ 1) / **erro** (≥ 1 e tentou sair) | **Descarregar ficheiro** | — | sim | polite ao passar a ≥ 1; alert ao tentar sair | em memória |
+| 10 | `limited` | Modo limitado · tudo descarregado / · 3 alterações por descarregar | descarregar | neutro (0) / aviso (≥ 1) / **erro** (≥ 1 e tentou sair). Ícone de aviso quando a cópia neste navegador falhou (2026-12-28) | **Descarregar ficheiro** | — | sim | polite ao passar a ≥ 1; alert ao tentar sair | em memória, com cópia neste navegador (2026-12-28) |
 | 11 | offline | Sem ligação à internet | nuvem riscada | neutro | — | — | enquanto durar | polite | ok (na pasta) |
 | 12 | `read-only` · subscrição | Só leitura | olho | aviso | **Renovar subscrição** | Descarregar ficheiro | sim | polite | desativada com motivo |
 | 13 | `read-only` · ficheiro mais recente | Só leitura | olho | aviso | **Recarregar** | — | sim | polite | desativada com motivo |
@@ -142,7 +155,12 @@ Indicador = botão na **barra de topo fixa** (pílula em B), sempre visível e *
 **Popovers da linha 1c** (2026-12-24, [../assistente/assistente.md](../assistente/assistente.md) §3.3 e §4.9):
 - «Ficheiro por criar» (pasta): título «Ficheiro por criar»; detalhe «A pasta «{pasta}» ainda não tem um ficheiro de dados. Só o criamos no último passo, quando carregares em «Criar ficheiro de dados».»; ação «Escolher outra pasta»; a frase curta de privacidade. Sem «Últimas alterações».
 - «Modo limitado · ficheiro por criar»: título «Ficheiro por criar»; detalhe «Criamos o ficheiro de dados nesta janela, no último passo. Depois, descarrega-o para o guardares.»
-- «Modo limitado · ficheiro por descarregar»: título «Ficheiro por descarregar»; detalhe «O ficheiro novo só existe nesta janela. Descarrega-o para não o perderes.»; ação «Descarregar ficheiro». Depois da primeira alteração, volta às contagens da linha 10.
+- «Modo limitado · ficheiro por descarregar»: título «Ficheiro por descarregar»; detalhe «O que fizeste está só neste navegador, que o pode apagar sem avisar. Descarrega o ficheiro para não o perderes.» (2026-12-28); ação «Descarregar ficheiro». Depois da primeira alteração, volta às contagens da linha 10.
+
+**Popovers da linha 10** (2026-12-28, #294):
+- Tudo descarregado: «As próximas alterações ficam só neste navegador até descarregares o ficheiro.»
+- Com alterações por descarregar: «O que fizeste está só neste navegador, que o pode apagar sem avisar. Descarrega o ficheiro para não o perderes.»
+- Sem cópia neste navegador (não se conseguiu fazer): «Não conseguimos deixar uma cópia neste navegador. Descarrega o ficheiro antes de fechares esta janela, para não perderes nada.»
 
 **Regras comuns**
 - Nunca um cadeado. Estado normal = pasta com visto.

@@ -27,6 +27,11 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 > - **Falta um ano no meio** (ficheiro alterado à mão): «O ficheiro não tem o ano {ano}.», seguido de «Estás a ver {ano}.» ou de «Para registares noutro ano, escolhe-o acima.»
 > - **Importar extrato:** um ano que deixa de estar na lista conta como não escolhido («Escolhe o ano do extrato para continuar.»). O estado «Ano sem separador» passa a «Ano sem categorias», com «o ficheiro não tem categorias de despesa em {ano}».
 
+> **Decisões do dono do produto (2026-12-28, cópia neste navegador, #294, [ADR-0011](../adr/0011-telemoveis.md))**: prevalecem sobre o resto deste documento:
+> - O modo limitado deixa uma cópia do ficheiro neste navegador até a pessoa o descarregar. Os textos estão na §5.
+> - No modo limitado, a frase de privacidade é «Os teus dados financeiros ficam neste navegador e no ficheiro que descarregares, e não são enviados para os servidores do Pé-de-meia.» (⚖, [privacidade.md](privacidade.md) §1).
+> - Saem «O ficheiro novo só existe nesta janela.», «As alterações ficam só nesta janela até descarregares o ficheiro.» e «O ficheiro abre só nesta janela.»: já não são verdade.
+
 > **Decisão do dono do produto (2026-12-24, #304)**: prevalece sobre o resto deste documento:
 > - `external_change` com uma alteração feita na app que ainda não está guardada: o corpo passa a «Para não perderes nada, a tua versão vai para uma cópia de segurança. Depois de usares a versão do ficheiro, «Desfazer» volta à tua.» Aparece no indicador e num toast persistente. Sem alterações por guardar, o texto fica igual («… vamos usar a versão do ficheiro.»).
 
@@ -375,9 +380,49 @@ Texto completo e contexto em [assistente/assistente.md](assistente/assistente.md
 |---|---|
 | Modo pasta | **Está tudo pronto** · «O ficheiro de dados está na pasta «{pasta}». A partir de agora, cada alteração fica guardada lá, com uma cópia de segurança.» · [Começar a usar] |
 | Cópias de um ficheiro anterior (n > 0) | **Cópias de um ficheiro anterior** · «Esta pasta tinha {n} cópias de segurança de um ficheiro anterior. Guardámo-las à parte, numa pasta chamada «anteriores», dentro da pasta das cópias de segurança. Não apagámos nada.» (1: «tinha 1 cópia de segurança … Guardámo-la à parte …») |
-| Modo limitado | **O ficheiro de dados está criado** · «Por agora, só existe nesta janela. Descarrega-o e guarda-o numa pasta tua para não o perderes.» · [Descarregar ficheiro] · Continuar sem descarregar |
+| Modo limitado | **O ficheiro de dados está criado** · «Por agora, só existe neste navegador, que o pode apagar sem avisar. Descarrega-o e guarda-o numa pasta tua para não o perderes.» (2026-12-28; sem cópia no navegador: «Por agora, só existe nesta janela. …») · [Descarregar ficheiro] · Continuar sem descarregar |
 | Depois de descarregar | «Ficheiro descarregado. Da próxima vez, escolhe «Abrir ficheiro de dados» e abre este ficheiro. Se o navegador lhe juntar «(1)» ao nome, é este o mais recente.» |
 
 Sem toast ao entrar na app depois do assistente: o toast «Pasta «{pasta}» pronta. …» de ligar-pasta §3 é só para quem abre um ficheiro que já tinha (3b).
 
 **Indicador** (ligar-pasta §7, linha 1c): «Ficheiro por criar» · «Modo limitado · ficheiro por criar» · «Modo limitado · ficheiro por descarregar», com os popovers da tabela de ligar-pasta.
+
+## 5. Cópia neste navegador (2026-12-28, #294)
+
+Contexto em [ligar-pasta/ligar-pasta.md](ligar-pasta/ligar-pasta.md) §5. Nenhum código de erro novo. {quando} segue o indicador: «agora mesmo», «há 3 min», «às 14:05», «ontem às 18:20», «a 12/12 às 09:05».
+
+**Entrada do modo limitado**
+
+| Onde | Texto |
+|---|---|
+| L0 | «Neste navegador, abres ou crias um ficheiro de dados e, no fim, **descarregas** esse ficheiro. Só conta o que descarregares.» · «Entre visitas, pode ficar uma cópia neste navegador, que a pode apagar sem avisar. Não há cópias de segurança automáticas.» · a frase de privacidade do modo limitado · só em ecrãs de computador: «Para guardar diretamente na tua pasta, usa o Chrome ou o Edge num computador.» |
+| L1, nota | «O ficheiro abre só neste navegador. Quando acabares, descarrega-o para guardares as alterações.» |
+| L1, com cópias por descarregar (`Notice` aviso) | «Tens um ficheiro por descarregar: «{ficheiro}».» · [Voltar a este ficheiro] (n > 1: «Tens {n} ficheiros por descarregar.» · [Ver estes ficheiros]) |
+| L1, com a última cópia descarregada (`Notice` info) | «Descarregaste «{ficheiro}» {quando}. Não encontras o ficheiro?» · [Descarregar outra vez] · Apagar a cópia |
+| L1, confirmar | **Apagar a cópia de «{ficheiro}»?** · «Confirma primeiro que tens o ficheiro. Sem ele, perdes estes dados.» · [Apagar a cópia] · Cancelar |
+
+**Retomar** (antes de qualquer outro ecrã)
+
+| Caso | Texto |
+|---|---|
+| Alterações por descarregar | **Tens {n} alterações por descarregar** (1: «Tens 1 alteração por descarregar») · ««{ficheiro}» · última alteração {quando}» · «O que fizeste está só neste navegador, que o pode apagar sem avisar. Descarrega o ficheiro para não o perderes.» |
+| Ficheiro novo, nunca descarregado | **Tens um ficheiro novo por descarregar** · ««{ficheiro}» · criado {quando}» (com alterações: «última alteração {quando}») · o mesmo corpo |
+| Ações | **Continuar com este ficheiro** · Descarregar ficheiro · Abrir outro ficheiro · Apagar estas alterações (1: «Apagar esta alteração»; ficheiro novo: «Apagar este ficheiro») |
+| Nota, com alterações | «Se continuares, já não podes desfazer o que fizeste antes.» |
+| Confirmar apagar | **{ação}?** · «Perdes o que não descarregaste e não podes voltar atrás. Os ficheiros que já tens ficam como estão.» · ficheiro novo: «Nunca o descarregaste. Se o apagares, perdes tudo o que tem e não podes voltar atrás.» |
+| Não foi possível apagar | «Não foi possível apagar. Tenta outra vez.» |
+| O motor parou ao abrir | «Não foi possível abrir. Tenta outra vez.» (o título e as ações ficam) |
+| Depois de descarregar | **Confirma que o ficheiro ficou guardado** · «O navegador não confirma se a descarga terminou. Procura «{ficheiro}» nos teus ficheiros; se houver vários, é o mais recente. Se não o encontrares, descarrega outra vez. Quando confirmares, apagamos a cópia deste navegador.» · Descarregar outra vez · Já tenho o ficheiro |
+| Leitor de ecrã, ao descarregar | «Descarga pedida ao navegador. Confirma que o ficheiro ficou guardado.» · a partir da segunda vez: «Descarga pedida outra vez.» · em L1: «Descarga pedida ao navegador.» |
+| Leitor de ecrã, ao apagar a cópia em L1 | «Cópia apagada.» |
+| Não abre (danificado ou formato antigo) | **Não conseguimos abrir este ficheiro** · «A cópia neste navegador pode estar danificada ou num formato antigo. Não apagámos nada: podes descarregá-la ou abrir outro ficheiro.» |
+| Não abre (`file_newer_format`) | **Este ficheiro precisa de uma versão mais recente da app** · «Recarrega a página para atualizar a app. Não apagámos nada.» · [Recarregar] |
+| Várias cópias | «Há mais {n} ficheiros por descarregar.» (1: «Há mais 1 ficheiro por descarregar.»; só conta os que ainda não foram descarregados) · Ver o ficheiro seguinte |
+
+**Na app**
+
+| Onde | Texto |
+|---|---|
+| Popover, tudo descarregado | «As próximas alterações ficam só neste navegador até descarregares o ficheiro.» |
+| Popover, por descarregar | «O que fizeste está só neste navegador, que o pode apagar sem avisar. Descarrega o ficheiro para não o perderes.» |
+| Popover e faixa, sem cópia no navegador | «Não conseguimos deixar uma cópia neste navegador. Descarrega o ficheiro antes de fechares esta janela, para não perderes nada.» · [Descarregar ficheiro] |

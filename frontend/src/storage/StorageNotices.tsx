@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useFolder } from './folderContext'
-import type { FolderState, FolderStore } from './folderStore'
-import { FRESH_DETAIL, LOCKED_UNSAVED } from './indicator'
+import { notDownloaded, type FolderState, type FolderStore } from './folderStore'
+import { LOCKED_UNSAVED, NO_COPY, ONLY_HERE } from './indicator'
 
 const REMIND_AT_MIN = [3, 10]
 
@@ -16,6 +16,15 @@ export function StorageNotices() {
       <p className="storage-notice storage-notice--warning" role={state.unsaved ? 'status' : undefined}>
         <span>Esta pasta está aberta noutra janela. {state.unsaved ? LOCKED_UNSAVED : 'Só uma pode guardar de cada vez.'}</span>
         <button type="button" onClick={() => void store.useHere()}>Usar aqui</button>
+      </p>
+    )
+  }
+  if (state.status === 'limited' && state.copy === 'failed' && notDownloaded(state)) {
+    // at once, not after 3 minutes: closing this window loses everything (#294)
+    return (
+      <p className="storage-notice storage-notice--warning" role="status">
+        <span>{NO_COPY}</span>
+        <button type="button" onClick={() => store.download()}>Descarregar ficheiro</button>
       </p>
     )
   }
@@ -36,8 +45,8 @@ function LimitedReminder({ state, store }: { state: Extract<FolderState, { statu
   if (n === 0 && !state.fresh) return null
   return (
     <p className="storage-notice storage-notice--warning" role="status">
-      {/* a new file never downloaded and not changed yet: it exists only here (assistente.md §4.9) */}
-      <span>{n === 0 ? FRESH_DETAIL : `Tens ${n} ${n === 1 ? 'alteração' : 'alterações'} por descarregar.`}</span>
+      {/* a new file never downloaded and not changed yet: it exists only in this browser (assistente.md §4.9) */}
+      <span>{n === 0 ? ONLY_HERE : `Tens ${n} ${n === 1 ? 'alteração' : 'alterações'} por descarregar.`}</span>
       <button type="button" onClick={() => store.download()}>Descarregar ficheiro</button>
     </p>
   )

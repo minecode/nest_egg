@@ -366,7 +366,7 @@ describe('with the real folder store', () => {
       control: async () => ({ status: 200, body: {} }),
     } as unknown as EngineClient
     const store = new FolderStore({
-      engine, locks: null, handles: { get: async () => null, put: async () => {}, clear: async () => {}, others: async () => [], putOthers: async () => {} },
+      engine, locks: null, recovery: null, handles: { get: async () => null, put: async () => {}, clear: async () => {}, others: async () => [], putOthers: async () => {} },
       pickDirectory: async () => {
         const dir = fakeDirectory(Object.keys(folders)[picked++])
         return Object.assign(dir, over.permission ? { requestPermission: over.permission } : {})
