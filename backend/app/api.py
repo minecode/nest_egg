@@ -425,6 +425,33 @@ def edit_other_income_item(ws_id: str, body: OtherIncomeItemIn):
     return _done(ws_id, ops.edit_other_income_item(store().file(ws_id), **_edit_fields(body)))
 
 
+class OtherIncomeConvert(BaseModel):
+    """An income already recorded that is the money of a movement with `account`, or the salary of `person_index` (#348).
+    The rest as in OtherIncomeItemIn."""
+    year: int
+    month: int = Field(ge=1, le=12)
+    index: int = Field(ge=0)
+    expected: float
+    account: str | None = None
+    person_index: int | None = Field(default=None, ge=0)
+    amount: float | None = None
+    note: str | None = Field(default=None, max_length=120)
+    to_year: int | None = None
+    to_month: int | None = Field(default=None, ge=1, le=12)
+    date: str | None = Field(default=None, max_length=10)  # absent = keep the item's date; null or "" = clear
+
+    @model_validator(mode="after")
+    def _one_kind(self):
+        if bool(self.account) == (self.person_index is not None):
+            raise ValueError("either account or person_index")
+        return self
+
+
+@router.post("/api/w/{ws_id}/income/other/convert")
+def convert_other_income(ws_id: str, body: OtherIncomeConvert):
+    return _done(ws_id, wb(ws_id).convert_other_income(**_edit_fields(body)))
+
+
 class OtherIncomeNote(BaseModel):
     year: int
     month: int = Field(ge=1, le=12)

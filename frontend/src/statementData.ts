@@ -2,6 +2,7 @@
 import { fmt, MONTH_SHORT, type AccountEntry, type EntryBody, type MoveEnd, type StatementItem, type StatementMove, type StatementResult, type StatementStatus, type StatementTx } from './api'
 import { shownOf } from './entriesData'
 import { isUncategorised } from './incomplete'
+import { DATE_CLEARED } from './itemDates'
 
 export const plural = (n: number, one: string, many: string) => (n === 1 ? one : many)
 export const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
@@ -181,16 +182,23 @@ export function destText(t: StatementTx, res: StatementResult, c: Choice): strin
   }
   if (!c.dest) return null
   const { kind, name } = c.dest
-  if (kind === 'account') {
-    return t.amount < 0 ? `Da conta principal para «${name}». Não conta como despesa.` : `De «${name}» para a conta principal. Não conta como receita.`
-  }
-  const now = res.salaries?.find((s) => s.year === c.year && s.month === c.month && s.person_index === peopleOf(res, c.year).indexOf(name))
-  const who = `O vencimento de ${name} em ${MONTH_SHORT[c.month - 1]} ${c.year}`
-  if (!now) return `${who} fica com ${fmt.eur(t.amount)} e como recebido.`
-  if (Math.abs(now.amount - t.amount) < 0.005) return `${who} fica como recebido.`
-  return `${who} passa de ${fmt.eur(now.amount)} para ${fmt.eur(t.amount)}${now.received ? '' : ' e fica como recebido'}.`
+  if (kind === 'account') return t.amount < 0 ? `Da conta principal para «${name}». Não conta como despesa.` : fromAccountText(name)
+  return salaryText(name, c, t.amount, res.salaries?.find((s) => s.year === c.year && s.month === c.month && s.person_index === peopleOf(res, c.year).indexOf(name)))
+}
+
+export const fromAccountText = (name: string) => `De «${name}» para a conta principal. Não conta como receita.`
+/** What a month's salary becomes. `now`: what it is; `received` false: an income of a month still to come (#348). */
+export function salaryText(name: string, at: Ym, amount: number, now?: { amount: number; extras: number; received: boolean }, received = true): string {
+  const who = `O vencimento de ${name} em ${MONTH_SHORT[at.month - 1]} ${at.year}`, end = received ? 'como recebido' : 'por receber'
+  if (!now) return `${who} fica com ${fmt.eur(amount)} e ${end}.`
+  if (Math.abs(now.amount - amount) < 0.005) return `${who} fica ${end}.`
+  return `${who} passa de ${fmt.eur(now.amount)} para ${fmt.eur(amount)}${now.received === received ? '' : ` e fica ${end}`}.`
     + (now.extras ? ` Inclui ${fmt.eur(now.extras)} de outros valores do recibo, que não mudam.` : '')
 }
+/** The toast after a recorded income became something else (#348). */
+export const convertedText = ({ kind, name }: Dest, at: Ym, r: { date_cleared?: unknown }) => (kind === 'salary'
+  ? `A receita passou a ser o vencimento de ${name} em ${MONTH_SHORT[at.month - 1]} ${at.year}.`
+  : `A receita passou a ser um movimento com «${name}».${r.date_cleared ? ` ${DATE_CLEARED}` : ''}`)
 
 /** The note of an account's movement without the day the import puts before it («12/11 Reforço»), and with it again. */
 export const withoutDay = (note: string | null | undefined, t: StatementTx) => (note ?? '').replace(new RegExp(`^0?${Number(t.date.slice(8, 10))}/0?${t.month}(?!\\d)\\s*`), '')

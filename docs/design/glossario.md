@@ -20,6 +20,8 @@
 > - **«Repetir nos meses seguintes»**: grava o mesmo movimento ou rendimento em cada mês, até ao escolhido.
 > - «Reforço» continua fora da página Contas, só nas projeções. Na importação do extrato passa a ser também um **movimento** (#335).
 
+> **Decisão do dono do produto (2026-12-28, #348)**: uma **receita** já registada pode passar a ser um **movimento entre contas** ou o **vencimento** de uma pessoa. Deixa de ser receita: não fica nos dois sítios.
+
 > **Decisões do dono do produto (2026-12-28, extrato de qualquer conta, #344)**:
 > - **«Conta do extrato»**: a conta a que o extrato se refere, escolhida ao importar. Por omissão, «Conta principal».
 > - **«Fora das contas»** passa a ser também uma origem («De»): dinheiro que entrou numa conta sem vir de outra. Não é uma receita nem um rendimento. No extrato de outra conta, é a escolha por omissão.

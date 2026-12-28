@@ -8,9 +8,9 @@ import { dateClearedNote } from './itemDates'
 import { Icon } from './primitives/Icon'
 import { qk } from './queryKeys'
 import {
-  addedText, canFree, catInYear, countText, ddmm, destKey, destOf, destText, EARNED, editKind, editLink, expenseKey, groupsOf, isOpen, isSuggestedSalary, itemKey, joined,
+  addedText, canFree, catInYear, convertedText, countText, ddmm, destKey, destOf, destText, EARNED, editKind, editLink, expenseKey, groupsOf, isOpen, isSuggestedSalary, itemKey, joined,
   keepsDay, monthsFor, moveOf, peopleOf, plural, recordOf, repeatedSalaries, shortDate, splitDay, splitKey, STATUS, suggestedBy, TO_MAIN, toComplete, withDay, withoutDay,
-  type Choice, type Choices, type Placed, type Ym,
+  type Choice, type Choices, type Dest, type Placed, type Ym,
 } from './statementData'
 import { ErrorText } from './ui'
 import { PHONE, useMedia } from './useMedia'
@@ -357,6 +357,9 @@ const NoteField = ({ t, value, onChange }: { t: StatementTx; value: string; onCh
 const orList = new Intl.ListFormat('pt-PT', { type: 'disjunction' })
 const when = (m: Ym) => `${MONTH_SHORT[m.month - 1]} ${m.year}`
 
+/** An income that became a salary has no «Editar» any more: the focus goes to the link in its place. */
+const focusIt = (el: HTMLElement | null) => el?.focus()
+
 /** A movement already recorded: where it is, what is different from the statement, and how to change it. */
 function Recorded({ t, onEdit, edited, onFix, onFree, pending }: RowProps) {
   const st = STATUS[t.status]
@@ -388,19 +391,21 @@ function Recorded({ t, onEdit, edited, onFix, onFree, pending }: RowProps) {
         )}
         {editKind(t) && <button type="button" className="link" autoFocus={edited} onClick={() => onEdit(true)} aria-label={`Editar ${t.description}`}>Editar</button>}
         {canFree(t) && <button type="button" className="link" disabled={pending} onClick={onFree} aria-label={`Não é este movimento: ${t.description}`}>Não é este movimento</button>}
-        {link && <a href={link.href} aria-label={`${link.label}: ${t.description}`}>{link.label}</a>}
+        {link && <a href={link.href} ref={edited ? focusIt : undefined} aria-label={`${link.label}: ${t.description}`}>{link.label}</a>}
       </div>
     </div>
   )
 }
 
-/** «Editar» on a movement already recorded: the category, the month and the description of its expense or income. */
+/** «Editar» on a movement already recorded: the category, the month and the description of its expense or income. An income
+ *  can also become a movement from an account, or somebody's salary (#348). */
 function EditRecord({ t, res, incomeCats, ws, onEdit, onSaved, pending }: RowProps) {
   const m = t.match!
   const income = editKind(t) === 'income'
   const was = income ? m.category ?? '' : expenseKey(m.section!, m.category!)
   // an income with no category opens on the suggested one: seen here before it is saved
   const [cat, setCat] = useState(was || (income && t.income_suggestion) || '')
+  const [dest, setDest] = useState<Dest | null>(null)
   const [at, setAt] = useState<Ym>({ year: m.year, month: m.month })
   const moved = at.year !== m.year || at.month !== m.month
   const noCat = !income && !!was && !cat  // its category does not exist in the year chosen
@@ -410,6 +415,8 @@ function EditRecord({ t, res, incomeCats, ws, onEdit, onSaved, pending }: RowPro
       const item = { year: m.year, month: m.month, index: m.index!, expected: m.amount, note: note.trim() }
       const day = !m.date && keepsDay(t, at) ? { date: t.date } : {}  // one with no day takes the movement's
       const to_at = moved ? { to_year: at.year, to_month: at.month } : {}
+      if (dest?.kind === 'salary') return api.convertOtherIncome(ws, { year: m.year, month: m.month, index: m.index!, expected: m.amount, ...to_at, person_index: peopleOf(res, at.year).indexOf(dest.name), date: t.date })  // the bank's day: received
+      if (dest) return api.convertOtherIncome(ws, { ...item, ...day, ...to_at, account: dest.name })
       if (income) return api.editOtherIncome(ws, { ...item, ...day, category: cat, ...to_at })
       const to = cat ? splitKey(cat) : { section: m.section as 'regular' | 'temporaria', category: m.category! }
       return api.editExpenseItem(ws, {
@@ -417,15 +424,22 @@ function EditRecord({ t, res, incomeCats, ws, onEdit, onSaved, pending }: RowPro
         ...(cat !== was || moved ? { to_category: to.category, to_section: to.section } : {}),
       })
     },
-    onSuccess: (r) => onSaved(`Movimento atualizado${dateClearedNote(r) || '.'}`, at),
+    onSuccess: (r) => onSaved(dest ? convertedText(dest, at, r) : `Movimento atualizado${dateClearedNote(r) || '.'}`, at),
   })
   const submit = (e: FormEvent) => { e.preventDefault(); if (!save.isPending) save.mutate() }
+  const effect = dest && destText(t, res, { ...at, dest, cat, note, on: true })
   return (
     <form className="stmt-fields" onSubmit={submit} onKeyDown={(e) => { if (e.key === 'Escape') onEdit(false) }}>
-      <CategorySelect t={t} res={res} year={at.year} incomeCats={incomeCats} value={cat} onChange={setCat}
+      <CategorySelect t={t} res={res} year={at.year} incomeCats={incomeCats} value={dest ? destKey(dest) : cat} withDest={income}
+        onChange={(v) => { const to = income ? destOf(v) : null; setDest(to); if (!to) setCat(v) }}
         blank={income || !was ? UNCAT : noCat ? 'Escolher categoria' : null} autoFocus />
-      <MonthSelect t={t} res={res} value={at} onChange={(next) => { setAt(next); if (!income && !catInYear(res, next.year, cat)) setCat('') }} />
-      <NoteField t={t} value={note} onChange={setNote} />
+      <MonthSelect t={t} res={res} value={at} onChange={(next) => {
+        setAt(next)
+        if (!income && !catInYear(res, next.year, cat)) setCat('')
+        if (dest?.kind === 'salary' && !peopleOf(res, next.year).includes(dest.name)) setDest(null)
+      }} />
+      {dest?.kind !== 'salary' && <NoteField t={t} value={note} onChange={setNote} />}
+      {effect && <small className="muted">{effect}</small>}
       <div className="stmt-record__actions">
         <button type="submit" className="primary" disabled={pending || save.isPending || noCat}>{save.isPending ? 'A guardar…' : 'Guardar'}</button>
         <button type="button" onClick={() => onEdit(false)}>Cancelar</button>

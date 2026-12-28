@@ -940,6 +940,34 @@ def test_item_dates_through_the_api(client):
     assert month["items"][-1]["date"] == "2026-11-02"
 
 
+def test_an_income_becomes_a_movement_or_a_salary(client, tmp_path):
+    """#348: the same route in FastAPI and the router; one save and one Desfazer."""
+    wid = _ws(client)
+    url, detail = f"/api/w/{wid}/income/other/convert", lambda: client.get(f"/api/w/{wid}/income/2026").json()
+    month = lambda: next(h for h in detail()["household"] if h["month"] == 11)["items"]  # noqa: E731
+    new = {"year": 2026, "month": 11, "amount": 40.55, "note": "TRF MENSAL", "date": "2026-11-12"}
+    assert client.post(f"/api/w/{wid}/income/other", json=new).status_code == 200
+    at = {"year": 2026, "month": 11, "index": month()[-1]["index"], "expected": 40.55}
+    was, have, n = month(), _entries(client, wid), _backups(tmp_path, wid)
+
+    r = client.post(url, json=at | {"account": "Poupanças"})
+    assert r.status_code == 200 and r.json()["backup"], r.text
+    (e,) = [e for e in _entries(client, wid) if e not in have]
+    assert (e["source"]["name"], e["target"]["kind"], e["amount"], e["note"]) == ("Poupanças", "main", 40.55, "12/11 TRF MENSAL")
+    assert len(month()) == len(was) - 1 and _backups(tmp_path, wid) == n + 1
+    assert client.post(f"/api/w/{wid}/undo").status_code == 200
+    assert month() == was and _entries(client, wid) == have
+
+    assert client.post(url, json=at | {"person_index": 1}).status_code == 200
+    paid = next(p for p in detail()["payslips"] if p["month"] == 11 and p["person"] == detail()["people"][1])
+    assert (paid["liquido"], paid["recebido"]) == (40.55, True)
+
+    gone = client.post(url, json=at | {"person_index": 1})  # the same request again: the income is not there any more
+    assert (gone.status_code, gone.json()["code"]) == (400, "conflict")
+    for bad in ({}, {"account": ""}, {"account": "Poupanças", "person_index": 0}, {"person_index": -1}, {"account": "Poupanças", "note": "x" * 121}):
+        assert client.post(url, json=at | bad).status_code == 422, bad
+
+
 def test_emergency_fund_flow(client):
     """#182: get, set, edit, remove and Desfazer through the same route in FastAPI and the router; the
     account source follows a rename and is «missing» after a delete; errors never echo values."""

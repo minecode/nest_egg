@@ -509,7 +509,7 @@ Três perguntas, sem configurar nada antes de ver. Usa o seletor de ano. Compara
 |---|---|---|---|
 | **Resumo** | Receitas do ano (recebido e previsto) · **Por receber** · Média por mês com a diferença para 2025 · Receitas de cada mês por fonte (Ana, Bruno, Outras receitas, «Por receber» tracejado) | **Por pessoa** (decisão 48) | — |
 | **Vencimentos** | Uma pessoa de cada vez (segmentado); tabela por mês (líquido e estado com ícone e texto), paginada (decisão 48) | Mês: o líquido, os outros valores do recibo e o estado | — |
-| **Outras receitas** | Lista com **data**, descrição, categoria e valor, paginada · total por categoria | Editar uma receita | — |
+| **Outras receitas** | Lista com **data**, descrição, categoria e valor, paginada · total por categoria | Editar uma receita, ou dizer que era um movimento de outra conta ou um vencimento (#348) | — |
 
 **Sai:** o anel «Por fonte» e os números por pessoa (cada pessoa aparecia 3 vezes) · «Receitas por ano» (→ página do património, «Cada ano») · «Outras receitas por categoria» do Resumo (→ Outras receitas).
 

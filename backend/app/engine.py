@@ -255,6 +255,44 @@ class Workbook:
                 self.save_settings(import_rules=self.settings().get("import_rules", {}) | learn)
         return out | tx.result
 
+    def convert_other_income(self, *, year: int, month: int, index: int, expected: float, account: str | None = None,
+                             person_index: int | None = None, amount: float | None = None, note: str | None = None,
+                             to_year: int | None = None, to_month: int | None = None, date=ops.KEEP) -> dict:
+        """An income already recorded that is something else (#348), in one save: the money of a movement with `account`
+        (above 0 it came from there, below 0 it went there), or the salary of `person_index`. The income goes away, and
+        its day and description go with the movement; the other fields are the ones to change on the way, as in
+        edit_other_income_item. The salary is received when the day of the money, or the month of an income without one,
+        is not still to come: the salary of December can be paid on 30 November."""
+        if (account is None) == (person_index is None):
+            raise OpError("Escolhe uma conta ou uma pessoa")
+        at = (to_year or year, to_month or month)
+        cleared = False
+        with self.transaction() as tx:
+            if self._is_linked_income(year, month, index):
+                raise OpError("Um movimento em Contas já diz que o dinheiro dele é esta receita. Altera ou apaga primeiro esse movimento", "conflict")
+            item = ops.edit_other_income_item(self.path, year=year, month=month, index=index, expected=expected, delete=True)["deleted"]
+            value = round(item["amount"] if amount is None else amount, 2)
+            _, when, text = ops.split_item_note(item.get("note"), year, month, with_category=True)
+            when = when if date is ops.KEEP else ops._parse_date(date)
+            if account is None:
+                if value <= 0:
+                    raise OpError("O vencimento tem de ser maior do que 0")
+                ops.set_salary(self.path, year=at[0], month=at[1], person_index=person_index, net=value,
+                               recebido=when <= ops._today() if when else not ops._is_future(year, month))
+            else:
+                cleared = ops._clear_moved_date(when, date is ops.KEEP, *at)
+                line = ops._dated_note(None, None if cleared else when, text if note is None else note, *at)
+                acc.add_statement_moves(self.path, [{"year": at[0], "month": at[1], "amount": value, "note": line,
+                                                     "other": acc.account_end(account)}])
+        return tx.result | ops._cleared(cleared)
+
+    def _is_linked_income(self, year: int, month: int, index: int) -> bool:
+        repo = self.repo
+        incomes = [i | {"year": y, "month": h.month} for y in repo._tabs("receitas") if (inc := repo.income(y))
+                   for h in inc.household for i in h.items]
+        item = next((i for i in incomes if (i["year"], i["month"], i["index"]) == (year, month, index)), None)
+        return item is not None and acc.has_income_link(acc.read_accounts(self.values()), incomes, item)
+
     def statement_to_income(self, items: list[dict]) -> dict:
         """Negative expenses that are really income: move them to "Outras receitas"."""
         learn = [(i["merchant"], i["income_category"]) for i in items if i.get("merchant") and i.get("income_category")]

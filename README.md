@@ -153,7 +153,9 @@ balanço, taxa de poupança, património no fim do ano e variação.
 Separador com tudo o que entra (antes "Vencimentos"): gráfico por ano com o líquido de cada pessoa
 e as outras receitas (às riscas o que está por receber ou é projeção), as **outras receitas por
 categoria** ao longo dos anos, a lista dos valores de "Outras receitas" do ano (editar, mudar de mês,
-categorizar, remover) e, por baixo, os vencimentos de cada pessoa. Categorias por omissão:
+categorizar, remover) e, por baixo, os vencimentos de cada pessoa. Uma receita que afinal era dinheiro de outra
+conta ou um vencimento muda-se em «O que é» (#348): sai das receitas e fica o movimento ou o vencimento do mês, num
+só passo. Dá também em «Editar», na revisão do extrato. Categorias por omissão:
 Reembolsos, Reembolso IRS, Juros e dividendos, Vendas, Ofertas, Cashback, Transferências, Outros
 (qualquer outra escrita na nota também conta).
 
@@ -300,7 +302,7 @@ Separadores reconhecidos: `Receitas AA` (N colunas por mês = N pessoas; nomes v
 | `GET/PUT /api/w/{id}/projection` | projeção para lá da folha: ano final e pressupostos (guardado no workspace) |
 | `GET/PUT /api/w/{id}/savings-rule` | limite do Disponível: ler (`configurable`, `limit`) / alterar (`limit`, `null` tira o aviso) |
 | `GET /api/w/{id}/income-history` | todos os anos: líquido por pessoa (recebido / por receber), outras receitas por categoria e cada valor de "Outras receitas" |
-| `POST /api/w/{id}/income/other` · `income/other/item` | juntar outra receita (`category`, `note`) / editar, mover (`to_year`, `to_month`) ou apagar um valor (`index`, `expected`) |
+| `POST /api/w/{id}/income/other` · `income/other/item` · `income/other/convert` | juntar outra receita (`category`, `note`) / editar, mover (`to_year`, `to_month`) ou apagar um valor (`index`, `expected`) / mudá-lo para um movimento com `account` ou para o vencimento de `person_index` (um dos dois; `amount`, `note`, `date`, `to_year` e `to_month` como na edição) |
 | `GET/POST /api/w/{id}/reconciliation` | saldo real vs folha por conta e mês / gravar saldos reais (`real: null` apaga) |
 | `PUT /api/w/{id}/colors` | `{kind: people\|accounts\|types\|groups\|categories\|temporary, name, color: "#rrggbb"\|null}` |
 

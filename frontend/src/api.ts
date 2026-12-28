@@ -424,6 +424,9 @@ export const api = {
     send<WriteResult>('POST', `/api/w/${ws}/reconciliation`, { items }),
   undo: (ws: string) => send<{ restored: string }>('POST', `/api/w/${ws}/undo`),
 
+  /** An income already recorded that is the money of a movement with `account`, or the salary of a person (#348). */
+  convertOtherIncome: (ws: string, body: { year: number; month: number; index: number; expected: number; account?: string; person_index?: number; amount?: number; note?: string; to_year?: number; to_month?: number; date?: string | null }) =>
+    send<WriteResult>('POST', `/api/w/${ws}/income/other/convert`, body),
   people: (ws: string, opts?: RequestOptions) => get<{ people: string[] }>(`/api/w/${ws}/people`, opts),
   addPerson: (ws: string, name: string) => send<WriteResult>('POST', `/api/w/${ws}/people`, { name }),
   renamePerson: (ws: string, old: string, name: string) => send<WriteResult>('POST', `/api/w/${ws}/people/rename`, { old, new: name }),
