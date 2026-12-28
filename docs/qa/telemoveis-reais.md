@@ -106,12 +106,12 @@ Repete os testes 2, 4 e 5a. O motor é o mesmo do Safari, mas a descarga é dife
 
 ## Parte 2: Android (Chrome)
 
-O Android pode guardar diretamente numa pasta. Esta parte decide se fica assim: **a ADR-0011 pede o modo limitado no Android até estes testes passarem, mas hoje a app já entra em modo de pasta.**
+O Chrome no Android consegue guardar diretamente numa pasta, mas a app fica em modo limitado até os testes 2 a 6 passarem (ADR-0011). Para os fazer, usa sempre este endereço, que liga o modo de pasta: `https://app.nestegg.minecode.io/?storage=folder`.
 
 ### 1. Primeira abertura em 4G
-Como no iPhone. Os dados do site apagam-se nas definições do Chrome, em Definições de sites. Em vez de «Modo limitado», deve aparecer «Onde queres guardar os teus dados?».
+Como no iPhone, com o endereço normal. Os dados do site apagam-se nas definições do Chrome, em Definições de sites. Deve aparecer «Modo limitado».
 
-Se aparecer «Modo limitado», anota a versão do Chrome e passa ao teste 7.
+Depois abre o endereço com `?storage=folder`. Deve aparecer «Onde queres guardar os teus dados?». Se continuar a aparecer «Modo limitado», anota a versão do Chrome e passa ao teste 7.
 
 ### 2. Escolher a pasta e criar o ficheiro
 1. «Escolher pasta». Cria uma pasta nova, `Teste Nest Egg`, dentro de Documentos, e autoriza.
@@ -147,7 +147,7 @@ Repete cinco vezes: adiciona uma despesa com um valor diferente e fecha o Chrome
 **Passa se** o ficheiro abre sempre. A última despesa pode estar lá ou não. **É grave se** o ficheiro não abrir ou se faltar uma despesa mais antiga.
 
 ### 7. Modo limitado no Android
-Abre `https://app.nestegg.minecode.io/?storage=limited` e faz os testes 2, 4 e 5 do iPhone. Este é o modo que fica se a pasta não passar.
+Abre o endereço normal, sem `?storage=folder`, e faz os testes 2, 4 e 5 do iPhone. Este é o modo que as pessoas têm hoje no Android.
 
 ### 8. Teclado, «voltar» e leitura
 1. Faz o teste 3 do iPhone.
@@ -186,6 +186,6 @@ No fim, apaga a pasta `Teste Nest Egg`, os ficheiros descarregados e os dados do
 |---|---|
 | iPhone: testes 1 a 6 passam nos aparelhos testados | O site pode anunciar o iPhone em modo limitado (#336) |
 | iPhone: o teste 5 ou o 6 perde uma despesa | Erro grave: corrige-se antes de anunciar |
-| Android: testes 2 a 6 passam nos aparelhos testados | Fica o modo de pasta, e a ADR-0011 regista-o |
-| Android: um dos testes 2 a 6 falha | O Android passa a modo limitado, e o site di-lo |
+| Android: testes 2 a 6 passam nos aparelhos testados | O Android passa a modo de pasta, e a ADR-0011 regista-o |
+| Android: um dos testes 2 a 6 falha | O Android fica em modo limitado, e o site di-lo |
 | Outra falha | Uma issue própria. Decide-se caso a caso se impede o anúncio |

@@ -2441,6 +2441,36 @@ test('limited mode (no folder access), the setup answers at once in every step, 
   await answers('step 6')
 })
 
+test.describe('on Android, where Chrome can open folders', () => {
+  // as Chrome does when it asks for the desktop site: the user agent says Linux, so it cannot be what decides
+  test.use({
+    viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true,
+    userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36',
+  })
+
+  test('the app stays in limited mode until folder mode is checked on real phones; ?storage=folder is for those checks (ADR-0011, #296)', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.getByRole('heading', { level: 1, name: 'Modo limitado' })).toBeVisible({ timeout: BOOT_MS })
+    expect(await page.evaluate(() => 'showDirectoryPicker' in window), 'this browser can open folders').toBe(true)
+    await page.getByRole('button', { name: 'Continuar em modo limitado' }).tap()
+    await expect(page.getByRole('heading', { level: 1, name: 'Abrir o ficheiro de dados' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Escolher pasta' })).toHaveCount(0)
+
+    await page.goto('/?storage=folder')
+    await expect(page.getByRole('heading', { level: 1, name: 'Onde queres guardar os teus dados?' })).toBeVisible({ timeout: BOOT_MS })
+    await expect(page.getByRole('button', { name: 'Escolher pasta' })).toBeVisible()
+  })
+})
+
+test.describe('on a computer with a touch screen', () => {
+  test.use({ hasTouch: true })
+
+  test('folder mode, as on any computer (ADR-0011)', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.getByRole('heading', { level: 1, name: 'Onde queres guardar os teus dados?' })).toBeVisible({ timeout: BOOT_MS })
+  })
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true, contextOptions: { reducedMotion: 'reduce' } })
 
