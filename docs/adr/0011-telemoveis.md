@@ -48,4 +48,4 @@ A emulação não mede os limites de memória de um separador no iOS, a remoçã
 - Os testes e2e ganham projetos com o perfil de telemóvel. As garantias de rede e de CSP mantêm-se. A cópia de recuperação tem testes de unidade (escrita, retoma, falha, falta de espaço e limpeza depois de descarregar) e testes e2e de «recarregar e retomar», que correm também no Firefox e no WebKit.
 
 ## Validação (aparelhos reais, antes de anunciar)
-A lista fica num documento de QA (issue a criar): iPhone com 4 GB ou menos e um recente, Android de gama média com 4 GB ou menos e um recente. Mede-se o arranque frio, a memória, o Desfazer, a descarga, a partilha, a retoma depois de o separador ser descartado e, no Android, o modo de pasta.
+O guião está em [telemoveis-reais.md](../qa/telemoveis-reais.md) (#296): iPhone com 4 GB ou menos e um recente, Android de gama média com 4 GB ou menos e um recente. Mede-se o arranque frio, a memória, o Desfazer, a descarga, a partilha, a retoma depois de o separador ser descartado e, no Android, o modo de pasta.
