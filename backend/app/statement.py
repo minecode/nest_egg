@@ -6,7 +6,8 @@ movement/balance. The sign of a movement comes, in order of preference, from
   1. the column it sits under ("Débito"/"Crédito" headers),
   2. the change in the running balance,
   3. an explicit "-" sign (statements with a single signed amount column).
-Lines without a date that follow a transaction are continuations of its description.
+Lines without a date that follow a transaction are continuations of its description; the last one
+may carry the balance. A bank may print the balance only on the last movement of each day.
 
 The period is the user's (owner decision 2026-12-16): the statement's year and month are never
 read from the document. A monthly statement (year + month) keeps only the movements dated in that
@@ -41,8 +42,10 @@ _DATE_FULL = re.compile(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$")
 _DATE_ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _DATE_SHORT = re.compile(r"^(\d{1,2})[-/.](\d{1,2})$")
 _DAY_PREFIX = re.compile(r"^(\d{1,2})/(\d{1,2})(?:\s|$)")  # a «dd/mm» left in an item's text (outside its window)
-_AMOUNT = re.compile(r"^[-+]?(?:\d{1,3}(?:[ .,]\d{3})+|\d+)[.,]\d{2}[-+]?$|^[-+]?\d+[.,]\d{2}(?:€|EUR)?$")
-_SKIP_LINE = re.compile(r"saldo (inicial|anterior|final|disponivel|contabilistico)|total (dos )?movimentos|^a transportar|^transporte")
+_AMOUNT = re.compile(r"^[-+]?(?:\d{1,3}(?:[ .,'’]\d{3})+|\d+)[.,]\d{2}[-+]?$|^[-+]?\d+[.,]\d{2}(?:€|EUR)?$")
+_SKIP_LINE = re.compile(r"saldo (inicial|anterior|final|disponivel|contabilistico)|total (dos )?movimentos|^a transportar|^transporte"
+                        r"|^solde (initial|final|au)\b|^report a nouveau")
+_OPENING_LINE = re.compile(r"saldo (inicial|anterior)|^solde initial|^report a nouveau")
 
 
 class StatementError(ValueError):
@@ -76,7 +79,7 @@ def parse_amount(text: str) -> float | None:
     dec = t[-3]
     if dec not in ".,":
         return None
-    whole = re.sub(r"[.,]", "", t[:-3])
+    whole = re.sub(r"[.,'’]", "", t[:-3])  # "1'234.50": Swiss thousands
     value = float(f"{whole}.{t[-2:]}")
     return -value if neg else value
 
@@ -193,7 +196,7 @@ def _column_kind(n: str) -> str | None:
         return "debit"
     if n.startswith("credito") or n in ("credit", "creditos", "entrada", "entradas", "depositos", "recebido"):
         return "credit"
-    if n.startswith("saldo") or n == "balance":
+    if n.startswith("saldo") or n in ("balance", "solde"):
         return "balance"
     if n in ("montante", "valor", "importancia", "amount"):
         return "amount"
@@ -215,6 +218,35 @@ def _nearest(word: dict, cols: dict[str, tuple[float, float]]) -> str:
     if overlap(best) > 0:
         return best
     return min(cols, key=lambda k: abs(cols[k][1] - word["x1"]))
+
+
+def _balance_below(line: list[dict], cols: dict | None) -> float | None:
+    """The balance printed on the last line of a movement's description: the line's only amount
+    under a column, and right under the balance's title ("frais CHF 1.70" is in the text)."""
+    under = [w for w in line if cols and parse_amount(w["text"]) is not None
+             and any(min(x1, w["x1"]) > max(x0, w["x0"]) for x0, x1 in cols.values())]
+    if len(under) == 1 and under[0] is line[-1] and _nearest(under[0], cols) == "balance":
+        return parse_amount(under[0]["text"])
+    return None
+
+
+_CARD_TIME = r"\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}"
+_BANK_WORDS = [  # what a Swiss statement in French prints around the merchant
+    (re.compile(r"\s*Num[ée]ro de carte:.*$", re.I), ""),
+    (re.compile(rf"^(?:Achat \w+|DMC Maestro) {_CARD_TIME} ", re.I), ""),
+    (re.compile(r"^\w+ Mobile banking (?=\S)"), ""),  # the payee follows; one learned rule per payee
+    (re.compile(rf"^(Remboursement|Pr[ée]l[èe]vement automate):? {_CARD_TIME} ", re.I), r"\1 "),
+    (re.compile(r"^((?:Cr[ée]dit|D[ée]bit) TWINT .*?),?(?: \+\d{9,15})? \d{16}$", re.I), r"\1"),  # phone, reference
+]
+
+
+def _without_bank_words(description: str) -> str:
+    """The description from the merchant on: no card number, purchase time, phone nor reference.
+    The first 60 characters are the note the review offers for a new expense."""
+    d = description
+    for pattern, kept in _BANK_WORDS:
+        d = pattern.sub(kept, d)
+    return d.strip() or description
 
 
 def _short_dates_month_first(pages) -> bool:
@@ -303,9 +335,12 @@ def parse_pdf(data: bytes, password: str | None = None, *, year: int, month: int
     opening: float | None = None  # "Saldo inicial", when the statement prints it before the first movement
     fragment: tuple[float, dict] | None = None  # (top, columns) of a header piece on its own line
     header_top: float | None = None
+    value_x: float | None = None  # left edge of a "Valeur" column (value date) printed after the text
+    desc_x = 0.0  # left edge of the current movement's description
 
     for pno, page in enumerate(pages, 1):
         fragment = header_top = None  # positions only compare within a page
+        current = None  # the top of a page is its header (name, address, IBAN), never a description
         for raw in page:
             line = _merge_amount_words(raw)
             joined = normalize(" ".join(w["text"] for w in line))
@@ -322,20 +357,27 @@ def parse_pdf(data: bytes, password: str | None = None, *, year: int, month: int
                     cols, header_top, fragment = fragment[1] | found, top, None
                 else:
                     fragment = (top, found)
+                value_x = next((w["x0"] for w in line if normalize(w["text"]) == "valeur"), value_x)
                 current = None
                 continue
             if _SKIP_LINE.search(joined):
                 amounts = [parse_amount(w["text"]) for w in line]
                 amounts = [a for a in amounts if a is not None]
-                if amounts and re.search(r"saldo (inicial|anterior)", joined):
+                if amounts and _OPENING_LINE.search(joined):
                     prev_balance = amounts[-1]
                 current = None
                 continue
             tokens = [w["text"] for w in line]
             d, used = _parse_date_token(tokens, 0, hint, month_first)
             if not d:
-                # continuation of the previous description (no amounts on the line)
-                if current and line and all(parse_amount(t) is None for t in tokens) and len(joined) < 80:
+                below = _balance_below(line, cols) if current and current.balance is None else None
+                if below is not None:
+                    current.balance = prev_balance = below
+                    tokens.pop()
+                # continuation of the previous description (no amounts on the line); a line that starts
+                # left of it is the page's footer
+                if current and tokens and line[0]["x0"] > desc_x - 3 \
+                        and all(parse_amount(t) is None for t in tokens) and len(joined) < 80:
                     current.description = f"{current.description} {' '.join(tokens)}".strip()
                 continue
             # a second date (data-valor) right after the first one
@@ -362,7 +404,10 @@ def parse_pdf(data: bytes, password: str | None = None, *, year: int, month: int
                 amount_words.insert(0, rest.pop())
             if not amount_words:
                 continue
+            if rest and value_x is not None and abs(rest[-1]["x0"] - value_x) < 5 and _DATE_FULL.match(rest[-1]["text"]):
+                rest.pop()  # the value date, printed between the text and the amounts
             desc = " ".join(w["text"] for w in rest).strip()
+            desc_x = rest[0]["x0"] if rest else 0.0
 
             values = [(parse_amount(w["text"]), w) for w in amount_words]
             balance = None
@@ -406,6 +451,8 @@ def parse_pdf(data: bytes, password: str | None = None, *, year: int, month: int
         raise StatementError("Não encontrei movimentos no PDF (formato não reconhecido). "
                              "Por agora só leio extratos de alguns bancos. Não envies o teu extrato a ninguém: "
                              "diz-nos só qual é o teu banco.", "pdf_unrecognized")
+    for t in txs:
+        t.description = _without_bank_words(t.description)
     kept = {i for i, t in enumerate(txs) if _exclusion(asdict(t), year, month) is None}
     warnings += _balance_warnings(txs, opening, kept)  # the chain runs over every movement; only kept ones are cited
     defaults = sum(txs[i].sign_source == "default" for i in kept)
@@ -450,20 +497,27 @@ def _previous_year_rows(printed: list[tuple[str, tuple | str]]) -> set[int]:
 
 
 def _balance_warnings(txs: list[Transaction], opening: float | None, cite: set[int] | None = None) -> list[str]:
-    """Movements read from a column whose running balance does not add up. Some statements list
-    the newest movement first: check them in date order. Only movements in `cite` (by index; all
-    by default) are reported, but the balance chain runs over all of them."""
+    """Movements read from a column whose running balance does not add up. A printed balance is
+    checked against every movement since the balance before it: some banks print one per day. Some
+    statements list the newest movement first: check them in date order. Only movements in `cite`
+    (by index; all by default) are reported, but the balance chain runs over all of them."""
     newest_first = len(txs) > 1 and txs[0].date > txs[-1].date
     prev = None if newest_first else opening
     out = []
-    order = range(len(txs) - 1, -1, -1) if newest_first else range(len(txs))
-    for i in order:
+    since: list[int] = []  # movements since the last printed balance
+    for i in range(len(txs) - 1, -1, -1) if newest_first else range(len(txs)):
         t = txs[i]
-        if (cite is None or i in cite) and t.balance is not None and prev is not None and t.sign_source == "column" \
-                and abs(round(prev + t.amount - t.balance, 2)) > 0.011:
-            out.append(f"{t.date[8:]}/{t.date[5:7]} {t.description[:30]}: o saldo não bate com o movimento")
-        if t.balance is not None:
-            prev = t.balance
+        since.append(i)
+        if t.balance is None:
+            continue
+        if (cite is None or cite.intersection(since)) and prev is not None \
+                and all(txs[j].sign_source == "column" for j in since) \
+                and abs(round(prev + sum(txs[j].amount for j in since) - t.balance, 2)) > 0.011:
+            day = f"{t.date[8:]}/{t.date[5:7]}"
+            out.append(f"{day} {t.description[:30]}: o saldo não bate com o movimento" if len(since) == 1 else
+                       f"{day}: o saldo do extrato não bate com os movimentos lidos. Confirma se falta algum.")
+        prev = t.balance
+        since = []
     return out
 
 
@@ -552,6 +606,7 @@ _NOISE = [
     (r"^COMPRA\s+\d{4}\s+", ""), (r"^CRED\.?\s+\d{4}\s+", "Devolução "), (r"^LEV(ANTAMENTO)?\s+ATM\s+\d{4}\s+", "Levantamento "),
     (r"^PAG\s+BXVAL-?\s*\d{4}\s+", ""), (r"^MBW\s+\d{4}\s+", "MB WAY "), (r"^TRF\s+MB\s+WAY\s+P/\s*", "MB WAY p/ "),
     (r"^TRF\.?\s+P/O\s+", "Transf. de "), (r"^TRF\.?\s+P/\s*", "Transf. p/ "), (r"^DD\s+", ""), (r"^PAGSERV\s+", ""), (r"\bCONTACTLESS\b", ""),
+    (r"^REMBOURSEMENT\s+", "Devolução "), (r"^PR[ÉE]L[ÈE]VEMENT\s+AUTOMATE\s+", "Levantamento "), (r"^(CR[ÉE]DIT|D[ÉE]BIT)\s+TWINT\s+", "TWINT "),
 ]
 
 
@@ -771,7 +826,7 @@ def _suggest_income_moves(rows: list[dict], income_rules: dict) -> None:
 
 
 def _merchant(description: str) -> str:
-    return merchant_key(re.sub(r"^\s*(cred|devol\w*)\.?\s+", "", description, flags=re.I))
+    return merchant_key(re.sub(r"^\s*(cred|devol\w*|remboursement)\.?\s+", "", description, flags=re.I))
 
 
 def _differences(rows, items, used, months, categories_by_year, rules, notes_index) -> list[dict]:

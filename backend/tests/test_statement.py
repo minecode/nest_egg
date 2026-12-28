@@ -85,6 +85,9 @@ def test_parse_amount():
     assert stmt.parse_amount("-12,30") == -12.30
     assert stmt.parse_amount("12,30-") == -12.30
     assert stmt.parse_amount("1 234,56") == 1234.56
+    assert stmt.parse_amount("1'234.50") == stmt.parse_amount("1’234.50") == 1234.50
+    assert stmt.parse_amount("-1'234'567.05") == -1234567.05
+    assert stmt.parse_amount("1'23.45") is None
     assert stmt.parse_amount("2026") is None
     assert stmt.parse_amount("COMPRA") is None
 
@@ -291,6 +294,101 @@ def test_wrapped_money_in_out_header_newest_first_and_split_thousands():
     assert [(x["date"], x["description"], x["amount"], x["balance"]) for x in p["transactions"]] == [
         ("2026-11-20", "Comissão", -5.00, 2982.50), ("2026-11-02", "Pagamento", -12.50, 2987.50)]
     assert p["warnings"] == []
+
+
+# A Swiss statement in French: "1'234.50", the value date after the text, the balance only on the
+# last movement of the day, and a page header with the holder's data. Everything here is made up.
+SWISS_TOP = [[(110, "Banque Exemple")], [(110, "Avenue Inventée 1, CH-1000 Exemple")],
+             [(15, "Groupement de frais"), (45, "1 Exemple")], [(15, "IBAN"), (45, "CH00 0000 0000 0000 0000 0")],
+             [(110, "Camille Exemple")], [(110, "rue Inventée 1")]]
+SWISS_HEADER = [(15, "Date"), (30, "Texte"), (100, "Valeur"), (125, "Débit"), (145, "Crédit"), (165, "Solde CHF")]
+SWISS_FOOTER = [[], [(15, "0000001 | 00000000000001 | 0000"), (170, "Page 1 / 2")], [(90, "30.11.2024 22:00:00")]]
+SWISS_1 = [
+    [(30, "Report à nouveau"), (165, "1'500.00")],
+    [(15, "02.11.24"), (30, "Achat Mastercard 30.10.2024 10:11 ALFA Fil."), (100, "30.10.24"), (125, "34.90")],
+    [(30, "999 Numéro de carte: 500000******0000")],
+    [(15, "02.11.24"), (30, "Crédit TWINT Exemple, Dominique,"), (100, "31.10.24"), (145, "1'000.00")],
+    [(30, "+41000000000 0400000000000001")],
+    [(15, "02.11.24"), (30, "Débit TWINT Kiosque-TWINT"), (100, "02.11.24"), (125, "1.10"), (165, "2'464.00")],
+    [(30, "0400000000000002")],
+    [(15, "04.11.24"), (30, "Prélèvement automate 03.11.2024 10:12 Gare"), (100, "03.11.24"), (125, "52.00")],
+    [(30, "Numéro de carte: 500000******0000")],
+    [(30, "majoré de nos frais CHF 2.30")],
+    [(15, "04.11.24"), (30, "Achat Mastercard 03.11.2024 00:00 JEUX EN"), (100, "03.11.24"), (125, "12.00")],
+    [(30, "LIGNE Numéro de carte:")],
+    [(30, "500000******0000 Montant: EUR 11.00")],
+    [(30, "majoré de nos frais CHF 1.70"), (165, "2'400.00")],
+    [(15, "05.11.24"), (30, "Achat Mastercard 04.11.2024 10:13 BETA AG"), (100, "04.11.24"), (125, "1'250.50")],
+    [(30, "Exemple 777 Numéro de carte:")],
+    [(30, "500000******0000")]]
+SWISS_2 = [
+    [(15, "05.11.24"), (30, "Remboursement: 04.11.2024 10:14 BETA AG"), (100, "05.11.24"), (145, "50.50"), (165, "1'200.00")],
+    [(30, "Exemple 777 Numéro de carte:")],
+    [(30, "500000******0000")],
+    [(15, "09.11.24"), (30, "BEX Mobile banking"), (100, "09.11.24"), (125, "850.00")],
+    [(30, "Régie Exemple")],
+    [(30, "1000 Exemple"), (165, "350.00")],
+    [(15, "25.11.24"), (30, "Crédit"), (100, "25.11.24"), (145, "3'000.00"), (165, "3'350.00")],
+    [(30, "Atelier Exemple Sàrl")],
+    [(30, "Solde au 30.11.2024"), (125, "2'200.50"), (145, "4'050.50"), (165, "3'350.00")],
+    [(30, "Solde final"), (165, "3'350.00")],
+    [(15, "Nous vous remercions de nous aviser de toute erreur")]]
+
+
+def _swiss(page1=SWISS_1, page2=SWISS_2):
+    summary = [[(15, "Solde initial"), (45, "CHF"), (60, "1'500.00")], [(15, "Débits"), (45, "CHF"), (60, "2'200.50")],
+               [(15, "Crédits"), (45, "CHF"), (60, "4'050.50")], [(15, "Solde final"), (45, "CHF"), (60, "3'350.00")]]
+    return _placed([SWISS_TOP + summary + [[], SWISS_HEADER] + page1 + SWISS_FOOTER,
+                    SWISS_TOP + [[], SWISS_HEADER] + page2 + SWISS_FOOTER])
+
+
+def test_swiss_statement_in_french_reads_every_movement():
+    """#325: movements of 1'000 or more, or printed next to such a balance, were lost with no warning."""
+    p = stmt.parse_pdf(_swiss(), year=2024, month=11)
+    t = p["transactions"]
+    assert [(x["date"][8:], x["amount"], x["balance"]) for x in t] == [
+        ("02", -34.90, None), ("02", 1000.0, None), ("02", -1.10, 2464.0),
+        ("04", -52.0, None), ("04", -12.0, 2400.0),  # this balance is on the last line of the text
+        ("05", -1250.50, None), ("05", 50.50, 1200.0), ("09", -850.0, 350.0), ("25", 3000.0, 3350.0)]
+    assert {x["sign_source"] for x in t} == {"column"}
+    assert round(sum(x["amount"] for x in t if x["amount"] < 0), 2) == -2200.50  # the totals it prints
+    assert round(sum(x["amount"] for x in t if x["amount"] > 0), 2) == 4050.50
+    assert p["warnings"] == [] and p["excluded"] == []
+
+
+def test_swiss_descriptions_start_at_the_merchant_without_personal_data():
+    """No card number, phone or reference, and nothing of the page's footer or of the next page's
+    header (name, address, IBAN): the first 60 characters are the note offered for a new expense."""
+    t = stmt.parse_pdf(_swiss(), year=2024, month=11)["transactions"]
+    assert [x["description"] for x in t] == [
+        "ALFA Fil. 999", "Crédit TWINT Exemple, Dominique", "Débit TWINT Kiosque-TWINT", "Prélèvement automate Gare",
+        "JEUX EN LIGNE", "BETA AG Exemple 777", "Remboursement BETA AG Exemple 777", "Régie Exemple 1000 Exemple",
+        "Crédit Atelier Exemple Sàrl"]
+    assert [stmt.clean_description(t[i]["description"]) for i in (1, 2, 3, 6)] == [
+        "TWINT Exemple, Dominique", "TWINT Kiosque-TWINT", "Levantamento Gare", "Devolução BETA AG Exemple 777"]
+    assert stmt.merchant_key(t[0]["description"]) == "alfa fil"
+    assert stmt._merchant(t[6]["description"]) == stmt._merchant(t[5]["description"])  # a refund and its purchase
+
+
+@pytest.mark.parametrize("lost, warning", [
+    ("34.90", "02/11: o saldo do extrato não bate com os movimentos lidos. Confirma se falta algum."),
+    ("1'000.00", "02/11: o saldo do extrato não bate com os movimentos lidos. Confirma se falta algum."),
+    ("52.00", "04/11 JEUX EN LIGNE: o saldo não bate com o movimento"),  # only one is left since the last balance
+    ("1'250.50", "05/11 Remboursement BETA AG Exemple : o saldo não bate com o movimento")])
+def test_a_movement_missing_from_a_day_with_one_balance_is_warned_about(lost, warning):
+    page1 = [line for line in SWISS_1 if not any(text == lost for _, text in line)]
+    assert len(page1) == len(SWISS_1) - 1
+    assert stmt.parse_pdf(_swiss(page1), year=2024, month=11)["warnings"] == [warning]
+
+
+def test_an_amount_in_the_text_is_not_the_balance():
+    cols = {"debit": (350.0, 370.0), "credit": (410.0, 432.0), "balance": (468.0, 505.0)}
+    text = [{"text": "CHF", "x0": 150.0, "x1": 165.0}, {"text": "1.70", "x0": 167.0, "x1": 182.0}]
+    balance = {"text": "2'400.00", "x0": 470.0, "x1": 503.0}
+    assert stmt._balance_below(text, cols) is None and stmt._balance_below(text, None) is None
+    assert stmt._balance_below(text + [balance], cols) == 2400.0
+    total = {"text": "12.00", "x0": 351.0, "x1": 369.0}  # a line of totals is not a movement's balance
+    assert stmt._balance_below([total, balance], cols) is None
 
 
 def test_currency_before_split_thousands():
