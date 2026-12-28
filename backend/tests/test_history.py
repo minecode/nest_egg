@@ -1,6 +1,7 @@
 """Undo, redo, replace and rollback (roadmap P0-4): every swap is atomic, reversible and
 leaves the cache consistent with the file."""
 import shutil
+import zipfile
 from pathlib import Path
 from datetime import date, timedelta
 
@@ -11,9 +12,9 @@ from app import workbook_ops as ops
 from app.repository import LegacyRepository, build_summary
 from app.sources import XlsxSource
 from app.workbook_cache import forget, workbook_grids
-from app.xlsx_writer import XlsxDoc
+from app.xlsx_writer import FileProblem, XlsxDoc
 
-from tests.fixture_workbook import shared_path
+from tests.fixture_workbook import lose_bytes_on_save, shared_path, spoil
 
 
 @pytest.fixture
@@ -121,6 +122,81 @@ def test_nothing_to_undo(book):
     with pytest.raises(ops.OpError, match="desfazer") as err:
         ops.undo(book)
     assert err.value.code == "nothing_to_undo"
+
+
+def _state(book):
+    return book.read_bytes(), sorted(p.relative_to(book.parent) for p in book.parent.rglob("*") if p.is_file())
+
+
+def _structural(book):
+    return ops._commit_structural(book, lambda doc, ctx: doc.set_value(next(iter(ctx.values)), "Z99", "x"))
+
+
+@pytest.mark.parametrize("act, when", [
+    (lambda b: ops.set_event(b, year=2026, month=12, text="Falhou"), lambda n: True),
+    (_structural, lambda n: n == 1), (_structural, lambda n: n == 2),
+], ids=["save", "structural, first save", "structural, second save"])
+def test_a_save_that_does_not_read_back_is_refused_and_leaves_nothing_behind(book, monkeypatch, act, when):
+    """#74: the file, its copies and the redo as they were, and the same action works once the fault is gone."""
+    ops.set_event(book, year=2026, month=11, text="A")
+    ops.set_event(book, year=2026, month=11, text="B")
+    ops.undo(book)
+    before, inode = _state(book), book.stat().st_ino
+    with monkeypatch.context() as m:
+        lose_bytes_on_save(m, when)
+        with pytest.raises(FileProblem) as err:
+            act(book)
+    assert err.value.code == "write_refused"
+    assert _state(book) == before
+    if when(1):
+        assert book.stat().st_ino == inode, "refused before the swap: nothing to put back"
+    assert event(book, 11) == "A"
+    act(book)
+    ops.undo(book)
+    assert event(book, 11) == "A"
+
+
+def _copies_lose_bytes(monkeypatch, when):
+    copy, count = shutil.copyfileobj, [0]
+
+    def losing(src, dst, *a):
+        copy(src, dst, *a)
+        count[0] += 1
+        if when(count[0]):
+            dst.seek(60)
+            dst.write(bytes(16))
+    monkeypatch.setattr(storage.shutil, "copyfileobj", losing)
+
+
+@pytest.mark.parametrize("n", [1, 2], ids=["the copy of the current file", "the copy put back"])
+def test_an_undo_whose_copy_is_not_equal_changes_nothing(book, monkeypatch, n):
+    """#74: the copy restored is deleted afterwards, so one that lost bytes on the way would be the only one left."""
+    ops.set_event(book, year=2026, month=11, text="A")
+    before = _state(book)
+    with monkeypatch.context() as m:
+        _copies_lose_bytes(m, lambda k: k == n)
+        with pytest.raises(OSError):
+            ops.undo(book)
+    assert _state(book) == before
+    ops.undo(book)
+    assert event(book, 11) != "A"
+
+
+@pytest.mark.parametrize("step", ["undo", "redo"])
+def test_a_copy_damaged_inside_is_refused_and_file_kept(book, step):
+    """#74: it still looks like an .xlsx, and the '_app' sheet the format check reads is whole, but a part of it
+    cannot be read. Swapped in, it would be the user's file."""
+    ops.add_expense(book, year=2026, month=12, category="Ginásio", amount=5, note="cópia")
+    if step == "redo":
+        ops.undo(book)
+    [copy] = (storage.list_redo if step == "redo" else storage.list_backups)(book)
+    spoil(copy, "xl/worksheets/sheet1.xml")
+    assert zipfile.is_zipfile(copy)
+    before, names = book.read_bytes(), sorted(p.name for p in book.parent.rglob("*.xlsx"))
+    with pytest.raises(ops.OpError, match="danificada") as err:
+        getattr(ops, step)(book)
+    assert err.value.code == "file_damaged"
+    assert (book.read_bytes(), sorted(p.name for p in book.parent.rglob("*.xlsx"))) == (before, names)
 
 
 def test_damaged_backup_is_refused_and_file_kept(book):

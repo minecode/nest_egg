@@ -19,7 +19,7 @@ from pathlib import Path
 
 from .legacy_reader import find_month_header, read_summary_tab, year_from_tab
 from .parsing import normalize
-from .storage import atomic_copy
+from .storage import atomic_copy, is_intact
 
 
 class WorkspaceError(ValueError):
@@ -37,6 +37,8 @@ def validate_template(path: Path, check_format: bool = True) -> dict:
 
     from . import workbook_format
 
+    if not is_intact(path):  # a damaged part the checks below do not read would only show up at the first save
+        raise WorkspaceError("Não é um ficheiro .xlsx válido", "file_invalid")
     try:
         wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
     except Exception as exc:  # noqa: BLE001 - any parse failure means "not an xlsx"

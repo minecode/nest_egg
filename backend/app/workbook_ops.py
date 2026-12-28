@@ -17,7 +17,6 @@ from __future__ import annotations
 import math
 import re
 import threading
-import zipfile
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -216,6 +215,10 @@ def _commit_structural(path: Path, edit, then=None) -> dict:
         def write(saved: Path) -> dict:
             try:
                 doc.save(path)
+            except Exception:
+                forget(path)
+                raise  # refused before the swap: the file is as it was, with nothing to put back
+            try:
                 forget(path)
                 return _commit(path, follow_up, make_backup=False)
             except Exception:
@@ -233,7 +236,7 @@ def _restore(path: Path, snapshot: Path, into: Path) -> str:
     backups/ for redo) so the step can be reversed. Through storage.backup_then (#160): if the swap fails, that copy
     is deleted while the file is unchanged (it would undo or redo to the state the file is already in) and nothing
     is rotated out. The snapshot is removed only after the swap succeeded."""
-    if not zipfile.is_zipfile(snapshot):
+    if not storage.is_intact(snapshot):
         raise OpError(f"A cópia {snapshot.name} está danificada; o ficheiro atual não foi alterado", "file_damaged")
     from . import workbook_format as fmt
 

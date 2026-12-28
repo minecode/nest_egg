@@ -6,7 +6,9 @@ import openpyxl
 import pytest
 
 from app import workbook_ops as ops
-from app.xlsx_writer import XlsxDoc, xml_safe
+from app.xlsx_writer import FileProblem, XlsxDoc, xml_safe
+
+from tests.fixture_workbook import lose_bytes_on_save
 
 
 @pytest.fixture
@@ -41,10 +43,24 @@ def test_save_refuses_malformed_xml_and_keeps_the_original(tiny):
     doc = XlsxDoc(tiny)
     part = next(n for n in zipfile.ZipFile(tiny).namelist() if n.startswith("xl/worksheets/"))
     doc.set_text(part, doc.text(part).replace("</worksheet>", "<broken></worksheet>"))
-    with pytest.raises(ValueError):
+    with pytest.raises(FileProblem, match="Nada foi alterado") as err:
         doc.save(tiny)
+    assert err.value.code == "write_refused" and "inválida" in str(err.value.__cause__)
     assert tiny.read_bytes() == before
     assert [p.name for p in tiny.parent.iterdir()] == ["t.xlsx"]  # no temp file left behind
+
+
+def test_save_checks_the_new_file_before_it_takes_the_place_of_the_old_one(tiny, monkeypatch):
+    """#74: bytes lost on the way to the disk (full, a sync program) without an error of their own."""
+    before = tiny.read_bytes()
+    lose_bytes_on_save(monkeypatch)
+    doc = XlsxDoc(tiny)
+    doc.set_value("S", "A2", "nota")
+    with pytest.raises(FileProblem) as err:
+        doc.save(tiny)
+    assert err.value.code == "write_refused"
+    assert tiny.read_bytes() == before
+    assert [p.name for p in tiny.parent.iterdir()] == ["t.xlsx"]
 
 
 @pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf])

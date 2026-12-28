@@ -7,16 +7,21 @@ change, everything else (styles, charts, drawings, other formulas) is copied byt
 
 from __future__ import annotations
 
+import logging
 import math
 import os
 import re
 import tempfile
 import zipfile
+import zlib
 from datetime import datetime
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 from .formula import col_index, col_letters
+from .storage import is_intact
+
+log = logging.getLogger(__name__)
 
 NS_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 WS_TYPE = NS_REL + "/worksheet"
@@ -71,12 +76,27 @@ def _fmt_number(v: float) -> str:
     return repr(float(v))
 
 
+class FileProblem(ValueError):
+    """The file cannot be written as it is or as it would become; nothing was changed. `code` as in mensagens.md §3."""
+    def __init__(self, message: str, code: str):
+        super().__init__(message)
+        self.code = code
+
+
+REFUSED_TEXT = "Não guardámos esta alteração porque podia estragar o ficheiro de dados. Nada foi alterado."
+DAMAGED_TEXT = ("Há uma parte do ficheiro que não reconhecemos. Se o alteraste fora da app, por exemplo no Excel, "
+                "repõe uma cópia de segurança.")
+
+
 class XlsxDoc:
     def __init__(self, path: Path):
         self.path = Path(path)
-        with zipfile.ZipFile(self.path) as z:
-            self.infos = z.infolist()
-            self.parts: dict[str, bytes] = {i.filename: z.read(i.filename) for i in self.infos}
+        try:
+            with zipfile.ZipFile(self.path) as z:
+                self.infos = z.infolist()
+                self.parts: dict[str, bytes] = {i.filename: z.read(i.filename) for i in self.infos}
+        except (zipfile.BadZipFile, zlib.error, EOFError) as e:  # a part that no page reads can be the damaged one
+            raise FileProblem(DAMAGED_TEXT, "file_damaged") from e
         self._text: dict[str, str] = {}
         # (sheet, ref, 'value' | 'formula', payload) for every input cell written
         self.edits: list[tuple[str, str, str, object]] = []
@@ -293,7 +313,11 @@ class XlsxDoc:
     # ------------------------------------------------------------ save
     def save(self, path: Path | None = None) -> Path:
         path = Path(path or self.path)
-        self._check_xml()
+        try:
+            self._check_xml()
+        except ValueError as e:
+            log.warning("save refused: %s", e)  # the part's name and a position, never what is in it
+            raise FileProblem(REFUSED_TEXT, "write_refused") from e
         fd, tmp = tempfile.mkstemp(suffix=".xlsx", dir=path.parent)
         os.close(fd)
         try:
@@ -302,6 +326,8 @@ class XlsxDoc:
                 for name in names:
                     data = self._text[name].encode("utf-8") if name in self._text else self.parts[name]
                     z.writestr(name, data)
+            if not is_intact(tmp):  # it does not read back whole: the user's file stays
+                raise FileProblem(REFUSED_TEXT, "write_refused")
             os.replace(tmp, path)
         finally:
             if os.path.exists(tmp):  # failed before the swap: never leave temp files behind

@@ -21,6 +21,7 @@ import os
 import re
 import shutil
 import tempfile
+import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable, TypeVar
@@ -30,8 +31,18 @@ log = logging.getLogger(__name__)
 T = TypeVar("T")
 
 
+def is_intact(path: Path) -> bool:
+    """True when every part of the .xlsx reads back and matches its checksum. Asked before a file takes the place of
+    the user's (#74): the list of parts, all that zipfile.is_zipfile looks at, can be whole when a part is not."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            return z.testzip() is None
+    except Exception:  # noqa: BLE001 - whatever stops it from being read (zlib, a bad directory) is a no
+        return False
+
+
 def atomic_copy(src: Path, dst: Path) -> Path:
-    """Replace dst with a copy of src, atomically."""
+    """Replace dst with a copy of src, atomically, once the copy reads back equal to it."""
     src, dst = Path(src), Path(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f".{dst.stem}-", suffix=".tmp", dir=dst.parent)
@@ -40,6 +51,8 @@ def atomic_copy(src: Path, dst: Path) -> Path:
             shutil.copyfileobj(inp, out)
             out.flush()
             os.fsync(out.fileno())
+        if not _same_bytes(src, Path(tmp)):  # bytes lost on the way without an error of their own (#74)
+            raise OSError("A cópia do ficheiro não ficou igual ao original")
         shutil.copystat(src, tmp)
         os.replace(tmp, dst)
     finally:
