@@ -36,6 +36,7 @@ from .repository import (
 from .router import ApiError, FileResult, FormField, Router, Upload
 from .sources import XlsxSource
 from .workspaces import WorkspaceError, WorkspaceStore
+from .xlsx_writer import FileProblem
 
 class BaseModel(_PydanticModel):
     """Base for every request body. NaN/Infinity are refused: JSON from the browser may carry
@@ -45,7 +46,7 @@ class BaseModel(_PydanticModel):
 
 
 router = Router()
-router.user_errors(WorkspaceError, ops.OpError, status=400)
+router.user_errors(WorkspaceError, ops.OpError, FileProblem, status=400)
 
 
 _folder = None  # FolderStore set by worker_api.boot(): the browser's single folder

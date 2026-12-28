@@ -1045,6 +1045,46 @@ def test_an_old_or_newer_workbook_is_refused_on_upload(client, tmp_path):
     assert client.get("/api/workspaces").json()["workspaces"] == []
 
 
+def test_a_workbook_damaged_inside_is_refused_on_upload(client, tmp_path):
+    """#74: a part the checks do not read (a chart) would only show up at the first save, which copies every part."""
+    import shutil
+    from tests.fixture_workbook import spoil
+
+    wid = _ws(client)
+    path = tmp_path / "mau.xlsx"
+    shutil.copy2(XLSX, path)
+    spoil(path, "xl/charts/chart1.xml")
+    before = (tmp_path / "ws" / wid / "data.xlsx").read_bytes()
+    for call in (lambda fh: client.put(f"/api/workspaces/{wid}/file", files={"file": ("data.xlsx", fh)}),
+                 lambda fh: client.post("/api/workspaces", data={"name": "Mau"}, files={"file": ("data.xlsx", fh)})):
+        with path.open("rb") as fh:
+            r = call(fh)
+        assert (r.status_code, r.json()["code"]) == (400, "file_invalid"), r.text
+    assert (tmp_path / "ws" / wid / "data.xlsx").read_bytes() == before
+    assert len(client.get("/api/workspaces").json()["workspaces"]) == 1
+
+
+def test_a_refused_save_and_a_damaged_file_say_so(client, tmp_path, monkeypatch):
+    """#74: with their own codes and texts (mensagens.md §3), not as an engine crash. Nothing is written."""
+    from tests.fixture_workbook import lose_bytes_on_save, spoil
+
+    wid = _ws(client)
+    path, body = tmp_path / "ws" / wid / "data.xlsx", {"year": 2026, "month": 11, "text": "Obras"}
+    before, n = path.read_bytes(), _backups(tmp_path, wid)
+    with monkeypatch.context() as m:
+        lose_bytes_on_save(m)
+        r = client.post(f"/api/w/{wid}/events", json=body)
+    assert (r.status_code, r.json()["code"]) == (400, "write_refused"), r.text
+    assert "Nada foi alterado" in r.json()["detail"]
+    assert (path.read_bytes(), _backups(tmp_path, wid)) == (before, n)
+
+    spoil(path, "xl/charts/chart1.xml")  # already in the app: its pages open, and every save copies every part
+    before = path.read_bytes()
+    r = client.post(f"/api/w/{wid}/events", json=body)
+    assert (r.status_code, r.json()["code"]) == (400, "file_damaged"), r.text
+    assert (path.read_bytes(), _backups(tmp_path, wid)) == (before, n)
+
+
 def test_a_workbook_already_in_the_app_in_an_old_format_is_refused(client, tmp_path):
     """The owner's workbook already in the app has no version: it is not grandfathered. Every read and write answers
     file_old_format (the app never converts); only the download of the file still works."""

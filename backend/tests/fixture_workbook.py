@@ -23,6 +23,7 @@ Values are deterministic: tests may assert on them.
 from __future__ import annotations
 
 import re
+import zipfile
 from datetime import date, datetime
 from pathlib import Path
 
@@ -453,3 +454,30 @@ def googlify(path: Path, *, version: int | None = None, drift: float = 0.0) -> P
     ops._commit(path, lambda doc, ctx: {}, make_backup=False)
     forget(path)
     return path
+
+
+def spoil(path, part: str) -> None:
+    """Change bytes in the middle of one part, as a disk or a sync program can: the list of parts stays whole, so
+    the file still looks like an .xlsx (#74)."""
+    with zipfile.ZipFile(path) as z:
+        info = z.getinfo(part)
+    data = bytearray(Path(path).read_bytes())
+    start = info.header_offset + 30 + len(part) + info.compress_size // 2
+    data[start:start + 8] = bytes(b ^ 0xFF for b in data[start:start + 8])
+    Path(path).write_bytes(data)
+
+
+def lose_bytes_on_save(monkeypatch, when=lambda n: True) -> None:
+    """From now on, the n-th .xlsx written (from 1) for which when(n) holds is left with a hole in it and no error."""
+    close, count = zipfile.ZipFile.close, [0]
+
+    def losing(self):
+        writing = self.mode == "w" and self.fp is not None
+        close(self)
+        if writing:
+            count[0] += 1
+            if when(count[0]):
+                with open(self.filename, "r+b") as fh:
+                    fh.seek(60)
+                    fh.write(bytes(16))
+    monkeypatch.setattr(zipfile.ZipFile, "close", losing)
