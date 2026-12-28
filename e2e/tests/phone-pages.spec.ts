@@ -121,22 +121,26 @@ for (const width of [320, 390]) {
     await page.getByLabel('Mês do extrato').selectOption('11')
     await page.getByLabel('Extrato do banco (PDF)').setInputFiles({ name: 'extrato.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF') })
     await page.getByRole('button', { name: 'Ler extrato' }).tap()
-    const list = page.getByRole('list', { name: 'Movimentos do extrato' })
-    await expect(list.getByRole('listitem')).toHaveCount(3)
+    const debits = page.getByRole('list', { name: 'Débitos' }), credits = page.getByRole('list', { name: 'Créditos' })
+    await expect(debits.getByRole('listitem')).toHaveCount(6)
+    await expect(credits.getByRole('listitem')).toHaveCount(2)
     await page.getByText('Não registados (2)').tap()
-    const show = page.getByRole('combobox', { name: 'Mostrar' })
-    for (const view of ['registada', 'diferencas', 'receitas', 'todas', 'em_falta']) {
-      await show.selectOption(view)
-      expect(await problems(page), view).toEqual([])
-    }
+    await page.getByText(/^Registadas, mas não aparecem neste extrato/).tap()
+    expect(await problems(page)).toEqual([])
     // the first movement on screen, the rest of the list under the action
-    await list.getByRole('listitem').first().evaluate((e) => e.scrollIntoView({ block: 'center' }))
-    const add = (await page.getByRole('button', { name: /^Adicionar 1 despesa/ }).boundingBox())!
+    await debits.getByRole('listitem').first().evaluate((e) => e.scrollIntoView({ block: 'center' }))
+    const add = (await page.getByRole('button', { name: 'Adicionar 1 movimento' }).boundingBox())!
     expect(add.y + add.height, 'above the bottom navigation').toBeLessThanOrEqual(760 - 64)
     expect(add.y).toBeGreaterThan(0)
-    await list.getByRole('combobox', { name: 'Categoria' }).nth(1).selectOption({ label: 'Viagens' })
-    await expect(list.getByRole('checkbox', { name: /^Incluir: PORTAGENS/ })).toBeChecked()
-    await expect(page.getByRole('button', { name: /^Adicionar 2 despesas/ })).toBeVisible()
+    await debits.getByRole('combobox', { name: /^Categoria de PORTAGENS/ }).selectOption({ label: 'Viagens' })
+    await expect(debits.getByRole('checkbox', { name: /^Incluir: PORTAGENS/ })).toBeChecked()
+    await expect(page.getByRole('button', { name: 'Adicionar 2 movimentos' })).toBeVisible()
+    await page.getByRole('checkbox', { name: 'Selecionar todos os movimentos (4)' }).tap()
+    await expect(page.getByRole('button', { name: 'Adicionar 4 movimentos' })).toBeVisible()
+    // a recorded movement: locked, then its fields
+    await debits.getByRole('button', { name: 'Editar FARMACIA DE EXEMPLO' }).tap()
+    await expect(debits.getByRole('combobox', { name: 'Categoria de FARMACIA DE EXEMPLO' })).toBeFocused()
+    expect(await problems(page), 'editing').toEqual([])
   })
 }
 

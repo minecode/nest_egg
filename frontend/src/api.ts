@@ -212,7 +212,13 @@ export type StatementNote = {
 }
 export type StatementLine = {
   date: string; description: string; amount: number; year: number; month: number
-  category: string; section: 'regular' | 'temporaria'; note?: string; new_category?: boolean; learn?: boolean
+  /** null: added with no category, to categorise later (#327) */
+  category: string | null; section?: 'regular' | 'temporaria'; note?: string; new_category?: boolean; learn?: boolean
+}
+/** Credits: `add` as other income, and `notes` = the category and description of incomes already recorded. */
+export type StatementIncome = {
+  add?: { year: number; month: number; amount: number; note?: string; category?: string; merchant?: string; date?: string }[]
+  notes?: { year: number; month: number; index: number; expected: number; note?: string; category?: string; merchant?: string; date?: string }[]
 }
 
 export type AnalyticsMonth = {
@@ -348,10 +354,9 @@ export const api = {
       ...(period.month != null ? { month: String(period.month) } : {}),
       ...(password ? { password } : {}),
     }, opts),
-  statementNotes: (ws: string, items: StatementNote[]) =>
-    send<WriteResult & { updated: number; skipped: string[] }>('POST', `/api/w/${ws}/statement/notes`, { items }),
-  applyStatement: (ws: string, items: StatementLine[]) =>
-    send<WriteResult & { added: unknown[] }>('POST', `/api/w/${ws}/statement/apply`, { items }),
+  /** Everything accepted in the review, in one save: expenses to add, descriptions of recorded ones, and credits. */
+  applyStatement: (ws: string, body: { items?: StatementLine[]; notes?: StatementNote[]; income?: StatementIncome }) =>
+    send<WriteResult & { added: unknown[]; income_added: number; updated: number; skipped: number }>('POST', `/api/w/${ws}/statement/apply`, body),
   setSalaryExtras: (ws: string, body: { year: number; month: number; person_index: number; extras: SalaryExtra[] }) =>
     send<WriteResult>('POST', `/api/w/${ws}/income/extras`, body),
   /** A net salary (ADR-0009): the month's total, the other payslip values inside it. */
@@ -370,10 +375,6 @@ export const api = {
   incomeHistory: (ws: string, opts?: RequestOptions) => get<IncomeHistory>(`/api/w/${ws}/income-history`, opts),
   editOtherIncome: (ws: string, body: { year: number; month: number; index: number; expected: number; delete?: boolean; amount?: number; note?: string; category?: string; to_year?: number; to_month?: number; date?: string | null }) =>
     send<WriteResult>('POST', `/api/w/${ws}/income/other/item`, body),
-  statementIncome: (ws: string, body: {
-    add: { year: number; month: number; amount: number; note?: string; category?: string; merchant?: string; date?: string }[]
-    notes: { year: number; month: number; index: number; expected: number; note?: string; category?: string; merchant?: string; date?: string }[]
-  }) => send<WriteResult & { added?: unknown[]; updated?: number; skipped?: unknown[] }>('POST', `/api/w/${ws}/statement/income`, body),
   statementToIncome: (ws: string, items: { year: number; month: number; section: string; category: string; index: number; expected: number; note?: string; income_category?: string; merchant?: string; date?: string }[]) =>
     send<WriteResult & { moved: unknown[] }>('POST', `/api/w/${ws}/statement/to-income`, { items }),
   setEvent: (ws: string, body: { year: number; month: number; text: string }) => send<WriteResult>('POST', `/api/w/${ws}/events`, body),

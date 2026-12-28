@@ -1,0 +1,383 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { api, fmt, MONTH_SHORT, type StatementResult, type StatementTx } from './api'
+import { UNCAT } from './incomplete'
+import { dateClearedNote } from './itemDates'
+import { Icon } from './primitives/Icon'
+import { qk } from './queryKeys'
+import {
+  addedText, catInYear, countText, ddmm, editKind, editLink, expenseKey, groupsOf, isOpen, itemKey, keepsDay, monthsFor, plural, shortDate,
+  splitKey, STATUS, suggestedBy, toComplete, type Choice, type Choices, type Placed, type Ym,
+} from './statementData'
+import { ErrorText } from './ui'
+import { PHONE, useMedia } from './useMedia'
+
+const sum = (rows: StatementTx[]) => rows.reduce((a, t) => a + Math.abs(t.amount), 0)
+
+/**
+ * The review of a statement in one list (#327, owner decisions of 2026-12-28; painel.md §4.4): «Débitos» and
+ * «Créditos», the movements already recorded among the others, locked, with «Editar». One bar at the bottom adds what
+ * is selected, expenses and incomes together: one save, one Desfazer. A category is not needed to add a movement.
+ */
+export function StatementReview({ ws, res, choices, placed, onChoose, incomeCats, busy, excluded, onDone, onSaved }: {
+  ws: string; res: StatementResult; choices: Choices
+  /** recorded from this list before the last read: one still here was put in a month far from its own */
+  placed: Placed
+  onChoose: (ids: number[], patch: Partial<Choice>) => void
+  incomeCats: string[]
+  /** the PDF is being read again after a save: the list may be about to change */
+  busy: boolean
+  /** what the toast says about the movements left out */
+  excluded: string
+  onDone: (msg: string) => void; onSaved: (placed: Placed) => void
+}) {
+  const qc = useQueryClient()
+  const phone = useMedia(PHONE)
+  const id = useId()
+  const [editing, setEditing] = useState<number | null>(null)
+  const [edited, setEdited] = useState<number | null>(null)  // the focus goes back to its «Editar»
+  const open = res.transactions.filter(isOpen)
+  const picked = open.filter((t) => choices[t.id]?.on)
+  const debits = picked.filter((t) => t.amount < 0), credits = picked.filter((t) => t.amount > 0)
+  const uncategorised = picked.filter((t) => !choices[t.id].cat)
+  const complete = toComplete(res)
+
+  const saved = async (msg: string, now: Placed = {}) => {
+    await qc.invalidateQueries({ queryKey: qk.ws(ws) })
+    onDone(msg)
+    onSaved(now)  // compare again: what was added is now recorded
+  }
+  const add = useMutation({
+    mutationFn: () => api.applyStatement(ws, {
+      items: debits.map((t) => {
+        const c = choices[t.id]
+        return { date: t.date, description: t.description, amount: t.amount, year: c.year, month: c.month, note: c.note, ...(c.cat ? splitKey(c.cat) : { category: null }) }
+      }),
+      income: {
+        add: credits.map((t) => {
+          const c = choices[t.id]
+          return { year: c.year, month: c.month, amount: t.amount, note: c.note.trim() || undefined, category: c.cat || undefined, merchant: t.merchant, date: t.date }
+        }),
+      },
+    }),
+    onSuccess: (r) => saved(addedText(r.added.length, r.income_added, uncategorised.length, uncategorised.map((t) => choices[t.id].year)) + (excluded ? ` ${excluded}` : ''),
+      Object.fromEntries(picked.map((t) => [t.id, { year: choices[t.id].year, month: choices[t.id].month }]))),
+  })
+  const fill = useMutation({
+    mutationFn: () => api.applyStatement(ws, {
+      notes: complete.filter((t) => t.status === 'registada').map((t) => ({
+        year: t.match!.year, month: t.match!.month, section: (t.match!.section ?? 'regular') as 'regular' | 'temporaria',
+        category: t.match!.category!, index: t.match!.index!, expected: t.match!.amount, note: t.note_suggestion!.trim(),
+        date: t.date,  // the movement's day goes apart from the description (#189)
+      })),
+      income: {
+        notes: complete.filter((t) => t.status === 'receita_registada').map((t) => ({
+          year: t.match!.year, month: t.match!.month, index: t.match!.index!, expected: t.match!.amount, note: t.note_suggestion!.trim(),
+          date: t.date,
+        })),
+      },
+    }),
+    onSuccess: (r) => saved(`${r.updated} ${plural(r.updated, 'movimento completado', 'movimentos completados')} com a descrição do extrato.`
+      + (r.skipped ? ` ${r.skipped} ${plural(r.skipped, 'ficou como estava porque mudou', 'ficaram como estavam porque mudaram')} entretanto.` : '')),
+  })
+  const fix = useMutation({
+    mutationFn: (t: StatementTx) => api.editExpenseItem(ws, {
+      year: t.match!.year, month: t.match!.month, section: (t.match!.section ?? 'regular') as 'regular' | 'temporaria',
+      category: t.match!.category!, index: t.match!.index!, expected: t.match!.amount, amount: Math.abs(t.amount),
+    }),
+    onSuccess: (_r, t) => saved(`${t.match!.category} de ${MONTH_SHORT[t.match!.month - 1]}: ${fmt.eur(t.match!.amount)} → ${fmt.eur(Math.abs(t.amount))}`),
+  })
+  const pending = add.isPending || fill.isPending || fix.isPending || busy
+
+  const selectAll = (rows: StatementTx[], label: string) => {
+    const free = rows.filter((t) => isOpen(t) && !placed[t.id])  // never twice by selecting all
+    return free.length > 0 && <SelectAll label={label} total={free.length} on={free.filter((t) => choices[t.id]?.on).length}
+      onAll={(on) => onChoose(free.map((t) => t.id), { on })} />
+  }
+  const rowProps = (t: StatementTx): RowProps => ({
+    t, res, incomeCats, placed: isOpen(t) ? placed[t.id] : undefined, choice: isOpen(t) ? choices[t.id] : undefined, choose: (p) => onChoose([t.id], p),
+    editing: editing === t.id, edited: edited === t.id, pending, ws,
+    onEdit: (on) => { setEditing(on ? t.id : null); setEdited(on ? null : t.id) },
+    onSaved: async (msg, at) => { await saved(msg, { [t.id]: at }); setEditing(null); setEdited(t.id) }, onFix: () => fix.mutate(t),
+  })
+  const todo = open.filter((t) => !placed[t.id]).length
+  const known = res.transactions.filter((t) => (!isOpen(t) || placed[t.id]) && t.status !== 'sem_separador' && t.amount !== 0).length
+
+  return (
+    <>
+      {complete.length > 0 && (
+        <div className="notice">
+          {complete.length} {plural(complete.length, 'movimento já registado não tem', 'movimentos já registados não têm')} descrição.{' '}
+          <button type="button" className="link" disabled={pending} onClick={() => fill.mutate()}>
+            {fill.isPending ? 'A guardar…' : 'Completar com a descrição do extrato'}
+          </button>
+          <ErrorText error={fill.error} />
+        </div>
+      )}
+      <div className="stmt-all-row">
+        {selectAll(res.transactions, 'Selecionar todos os movimentos')}
+        <p className="hint">{todo} por registar{known > 0 && ` · ${known} ${plural(known, 'já registado', 'já registados')}`}</p>
+      </div>
+      {groupsOf(res).map((g) => (
+        <section key={g.key} className="stmt-group" aria-labelledby={`${id}-${g.key}`}>
+          <div className="stmt-group__head">
+            <h3 id={`${id}-${g.key}`}>{g.title}</h3>
+            <span className="hint">{g.rows.length} {plural(g.rows.length, 'movimento', 'movimentos')} · {fmt.eur(sum(g.rows))}</span>
+            {selectAll(g.rows, g.all)}
+          </div>
+          {phone ? (
+            <ul className="phone-list" aria-label={g.title}>{g.rows.map((t) => <MoveBlock key={t.id} {...rowProps(t)} />)}</ul>
+          ) : (
+            <div className="table-wrap">
+              <table className="statement stmt-list" aria-labelledby={`${id}-${g.key}`}>
+                <thead>
+                  <tr>
+                    <th className="stmt-list__check"><span className="sr-only">Selecionar</span></th><th className="stmt-list__date">Data</th>
+                    <th className="stmt-list__desc">Descrição</th><th className="stmt-list__value num">Valor</th><th>Registo</th>
+                  </tr>
+                </thead>
+                <tbody>{g.rows.map((t) => <Row key={t.id} {...rowProps(t)} />)}</tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ))}
+      <ErrorText error={fix.error} />
+      <Unmatched res={res} />
+      {open.length > 0 && (
+        <div className={phone ? 'phone-save' : 'stmt-bar'}>
+          <ErrorText error={add.error} />
+          <p className="stmt-bar__text" role="status">
+            {picked.length
+              ? <>{countText(debits.length, credits.length)}{uncategorised.length > 0 && ` · ${uncategorised.length} sem categoria`}</>
+              : 'Seleciona os movimentos que queres adicionar.'}
+          </p>
+          <button type="button" className="primary" disabled={!picked.length || pending} onClick={() => add.mutate()}>
+            {add.isPending ? 'A guardar…' : picked.length ? `Adicionar ${picked.length} ${plural(picked.length, 'movimento', 'movimentos')}` : 'Adicionar movimentos'}
+          </button>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** One checkbox for several movements: part of them selected is neither on nor off. */
+function SelectAll({ label, total, on, onAll }: { label: string; total: number; on: number; onAll: (on: boolean) => void }) {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (ref.current) ref.current.indeterminate = on > 0 && on < total }, [on, total])
+  return (
+    <label className="check-inline stmt-all">
+      <input ref={ref} type="checkbox" checked={on === total} onChange={(e) => onAll(e.target.checked)} />{label} ({total})
+    </label>
+  )
+}
+
+interface RowProps {
+  t: StatementTx; res: StatementResult; incomeCats: string[]; ws: string
+  /** only a movement not recorded yet has one */
+  choice?: Choice; choose: (p: Partial<Choice>) => void
+  placed?: Ym
+  editing: boolean; edited: boolean; onEdit: (on: boolean) => void; onSaved: (msg: string, at: Ym) => Promise<void>
+  onFix: () => void; pending: boolean
+}
+
+function Row(p: RowProps) {
+  const { t, choice } = p
+  return (
+    <tr className={choice ? '' : 'stmt-locked'}>
+      <td>
+        {choice
+          ? <label className="stmt-tick"><input type="checkbox" checked={choice.on} onChange={(e) => p.choose({ on: e.target.checked })} aria-label={`Adicionar ${t.description}`} /></label>
+          : <Icon name="lock" size={16} />}
+      </td>
+      <td className="nowrap">{ddmm(t.date)}<small className="muted"> {t.year}</small></td>
+      <td className="stmt-desc">{t.description}<Hints {...p} /></td>
+      <td className={`num ${t.amount > 0 ? 'pos' : ''}`}>{fmt.eur(t.amount)}</td>
+      <td><Record {...p} /></td>
+    </tr>
+  )
+}
+
+/** One movement on a phone (telemovel.md §7.10): what it is, where it goes, and «Incluir». */
+function MoveBlock(p: RowProps) {
+  const { t, choice } = p
+  return (
+    <li className={`phone-list__row stmt-move${choice ? '' : ' stmt-locked'}`}>
+      <div className="phone-list__line">
+        <span className="phone-list__name">{t.description}</span>
+        <span className={`phone-list__value ${t.amount > 0 ? 'pos' : ''}`}><b>{fmt.eur(t.amount)}</b></span>
+      </div>
+      <div className="phone-list__line phone-list__line--sub"><span>{!choice && <Icon name="lock" size={16} />} {shortDate(t.date)}</span></div>
+      <Hints {...p} />
+      <Record {...p} />
+      {choice && (
+        <label className="check-inline">
+          <input type="checkbox" checked={choice.on} onChange={(e) => p.choose({ on: e.target.checked })} aria-label={`Incluir: ${t.description}`} />Incluir
+        </label>
+      )}
+    </li>
+  )
+}
+
+const Hints = ({ t, placed }: RowProps) => (
+  <>
+    {placed && <div className="hint warn">Registado há pouco em {when(placed)}. Seleciona-o só se o quiseres registar outra vez.</div>}
+    {t.hint && <div className="hint warn">{t.hint}</div>}
+    {t.maybe_previous_year && <div><span className="badge pending stmt-prev-year">Pode ser de {t.year - 1}</span></div>}
+  </>
+)
+
+/** Where the movement is going to be recorded, or where it already is. */
+function Record(p: RowProps) {
+  const { t, res, choice, choose, incomeCats } = p
+  if (choice) {
+    const why = suggestedBy(t, choice.cat)
+    const income = t.status === 'receita'
+    return (
+      <div className="stmt-fields">
+        <CategorySelect t={t} res={res} year={choice.year} incomeCats={incomeCats} value={choice.cat} blank={UNCAT}
+          onChange={(cat) => choose(cat ? { cat, on: true } : { cat })} />
+        <MonthSelect t={t} res={res} value={choice} onChange={(at) => choose({ ...at, ...(income || catInYear(res, at.year, choice.cat) ? {} : { cat: '' }) })} />
+        <NoteField t={t} value={choice.note} onChange={(note) => choose({ note })} />
+        {why && <small className="muted">{why}</small>}
+      </div>
+    )
+  }
+  return p.editing ? <EditRecord {...p} /> : <Recorded {...p} />
+}
+
+function CategorySelect({ t, res, year, incomeCats, value, blank, onChange, autoFocus }: {
+  t: StatementTx; res: StatementResult; year: number; incomeCats: string[]; value: string
+  /** the text of «no category»; null when it is not an option */
+  blank: string | null; onChange: (v: string) => void; autoFocus?: boolean
+}) {
+  const income = t.status === 'receita' || t.status === 'receita_registada'
+  const cats = (res.categories[String(year)] ?? []).filter((c) => expenseKey(c.section, c.category))
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={`Categoria de ${t.description}`} autoFocus={autoFocus}>
+      {blank && <option value="">{blank}</option>}
+      {income
+        ? [...new Set([...incomeCats, ...(value ? [value] : [])])].map((c) => <option key={c} value={c}>{c}</option>)
+        : (['regular', 'temporaria'] as const).map((s) => (
+          <optgroup key={s} label={s === 'regular' ? 'Regulares' : 'Extraordinárias'}>
+            {cats.filter((c) => c.section === s).map((c) => <option key={c.category} value={`${s}|${c.category}`}>{c.category}</option>)}
+          </optgroup>
+        ))}
+    </select>
+  )
+}
+
+/** The months of the movement's year, and the ones next to it with their year («dez 2025»). */
+function MonthSelect({ t, res, value, onChange }: { t: StatementTx; res: StatementResult; value: Ym; onChange: (at: Ym) => void }) {
+  const months = monthsFor(t, res, value)
+  const key = (m: Ym) => (m.year === t.year ? `${m.month}` : `${m.year}-${m.month}`)
+  return (
+    <select value={key(value)} onChange={(e) => onChange(months.find((m) => key(m) === e.target.value)!)} aria-label={`Mês de ${t.description}`}>
+      {months.map((m) => <option key={key(m)} value={key(m)}>{MONTH_SHORT[m.month - 1]}{m.year === t.year ? '' : ` ${m.year}`}</option>)}
+    </select>
+  )
+}
+
+/** The description that is saved: a field that grows with its text, so a long one can be read (one line, no breaks). */
+const NoteField = ({ t, value, onChange }: { t: StatementTx; value: string; onChange: (v: string) => void }) => (
+  <textarea rows={2} value={value} maxLength={120} onChange={(e) => onChange(e.target.value.replace(/\s*\n\s*/g, ' '))}
+    aria-label={`Descrição a guardar de ${t.description}`} placeholder="Descrição" />
+)
+
+const when = (m: Ym) => `${MONTH_SHORT[m.month - 1]} ${m.year}`
+
+/** A movement already recorded: where it is, what is different from the statement, and how to change it. */
+function Recorded({ t, onEdit, edited, onFix, pending }: RowProps) {
+  const st = STATUS[t.status]
+  const m = t.match
+  const link = editLink(t)
+  const place = (): ReactNode => {
+    if (t.status === 'sem_separador') return `O ficheiro não tem categorias de despesa em ${t.year}.`
+    if (t.amount === 0) return 'Sem valor para registar.'
+    if (t.status === 'dividida' && t.matches?.length) return <>{t.matches.map((i) => `${i.category} ${fmt.eur(i.amount)}`).join(' + ')} · {when(t.matches[0])}</>
+    if (!m) return null
+    if (m.kind === 'vencimento') return <>Vencimento{m.who ? ` de ${m.who}` : ''} · {when(m)}</>
+    if (t.status === 'receita_registada') return <>Outras receitas · {m.category ?? UNCAT} · {when(m)}</>
+    return <>{m.category} · {when(m)}</>
+  }
+  const note = t.status === 'receita_registada' ? m?.description : m?.note
+  return (
+    <div className="stmt-record">
+      <div><span className={`badge ${st.cls}`}>{t.amount === 0 ? 'Sem valor' : st.label}</span> {place()}</div>
+      {note && <small className="muted">{note}</small>}
+      {t.confidence === 'baixa' && <small className="warn">Correspondência provável: confirma se é este movimento.</small>}
+      {t.status === 'com_devolucao' && t.refund && <small className="muted">Menos a devolução de {fmt.eur(t.refund.amount)} a {ddmm(t.refund.date)}.</small>}
+      {t.status === 'devolucao' && t.refund_of && <small className="muted">Da compra de {fmt.eur(Math.abs(t.refund_of.amount))} a {ddmm(t.refund_of.date)}.</small>}
+      {t.status === 'devolucao_registada' && <small className="muted">Registada como despesa negativa{t.income_move ? ': parece uma receita (ver acima)' : ''}.</small>}
+      {t.status === 'valor_diferente' && m && <small className="warn">Está registado com {fmt.eur(m.amount)}.</small>}
+      <div className="stmt-record__actions">
+        {t.status === 'valor_diferente' && (
+          <button type="button" className="link" disabled={pending} onClick={onFix}>Corrigir para {fmt.eur(Math.abs(t.amount))}</button>
+        )}
+        {editKind(t) && <button type="button" className="link" autoFocus={edited} onClick={() => onEdit(true)} aria-label={`Editar ${t.description}`}>Editar</button>}
+        {link && <a href={link.href} aria-label={`${link.label}: ${t.description}`}>{link.label}</a>}
+      </div>
+    </div>
+  )
+}
+
+/** «Editar» on a movement already recorded: the category, the month and the description of its expense or income. */
+function EditRecord({ t, res, incomeCats, ws, onEdit, onSaved, pending }: RowProps) {
+  const m = t.match!
+  const income = editKind(t) === 'income'
+  const was = income ? m.category ?? '' : expenseKey(m.section!, m.category!)
+  // an income with no category opens on the suggested one: seen here before it is saved
+  const [cat, setCat] = useState(was || (income && t.income_suggestion) || '')
+  const [at, setAt] = useState<Ym>({ year: m.year, month: m.month })
+  const moved = at.year !== m.year || at.month !== m.month
+  const noCat = !income && !!was && !cat  // its category does not exist in the year chosen
+  const [note, setNote] = useState((income ? m.description : m.note) ?? t.note_suggestion ?? '')
+  const save = useMutation({
+    mutationFn: () => {
+      const item = { year: m.year, month: m.month, index: m.index!, expected: m.amount, note: note.trim() }
+      const day = !m.date && keepsDay(t, at) ? { date: t.date } : {}  // one with no day takes the movement's
+      const to_at = moved ? { to_year: at.year, to_month: at.month } : {}
+      if (income) return api.editOtherIncome(ws, { ...item, ...day, category: cat, ...to_at })
+      const to = cat ? splitKey(cat) : { section: m.section as 'regular' | 'temporaria', category: m.category! }
+      return api.editExpenseItem(ws, {
+        ...item, ...day, section: m.section as 'regular' | 'temporaria', category: m.category!, ...to_at,
+        ...(cat !== was || moved ? { to_category: to.category, to_section: to.section } : {}),
+      })
+    },
+    onSuccess: (r) => onSaved(`Movimento atualizado${dateClearedNote(r) || '.'}`, at),
+  })
+  const submit = (e: FormEvent) => { e.preventDefault(); if (!save.isPending) save.mutate() }
+  return (
+    <form className="stmt-fields" onSubmit={submit} onKeyDown={(e) => { if (e.key === 'Escape') onEdit(false) }}>
+      <CategorySelect t={t} res={res} year={at.year} incomeCats={incomeCats} value={cat} onChange={setCat}
+        blank={income || !was ? UNCAT : noCat ? 'Escolher categoria' : null} autoFocus />
+      <MonthSelect t={t} res={res} value={at} onChange={(next) => { setAt(next); if (!income && !catInYear(res, next.year, cat)) setCat('') }} />
+      <NoteField t={t} value={note} onChange={setNote} />
+      <div className="stmt-record__actions">
+        <button type="submit" className="primary" disabled={pending || save.isPending || noCat}>{save.isPending ? 'A guardar…' : 'Guardar'}</button>
+        <button type="button" onClick={() => onEdit(false)}>Cancelar</button>
+      </div>
+      <ErrorText error={save.error} />
+    </form>
+  )
+}
+
+/** Expenses of these months with no movement in the statement: listed after it, never changed from here. */
+function Unmatched({ res }: { res: StatementResult }) {
+  const items = res.unmatched_items ?? []
+  if (!items.length) return null
+  return (
+    <details className="stmt-excluded unmatched">
+      <summary>Registadas, mas não aparecem neste extrato ({items.length})</summary>
+      <p className="hint">Podem ter sido pagas por outra conta ou cartão, em dinheiro, ou fazer parte de um movimento registado de outra forma.</p>
+      <ul>
+        {items.map((i) => (
+          <li key={itemKey(i)}>
+            <span className="muted">{when(i)}</span> · {i.category}{' '}
+            <strong className="num">{fmt.eur(i.amount)}</strong>{i.note ? <small className="muted"> · {i.note}</small> : null}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}

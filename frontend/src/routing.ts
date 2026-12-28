@@ -138,6 +138,8 @@ export type NavOptions = {
   instant?: boolean
   /** Move the keyboard focus to the new page's heading once it is shown (movimento.md §4, #3). */
   focusHeading?: boolean
+  /** With an alert: the month of the entry to complete */
+  month?: number
   /** Arrive with the page's creation form open (Route.intent) */
   intent?: 'novo'
 }
@@ -158,6 +160,9 @@ export const fromKeyboard = (e: { detail: number }) => e.detail === 0
  *  Under reduced motion (read at each navigation) it is a plain update, so nothing animates.
  *  `pending` is true while the next page is loading. `headingSeq` grows each time a navigation asks
  *  for the focus to move to the heading. */
+/** The month of the entry chosen in «Por completar»; `seq` grows with each one, so choosing the same again counts. */
+export type FocusAt = { month: number | null; seq: number }
+
 const STATEMENT: Route = { page: 'extrato', sub: '' }
 
 /** Replaces an old link in the address bar with its new address, in place. */
@@ -170,6 +175,7 @@ export function useRoute(addParam: string | null) {
   const [route, setRoute] = useState<Route>(() =>
     addParam === 'extrato' ? STATEMENT : parseHash(location.hash))
   const [focus, setFocus] = useState<AlertTarget | null>(null)
+  const [focusAt, setFocusAt] = useState<FocusAt>({ month: null, seq: 0 })
   const [headingSeq, setHeadingSeq] = useState(0)
   const [pending, startNav] = useTransition()
   const go = useCallback<Go>((page, sub, f = null, opts = {}) => {
@@ -177,6 +183,7 @@ export function useRoute(addParam: string | null) {
     history.replaceState(null, '', routeHash(r))
     const apply = () => {
       setRoute(r); setFocus(f)
+      if (f) setFocusAt((a) => ({ month: opts.month ?? null, seq: a.seq + 1 }))
       if (opts.focusHeading) setHeadingSeq((n) => n + 1)
     }
     // the «Animações» preference as it is now, not when the current page mounted: under reduced motion
@@ -211,5 +218,5 @@ export function useRoute(addParam: string | null) {
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [addParam])
-  return { route, focus, go, pending, headingSeq }
+  return { route, focus, focusAt, go, pending, headingSeq }
 }

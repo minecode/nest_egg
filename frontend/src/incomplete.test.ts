@@ -34,6 +34,15 @@ describe('collectIncomplete', () => {
       [5, 'outro valor do recibo sem descrição', 'extras_sem_nota'],
     ])
   })
+  it('an expense in the extraordinary category «Sem categoria» is to categorise (#327), named by its description', () => {
+    const row = (section: string, items: object[]) => ({ section, group: null, category: 'Sem categoria', total: 0, months: { 3: { amount: 0, items } } })
+    const d = { year: 2026, rows: [
+      row('temporaria', [{ expr: '9', amount: 9, note: 'Loja Nova' }, { expr: '4', amount: 4, note: null }]),
+      { ...row('temporaria', [{ expr: '3', amount: 3, note: 'Outra Loja' }]), category: 'sem categoria ' },  // written by hand: the engine uses it too
+      row('regular', [{ expr: '2', amount: 2, note: 'só o nome é igual' }])] } as unknown as ExpensesDetail
+    expect(collectIncomplete(2026, '2026-06-10', d, undefined, undefined).expenses.map((e) => [e.label, e.missing, e.target])).toEqual([
+      ['Loja Nova', 'sem categoria', 'despesas_sem_categoria'], ['Despesa', 'sem descrição nem categoria', 'despesas_sem_categoria'], ['Outra Loja', 'sem categoria', 'despesas_sem_categoria']])
+  })
   it('31 Dec counts the whole year; on 1 Jan the past year is complete and the new one starts at January (ymOf, no UTC shift)', () => {
     const dec = { ...exp, rows: [{ ...exp.rows[0], months: { 12: { amount: 9, items: [{ expr: '9', amount: 9, note: null }] } } }] } as unknown as ExpensesDetail
     expect(collectIncomplete(2026, '2026-12-31', dec, undefined, undefined).expenses.map((e) => e.month)).toEqual([12])

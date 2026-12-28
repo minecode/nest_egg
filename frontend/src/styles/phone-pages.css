@@ -179,12 +179,10 @@
     .stmt-move { display: grid; gap: var(--space-2); }
     .stmt-move .phone-list__line:not(.phone-list__line--sub) { flex-wrap: nowrap; }
     .stmt-move .phone-list__line--sub { margin-block-start: 0; }
-    .stmt-move span > button.link { display: block; }
-    .stmt-move .dest { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); }
-    .stmt-move .dest > :is(select:first-of-type, span, small) { grid-column: 1 / -1; }
+    .stmt-all-row, .stmt-group__head { align-items: baseline; }
+    .stmt-group__head .stmt-all { margin-inline-start: 0; flex: 1 1 100%; }
     .stmt-move .check-inline { justify-self: start; font-weight: 600; }
     .stmt-review-actions { flex: 1 1 100%; }
-    .stmt-review-actions > .ui-choice { flex: 1 1 100%; }
     .hint code { overflow-wrap: anywhere; }
     .card-head + .notice { margin-block-start: var(--space-3); }
     /* what the action writes, then the action with the whole width */
@@ -280,6 +278,7 @@
     .main summary { padding-block: var(--space-3); }
     .stmt-tick { min-inline-size: var(--size-target-touch); min-block-size: var(--size-target-touch); }
     .stmt-tick > input { inline-size: var(--space-6); block-size: var(--space-6); }
+    .main :is(.stmt-record__actions a, .stmt-all) { min-block-size: var(--size-target-touch); }
     /* a button inside a sentence keeps the line's height, as a link does */
     .main .notice > button.link:not(.dash *, .ui-dialog *) { min-block-size: 0; }
     .main :is(.link, .sort-btn):not(.notice > *, .dash *, .ui-dialog *) { min-inline-size: var(--size-target-touch); }

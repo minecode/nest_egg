@@ -1,6 +1,7 @@
 """Bank statement parsing on synthetic PDFs (fpdf2) and reconciliation with the workbook."""
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -513,6 +514,49 @@ def test_chosen_year_without_tabs_is_sem_separador():
     r = stmt.reconcile(stmt.parse_pdf(_pdf(rows, PT_HEADER), year=2031, month=5), FakeRepo())
     assert [(t["status"], t["year"], t["month"]) for t in r["transactions"]] == [("sem_separador", 2031, 5)]
     assert r["categories"] == {}
+
+
+def test_a_movement_recorded_in_the_month_next_to_its_own_is_recognised_by_its_date():
+    """#327: the user can pick another month for a movement. With the same full date it is that one, so it is not
+    offered again; without a date, or with another, a mid-month amount still belongs to its own month."""
+    def status(tx, when, item_ym, income=False):
+        parsed = {"transactions": [tx], "period": [tx["date"]] * 2, "assigned_period": {"year": tx["year"], "month": tx["month"]}}
+        return stmt.reconcile(parsed, _OneItem(item_ym, when, income))["transactions"][0]["status"]
+
+    def tx(day, amount):
+        return {"date": day, "description": "LOJA DE EXEMPLO", "amount": amount, "year": int(day[:4]), "month": int(day[5:7])}
+    assert status(tx("2026-03-15", -9.0), "2026-03-15", (2026, 4)) == "registada"
+    assert status(tx("2026-03-15", 9.0), "2026-03-15", (2026, 2), income=True) == "receita_registada"
+    assert status(tx("2026-12-15", -9.0), "2026-12-15", (2027, 1)) == "registada"  # across the turn of the year
+    assert status(tx("2027-01-15", -9.0), "2027-01-15", (2026, 12)) == "registada"
+    assert status(tx("2026-03-15", -9.0), None, (2026, 4)) == "em_falta"
+    assert status(tx("2026-03-15", -9.0), "2026-04-15", (2026, 4)) == "em_falta"
+
+
+def test_the_categories_of_the_years_next_to_the_statement_are_there_to_choose():
+    parsed = {"transactions": [{"date": "2027-01-02", "description": "LOJA", "amount": -9.0, "year": 2027, "month": 1}],
+              "period": ["2027-01-02"] * 2, "assigned_period": {"year": 2027, "month": 1}}
+    assert set(stmt.reconcile(parsed, _OneItem((2026, 12), None))["categories"]) == {2026, 2027}
+
+
+class _OneItem:
+    """A workbook of 2026 and 2027 with one expense, or one other income, of 9,00 €."""
+    def __init__(self, ym, when, income=False):
+        self.ym, self.when, self.is_income = ym, when, income
+
+    def expenses(self, year):
+        if year not in (2026, 2027):
+            return None
+        items = [{"amount": 9.0, "note": "loja", "date": self.when}] if year == self.ym[0] and not self.is_income else []
+        line = SimpleNamespace(month=self.ym[1], section="regular", category="Compras", items=items)
+        return SimpleNamespace(categories=[{"section": "regular", "group": None, "category": "Compras"}], lines=[line])
+
+    def income(self, year):
+        if year not in (2026, 2027):
+            return None
+        items = [{"amount": 9.0, "index": 0, "note": "loja", "category": None, "description": "loja", "date": self.when}] \
+            if year == self.ym[0] and self.is_income else []
+        return SimpleNamespace(payslips=[], household=[SimpleNamespace(month=self.ym[1], items=items)])
 
 
 # ------------------------------------------------------------------ review of STMT-1

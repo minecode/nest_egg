@@ -2,7 +2,7 @@ import { fmt, MONTH_SHORT } from './api'
 import { INCOMPLETE_LABEL, type AlertTarget, type Incomplete, type IncompleteEntry } from './incomplete'
 import { SidePanel } from './primitives/SidePanel'
 
-function Group({ title, entries, year, onGo }: { title: string; entries: IncompleteEntry[]; year: number; onGo: (t: AlertTarget, instant: boolean) => void }) {
+function Group({ title, entries, year, onGo }: { title: string; entries: IncompleteEntry[]; year: number; onGo: (t: AlertTarget, instant: boolean, month: number) => void }) {
   if (!entries.length) return null
   return (
     <section className="incomplete-group">
@@ -11,7 +11,7 @@ function Group({ title, entries, year, onGo }: { title: string; entries: Incompl
         {entries.map((e) => (
           <li key={e.key}>
             {/* one name with commas, so the parts are not read glued together */}
-            <button type="button" className="incomplete-row" onClick={(ev) => onGo(e.target, ev.detail === 0)}
+            <button type="button" className="incomplete-row" onClick={(ev) => onGo(e.target, ev.detail === 0, e.month)}
               aria-label={`${MONTH_SHORT[e.month - 1]} ${year}, ${e.label}, ${e.missing}, ${fmt.eur(e.amount)}`}>
               <span className="incomplete-month">{MONTH_SHORT[e.month - 1]} {year}</span>
               <span className="incomplete-what">
@@ -32,7 +32,7 @@ function Group({ title, entries, year, onGo }: { title: string; entries: Incompl
 export function IncompletePanel({ id, data, onClose, onGo, returnFocus }: {
   id: string; data: Incomplete; onClose: () => void
   /** `instant`: activated from the keyboard (no page transition) */
-  onGo: (t: AlertTarget, instant: boolean) => void
+  onGo: (t: AlertTarget, instant: boolean, month: number) => void
   returnFocus: () => HTMLElement | null
 }) {
   const empty = !data.expenses.length && !data.incomes.length

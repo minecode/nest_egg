@@ -116,12 +116,12 @@ describe('Importar extrato on a phone: a block for each movement (§7.10)', () =
     categories: { 2026: [{ section: 'regular', group: null, category: 'Supermercado' }] },
   }
 
-  it('its category, «Incluir» with its text, the filter as a select, and the action under the list', async () => {
+  it('its category, «Incluir» with its text, no views to switch, and the action under the list', async () => {
     vi.spyOn(api, 'meta').mockResolvedValue({ today: '2026-03-20', years: [2026], tabs: [], people: [], workspace: { settings: {} } } as unknown as Meta)
     vi.spyOn(api, 'incomeHistory').mockResolvedValue({ today: '2026-03-20', people: [], categories: [], years: [], items: [] })
     vi.spyOn(api, 'reconciliation').mockResolvedValue({ main: 0, rows: [[]] } as never)
     vi.spyOn(api, 'readStatement').mockResolvedValue(res)
-    const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}] } as never)
+    const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0 } as never)
     const user = userEvent.setup()
     render(<QueryClientProvider client={client()}><StatementImport ws="w1" onDone={vi.fn()} /></QueryClientProvider>)
     await user.click(screen.getByRole('radio', { name: 'Anual' }))
@@ -129,9 +129,9 @@ describe('Importar extrato on a phone: a block for each movement (§7.10)', () =
     await user.upload(screen.getByLabelText('Extrato do banco (PDF)'), new File(['%PDF'], 'x.pdf', { type: 'application/pdf' }))
     await user.click(screen.getByRole('button', { name: 'Ler extrato' }))
 
-    const list = await screen.findByRole('list', { name: 'Movimentos do extrato' })
+    const list = await screen.findByRole('list', { name: 'Débitos' })
     expect(screen.queryByRole('table')).toBeNull()
-    expect(screen.getByRole('combobox', { name: 'Mostrar' })).toBeTruthy()
+    expect(screen.queryByRole('combobox', { name: 'Mostrar' })).toBeNull()
     const [first, second] = within(list).getAllByRole('listitem')
     expect(first.textContent).toContain('Mercado Exemplo')
     expect(first.textContent).toContain(fmt.eur(-12.5))
@@ -139,12 +139,12 @@ describe('Importar extrato on a phone: a block for each movement (§7.10)', () =
     // choosing the category ticks «Incluir»; the other movement stays out
     const include = within(first).getByRole<HTMLInputElement>('checkbox', { name: 'Incluir: Mercado Exemplo' })
     expect(include.checked).toBe(false)
-    await user.selectOptions(within(first).getByRole('combobox', { name: 'Categoria' }), 'regular|Supermercado')
+    await user.selectOptions(within(first).getByRole('combobox', { name: 'Categoria de Mercado Exemplo' }), 'regular|Supermercado')
     expect(include.checked).toBe(true)
     expect(within(second).getByRole<HTMLInputElement>('checkbox').checked).toBe(false)
     expect(screen.getByText('Padaria Exemplo')).toBeTruthy()
 
-    await user.click(screen.getByRole('button', { name: `Adicionar 1 despesa · ${fmt.eur(12.5)}` }))
-    await waitFor(() => expect(apply).toHaveBeenCalledWith('w1', [expect.objectContaining({ description: 'Mercado Exemplo', month: 3, category: 'Supermercado' })]))
+    await user.click(screen.getByRole('button', { name: 'Adicionar 1 movimento' }))
+    await waitFor(() => expect(apply).toHaveBeenCalledWith('w1', expect.objectContaining({ items: [expect.objectContaining({ description: 'Mercado Exemplo', month: 3, category: 'Supermercado' })] })))
   })
 })

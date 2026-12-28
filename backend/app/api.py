@@ -441,15 +441,10 @@ class OtherIncomeStmt(OtherIncomeIn):
 
 
 class OtherIncomeBatch(BaseModel):
+    """Credits of a bank statement: the missing ones to add as other income (`add`), and the category /
+    description of the ones already in the sheet (`notes`). Learns merchant → category."""
     add: list[OtherIncomeStmt] = []
     notes: list[OtherIncomeNote] = []
-
-
-@router.post("/api/w/{ws_id}/statement/income")
-def statement_income(ws_id: str, body: OtherIncomeBatch):
-    """Credits of a bank statement: add the missing ones as other income, and categorise /
-    describe the ones already in the sheet. Learns merchant → category."""
-    return _done(ws_id, wb(ws_id).statement_income([x.model_dump() for x in body.add], [x.model_dump() for x in body.notes]))
 
 
 class EventIn(BaseModel):
@@ -821,20 +816,11 @@ class StatementLine(BaseModel):
     amount: float
     year: int
     month: int = Field(ge=1, le=12)
-    category: str
+    category: str | None = None  # null: to categorise later (the extraordinary category «Sem categoria»)
     section: Literal["regular", "temporaria"] = "regular"
     note: str | None = None
     new_category: bool = False
     learn: bool = True
-
-
-class StatementApply(BaseModel):
-    items: list[StatementLine]
-
-
-@router.post("/api/w/{ws_id}/statement/apply")
-def apply_statement(ws_id: str, body: StatementApply):
-    return _done(ws_id, wb(ws_id).apply_statement([i.model_dump() for i in body.items]))
 
 
 class StatementNote(BaseModel):
@@ -848,14 +834,18 @@ class StatementNote(BaseModel):
     date: str | None = Field(default=None, max_length=10)  # the movement's day; null keeps the item's date
 
 
-class StatementNotes(BaseModel):
-    items: list[StatementNote]
+class StatementApply(BaseModel):
+    """What the user accepted in the review, in one save: the debits to add as expenses (`items`), the
+    bank description of expenses already in the sheet (`notes`), and the credits (`income`)."""
+    items: list[StatementLine] = []
+    notes: list[StatementNote] = []
+    income: OtherIncomeBatch = OtherIncomeBatch()
 
 
-@router.post("/api/w/{ws_id}/statement/notes")
-def statement_notes(ws_id: str, body: StatementNotes):
-    """Add the bank description to expenses that were already in the sheet."""
-    return _done(ws_id, ops.set_expense_notes(store().file(ws_id), [i.model_dump() for i in body.items]))
+@router.post("/api/w/{ws_id}/statement/apply")
+def apply_statement(ws_id: str, body: StatementApply):
+    data = body.model_dump()
+    return _done(ws_id, wb(ws_id).apply_statement(data["items"], data["notes"], data["income"]))
 
 
 class ExpenseToIncome(BaseModel):

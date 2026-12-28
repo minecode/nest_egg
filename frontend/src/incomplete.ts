@@ -5,15 +5,22 @@ import { qk } from './queryKeys'
 
 /** Where an incomplete entry is fixed: the place a row of the «Por completar» panel leads to (the page
  *  then highlights what is missing). */
-export type AlertTarget = 'despesas_sem_nota' | 'receitas_sem_categoria' | 'receitas_sem_descricao' | 'extras_sem_nota'
+export type AlertTarget = 'despesas_sem_nota' | 'despesas_sem_categoria' | 'receitas_sem_categoria' | 'receitas_sem_descricao' | 'extras_sem_nota'
 
 /** Where each kind of entry is completed (the page highlights what is missing). */
 export const TARGET_ROUTE: Record<AlertTarget, ['despesas' | 'receitas', string]> = {
   despesas_sem_nota: ['despesas', 'tabela'],
+  despesas_sem_categoria: ['despesas', 'tabela'],
   extras_sem_nota: ['receitas', 'vencimentos'],
   receitas_sem_categoria: ['receitas', 'outras'],
   receitas_sem_descricao: ['receitas', 'outras'],
 }
+
+/** What has no category yet: an income's missing category, and the extraordinary category where a statement's expenses
+ *  added with no category wait (#327; engine: statement.UNCATEGORISED). */
+export const UNCAT = 'Sem categoria'
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase()  // as the engine compares names
+export const isUncategorised = (r: { section: string; category: string }) => r.section === 'temporaria' && fold(r.category) === fold(UNCAT)
 
 /** The counter's name (painel.md decision 30): one constant, as in the mock-up. */
 export const INCOMPLETE_LABEL = 'Por completar'
@@ -33,7 +40,7 @@ export type IncompleteEntry = {
 export type Incomplete = { year: number; expenses: IncompleteEntry[]; incomes: IncompleteEntry[] }
 
 /** Expenses and incomes of `year` with no description or no category, in the months up to today only
- *  (later ones are projections). Expenses: an item with an amount and no note. Incomes: other incomes
+ *  (later ones are projections). Expenses: an item with an amount and no note or no category. Incomes: other incomes
  *  with no category or no description (counted once), and the extra amounts of a payslip with no note.
  *  Same rules as the «Por nomear» banner it replaces (#193). */
 export function collectIncomplete(year: number, today: string, exp: ExpensesDetail | undefined,
@@ -46,9 +53,12 @@ export function collectIncomplete(year: number, today: string, exp: ExpensesDeta
     for (const [m, c] of Object.entries(r.months)) {
       if (!c?.items || !past(Number(m))) continue
       c.items.forEach((i, n) => {
-        if (!i.note && i.amount) {
-          expenses.push({ key: `d:${r.section}:${r.category}:${m}:${n}`, kind: 'despesa', month: Number(m), label: r.category,
-            missing: 'sem descrição', amount: i.amount, target: 'despesas_sem_nota' })
+        const uncat = isUncategorised(r)
+        if ((!i.note || uncat) && i.amount) {
+          expenses.push({ key: `d:${r.section}:${r.category}:${m}:${n}`, kind: 'despesa', month: Number(m),
+            label: uncat ? i.note || 'Despesa' : r.category,
+            missing: !uncat ? 'sem descrição' : i.note ? 'sem categoria' : 'sem descrição nem categoria',
+            amount: i.amount, target: uncat ? 'despesas_sem_categoria' : 'despesas_sem_nota' })
         }
       })
     }

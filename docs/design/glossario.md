@@ -20,6 +20,11 @@
 > - **«Repetir nos meses seguintes»**: grava o mesmo movimento ou rendimento em cada mês, até ao escolhido.
 > - «Reforço» continua fora da página Contas: na importação do extrato e nas projeções.
 
+> **Decisões do dono do produto (2026-12-28, revisão do extrato, #327)**: prevalecem sobre as propostas abaixo (§6):
+> - **Débito / crédito:** na revisão de um extrato os movimentos organizam-se por **«Débitos»** e **«Créditos»**, os nomes que o banco usa. Fora do extrato continua «despesa» / «receita».
+> - **Uma só lista:** saem as vistas «Em falta», «Já registadas», «Diferenças», «Receitas» e «Todas». Os movimentos já registados ficam na lista, bloqueados, com «Editar».
+> - **«Sem categoria»** passa a existir também nas despesas: um movimento pode ser adicionado sem categoria e categorizado depois, em «Por completar».
+
 > **Decisão do dono do produto (2026-12-23, [ADR-0010](../adr/0010-anos-e-livro-em-branco-pelo-motor.md); textos de 2026-12-24, #195)**: o utilizador nunca prepara um ano. Saem os termos «Preparar {ano}» e «ainda não está preparado» (§1 e estados da importação). Quando o ficheiro começa depois de hoje, diz-se «Os teus dados começam em {ano}.»
 
 > **Decisões do dono do produto (2026-12-24, assistente de início, #276, [assistente/assistente.md](assistente/assistente.md) §15–16)**: prevalecem sobre as propostas abaixo e sobre as decisões anteriores:
@@ -173,7 +178,8 @@ Princípio (DW-10): por omissão o utilizador indica só o **líquido**. Os term
 |---|---|---|---|---|
 | Extrato | **extrato do banco (PDF)** | statement | — | — |
 | Movimento do extrato | **movimento** | transação, linha | — | — |
-| Débito / crédito | **saída** / **entrada** | débito, crédito (aceitáveis em Avançado) | — | — |
+| Débito / crédito | **Débitos** / **Créditos** (decisão de 2026-12-28) | saída, entrada | — | — |
+| Despesa sem categoria | **Sem categoria** | por classificar | — | — |
 | Em falta | **Por registar** | Em falta | — | — |
 | Já registada | **Já registado** | — | — | — |
 | Ano sem separador | **Ano sem categorias** | Ano sem separador, Ano ainda não preparado | — | — |

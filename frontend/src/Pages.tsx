@@ -5,7 +5,7 @@ import { lazyNamed, PAGE_MODULES } from './lazyPage'
 import { missingCurrentYear, noYearText, ymOf } from './period'
 import { QueryState } from './QueryState'
 import { qk } from './queryKeys'
-import { isYearly, type Go, type Page, type Route } from './routing'
+import { isYearly, type FocusAt, type Go, type Page, type Route } from './routing'
 import type { SettingsSection } from './Settings'
 import { EmptyState } from './primitives/Feedback'
 import { MotionSwitch, ThemeSwitch } from './theme'
@@ -32,7 +32,7 @@ const SettingsPage = lazyNamed(load.settings, 'SettingsPage')
 const StatementImport = lazyNamed(load.statement, 'StatementImport')
 
 export type PageProps = {
-  ws: string; meta: Meta; year: number | null; route: Route; focus: AlertTarget | null; go: Go
+  ws: string; meta: Meta; year: number | null; route: Route; focus: AlertTarget | null; focusAt?: FocusAt; go: Go
   /** Report a successful write (toast with "Desfazer"). */
   notify: (message: string) => void
   onEditSalary: (month: number, person: number) => void
@@ -40,7 +40,7 @@ export type PageProps = {
 }
 
 /** The body of the current page: its data and the page component. */
-export function PageBody({ ws, meta, year, route, focus, go, notify, onEditSalary, theme, setTheme }: PageProps) {
+export function PageBody({ ws, meta, year, route, focus, focusAt, go, notify, onEditSalary, theme, setTheme }: PageProps) {
   const { page, sub } = route
   const on = year != null
   const summary = useQuery({ queryKey: qk.summary(ws, year), queryFn: () => api.summary(ws, year!), enabled: on })
@@ -94,7 +94,7 @@ export function PageBody({ ws, meta, year, route, focus, go, notify, onEditSalar
             ? <AllCategoriesPage key={d.year} d={d} ws={ws} />
             : sub === 'analise'
               ? <ExpenseCategoriesPage key={d.year} d={d} ws={ws} todayIso={meta.today} go={go} />
-              : <ExpensesMonthPage key={`${focus ?? ''}|${d.year}`} d={d} ws={ws} todayIso={meta.today} onDone={notify} highlight={focus === 'despesas_sem_nota'} />}
+              : <ExpensesMonthPage key={`${focus ?? ''}|${focus ? focusAt?.seq ?? 0 : ''}|${d.year}`} missingMonth={focusAt?.month} d={d} ws={ws} todayIso={meta.today} onDone={notify} missing={focus === 'despesas_sem_nota' ? 'nota' : focus === 'despesas_sem_categoria' ? 'categoria' : null} />}
         </QueryState>
       )
       break
