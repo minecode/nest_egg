@@ -13,6 +13,13 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 ---
 
 
+> **Decisão do dono do produto (2026-12-28, #311)**: prevalece sobre o resto deste documento:
+> - O saldo com que a conta principal começou muda-se na app, em dois sítios e com o mesmo diálogo: no cartão «Conta principal» da página Contas (**Alterar saldo inicial**) e na primeira linha de Definições › Contas (**Editar**). O valor aparece com o mês a que diz respeito: «Saldo no início de {mês} de {ano}».
+> - Diálogo: título «Saldo inicial da conta principal»; corpo «O Disponível e os totais de todos os meses sobem ou descem o mesmo. As outras contas, os vencimentos e as despesas ficam como estão.»; campo «Saldo no início de {mês} de {ano}», com a ajuda «O que tinhas na conta antes do vencimento e das despesas desse mês. Se deixares vazio, fica 0,00 €.»; botões **Cancelar** e **Guardar**. Depois de guardar: «Saldo inicial da conta principal alterado».
+> - `cell_not_editable` neste saldo (o ficheiro tem um cálculo que o motor não consegue mudar com segurança): «Não dá para mudar este saldo na app, porque o ficheiro calcula-o de uma forma que a app não reconhece.» Aparece no lugar do botão, e nada é escrito.
+> - «“Disponível” do Sumário», no cartão, passa a «O saldo dela é o Disponível.». O texto de Definições › Contas passa a «A conta principal é onde recebes o vencimento; o saldo dela é o Disponível. Renomear outra conta atualiza os movimentos dela; apagar uma conta apaga também os movimentos.»
+> - No assistente de início, «Não podes mudar este valor depois na app.» passa a «Podes mudar este valor depois na app.»
+
 > **Decisão do dono do produto (2026-12-23, [ADR-0010](../adr/0010-anos-e-livro-em-branco-pelo-motor.md); textos de 2026-12-24, #195)**: prevalece sobre o resto deste documento:
 > - O utilizador nunca prepara um ano: o motor cria-o na primeira escrita. Saem a ação **Preparar {ano}** e os textos «{ano} ainda não está preparado», «Prepara {ano} para continuar.» e «Ano ainda não preparado», incluindo a decisão STMT-1 sobre `year_missing` no passo do período.
 > - `year_missing` fica para os anos que o motor não cria: antes do primeiro ano do ficheiro, no meio de dois anos (só num ficheiro alterado à mão) ou depois do limite de anos. Textos do motor: «O ficheiro não tem o ano {ano}» e, se só faltar uma das partes, «O ficheiro não tem despesas de {ano}» ou «O ficheiro não tem receitas de {ano}».

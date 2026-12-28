@@ -77,7 +77,7 @@ describe('Visão geral › Geral (#197)', () => {
     vi.spyOn(api, 'goals').mockResolvedValue({ goals: [goal(1, 'Carro', 30000, '2030-06-01'), goal(2, 'Viagem', 200000, '2027-03-01')] })
     vi.spyOn(api, 'expenses').mockResolvedValue(expenses)
     // no account at all: Autonomia splits by the Sumário's totals
-    vi.spyOn(api, 'accounts').mockResolvedValue({ types: [], accounts: [], movements: [], buckets: [], balances: {}, main: [], today: '2026-12-15' })
+    vi.spyOn(api, 'accounts').mockResolvedValue({ types: [], accounts: [], movements: [], buckets: [], balances: {}, main: [], main_opening: null, today: '2026-12-15' })
     vi.spyOn(api, 'savingsRule').mockResolvedValue(rule(null))
   })
   afterEach(() => { vi.restoreAllMocks() })

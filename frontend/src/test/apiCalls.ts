@@ -68,6 +68,7 @@ export function apiCalls(api: typeof Api): [name: keyof typeof Api, call: () => 
     ['deleteAccountType', () => api.deleteAccountType(W, 'Prazo')],
     ['addAccount', () => api.addAccount(W, { name: 'Conta B', type: 'Depósito', initial: 0 })],
     ['updateAccount', () => api.updateAccount(W, { old: 'Conta B', active: false })],
+    ['setMainOpening', () => api.setMainOpening(W, -80.5)],
     ['deleteAccount', () => api.deleteAccount(W, 'Conta B')],
     ['setMovement', () => api.setMovement(W, { ...yearMonth, account: 'Conta B', reforco: 10 })],
     ['setMovements', () => api.setMovements(W, [{ ...yearMonth, account: 'Conta B', rendimento: 1 }])],
