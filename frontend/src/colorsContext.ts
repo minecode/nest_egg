@@ -21,7 +21,9 @@ export function usePalette() {
   const { map, ws } = useContext(ColorsContext)
   const cats = useQuery({ queryKey: qk.categories(ws), queryFn: () => api.categories(ws!), enabled: !!ws, staleTime: 60_000 })
   const groups = (cats.data?.groups ?? []).filter((g) => g.name).map((g) => g.name)
-  const groupOf = new Map((cats.data?.groups ?? []).flatMap((g) => g.categories.map((c) => [c.name, g.name] as const)))
+  // a category can be in another group in an older year: the latest year's group is the one that counts
+  const groupOf = new Map((cats.data?.groups ?? []).flatMap((g) => g.categories.map((c) => ({ name: c.name, group: g.name, last: c.years.at(-1) ?? 0 })))
+    .sort((a, b) => a.last - b.last).map((c) => [c.name, c.group] as const))
   const groupDefault = (name: string) => (groups.includes(name) ? SERIES[groups.indexOf(name) % SERIES.length] : SERIES[1])
   const group = (name: string) => map.groups?.[name] ?? groupDefault(name)
   const tempDefault = (year: number, name: string) => {

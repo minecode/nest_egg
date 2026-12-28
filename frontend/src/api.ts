@@ -263,7 +263,9 @@ export type Analytics = {
 export type Categories = {
   managed: boolean
   reason?: string
-  groups: { name: string; row: number | null; categories: { name: string; row: number }[] }[]
+  /** The latest year's groups and categories first; `years` are the ones that have the category in that group. */
+  groups: { name: string; categories: { name: string; years: number[] }[] }[]
+  /** One entry for each year, even without any. */
   temporary: Record<string, string[]>
 }
 
@@ -392,10 +394,11 @@ export const api = {
   setSalary: (ws: string, body: { year: number; month: number; person_index: number; net: number | null; recebido?: boolean; scope?: 'mes' | 'a_partir'; until_year?: number; until_month?: number }) =>
     send<WriteResult>('POST', `/api/w/${ws}/income/salary`, body),
   categories: (ws: string, opts?: RequestOptions) => get<Categories>(`/api/w/${ws}/categories`, opts),
+  /** `years`: the ones a regular category (or a group) was added to, or renamed in. */
   addCategory: (ws: string, body: { name: string; section: 'regular' | 'temporaria'; group?: string; new_group?: string; year?: number }) =>
-    send<WriteResult>('POST', `/api/w/${ws}/categories`, body),
-  renameCategory: (ws: string, body: { old: string; new: string; section: 'regular' | 'temporaria'; year?: number }) =>
-    send<WriteResult & { changed: string[] }>('POST', `/api/w/${ws}/categories/rename`, body),
+    send<WriteResult & { years?: number[] }>('POST', `/api/w/${ws}/categories`, body),
+  renameCategory: (ws: string, body: { old: string; new: string; section: 'regular' | 'temporaria'; year?: number; kind?: 'group' | 'category'; group?: string }) =>
+    send<WriteResult & { changed: string[]; years?: number[] }>('POST', `/api/w/${ws}/categories/rename`, body),
   markFuturePending: (ws: string) => send<WriteResult & { changed: number }>('POST', `/api/w/${ws}/income/future-pending`),
   setReceived: (ws: string, body: { year: number; month: number; person_index: number; recebido: boolean }) =>
     send<WriteResult>('POST', `/api/w/${ws}/income/received`, body),
