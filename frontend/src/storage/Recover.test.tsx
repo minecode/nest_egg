@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EngineClient } from '../engine/client'
+import { loadEntryScreens } from '../test/entryScreens'
 import { ToastProvider } from '../Toast'
 import { FolderContext, PRIVACY, PRIVACY_LIMITED, privacySentence } from './folderContext'
 import { FolderGate } from './FolderGate'
@@ -33,6 +34,7 @@ const h1 = () => screen.getByRole('heading', { level: 1 })
 const button = (name: string) => screen.getByRole('button', { name })
 const buttons = () => screen.getAllByRole('button').map((b) => b.textContent)
 
+beforeAll(loadEntryScreens)
 beforeEach(() => {
   // jsdom has no <dialog> methods
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }

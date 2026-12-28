@@ -19,6 +19,15 @@ import { URL_ALLOW, URL_RULES } from '../network/urlRules.mjs'
 export const INITIAL_JS_BUDGET = 300_000
 
 const dist = resolve(process.argv[2] ?? 'dist')
+
+/** The largest modules of these chunks, before minification (vite.config.ts chunkModules): where to look first. */
+function largest(chunkFiles, kb) {
+  const path = join(dist, '.vite', 'chunk-modules.json')
+  if (!existsSync(path)) return ''
+  const all = JSON.parse(readFileSync(path, 'utf8'))
+  const modules = chunkFiles.flatMap((f) => all[f] ?? []).sort((a, b) => b[1] - a[1]).slice(0, 15)
+  return ':\n  the largest modules, before minification\n' + modules.map(([id, n]) => `  ${kb(n).padStart(10)}  ${id}`).join('\n')
+}
 const MARKERS = ['Galeria de componentes', '__galeria', 'gallery__']
 const problems = []
 
@@ -62,7 +71,7 @@ if (!existsSync(manifestPath)) {
     console.log('check-bundle: boot JS (entry + its static imports + what the entry imports dynamically, with theirs):')
     for (const [f, n] of boot) console.log(`  ${kb(n).padStart(10)}  ${f}`)
     console.log(`  ${kb(total).padStart(10)}  total (budget ${kb(INITIAL_JS_BUDGET)})`)
-    if (total >= INITIAL_JS_BUDGET) problems.push(`boot JS is ${kb(total)}, over the ${kb(INITIAL_JS_BUDGET)} budget (FE-3)`)
+    if (total >= INITIAL_JS_BUDGET) problems.push(`boot JS is ${kb(total)}, over the ${kb(INITIAL_JS_BUDGET)} budget (FE-3)${largest([...boot.keys()], kb)}`)
 
     const recharts = Object.entries(manifest).filter(([k]) => k.includes('node_modules/recharts/'))
     if (!recharts.length) problems.push('no Recharts chunk in the manifest: is Recharts still loaded lazily (chartKit.ts loadRecharts)?')

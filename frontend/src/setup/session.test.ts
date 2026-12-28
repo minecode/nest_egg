@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { newAccount, newPerson } from './model'
-import { followFolder, hasAnswers, newSession, withAnswers, type SetupSession } from './session'
+import { followFolder, hasAnswers } from './kept'
+import { newSession, withAnswers, type SetupSession } from './session'
 
 const today = new Date(2026, 11, 24)
 const start = (): SetupSession => newSession('Casa Teste', today)

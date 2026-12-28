@@ -1,9 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
-import type { EngineClient } from '../engine/client'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import type { EngineClient, EngineLoad } from '../engine/client'
+import { loadEntryScreens } from '../test/entryScreens'
 import { ToastProvider } from '../Toast'
 import { FolderGate } from './FolderGate'
 import type { FolderState, FolderStore } from './folderStore'
+
+beforeAll(loadEntryScreens)
 
 /** A store and an engine that only answer what the entry screen reads (invented folder name). */
 function renderGate(state: FolderState) {
@@ -55,6 +58,32 @@ describe('FolderGate: a data file of another format (ADR-0007)', () => {
   it('another format is not read by trying again: no such button', () => {
     renderGate({ status: 'unreadable', name: 'Casa Teste', format: 'old' })
     expect(screen.queryByRole('button', { name: 'Tentar outra vez' })).toBeNull()
+  })
+})
+
+describe('FolderGate: one loading screen (#351)', () => {
+  it('the folder opens behind the splash the page started with: the same bar, no card and no other text', () => {
+    let state: FolderState = { status: 'checking' }
+    let load: EngineLoad = { state: 'loading', done: 2, total: 5 }
+    const listeners = new Set<() => void>()
+    const subscribe = (fn: () => void) => { listeners.add(fn); return () => listeners.delete(fn) }
+    const go = (change: () => void) => act(() => { change(); listeners.forEach((l) => l()) })
+    const store = { getState: () => state, subscribe, setOpenedListener: vi.fn() } as unknown as FolderStore
+    const engine = { getLoad: () => load, subscribeLoad: subscribe } as unknown as EngineClient
+    render(<ToastProvider><FolderGate store={store} engine={engine}><p>app</p></FolderGate></ToastProvider>)
+    const bar = screen.getByRole('progressbar', { name: 'A preparar a app' })
+    const seen = () => [bar.isConnected, bar.getAttribute('value'), bar.parentElement?.querySelector('[role="status"]')?.textContent]
+    expect(seen()).toEqual([true, '40', 'A preparar a app… 40%'])
+    go(() => { state = { status: 'opening', name: 'Casa Teste' } })
+    expect(seen()).toEqual([true, '40', 'A preparar a app… 40%'])
+    expect(screen.queryByRole('heading')).toBeNull()
+    go(() => { load = { state: 'loading', done: 4, total: 5 } })
+    expect(seen()).toEqual([true, '80', 'A preparar a app… 80%'])
+    go(() => { load = { state: 'ready', ms: 1 } })  // the file is still being read: the bar waits, it does not empty
+    expect(seen()).toEqual([true, '90', 'A preparar a app… 90%'])
+    go(() => { state = { status: 'ready', name: 'Casa Teste', ws: 'pasta', save: { state: 'saved', at: null }, backups: 0 } as unknown as FolderState })
+    expect(screen.getByText('app')).toBeTruthy()
+    expect(bar.isConnected).toBe(false)
   })
 })
 

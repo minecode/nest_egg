@@ -52,8 +52,22 @@ function preloadEngine(): Plugin {
   }
 }
 
+// What each chunk is made of, for scripts/bundle/check.mjs: when the boot JS is over budget it lists the largest modules
+// (#351). Sizes before minification, so only to compare. Next to the manifest, which has the chunk graph.
+function chunkModules(): Plugin {
+  return {
+    name: 'pdm-chunk-modules',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const chunks = Object.values(bundle).flatMap((c) => (c.type === 'chunk'
+        ? [[c.fileName, Object.entries(c.modules).map(([id, m]) => [id.replace(/^.*\/(?=node_modules\/|src\/)/, ''), m.renderedLength])]] : []))
+      this.emitFile({ type: 'asset', fileName: '.vite/chunk-modules.json', source: JSON.stringify(Object.fromEntries(chunks)) })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), preloadAppFont(), preloadEngine()],
+  plugins: [react(), preloadAppFont(), preloadEngine(), chunkModules()],
   build: {
     // scripts/bundle/check.mjs reads the chunk graph from .vite/manifest.json (initial JS budget, FE-3)
     manifest: true,
