@@ -8,6 +8,7 @@
  * The keyboard itself (iPhone, Android) is checked on real phones (#296). Synthetic data only.
  */
 import type { Locator, Page } from '@playwright/test'
+import { addEntriesThisMonth } from '../fixtures/layout'
 import { API_URL } from '../fixtures/paths'
 import { expect, test } from '../fixtures/test'
 
@@ -156,6 +157,7 @@ test.describe('phones (#283): dialogs and side panels', () => {
   for (const w of WIDTHS) {
     test(`side panels at ${w} px: full screen under the top bar, which stays usable; Esc gives the focus back`, async ({ page, workspace }) => {
       await page.setViewportSize({ width: w, height: 700 })
+      await addEntriesThisMonth(page, workspace.id)
       await open(page, workspace.id, 'dashboard')
       const topbar = (await page.locator('.topbar').boundingBox())!
 
@@ -185,17 +187,15 @@ test.describe('phones (#283): dialogs and side panels', () => {
 
       // «Por completar», from the top bar
       const counter = page.locator('.topbar-rec-count')
-      if (await counter.count()) {
-        await counter.click()
-        panel = page.getByRole('dialog', { name: 'Por completar' })
-        await expect(panel).toBeVisible()
-        await page.waitForTimeout(400)
-        f = await fit(panel)
-        expect(f.box.right, 'Por completar: to the right edge').toBeCloseTo(f.vw, 0)
-        expect(f.sideways, 'Por completar').toEqual([])
-        await page.keyboard.press('Escape')
-        await expect(counter).toBeFocused()
-      }
+      await counter.click()
+      panel = page.getByRole('dialog', { name: 'Por completar' })
+      await expect(panel).toBeVisible()
+      await page.waitForTimeout(400)
+      f = await fit(panel)
+      expect(f.box.right, 'Por completar: to the right edge').toBeCloseTo(f.vw, 0)
+      expect(f.sideways, 'Por completar').toEqual([])
+      await page.keyboard.press('Escape')
+      await expect(counter).toBeFocused()
     })
   }
 
@@ -211,8 +211,10 @@ test.describe('phones (#283): dialogs and side panels', () => {
       expect(await small(month), 'the month: touch targets').toEqual([])
       await page.keyboard.press('Escape')
 
+      await addEntriesThisMonth(page, workspace.id)
       await open(page, workspace.id, 'despesas')
-      await page.getByRole('button', { name: /^Supermercados, dezembro/ }).first().click()
+      // in the month on screen (the current one), whatever today is
+      await page.getByRole('list', { name: /^Categorias de / }).getByRole('button', { name: /^Supermercados, / }).click()
       const category = page.getByRole('dialog', { name: /^Supermercados · / })
       await expect(category.getByRole('button', { name: 'Editar' }).first()).toBeVisible()
       await page.waitForTimeout(400)

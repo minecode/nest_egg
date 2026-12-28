@@ -11,7 +11,8 @@
   }
   .stmt-kind-opt:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary-soft); }
   .stmt-kind-opt:focus-within { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
-  .stmt-kind-opt label { display: flex; gap: 8px; align-items: center; font-weight: 600; color: var(--color-text); cursor: pointer; }
+  .stmt-kind-opt label { display: flex; gap: 8px; align-items: center; min-block-size: var(--size-target-min); font-weight: 600; color: var(--color-text); cursor: pointer; }
+  @media (pointer: coarse) { .stmt-kind-opt label { min-block-size: var(--size-target-touch); } }
   .stmt-kind-opt .hint { margin: 4px 0 0; }
   .stmt-period:disabled .stmt-kind-opt label { cursor: default; }
   .stmt-summary { margin: 0; font-weight: 600; color: var(--color-text); }

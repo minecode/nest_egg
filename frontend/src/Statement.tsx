@@ -626,11 +626,11 @@ function IncomeMoves({ ws, res, cats, onDone }: { ws: string; res: StatementResu
               const c = sel[t.id] ?? { on: false, cat: '', note: '' }
               return (
                 <tr key={t.id} className={c.on ? '' : 'muted'}>
-                  <td><input type="checkbox" checked={c.on} onChange={(e) => set(t.id, { on: e.target.checked })} aria-label="Mover para receitas" /></td>
+                  <td><label className="stmt-tick"><input type="checkbox" checked={c.on} onChange={(e) => set(t.id, { on: e.target.checked })} aria-label="Mover para receitas" /></label></td>
                   <td className="nowrap">{ddmm(t.date)}</td>
-                  <td>{t.description}</td>
+                  <td><div className="desc">{t.description}</div></td>
                   <td className="num">{fmt.eur(t.amount)}</td>
-                  <td className="nowrap"><small>{inSheet(t)}</small></td>
+                  <td><small>{inSheet(t)}</small></td>
                   <td>
                     <input list="income-move-cats" value={c.cat} onChange={(e) => set(t.id, { cat: e.target.value })} placeholder="ex.: Transferências" aria-label="Categoria de receita" />
                   </td>
@@ -693,7 +693,7 @@ function Row(p: RowProps) {
   const c = check(p)
   return (
     <tr className={t.amount > 0 ? 'credit' : ''}>
-      {withCheck && <td>{c && <input type="checkbox" checked={c.on} onChange={(e) => c.toggle(e.target.checked)} aria-label={c.name} />}</td>}
+      {withCheck && <td>{c && <label className="stmt-tick"><input type="checkbox" checked={c.on} onChange={(e) => c.toggle(e.target.checked)} aria-label={c.name} /></label>}</td>}
       <td className="nowrap">{ddmm(t.date)}<small className="muted"> {t.year}</small></td>
       <td>
         <div className="desc">{t.description}</div>

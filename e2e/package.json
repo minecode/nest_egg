@@ -6,6 +6,7 @@
   "scripts": {
     "test": "playwright test",
     "test:dev": "playwright test --project=dev",
+    "test:phones": "playwright test --project=prod responsive phone-pages phone-dialogs tablet",
     "report": "playwright show-report",
     "install-browser": "playwright install chromium",
     "typecheck": "tsc -p ."
