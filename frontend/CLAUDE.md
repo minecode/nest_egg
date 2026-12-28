@@ -38,7 +38,7 @@ Stack: React 19, Vite 8, TypeScript 7, TanStack Query, Recharts, oxlint, Vitest 
 - O dinheiro formata-se só com o formatador partilhado de `api.ts`, nunca à mão.
 
 ## Armadilhas
-- Carregamento (FE-3): o JS inicial (entrada de `index.html` e os seus imports estáticos) tem de ficar abaixo de 300 kB minificados; o `scripts/bundle/check.mjs` corre no `build` e falha acima disso ou se o Recharts entrar no chunk inicial. Páginas e diálogos entram com `lazyNamed` (`lazyPage.ts`); o Recharts só através de `ChartFrame` (`chartKit.ts`), nunca importado diretamente. Para valores de tokens no JS, usa `easings`/`spaces`/`durationMs` de `tokens.ts`, não `tokenValues` (é grande).
+- Carregamento (FE-3): o JS inicial (entrada de `index.html` e os seus imports estáticos) tem de ficar abaixo de 300 kB minificados; o `scripts/bundle/check.mjs` corre no `build` e falha acima disso (com a lista dos maiores módulos) ou se o Recharts entrar no chunk inicial. Os ecrãs de entrada são um chunk à parte (`storage/EntryScreens.tsx`): num teste que os mostre, `beforeAll(loadEntryScreens)` (`test/entryScreens.tsx`). Páginas e diálogos entram com `lazyNamed` (`lazyPage.ts`); o Recharts só através de `ChartFrame` (`chartKit.ts`), nunca importado diretamente. Para valores de tokens no JS, usa `easings`/`spaces`/`durationMs` de `tokens.ts`, não `tokenValues` (é grande).
 - Gráficos: cada um vai num `<ChartFrame title table>`, com uma tabela de dados alternativa (FE-7); as cores vêm de `CHART`/`hatch()` (`chartKit.ts`).
 - `public/boot/theme.js` tem de aplicar as mesmas regras que `motion.ts` e `themePref.ts`; o `bootScript.test.ts` verifica-o.
 - O `cssTarget` mínimo é o Chrome 123, por causa de `light-dark()`. Não o baixes.

@@ -79,7 +79,7 @@ Distâncias: entradas deslocam **10–14 px** (`--motion-distance-enter: 14px`),
 | 18 | **Tema claro/escuro** | Cruzamento da página (View Transitions) | Mesma página | `::view-transition-*` | theme 240 | Troca imediata |
 | 19 | **Gráfico — rato/teclado** | Cursor e tooltip aparecem; tooltip segue o mês | Leitura | `opacity`, `translate` | fade 140 | Igual |
 | 20 | **Hover/foco/premir** | Cor de fundo em hover; anel de foco instantâneo; botão premido .95 | Affordance | `background-color`, `transform` | fade 140; press 90 | Sem escala; anel igual |
-| 21 | **Carregar o motor** (não prototipado) | Barra de progresso determinada + texto "A preparar a app… 60%"; esqueleto dos cartões | Espera longa | `scaleX`, `opacity` | contínuo; brilho 1,6 s | Barra mantém-se; sem brilho |
+| 21 | **Carregar o motor** (não prototipado) | Barra de progresso determinada + texto "A preparar a app… 60%"; esqueleto dos cartões. É o único ecrã de carregamento do arranque, até a pasta estar aberta (#351) | Espera longa | `scaleX`, `opacity` | contínuo; brilho 1,6 s | Barra mantém-se; sem brilho |
 
 ## 5. Definição "Animações" (decisão do dono do produto)
 

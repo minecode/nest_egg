@@ -25,10 +25,12 @@
   /* No JS ran (blocked, or the entry failed to download): index.html's static splash shows this after a
      while. A discrete visibility switch, not motion (nothing moves; reduced motion keeps it). When the
      entry runs, React replaces the whole static splash, so it never shows in a working start. */
-  .splash__stuck { visibility: hidden; animation: splash-stuck 1ms step-end 20s forwards; }
+  /* Out of the flow, below the text (the content is centred on 50vh): in the flow it kept its height while
+     hidden, and the logo and the bar jumped down when React replaced the static splash (#351). */
+  .splash__stuck {
+    position: absolute; inset-inline: 0; inset-block-start: calc(50vh + var(--space-10)); padding-inline: var(--space-6);
+    visibility: hidden; animation: splash-stuck 1ms step-end 20s forwards;
+  }
   @keyframes splash-stuck { to { visibility: visible; } }
   .splash__stuck a { color: var(--color-primary); font-weight: 700; }
-
-  /* the bar on the «A abrir a pasta» entry screen (FolderGate) */
-  .entry-card .splash__bar { margin-block: var(--space-2) var(--space-3); }
 }

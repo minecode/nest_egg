@@ -1,9 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { EngineClient } from '../engine/client'
 import { FolderGate } from '../storage/FolderGate'
 import { FolderStore, type FolderState } from '../storage/folderStore'
 import { ToastProvider } from '../Toast'
+import { loadEntryScreens } from '../test/entryScreens'
 import { fakeDirectory } from '../test/fakeFolder'
 import { EngineError } from '../transport'
 
@@ -18,6 +19,7 @@ function renderGate(state: FolderState, create = vi.fn(), load: Record<string, u
   return { create }
 }
 // each step is a history entry: start every test from a clean one
+beforeAll(loadEntryScreens)
 afterEach(() => { cleanup(); history.replaceState(null, '') })
 
 const empty = (backups = 0): FolderState => ({ status: 'empty', name: 'Casa Teste', otherFiles: false, backups })

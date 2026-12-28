@@ -64,12 +64,6 @@ export function initialAnswers(folderName: string | null, today: Date): Answers 
   }
 }
 
-/** The same answers, ignoring ids (for «did anything change?»). */
-export const answersKey = (a: Answers): string => JSON.stringify([
-  a.household, a.people.map((p) => [p.name, p.net, p.netText]), a.year, a.month,
-  a.groups.map((g) => [g.name, g.categories.map((c) => c.name)]), a.opening, a.openingText, a.accounts.map((x) => [x.name, x.type, x.balance, x.balanceText]),
-])
-
 /** Same groups and categories as the suggestion (names as they would be kept). */
 export const isSuggested = (groups: Group[]): boolean =>
   JSON.stringify(groups.map((g) => [tidy(g.name), g.categories.map((c) => tidy(c.name))]))

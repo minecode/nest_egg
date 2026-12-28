@@ -63,6 +63,55 @@ test('boot: the folder opens and the dashboard renders, with no server', async (
   expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(true)
 })
 
+/** Every loading state the page goes through, from the first HTML on: the screen, its text and how far its bar is. */
+async function recordStart(page: Page) {
+  await page.addInitScript(() => {
+    const seen: { screen: string; text: string; value: number | null; at: string }[] = []
+    Object.assign(window, { __start: seen })
+    const look = () => {
+      const main = document.querySelector('#root main'), bar = main?.querySelector('progress')
+      if (!main || !document.styleSheets.length) return  // nothing is painted before the stylesheet
+      const box = bar?.getBoundingClientRect()
+      const now = {
+        screen: main.classList.contains('splash') ? 'splash' : main.classList.contains('entry') ? `card: ${main.querySelector('h1')?.textContent}` : 'app',
+        text: bar ? main.querySelector('[role="status"]')?.textContent ?? '' : '', value: bar?.hasAttribute('value') ? bar.value : null,
+        at: box ? `${Math.round(box.x)},${Math.round(box.y)}` : '',
+      }
+      if (JSON.stringify(now) !== JSON.stringify(seen.at(-1))) seen.push(now)
+    }
+    // every change, and every frame: the static splash is painted without a change after the stylesheet
+    const frame = () => { look(); requestAnimationFrame(frame) }
+    requestAnimationFrame(frame)
+    new MutationObserver(look).observe(document, { childList: true, subtree: true, attributes: true, characterData: true })
+  })
+  return () => page.evaluate(() => (window as unknown as { __start: { screen: string; text: string; value: number | null; at: string }[] }).__start)
+}
+
+test('one loading screen from the first paint to the app: no card while the folder opens, and the bar never goes back (#351)', async ({ page, folder, guards, syntheticXlsx }) => {
+  const start = await recordStart(page)
+  await openFolder(page, folder, syntheticXlsx, '#dashboard')
+  await expect(page.getByRole('heading', { level: 1, name: /Visão geral/ })).toBeVisible({ timeout: BOOT_MS })
+  // the folder just chosen on its card opens behind the same screen
+  const chosen = (await start()).map((x) => x.screen)
+  expect(chosen.filter((x, i) => x !== chosen[i - 1])).toEqual(['splash', 'card: Onde queres guardar os teus dados?', 'splash', 'app'])
+
+  // the next visit: the browser still allows the folder. The entry waits a little, so index.html's own splash is seen
+  await page.route(/\/assets\/index-[^/]*\.js$/, async (route) => { await new Promise((r) => setTimeout(r, 300)); await route.continue() })
+  const before = guards.requests.length
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: /Visão geral/ })).toBeVisible({ timeout: BOOT_MS })
+  // no card was shown, but the one that gives the file back is already here if the network goes (QA-D15)
+  await expect.poll(() => guards.requests.slice(before).some((r) => /\/assets\/EntryScreens-[^/]*\.js$/.test(r))).toBe(true)
+  const seen = await start(), loading = seen.filter((x) => x.screen !== 'app')
+  expect([...new Set(loading.map((x) => x.screen))], JSON.stringify(seen)).toEqual(['splash'])
+  expect(seen.at(-1)!.screen).toBe('app')
+  expect(loading[0].value, 'the splash of index.html, before any JS').toBeNull()
+  const values = loading.map((x) => x.value ?? 0)
+  expect(values, 'the bar only moves forward').toEqual([...values].sort((a, b) => a - b))
+  expect(loading.every((x) => /^A preparar a app…( \d+%)?$/.test(x.text)), JSON.stringify(loading.map((x) => x.text))).toBe(true)
+  expect(new Set(loading.map((x) => x.at)).size, `the bar stays in its place: ${JSON.stringify(loading)}`).toBe(1)
+})
+
 test('add, then Desfazer: one save and one backup per action, the undone state in backups/redo/', async ({ page, folder, syntheticXlsx }) => {
   await openFolder(page, folder, syntheticXlsx, '#despesas')
   await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })

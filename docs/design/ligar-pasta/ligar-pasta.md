@@ -5,6 +5,8 @@
 > Texto: [glossário](../glossario.md), [voz](../voz.md), [mensagens](../mensagens.md), [privacidade](../privacidade.md) (§6 priming e §7 estados, que este documento **substitui na parte visual** e completa). Coerente com [../redesign/direcao-b.html](../redesign/direcao-b.html) e [../redesign/ultimas-alteracoes.md](../redesign/ultimas-alteracoes.md).
 > Critério de sucesso (plano, DW-3): **≥ 4 em 5** pessoas de teste ligam uma pasta sem ajuda **e** sabem dizer onde estão os dados.
 
+> **Decisão do dono (2026-12-28): um só ecrã de carregamento** (#351). Prevalece sobre o resto deste documento. Do primeiro instante até à app há sempre o mesmo ecrã: o logótipo, uma barra e «A preparar a app… {n}%», no mesmo sítio e sem voltar atrás. Sai o cartão «A abrir «{pasta}»», também quando se muda de pasta. Os cartões ficam só para quando a app precisa de uma resposta.
+
 > **Decisões do dono (2026-12-28): cópia neste navegador** (#294, [ADR-0011](../../adr/0011-telemoveis.md) decisão 3). Prevalecem sobre o resto deste documento. Textos em [../mensagens.md](../mensagens.md) §5.
 > - A cópia faz-se em **todo o modo limitado**, também no Safari e no Firefox do computador (§5.5).
 > - Depois de descarregar, a cópia fica **7 dias** (apaga-se na primeira visita a seguir), com forma de a apagar antes (§5.6).
@@ -57,7 +59,7 @@ Abrir o Pé-de-meia
 - Título, a frase de privacidade, sugestão *Documentos › Pé-de-meia*, e as **duas perguntas** que o navegador vai fazer (qual a pasta; se pode ver e guardar ficheiros → **Permitir** ou **Permitir em todas as visitas**).
 - Ações: **[Escolher pasta]** (primária) · **[Já tenho um ficheiro de dados → Abrir pasta existente]** (secundária; abre o mesmo seletor, mas o texto prepara para escolher uma pasta com `data.xlsx`) · **[Experimentar com dados de exemplo]** (ligação).
 - Nota pequena: "Se a pasta estiver no OneDrive, iCloud ou Google Drive, esse serviço também guarda uma cópia."
-- Enquanto o motor carrega: o botão primário funciona (o seletor não precisa do motor); depois de escolher, aparece "A preparar a app…" com progresso.
+- Enquanto o motor carrega: o botão primário funciona (o seletor não precisa do motor); depois de escolher, aparece o ecrã de carregamento, "A preparar a app…" com progresso.
 
 **[D] Demonstração** — dados inventados de uma casa de exemplo, em memória, sem pasta. Faixa permanente no topo, **acima da barra, que sai com o scroll** (2026-12-16): "Estás a ver dados de exemplo. Nada é guardado. **[Começar com os meus dados]**". O indicador mostra **Dados de exemplo** (neutro). Fechar o separador não pergunta nada.
 

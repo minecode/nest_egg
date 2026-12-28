@@ -581,6 +581,15 @@ describe('Splash', () => {
     expect(screen.getByRole('progressbar', { name: 'A preparar a app' }).hasAttribute('value')).toBe(false)
   })
 
+  it('the engine is ready and the file is still opening: the bar waits at 90%, it does not go back to empty (#351)', () => {
+    const f = fakeEngine({ state: 'loading', done: 4, total: 5 })
+    render(<Splash engine={f.engine} />)
+    expect(screen.getByRole('progressbar').getAttribute('value')).toBe('80')
+    act(() => f.set({ state: 'ready', ms: 1 }))
+    expect(screen.getByRole('progressbar').getAttribute('value')).toBe('90')
+    expect(screen.getByRole('status').textContent).toBe('A preparar a app… 90%')
+  })
+
   it('follows the engine: percentage in the bar and in the text («60%», no space), then the failure', () => {
     const f = fakeEngine({ state: 'loading', done: 3, total: 5 })
     render(<Splash engine={f.engine} />)
