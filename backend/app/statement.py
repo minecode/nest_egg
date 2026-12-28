@@ -578,17 +578,13 @@ def suggest_category(description: str, categories: list[dict], rules: dict, note
     return None
 
 
-def _main_account_moves(repo) -> tuple[list[str], list[dict]]:
-    """(the active accounts, the movements between the main account and another one), when the workbook has them. The
-    statement is the main account's: the other movements never show in it. Money that came back as an income already
-    recorded is left out, because its credit is that income."""
+def _account_entries(repo) -> tuple[list[str], list[dict]]:
+    """(the active accounts, every movement and income of them), when the workbook has them."""
     from . import accounts as acc
     try:
         names = set(repo.tab_names())
         data = acc.read_accounts({n: repo.raw_tab(n) for n in (acc.TYPES, acc.ACCOUNTS, acc.MOVES) if n in names})
-        moves = [e for e in acc.entries(data) if e["type"] == "movimento" and not e["income"] and acc.MAIN in (e["source"], e["target"])
-                 and "account" in (e["source"]["kind"], e["target"]["kind"])]
-        return [a["name"] for a in data["accounts"] if a["active"]], moves
+        return [a["name"] for a in data["accounts"] if a["active"]], acc.entries(data)
     except Exception:  # noqa: BLE001 — a malformed accounts tab must not break the statement
         return [], []
 
@@ -607,34 +603,317 @@ def _names_person(text: str, name: str) -> bool:
     return _says(text, name) or _says(text, name.split()[0] if name.split() else "")
 
 
-def _move_score(t: dict, mv: dict, accounts: list[str]) -> tuple[float, float] | None:
-    """How well an account's movement fits one of the statement, None when it does not: (order, confidence), lower is
-    better, on the scale of the expenses and incomes (0 = same day, 1 = same month, 2 = that date in the month next to it).
+def _in_statement_of(entries: list[dict], here: dict) -> list[dict]:
+    """The entries that can show in the statement of `here`. In the main account's, money that came back as an income
+    already recorded is left out, because its credit is that income."""
+    if here["kind"] == "main":
+        return [e for e in entries if e["type"] == "movimento" and not e["income"] and here in (e["source"], e["target"])]
+    return [e for e in entries if here in (e["source"], e["target"])]
+
+
+BANK_DAYS = 3  # one bank can date a transfer some days after the other
+
+
+def _day_of(mv: dict) -> tuple[date | None, str]:
+    """(the day an entry's note starts with, the rest of the note), or (None, the note). The note has no year: the one
+    nearest to its month."""
+    note = str(mv["note"] or "").strip()
+    day = _DAY_PREFIX.match(note)
+    if not day:
+        return None, note
+    on = []
+    for y in (mv["year"] - 1, mv["year"], mv["year"] + 1):
+        try:
+            on.append(date(y, int(day[2]), int(day[1])))
+        except ValueError:  # 29/02
+            continue
+    return (min(on, key=lambda d: _month_distance((d.year, d.month), (mv["year"], mv["month"]))), note[day.end():]) if on else (None, note)
+
+
+def _wrote(t: dict, rest: str) -> int:
+    """Is the text of an entry the one this movement of the statement would be recorded with? 2: that one, 1: the same
+    without the numbers a bank puts in it (each transfer has its own), 0: another."""
+    if not rest.strip():
+        return 0
+    if normalize(rest) in (normalize(note_text(t["description"])), normalize(clean_description(t["description"]))):
+        return 2
+    return int(normalize(clean_description(rest)) == normalize(clean_description(t["description"])))
+
+
+def _is_transfer(text: str) -> bool:
+    return bool(_TRANSFER.search(text)) and not re.search(r"mb ?way", text)
+
+
+def _days_apart(t: dict, day: date) -> int:
+    return abs((date.fromisoformat(t["date"]) - day).days)
+
+
+def _covers(parsed: dict, day: date) -> bool:
+    """Would this statement show a movement of that day? The period the user chose, and the days it has movements in."""
+    first, last = parsed["period"] or (None, None)
+    chosen = parsed["assigned_period"]
+    return (day.year == chosen["year"] and chosen.get("month") in (None, day.month)) or bool(first and first <= day.isoformat() <= last)
+
+
+def _excluded_entries(parsed: dict, moves: list[dict], here: dict) -> set[int]:
+    """The entries (by position) that are a movement of this PDF outside the period chosen: they have their own."""
+    out: set[int] = set()
+    for x in parsed.get("excluded", []):
+        for mi, mv in enumerate(moves):
+            if x.get("date") and mi not in out and _same_money(x, mv, here) and (day := _day_of(mv)[0]) and day.isoformat() == x["date"]:
+                out.add(mi)
+                break
+    return out
+
+
+def _same_money(t: dict, mv: dict, here: dict) -> bool:
+    """The amount of the movement, in or out of `here` as in the entry."""
+    out = mv["amount"] < 0 if mv["type"] == "rendimento" else mv["source"] == here
+    return out == (t["amount"] < 0) and abs(abs(t["amount"]) - abs(mv["amount"])) <= 0.005
+
+
+def _move_score(t: dict, mv: dict, accounts: list[str], here: dict, covers=None, only_day: bool = False) -> tuple[float, float] | None:
+    """How well an entry of Contas fits a movement of the statement of `here`, None when it does not: (order, confidence),
+    lower is better, on the scale of the expenses and incomes (0 = same day, 1 = same month, 2 = that date in the month
+    next to it). `accounts`: the ones a text can name; `covers`: does this statement show a given day; `only_day`: the
+    entry is in one statement alone, or already is another movement of this one.
 
     The day in its note («12/11 …», written by the import) says it is that one, before anything else. Between two of the
     same day and amount, the one whose text or account the note has; a text that names another account is only probable.
     Without a day (recorded by hand in Contas) it has to be of the same month, and it is always a guess: a transfer that
-    names the account is before an undated expense, any other after everything that has the date."""
-    out = mv["source"]["kind"] == "main"
-    if out != (t["amount"] < 0) or abs(abs(t["amount"]) - mv["amount"]) > 0.005:
+    names the account is before an undated expense, any other after everything that has the date. In the statement of
+    another account nothing else competes for it, so the text does not have to say it is a transfer.
+
+    A transfer between two accounts is in both statements, sometimes with another day in each (BANK_DAYS): it is then
+    probable. When the text is also the one this statement writes, it can be an earlier transfer like this one: it only
+    fits when this statement covers that day and has no movement of its own there."""
+    other_end = None if mv["type"] == "rendimento" else mv["target"] if mv["source"] == here else mv["source"]
+    if not _same_money(t, mv, here):
         return None
     dist = _month_distance((t["year"], t["month"]), (mv["year"], mv["month"]))
-    text, name = normalize(t["description"]), (mv["target"] if out else mv["source"])["name"]
-    named = _says(text, name)
+    text, name, main = normalize(t["description"]), (other_end or {}).get("name"), here["kind"] == "main"
+    named = name is not None and _says(text, name)
     other = not named and any(_says(text, a) for a in accounts)
-    note = str(mv["note"] or "").strip()
-    day = _DAY_PREFIX.match(note)
-    if day:
-        if dist > 1 or (int(day[2]), int(day[1])) != (int(t["date"][5:7]), int(t["date"][8:10])):
+    transfer = _is_transfer(text)
+    guess = (0.9, 2) if named and transfer else (2.25, 2) if named else (2.75, 2) if transfer or not main else None
+    day, rest = _day_of(mv)
+    if day or _DAY_PREFIX.match(rest):  # a day that no year has is still not this one
+        if dist > 1 or not day:
             return None
-        wrote = normalize(note[day.end():])
-        if wrote and wrote in (normalize(note_text(t["description"])), normalize(clean_description(t["description"]))):
-            return -1.5, 0
-        return (-1.25, 0) if named else (-0.5, 2) if other else (-1, 0)
-    if dist or other:
-        return None
-    transfer = _TRANSFER.search(text) and not re.search(r"mb ?way", text)
-    return (0.9, 2) if named and transfer else (2.25, 2) if named else (2.75, 2) if transfer else None
+        if (day.month, day.day) == (int(t["date"][5:7]), int(t["date"][8:10])):
+            wrote = _wrote(t, rest)
+            if wrote:
+                return -1.5 if wrote == 2 else -1.4, 0
+            return (-1.25, 0) if named else (-0.5, 2) if other else (-1.1, 0) if transfer and _between(mv) else (-1, 0)
+        if only_day or other or not _between(mv) or _days_apart(t, day) > BANK_DAYS or (_wrote(t, rest) and not (covers and covers(day))):
+            return None
+        return guess
+    return None if dist or other else guess
+
+
+def _between(mv: dict) -> bool:
+    """Money between two accounts, the main one or not: both banks show it."""
+    return mv["type"] == "movimento" and "outside" not in (mv["source"]["kind"], mv["target"]["kind"])
+
+
+def _vague(rows: list[dict], t: dict, mv: dict, accounts: list[str], here: dict) -> bool:
+    """In the main account's statement: does only the day say it is that entry, when another movement of the same amount
+    speaks of a transfer? The entry is that one's, and this one a purchase of the same amount."""
+    speaks = lambda r: _is_transfer(normalize(r["description"])) or any(_says(normalize(r["description"]), a) for a in accounts)  # noqa: E731
+    day, rest = _day_of(mv)
+    return bool(day) and not _wrote(t, rest) and not speaks(t) and any(
+        r is not t and _same_money(r, mv, here) and speaks(r) and _days_apart(r, day) <= BANK_DAYS for r in rows)
+
+
+def _say_what_is_already_there(rows: list[dict], entries: list[dict], left: list[dict], here: dict, items: list[dict] = (), incomes: list[dict] = ()) -> None:
+    """The movements still to be recorded that seem to be there already get `already`: a text and, when the same money was
+    recorded from the other account's statement as coming from outside or going there, that `entry`, which only needs its
+    other end. They are never selected with the others, because adding them would count the money twice.
+
+    `left`: the entries of `here` that are no movement of this statement; `items` and `incomes`: the expenses and the
+    other incomes of the main account, when the statement is of another one."""
+    halves = [mv for mv in entries if mv["type"] == "movimento" and "outside" in (mv["source"]["kind"], mv["target"]["kind"])
+              and here not in (mv["source"], mv["target"])]
+    taken: set[int] = set()
+    for t in rows:
+        if t["status"] not in ("em_falta", "receita") or not t["amount"]:
+            continue
+        own, text = date.fromisoformat(t["date"]), normalize(t["description"])
+        same = next((day for mv in left if _between(mv) and _same_money(t, mv, here) for day, rest in [_day_of(mv)]
+                     if day and _wrote(t, rest) and _days_apart(t, day) <= BANK_DAYS), None)
+        if same:
+            t["already"] = {"text": f"Já há um movimento igual em Contas, de {same:%d/%m}. Se for o mesmo, não o adiciones."}
+            continue
+        found = []
+        for mv in halves:
+            there, went = (mv["target"], False) if mv["source"]["kind"] == "outside" else (mv["source"], True)
+            if mv["row"] in taken or went == (t["amount"] < 0) or abs(abs(t["amount"]) - mv["amount"]) > 0.005:
+                continue
+            day, rest = _day_of(mv)
+            off = _days_apart(t, day) if day else None
+            if (off is not None and off > BANK_DAYS) or (off is None and (mv["year"], mv["month"]) != (own.year, own.month)):
+                continue
+            # a purchase of the main account can have the same amount by chance
+            if off == 0 or here["kind"] != "main" or _is_transfer(text) or _says(text, there["name"]) or _MOVED.search(normalize(rest)):
+                found.append((off if off is not None else BANK_DAYS + 1, mv["row"], mv, there["name"], day, went))
+        if found:
+            _, row, mv, name, day, went = min(found, key=lambda f: f[:2])
+            taken.add(row)
+            when = f", de {day:%d/%m}," if day else ""
+            t["already"] = {"entry": mv, "text": f"Já há um movimento igual em «{name}»{when} que {'foi para' if went else 'veio de'} fora das contas."}
+            continue
+        main = next((i for i in (items if t["amount"] > 0 else incomes) if i.get("date") and abs(abs(t["amount"]) - i["amount"]) <= 0.005
+                     and _days_apart(t, date.fromisoformat(i["date"])) <= BANK_DAYS
+                     and (_loose_text(i) or _is_transfer(normalize(i.get("note") or "")) or _says(normalize(i.get("note") or ""), here["name"]))), None)
+        if main:
+            what, where = ("uma despesa", "Despesas") if t["amount"] > 0 else ("uma receita", "Receitas")
+            t["already"] = {"text": f"Há {what} igual na conta principal, de {date.fromisoformat(main['date']):%d/%m}. Se for este dinheiro, apaga-a em {where} antes de adicionares o movimento."}
+
+
+def _loose_text(item: dict) -> bool:
+    """An expense or an income added with no category: nobody said yet what it is."""
+    return is_uncategorised(item["section"], item["category"]) if "section" in item else not item.get("category")
+
+
+def _expense_items(repo, years: list[int]) -> tuple[list[dict], dict[int, list[dict]], dict[str, dict]]:
+    """(each expense of those years, their categories by year, what a shop's name was last recorded as)."""
+    items: list[dict] = []
+    categories_by_year: dict[int, list[dict]] = {}
+    notes_index: dict[str, dict] = {}
+    for y in years:
+        exp = repo.expenses(y)
+        if not exp:
+            continue
+        categories_by_year[y] = exp.categories
+        for line in exp.lines:
+            for i, it in enumerate(line.items or []):
+                when, note = _dated(it, y, line.month)  # the note without its «dd/mm» date
+                items.append({"year": y, "month": line.month, "section": line.section, "category": line.category,
+                              "index": i, "amount": it["amount"], "note": note, "date": when})
+                if note and not is_uncategorised(line.section, line.category):  # it says nothing about the shop
+                    k = merchant_key(note)
+                    if k:
+                        notes_index.setdefault(k.split()[0] if len(k.split()[0]) > 3 else k,
+                                               {"category": line.category, "section": line.section})
+    return items, categories_by_year, notes_index
+
+
+def _paid_from_accounts(entries: list[dict], items: list[dict]) -> dict[int, int]:
+    """{row of the movement: position of the expense} of the expenses another account paid (#344): saved as the expense
+    and the same money from that account to the main one, with the same day and text."""
+    from . import accounts as acc
+    at: dict[tuple, list[int]] = {}
+    for i, it in enumerate(items):
+        if it["date"] and it["note"]:
+            at.setdefault((it["date"], round(it["amount"], 2), normalize(it["note"])), []).append(i)
+    out = {}
+    for mv in entries:
+        if mv["type"] == "movimento" and mv["target"] == acc.MAIN and mv["source"]["kind"] == "account" and not mv["income"]:
+            day, rest = _day_of(mv)
+            same = at.get((day.isoformat(), mv["amount"], normalize(rest))) if day else None
+            if same:
+                out[mv["row"]] = same.pop(0)
+    return out
+
+
+def _other_incomes(repo, years: list[int]) -> list[dict]:
+    """Each argument of the «Outras receitas» of those years."""
+    out = []
+    for y in years:
+        inc = repo.income(y)
+        for h in inc.household if inc else []:
+            for it in h.items:
+                if it["amount"] > 0:
+                    when, desc = _dated(it, y, h.month, income=True)
+                    out.append({"year": y, "month": h.month, "kind": "outras receitas", "who": None, "amount": it["amount"],
+                                "index": it["index"], "note": it.get("note"), "category": it.get("category"),
+                                "description": desc, "date": when})
+    return out
+
+
+def _month_end(txs: list[dict]) -> list[dict]:
+    """The last balance the statement prints in each month."""
+    last: dict[tuple[int, int], dict] = {}
+    for i, t in enumerate(txs):  # statement order; the last balance of each month is its closing balance
+        if t.get("balance") is None:
+            continue
+        key = (t["year"], t["month"])
+        cur = last.get(key)
+        if cur is None or (t["date"], i) >= (cur["date"], cur["_i"]):
+            last[key] = {"year": key[0], "month": key[1], "date": t["date"], "balance": t["balance"], "_i": i}
+    return [{k: v for k, v in m.items() if k != "_i"} for _, m in sorted(last.items())]
+
+
+def _confidence(score: float) -> str:
+    return "alta" if score == 0 else "media" if score == 1 else "baixa"
+
+
+_MOVED = re.compile(r"transf|\btrf\b|virement")
+_EARNED = re.compile(r"\bjuros?\b|\binteret|\binterest|\bzins|\bdividend|\brendiment")
+
+
+def reconcile_account(parsed: dict, repo, account: str) -> dict:
+    """The review of the statement of `account`, any but the main one (#344): each movement is an entry of Contas already
+    there, or still to be recorded. Nothing here is an income or a salary, and a debit is only an expense when the user
+    gives it a category, so none is suggested."""
+    from . import accounts as acc
+    here = acc.account_end(account)
+    txs = parsed["transactions"]
+    years = sorted({y for t in txs for y in (t["year"] - 1, t["year"], t["year"] + 1)})
+    items, categories_by_year, _ = _expense_items(repo, years)
+    active, entries = _account_entries(repo)
+    others, moves = [a for a in active if normalize(a) != normalize(account)], _in_statement_of(entries, here)
+    paid = _paid_from_accounts(moves, items)
+
+    has_own = _excluded_entries(parsed, moves, here)
+    pairs = sorted((*score, ti, mi) for ti, t in enumerate(txs) for mi, mv in enumerate(moves)
+                   if (score := _move_score(t, mv, others, here, lambda day: _covers(parsed, day), mi in has_own or mv["row"] in paid)))
+    match: dict[int, tuple[float, int]] = {}
+    used: set[int] = set()
+    for _, score, ti, mi in pairs:
+        if ti not in match and mi not in used:
+            used.add(mi)
+            match[ti] = (score, mi)
+    left = [mv for mi, mv in enumerate(moves) if mi not in used]
+
+    out = []
+    for ti, t in enumerate(txs):
+        row = dict(t, id=ti, merchant=merchant_key(t["description"]))
+        text = normalize(t["description"])
+        if ti in match:
+            score, mi = match[ti]
+            mv = moves[mi]
+            row |= {"status": "registada", "confidence": _confidence(score),
+                    "match": {"year": mv["year"], "month": mv["month"], "kind": "conta", "amount": mv["amount"], "note": mv["note"], "entry": mv}}
+            if mv["row"] in paid:
+                row["match"]["category"] = items[paid[mv["row"]]]["category"]
+        else:
+            row["status"] = "em_falta" if t["amount"] < 0 else "receita"
+            if t["amount"] > 0:
+                row["note_suggestion"] = clean_description(t["description"])
+            if t["amount"] > 0 and _EARNED.search(text):
+                row["hint"] = "Parece um rendimento. Se for, escolhe «Rendimento»."
+            elif _MOVED.search(text) or any(_says(text, a) for a in others):
+                row["hint"] = ("Parece uma transferência. Se o dinheiro foi para outra conta tua, escolhe essa conta." if t["amount"] < 0
+                               else "Parece uma transferência. Se o dinheiro veio de outra conta tua, escolhe essa conta.")
+        out.append(row)
+    paid_items = set(paid.values())
+    _say_what_is_already_there(out, entries, left, here, [i for n, i in enumerate(items) if n not in paid_items], _other_incomes(repo, years))
+    return {
+        "account": account,
+        "month_end": _month_end(txs),
+        "period": parsed["period"],
+        "assigned_period": parsed["assigned_period"],
+        "excluded": parsed.get("excluded", []),
+        "warnings": parsed.get("warnings", []),
+        "counts": dict(Counter(r["status"] for r in out)),
+        "transactions": out,
+        "unmatched_items": [],
+        "accounts": others,
+        "people": {},
+        "salaries": [],
+        "categories": categories_by_year,
+    }
 
 
 _SALARY = re.compile(r"\bvencimento|\bordenado|\bsalario|\bsalaire|\bsalary|\bpayroll|\bgehalt|\blohn\b")
@@ -779,24 +1058,7 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
     years = sorted({t["year"] for t in txs})
     near_years = sorted(set(years) | {y - 1 for y in years} | {y + 1 for y in years})
 
-    items: list[dict] = []
-    categories_by_year: dict[int, list[dict]] = {}
-    notes_index: dict[str, dict] = {}
-    for y in near_years:
-        exp = repo.expenses(y)
-        if not exp:
-            continue
-        categories_by_year[y] = exp.categories
-        for line in exp.lines:
-            for i, it in enumerate(line.items or []):
-                when, note = _dated(it, y, line.month)  # the note without its «dd/mm» date
-                items.append({"year": y, "month": line.month, "section": line.section, "category": line.category,
-                              "index": i, "amount": it["amount"], "note": note, "date": when})
-                if note and not is_uncategorised(line.section, line.category):  # it says nothing about the shop
-                    k = merchant_key(note)
-                    if k:
-                        notes_index.setdefault(k.split()[0] if len(k.split()[0]) > 3 else k,
-                                               {"category": line.category, "section": line.section})
+    items, categories_by_year, notes_index = _expense_items(repo, near_years)
     incomes: list[dict] = []
     people: dict[int, list[str]] = {}
     salaries: list[dict] = []  # what each month has now: the review says what a credit chosen as a salary changes
@@ -816,15 +1078,14 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
                 slip_of[len(incomes) - 1] = len(slips) - 1
                 salaries.append({"year": y, "month": p.month, "person_index": people[y].index(p.person), "amount": round(p.liquido, 2),
                                  "extras": round(p.extra_total, 2), "received": received})
-        for h in inc.household:  # each argument of the "Outras receitas" =SUM(...)
-            for it in h.items:
-                if it["amount"] > 0:
-                    when, desc = _dated(it, y, h.month, income=True)
-                    incomes.append({"year": y, "month": h.month, "kind": "outras receitas", "who": None, "amount": it["amount"],
-                                    "index": it["index"], "note": it.get("note"), "category": it.get("category"),
-                                    "description": desc, "date": when})
+        incomes += _other_incomes(repo, [y])
 
-    accounts, moves = _main_account_moves(repo)
+    from .accounts import MAIN
+    accounts, entries = _account_entries(repo)
+    moves = _in_statement_of(entries, MAIN)
+    paid = _paid_from_accounts(entries, items)  # by another account: in this statement only by chance
+    elsewhere = set(paid.values())
+    has_own = _excluded_entries(parsed, moves, MAIN)
 
     # candidate pairs (score lower = better), then greedy one-to-one. Among equal amounts the
     # item whose category fits the merchant wins (40 € at the hospital vs 40 € at the ATM).
@@ -856,11 +1117,13 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
             fit = 0 if not fits or (c.get("section"), c.get("category")) in fits else 0.5
             if c.get("kind") == "vencimento":  # the one the text names, then the one this credit already paid
                 fit += (0 if c["received"] else 0.25) - (0.5 if _names_person(normalize(t["description"]), c["who"]) else 0)
+            if t["amount"] < 0 and ci in elsewhere:
+                base, fit = 2, 1
             pairs.append((base + fit, base, ti, ci))
         for mi, mv in enumerate(moves):
-            score = _move_score(t, mv, accounts)
+            score = _move_score(t, mv, accounts, MAIN, lambda day: _covers(parsed, day), mi in has_own or mv["row"] in paid)
             if score is not None:
-                pairs.append((*score, ti, ("conta", mi)))
+                pairs.append((*((3, 2) if mv["row"] in paid or _vague(txs, t, mv, accounts, MAIN) else score), ti, ("conta", mi)))
     pairs.sort(key=lambda p: (*p[:3], isinstance(p[3], tuple), p[3]))  # never an index against a tuple
     used_t, used_c, match = set(), set(), {}
     for _, score, ti, ci in pairs:
@@ -871,6 +1134,7 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
         used_c.add(key)
         match[ti] = (score, ci)
 
+    left = [mv for mi, mv in enumerate(moves) if (True, ("conta", mi)) not in used_c and (False, ("conta", mi)) not in used_c]
     out = []
     for ti, t in enumerate(txs):
         row = dict(t, id=ti)
@@ -880,6 +1144,9 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
                 mv = moves[ci[1]]
                 row["status"] = "registada"
                 row["match"] = {"year": mv["year"], "month": mv["month"], "kind": "conta", "amount": mv["amount"], "note": mv["note"], "entry": mv}
+                text = normalize(t["description"])
+                if score == 0 and not (_wrote(t, _day_of(mv)[1]) or _is_transfer(text) or any(_says(text, a) for a in accounts)):
+                    row["loose"] = True  # only the day and the amount say so: the user can refuse it
             elif t["amount"] < 0:
                 row["status"] = "registada"
                 row["match"] = items[ci]
@@ -898,7 +1165,7 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
                     row["note_suggestion"] = incomes[ci].get("description") or clean_description(t["description"])
                     row["income_suggestion"] = incomes[ci].get("category") or suggest_income_category(t["description"], income_rules)
             if "match" in row:
-                row["confidence"] = "alta" if score == 0 else "media" if score == 1 else "baixa"
+                row["confidence"] = _confidence(score)
         elif t["amount"] > 0:
             row["status"] = "receita"
         else:
@@ -915,7 +1182,7 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
         out.append(row)
     used_items = {ci for (is_debit, ci) in used_c if is_debit and not isinstance(ci, tuple)}
     months = {(t["year"], t["month"]) for t in txs}
-    unmatched = _differences(out, items, used_items, months, categories_by_year, rules, notes_index, accounts)
+    unmatched = _differences(out, items, used_items, months, categories_by_year, rules, notes_index, accounts, elsewhere)
     for r in out:  # credits not in the sheet: suggest an other-income category and description
         if r["status"] == "receita":
             r["income_suggestion"] = suggest_income_category(r["description"], income_rules)
@@ -924,19 +1191,13 @@ def reconcile(parsed: dict, repo, rules: dict | None = None, income_rules: dict 
             if _BACK.search(normalize(r["description"])):
                 r["hint"] = ("Parece dinheiro que voltou de uma poupança. Se foi, escolhe a conta de onde veio." if accounts
                              else "Parece dinheiro que voltou de uma poupança. Confirma se é uma receita.")
+    _say_what_is_already_there(out, entries, left, MAIN)
     _suggest_salaries(out, slips, {slip_of[ci] for is_debit, ci in used_c if not is_debit and ci in slip_of})
     _suggest_income_moves(out, income_rules)
     counts = Counter(r["status"] for r in out)
-    month_end: dict[tuple[int, int], dict] = {}
-    for i, t in enumerate(txs):  # statement order; the last balance of each month is its closing balance
-        if t.get("balance") is None:
-            continue
-        key = (t["year"], t["month"])
-        cur = month_end.get(key)
-        if cur is None or (t["date"], i) >= (cur["date"], cur["_i"]):
-            month_end[key] = {"year": key[0], "month": key[1], "date": t["date"], "balance": t["balance"], "_i": i}
     return {
-        "month_end": [{k: v for k, v in m.items() if k != "_i"} for _, m in sorted(month_end.items())],
+        "account": None,  # the main account's
+        "month_end": _month_end(txs),
         "period": parsed["period"],  # date range of every movement read, excluded ones too (display)
         "assigned_period": parsed["assigned_period"],
         "excluded": parsed.get("excluded", []),  # outside the chosen period: not recorded
@@ -974,7 +1235,7 @@ def _merchant(description: str) -> str:
     return merchant_key(re.sub(r"^\s*(cred|devol\w*|remboursement)\.?\s+", "", description, flags=re.I))
 
 
-def _differences(rows, items, used, months, categories_by_year, rules, notes_index, accounts=()) -> list[dict]:
+def _differences(rows, items, used, months, categories_by_year, rules, notes_index, accounts=(), elsewhere=frozenset()) -> list[dict]:
     """After the exact one-to-one matching, explain what is left:
 
     - a credit that is a refund already registered as a negative expense  → devolucao_registada
@@ -982,8 +1243,11 @@ def _differences(rows, items, used, months, categories_by_year, rules, notes_ind
     - a movement equal to the sum of 2–3 expenses of the month            → dividida
     - a movement close to one expense of the month (≤ 1 € or 3 %)          → valor_diferente
     Returns the sheet items of the statement's months that no movement explains.
-    Only expenses of the same month are combined, so a guess never crosses months."""
+    Only expenses of the same month are combined, so a guess never crosses months. The ones of `elsewhere` (by position)
+    were paid by another account: they explain nothing here, and are listed with the others."""
     free = {i for i, c in enumerate(items) if i not in used and (c["year"], c["month"]) in months and c["amount"]}
+    others = free & elsewhere
+    free -= others
     ym = lambda r: (r["year"], r["month"])  # noqa: E731
     same = lambda r, i: (items[i]["year"], items[i]["month"]) == ym(r)  # noqa: E731
 
@@ -1056,7 +1320,7 @@ def _differences(rows, items, used, months, categories_by_year, rules, notes_ind
     for r in rows:
         if r["status"] in ("dividida", "valor_diferente", "com_devolucao"):
             r.pop("hint", None)  # it was about choosing where to record it
-    return sorted((items[i] for i in free), key=lambda c: (c["year"], c["month"], c["category"]))
+    return sorted((items[i] for i in free | others), key=lambda c: (c["year"], c["month"], c["category"]))
 
 
 _INCOME_KEYWORDS = [

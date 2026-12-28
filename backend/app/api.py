@@ -12,7 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel as _PydanticModel, ConfigDict, Field
+from pydantic import BaseModel as _PydanticModel, ConfigDict, Field, model_validator
 
 from . import accounts as acc
 from . import people as ppl
@@ -797,7 +797,8 @@ class StatementPeriod(BaseModel):
 
 @router.post("/api/w/{ws_id}/statement")
 def read_statement(ws_id: str, file: Upload, password: FormField | None = None,
-                   year: FormField | None = None, month: FormField | None = None):
+                   year: FormField | None = None, month: FormField | None = None, account: FormField | None = None):
+    # `account`: the one the user says the statement is of (#344); empty = the main account
     # form fields arrive as text in both transports: one validation, one 422 shape for both
     period = StatementPeriod.model_validate({k: v for k, v in (("year", year), ("month", month)) if v not in (None, "")})
     data = file.data  # parsed in memory, never stored
@@ -807,7 +808,7 @@ def read_statement(ws_id: str, file: Upload, password: FormField | None = None,
         parsed = stmt.parse_pdf(data, password, year=period.year, month=period.month)
     except stmt.StatementError as exc:
         raise ops.OpError(str(exc), exc.code)
-    return wb(ws_id).reconcile_statement(parsed)
+    return wb(ws_id).reconcile_statement(parsed, account or None)
 
 
 class StatementLine(BaseModel):
@@ -835,14 +836,23 @@ class StatementNote(BaseModel):
 
 
 class StatementMove(BaseModel):
-    """A movement of the statement that is money moved between the main account and `account`."""
+    """A movement of the statement that is money moved between its account and another one: `account`, or the main
+    account (`kind` main). In the statement of another account also from or to outside every account, or an income of it
+    (`rendimento`)."""
     date: str
     description: str
     amount: float  # as in the statement: below 0 it went to the account, above 0 it came from there
     year: int
     month: int = Field(ge=1, le=12)
-    account: str
+    kind: Literal["account", "main", "outside", "rendimento"] = "account"
+    account: str | None = None  # with `kind` account
     note: str | None = Field(default=None, max_length=120)
+
+    @model_validator(mode="after")
+    def _has_account(self):
+        if (self.kind == "account") != bool(self.account):
+            raise ValueError("account goes with kind 'account'")
+        return self
 
 
 class StatementSalary(BaseModel):
@@ -856,18 +866,21 @@ class StatementSalary(BaseModel):
 class StatementApply(BaseModel):
     """What the user accepted in the review, in one save: the debits to add as expenses (`items`), the
     bank description of expenses already in the sheet (`notes`), the credits (`income`), the movements
-    between accounts (`moves`) and the salaries (`salaries`)."""
+    between accounts (`moves`) and the salaries (`salaries`). `account`: the one the statement is of, null for the
+    main account."""
     items: list[StatementLine] = []
     notes: list[StatementNote] = []
     income: OtherIncomeBatch = OtherIncomeBatch()
     moves: list[StatementMove] = []
     salaries: list[StatementSalary] = []
+    account: str | None = None
 
 
 @router.post("/api/w/{ws_id}/statement/apply")
 def apply_statement(ws_id: str, body: StatementApply):
     data = body.model_dump()
-    return _done(ws_id, wb(ws_id).apply_statement(data["items"], data["notes"], data["income"], data["moves"], data["salaries"]))
+    return _done(ws_id, wb(ws_id).apply_statement(data["items"], data["notes"], data["income"], data["moves"], data["salaries"],
+                                                    data["account"] or None))
 
 
 class ExpenseToIncome(BaseModel):

@@ -96,7 +96,7 @@ por fórmulas normais com o mesmo cálculo.
 | Saldo inicial da conta principal (Contas e Definições › Contas; #311) | é o Disponível da primeira linha do Sumário; a app muda a parcela final de `Configurações` A2 (ou soma a diferença, se lá estiver um número), e todos os meses mudam o mesmo. O motor ensaia o resultado antes de gravar: se a fórmula for de outra forma, ou se um mês tiver o Disponível ou o Total escrito à mão, não escreve nada e a app diz que não dá para mudar |
 | Limite do Disponível (Definições › Contas; #216) | "Configurações" A5 é o limite do Disponível: acima dele, o cartão «Disponível agora» da Visão geral avisa «Tens X € acima do limite de Y € no Disponível. Podes passar para a poupança.» A app nunca passa o dinheiro sozinha. A antiga passagem automática (B5 somado à Poupança quando o Disponível do mês anterior chegava a A5) só existe nos livros antigos, e o script de migração converte-a: as transferências antes do mês atual passam a reforços da conta de poupança, as outras deixam de existir. B5 e C5 deixam de ser usados |
 | Livro antigo (ADR-0007) | a app abre só o formato atual (`template_version` em `_app`) e recusa os outros (`file_old_format` / `file_newer_format`), sem converter. Conversão, uma vez: `cd backend && .venv/bin/python -m scripts.migrate_workbook ANTIGO.xlsx --dry-run`, depois `--out NOVO.xlsx` (nunca escreve por cima; só grava se os totais mensais do Sumário ficarem iguais; o output tem só contagens). O relatório avisa, com o número de meses, quando a poupança ou o investimento do Sumário não batem com as contas: com contas, a Autonomia conta só o dinheiro das contas (#231) |
-| Contas: o que cada movimento escreve | conta principal → conta: Reforço +x. Conta → conta principal: Reforço −x (o Disponível sobe), com **Liquidação** «Conta principal»; se o dinheiro **já está registado como receita**, Rendimento −x com «Receita» e a receita em **Ligado a**, para o Disponível não subir duas vezes. Conta → outra conta: duas linhas, Reforço −x e +x, ligadas uma à outra em **Ligado a**. Conta → fora das contas (gasto ou levantado diretamente): Rendimento −x com «Levantamento» (o património desce). Rendimento: Rendimento ±x |
+| Contas: o que cada movimento escreve | conta principal → conta: Reforço +x. Conta → conta principal: Reforço −x (o Disponível sobe), com **Liquidação** «Conta principal»; se o dinheiro **já está registado como receita**, Rendimento −x com «Receita» e a receita em **Ligado a**, para o Disponível não subir duas vezes. Conta → outra conta: duas linhas, Reforço −x e +x, ligadas uma à outra em **Ligado a**. Conta → fora das contas (gasto ou levantado diretamente): Rendimento −x com «Levantamento» (o património desce). De fora das contas → conta (#344): o inverso, Rendimento +x com «Levantamento» e «← Fora das contas» em **Ligado a** (o património sobe e o Disponível não muda). Rendimento: Rendimento ±x |
 | Saldo no banco no fim do mês | só ao importar um extrato PDF (o último saldo de cada mês pode ser gravado no separador `Saldos reais`) |
 | Cores (Definições → Cores) | grupos de despesa (as categorias de cada grupo herdam a cor do grupo), categorias temporárias (cada uma com a sua cor; por omissão 12 cores distintas, validadas para daltonismo), tipos de conta, contas e pessoas; ↺ volta à cor por omissão. Ficam nas definições do workspace (não no xlsx) e acompanham renomeações |
 
@@ -181,7 +181,8 @@ parte da previsão sem categoria aparece numa linha própria. Dados: `GET /api/w
 
 ### Importar extrato (PDF)
 
-Em **Importar extrato** (na barra de topo): carrega o PDF (com palavra-passe se tiver) e indica o período.
+Em **Importar extrato** (na barra de topo): carrega o PDF (com palavra-passe se tiver) e indica a conta e o período.
+A conta é a **Conta principal**, se não escolheres outra (ver «Extrato de outra conta», abaixo).
 O período é sempre o do utilizador, nunca lido do documento (decisão de 2026-12-16): num extrato **mensal**
 (ano + mês) só entram os movimentos com data nesse mês (o mês pode ser mudado linha a linha na revisão);
 num extrato **anual** (só o ano) só entram os desse ano, cada um no mês da sua data. Os restantes não são
@@ -199,7 +200,8 @@ são comparados com os movimentos entre a conta principal e outra conta (`Movime
 sentido e a nota `dd/mm …` do mesmo dia, é esse movimento (entre dois iguais no mesmo dia, o que tem o mesmo texto ou
 diz o nome da conta); sem dia na nota (registado à mão em Contas), só no mesmo mês e quando o texto do banco fala de uma
 transferência ou diz o nome da conta, com confiança baixa. Uma transferência que diz o nome de uma conta nunca é
-explicada por uma soma de despesas.
+explicada por uma soma de despesas. A mesma transferência pode ter outro dia no extrato da outra conta: até 3 dias de
+diferença é reconhecida, com confiança baixa (#344).
 Para os que faltam sugere categoria por:
 regra aprendida (a categoria escolhida fica memorizada por comerciante, nas definições do workspace),
 notas anteriores e palavras-chave (Continente, Galp, Via Verde, farmácia, Netflix…). O PDF não é
@@ -244,6 +246,23 @@ ordenante (`income_rules` nas definições do workspace) ou de palavras-chave (j
 cashback, devolução, MB WAY/transferência). Resgates de poupança são assinalados, para escolheres a conta de onde
 vieram.
 
+**Extrato de outra conta** (#344): escolhe-se em «Conta do extrato». Cada movimento é comparado só com os movimentos e os
+rendimentos dessa conta (`Movimentos contas`), nunca com as despesas nem com as receitas. O que falta fica, por omissão, com
+origem ou destino **Fora das contas**: muda só o saldo dessa conta. Em vez disso, podes escolher:
+- a **Conta principal** ou outra conta: um movimento entre as duas;
+- num crédito, **Rendimento** (juros, por exemplo);
+- num débito, uma **categoria** (opcional): é uma compra que essa conta pagou. Ficam a despesa e um movimento dessa conta para
+  a Conta principal, com o mesmo dia e texto, por isso o Disponível não muda. No extrato da Conta principal, essa despesa só é
+  uma correspondência provável, porque o banco dela nunca a mostra.
+
+Um vencimento só se regista no extrato da Conta principal. O saldo do fim do mês é comparado com o da conta escolhida, e é
+gravado como dela. Quando há um movimento igual, com o mesmo texto, até 3 dias antes ou depois e de um dia que este extrato
+não abrange, a linha avisa em vez de decidir: pode ser a mesma transferência ou outra igual.
+
+Se o mesmo dinheiro já estiver registado de outra forma (na outra conta como «Fora das contas», ou como despesa ou receita
+sem categoria na Conta principal), a linha avisa e fica de fora do «Selecionar todos», para não contar duas vezes. **É o mesmo
+movimento** junta os dois lados num só movimento.
+
 Em «Completar com a descrição do extrato», as despesas e as outras receitas sem descrição recebem a do extrato, limpa de nº de cartão,
 referências e IBAN (`03/06 PayPal Europe`, `08/06 Levantamento BTA CENTRO`), só como nota
 (`valor+N("…")`) — valores e totais não mudam. As de confiança baixa ficam de fora: confirmam-se uma a uma, em "Editar". Testado com o
@@ -271,7 +290,7 @@ Separadores reconhecidos: `Receitas AA` (N colunas por mês = N pessoas; nomes v
 | `POST /api/w/{id}/statement/to-income` | despesas negativas → "Outras receitas" |
 | `POST /api/w/{id}/income/received` | marcar recebido (`y`) / por receber (`n`) |
 | `POST /api/w/{id}/expenses/item` | editar / mover / remover um item (`index` + `expected` como verificação) |
-| `POST /api/w/{id}/statement` · `statement/apply` | ler e reconciliar um extrato PDF (multipart `file`, `password` opcional, `year` obrigatório, `month` 1–12 opcional: sem mês = extrato anual; a resposta traz `assigned_period` `{year, month}`, `excluded` (`date`, `description`, `amount`, `reason`) e `period`, o intervalo de todas as datas lidas, e o que se pode escolher: `accounts`, `people` (por ano) e `salaries`) / guardar tudo o que se escolheu na revisão, num só passo: `items` (débitos; `category: null` = «Sem categoria»), `income.add` (novas outras receitas; aprende ordenante → categoria), `moves` (movimentos com outra conta: `account` e `amount` com o sinal do extrato), `salaries` (`person_index`, `amount`: o total do mês, recebido) e `notes` / `income.notes` (descrição e categoria do que já estava registado). Responde `added`, `income_added`, `moves_added`, `salaries_updated`, `updated` e `skipped` |
+| `POST /api/w/{id}/statement` · `statement/apply` | ler e reconciliar um extrato PDF (multipart `file`, `password` opcional, `year` obrigatório, `month` 1–12 opcional: sem mês = extrato anual, `account` opcional: sem ela, a Conta principal; a resposta traz `assigned_period` `{year, month}`, `excluded` (`date`, `description`, `amount`, `reason`) e `period`, o intervalo de todas as datas lidas, e o que se pode escolher: `accounts`, `people` (por ano) e `salaries`) / guardar tudo o que se escolheu na revisão, num só passo: `items` (débitos; `category: null` = «Sem categoria»), `income.add` (novas outras receitas; aprende ordenante → categoria), `moves` (movimentos com outra conta: `account` e `amount` com o sinal do extrato; ou `kind` `main`, `outside` ou `rendimento`, só com `account` no corpo), `salaries` (`person_index`, `amount`: o total do mês, recebido) e `notes` / `income.notes` (descrição e categoria do que já estava registado). `account`, no corpo, é a conta do extrato: com ela, `items` são compras que essa conta pagou, sempre com categoria, e não há `income`, `salaries` nem `notes`. Responde `added`, `income_added`, `moves_added`, `rendimentos_added`, `salaries_updated`, `updated` e `skipped` |
 | `PUT /api/w/{id}/goals/{linha}` · `DELETE /api/w/{id}/goals/{linha}` · `POST /api/w/{id}/undo` | apagar objetivo / desfazer |
 | `GET/POST /api/w/{id}/people` · `POST people/rename` · `people/remove` | pessoas |
 | `GET /api/w/{id}/accounts` | tipos, contas, movimentos, saldos mensais por conta e da conta principal, e o saldo inicial desta (`main_opening`: `value`, `year`, `month`, `editable`) |

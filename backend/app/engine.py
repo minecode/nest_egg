@@ -186,13 +186,17 @@ class Workbook:
         return out | tx.result
 
     def apply_statement(self, lines: list[dict], notes: list[dict] = (), income: dict | None = None,
-                        moves: list[dict] = (), salaries: list[dict] = ()) -> dict:
+                        moves: list[dict] = (), salaries: list[dict] = (), account: str | None = None) -> dict:
         """What the user accepted of a statement, in one save: debits as expenses (with the merchant →
         category rules they teach), the description of expenses already there (`notes`), and the
         credits (`income`: see statement_income). A debit with no category goes to the extraordinary
         category «Sem categoria» of its year, created when missing, and teaches nothing. `moves`: money
         that went to another account or came from one, neither an expense nor an income. `salaries`: a
-        credit that is somebody's salary: the month's amount becomes the credit's, marked as received."""
+        credit that is somebody's salary: the month's amount becomes the credit's, marked as received.
+
+        `account`: the one the statement is of, None for the main account. In another account's statement a movement has
+        two accounts, comes from outside or goes there, or is an income of the account. A debit with a category is an
+        expense that account paid: the expense, which counts in the main account, and the same money from `account` to it."""
         income = income or {}
         credits, credit_notes = income.get("add") or [], income.get("notes") or []
         if not (lines or notes or credits or credit_notes or moves or salaries):
@@ -200,6 +204,15 @@ class Workbook:
         slips = {(i["year"], i["month"], i["person_index"]) for i in salaries}
         if len(slips) < len(salaries):  # the second one would take the place of the first
             raise OpError("Há mais do que um movimento para o mesmo vencimento. Deixa só um")
+        if account is None:
+            if any(i.get("kind", "account") != "account" for i in moves):
+                raise OpError("Escolhe a conta do movimento")
+        elif salaries:
+            raise OpError("Um vencimento só se regista num extrato da conta principal")
+        elif notes or credits or credit_notes:
+            raise OpError("Uma receita só se regista num extrato da conta principal")
+        elif any(not i.get("category") or i["amount"] >= 0 for i in lines):
+            raise OpError("Só o dinheiro que saiu da conta pode ser uma despesa, e com uma categoria")
         items = [{
             "year": i["year"], "month": i["month"], "category": i.get("category") or stmt.UNCATEGORISED,
             "section": i.get("section", "regular") if i.get("category") else "temporaria",
@@ -207,9 +220,17 @@ class Workbook:
             "date": i["date"], "strict_date": False,  # the bank's day, even if the user picked another month
             "new_category": i.get("new_category", False) or not i.get("category"),
         } for i in lines]
-        between = [{"year": i["year"], "month": i["month"], "account": i["account"], "amount": i["amount"],
-                    "note": join_item_note(None, ops._parse_date(i["date"]), stmt.note_text(i["description"], i.get("note")))} for i in moves]
-        out = {"added": [], "income_added": 0, "updated": 0, "skipped": 0, "moves_added": len(between), "salaries_updated": len(slips)}
+        def between(i: dict, other: dict | None) -> dict:
+            return {"year": i["year"], "month": i["month"], "amount": i["amount"], "other": other,
+                    "note": join_item_note(None, ops._parse_date(i["date"]), stmt.note_text(i["description"], i.get("note")))}
+
+        ends = {"main": acc.MAIN, "outside": acc.OUTSIDE, "rendimento": None}
+        rows = [between(i, ends[i["kind"]] if i.get("kind", "account") != "account" else acc.account_end(i["account"])) for i in moves]
+        earned = sum(r["other"] is None for r in rows)
+        out = {"added": [], "income_added": 0, "updated": 0, "skipped": 0, "moves_added": len(rows) - earned,
+               "rendimentos_added": earned, "salaries_updated": len(slips)}
+        if account is not None:
+            rows += [between(i, acc.MAIN) for i in lines]
         with self.transaction() as tx:
             # the descriptions first: they point at items by index, and an addition may move them
             if notes:
@@ -223,8 +244,8 @@ class Workbook:
                 out["skipped"] += len(r.get("skipped", []))
             if items:
                 out["added"] = ops.add_expenses(self.path, items)["added"]
-            if between:
-                acc.add_main_moves(self.path, between)
+            if rows:
+                acc.add_statement_moves(self.path, rows, acc.MAIN if account is None else acc.account_end(account))
             for i in salaries:  # the subsídios and other amounts the month already has stay, inside the new total
                 ops.set_salary(self.path, year=i["year"], month=i["month"], person_index=i["person_index"], net=round(i["amount"], 2))
             learn = {stmt.merchant_key(i["description"]): {"category": i["category"], "section": i.get("section", "regular")}
@@ -245,10 +266,13 @@ class Workbook:
                 self.save_settings(income_rules=rules)
         return out | tx.result
 
-    def reconcile_statement(self, parsed) -> dict:
+    def reconcile_statement(self, parsed, account: str | None = None) -> dict:
+        """`account`: the one the statement is of, None for the main account."""
         s = self.settings()
         from . import years
         repo = years.WithYearsToCome(self.repo, ops._today(), years.horizon(self.values()))
+        if account is not None:
+            return stmt.reconcile_account(parsed, repo, acc.account_name(self.values(), account))
         return stmt.reconcile(parsed, repo, s.get("import_rules", {}), s.get("income_rules", {}))
 
     # ------------------------------------------------------------ renames that settings follow

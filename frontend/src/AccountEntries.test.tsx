@@ -133,6 +133,24 @@ describe('a new movement', () => {
     await waitFor(() => expect(add).toHaveBeenCalledWith('w1', expect.objectContaining({ amount: 60, source: cofre, target: OUTSIDE, until_month: null })))
   })
 
+  it('from outside the accounts: only into one of them, never into the main one, whose money is an income (#344)', async () => {
+    const { user, add } = await setup()
+    await user.click(screen.getByRole('button', { name: '+ Movimento' }))
+    await user.selectOptions(select('De'), 'Cofre')
+    await user.selectOptions(select('Para'), 'Conta principal')
+    await user.selectOptions(select('De'), 'Fora das contas')
+    expect(select('Para').value).toBe('')
+    expect(choices('Para')).toEqual(['Escolhe a conta…', 'Cofre', 'Corretora'])
+    await user.selectOptions(select('Para'), 'Cofre')
+    expect(screen.getByText('«Cofre» sobe com dinheiro que veio de fora. O Disponível não muda e não conta como receita.')).toBeTruthy()
+    await user.type(amount(), '60')
+    await user.selectOptions(select('De'), 'Conta principal')
+    expect(select('Para').value).toBe('account:Cofre')  // still makes sense
+    await user.selectOptions(select('De'), 'Fora das contas')
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }))
+    await waitFor(() => expect(add).toHaveBeenCalledWith('w1', expect.objectContaining({ amount: 60, source: OUTSIDE, target: cofre, until_month: null })))
+  })
+
   it('money already recorded as an income is linked to it, so it does not count twice', async () => {
     const { user, add } = await setup()
     vi.spyOn(api, 'incomeHistory').mockResolvedValue({ today: '2026-03-20', people: [], categories: [], years: [], items: [

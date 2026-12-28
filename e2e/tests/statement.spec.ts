@@ -1,20 +1,21 @@
 /**
  * «Importar extrato», the review in one list (#327): a long description is readable and stays in its column, and
  * movements are added all at once, with no category, then categorised from «Por completar». A movement can also be money
- * moved to or from an account, or a salary (#335).
+ * moved to or from an account, or a salary (#335). The statement can be of any account (#344).
  * The statement read is a sample (fixtures/statement.ts); everything saved goes through the real engine.
  */
 import type { Page } from '@playwright/test'
 import { API_URL } from '../fixtures/paths'
-import { STATEMENT_SAMPLE } from '../fixtures/statement'
+import { ACCOUNT_SAMPLE, STATEMENT_SAMPLE } from '../fixtures/statement'
 import { expect, test } from '../fixtures/test'
 
 const LONG = 'Compra Exemplo 03.11.2026 10:15 LOJA DE EXEMPLO COM UM NOME MESMO MUITO COMPRIDO E O TEXTO TODO DO BANCO REFERENCIAEXEMPLOSEMESPACOS0123456789012345678901234567890123456789'
 const sample = { ...STATEMENT_SAMPLE, transactions: STATEMENT_SAMPLE.transactions.map((t) => (t.id === 2 ? { ...t, description: LONG } : t)) }
 
-async function review(page: Page, ws: string) {
-  await page.route((url) => url.pathname.endsWith('/statement'), (r) => r.fulfill({ json: sample }))
+async function review(page: Page, ws: string, answer: object = sample, account?: string) {
+  await page.route((url) => url.pathname.endsWith('/statement'), (r) => r.fulfill({ json: answer }))
   await page.goto(`/?ws=${ws}#extrato`)
+  if (account) await page.getByLabel('Conta do extrato').selectOption({ label: account })
   await page.getByRole('radio', { name: 'Mensal' }).check()
   await page.getByLabel('Ano do extrato').selectOption('2026')
   await page.getByLabel('Mês do extrato').selectOption('11')
@@ -116,4 +117,41 @@ test('money moved to an account and a detected salary: one save, in Contas and R
   expect((await entries()).find((e) => e.amount === 4.1)!.target.name).toBe('Investimentos')
   await page.goto(`/?ws=${workspace.id}#contas`)
   await expect(page.getByRole('row').filter({ hasText: '4,10' }).filter({ hasText: 'Investimentos' }).first()).toBeVisible()
+})
+
+test('the statement of another account: each movement moves the right balances, in one save', async ({ page, workspace, axeCheck }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.clock.setFixedTime(new Date('2026-12-03T10:00:00'))
+  type Point = { year: number; month: number; saldo: number }
+  const nov = (points: Point[]) => points.find((p) => p.year === 2026 && p.month === 11)!.saldo
+  const balances = async () => {
+    const acc = await (await page.request.get(`${API_URL}/api/w/${workspace.id}/accounts`)).json() as { main: Point[]; balances: Record<string, Point[]> }
+    return { main: nov(acc.main), savings: nov(acc.balances['Poupanças']), invested: nov(acc.balances['Investimentos']) }
+  }
+  const was = await balances(), before = await workspace.backups()
+  let asked = ''
+  page.on('request', (r) => { if (r.url().endsWith('/statement')) asked = r.postData() ?? '' })
+  await review(page, workspace.id, ACCOUNT_SAMPLE, 'Poupanças')
+  expect(asked).toContain('name="account"')
+  await expect(page.getByRole('heading', { name: 'Extrato de novembro de 2026 · Poupanças' })).toBeVisible()
+  await expect(page.getByLabel('Conta do extrato')).toBeDisabled()
+
+  await page.getByRole('combobox', { name: 'Destino ou categoria de LOJA DE EXEMPLO PAGA PELA POUPANCA' }).selectOption({ label: 'Supermercados' })
+  await page.getByRole('combobox', { name: 'Destino ou categoria de ORDEM DE EXEMPLO' }).selectOption({ label: 'Investimentos' })
+  await page.getByRole('combobox', { name: 'Origem de TRANSFERENCIA DE EXEMPLO' }).selectOption({ label: 'Conta principal' })
+  await page.getByRole('combobox', { name: 'Origem de JUROS DE EXEMPLO' }).selectOption({ label: 'Rendimento' })
+  await page.getByRole('checkbox', { name: 'Selecionar todos os movimentos (5)' }).check()
+  await expect(page.getByText('1 despesa, 3 movimentos e 1 rendimento')).toBeVisible()
+  await axeCheck(page, 'the statement of another account')
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/stmt-account.png`, fullPage: true, animations: 'disabled' })
+  await page.getByRole('button', { name: 'Adicionar 5 movimentos' }).click()
+  await expect(page.getByText('1 despesa, 3 movimentos e 1 rendimento do extrato de «Poupanças» adicionados.')).toBeVisible()
+  expect((await workspace.backups()).length, 'one save').toBe(before.length + 1)
+
+  const now = await balances(), moved = (k: keyof typeof was) => Math.round((now[k] - was[k]) * 100) / 100
+  expect(moved('savings')).toBe(83.4)  // −35,20 − 61,70 + 84,30 + 92,60 + 3,40
+  expect(moved('invested')).toBe(61.7)
+  expect(moved('main')).toBe(-92.6)  // the purchase was paid by the other account
+  await page.goto(`/?ws=${workspace.id}#contas`)
+  await expect(page.getByRole('row').filter({ hasText: '84,30' }).filter({ hasText: 'Fora das contas' }).first()).toBeVisible()
 })

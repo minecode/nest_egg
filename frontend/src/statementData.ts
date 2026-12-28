@@ -1,5 +1,6 @@
 /** The review of a bank statement (#327): what each movement is, what can be done with it and its texts. */
-import { fmt, MONTH_SHORT, type StatementItem, type StatementResult, type StatementStatus, type StatementTx } from './api'
+import { fmt, MONTH_SHORT, type AccountEntry, type EntryBody, type MoveEnd, type StatementItem, type StatementMove, type StatementResult, type StatementStatus, type StatementTx } from './api'
+import { shownOf } from './entriesData'
 import { isUncategorised } from './incomplete'
 
 export const plural = (n: number, one: string, many: string) => (n === 1 ? one : many)
@@ -15,9 +16,12 @@ export type Ym = { year: number; month: number }
 /** What the user chose for a movement not recorded yet. `cat`: «secção|categoria» of an expense, the name of an
  *  income's category, '' = with no category (to categorise later). */
 export type Choice = Ym & { on: boolean; cat: string; note: string; dest?: Dest }
-/** What a movement is when it is not an expense nor an income (#335): money moved between the main account and another
- *  one, or a person's salary. With one, `cat` does not count. */
-export type Dest = { kind: 'account' | 'salary'; name: string }
+/** What a movement is when it is not an expense nor an income (#335): money moved between the statement's account and
+ *  another one, or a person's salary. In the statement of another account (#344) also money of the main account, or an
+ *  income of that account, both with no name. With one, `cat` does not count. */
+export type Dest = { kind: 'account' | 'salary' | 'main' | 'rendimento'; name: string }
+export const TO_MAIN: Dest = { kind: 'main', name: '' }
+export const EARNED: Dest = { kind: 'rendimento', name: '' }
 export type Choices = Record<number, Choice>
 /** The movements just recorded from this list, by id, with the month chosen for each. */
 export type Placed = Record<number, Ym>
@@ -52,7 +56,19 @@ const suggestedCat = (t: StatementTx) => t.status === 'receita' ? t.income_sugge
 export const destKey = (d: Dest) => `${d.kind}:${d.name}`
 export function destOf(key: string): Dest | null {
   const at = key.indexOf(':'), kind = key.slice(0, at)
-  return kind === 'account' || kind === 'salary' ? { kind, name: key.slice(at + 1) } : null
+  return kind === 'account' || kind === 'salary' || kind === 'main' || kind === 'rendimento' ? { kind, name: key.slice(at + 1) } : null
+}
+
+/** What saving a movement records. In the statement of another account one with nothing chosen is money from outside or
+ *  that goes there, and only a debit with a category is an expense. */
+export function recordOf(t: StatementTx, res: StatementResult, c: Choice): 'expense' | 'income' | 'move' | 'rendimento' | 'salary' {
+  if (c.dest) return c.dest.kind === 'salary' || c.dest.kind === 'rendimento' ? c.dest.kind : 'move'
+  if (res.account && !(t.amount < 0 && c.cat)) return 'move'
+  return t.amount < 0 ? 'expense' : 'income'
+}
+/** The other end of a movement chosen, as the engine takes it. */
+export function moveOf(c: Choice): Pick<StatementMove, 'kind' | 'account'> {
+  return !c.dest ? { kind: 'outside' } : c.dest.kind === 'account' ? { account: c.dest.name } : { kind: c.dest.kind as 'main' | 'rendimento' }
 }
 export const peopleOf = (res: StatementResult, year: number) => res.people?.[String(year)] ?? []
 
@@ -76,8 +92,8 @@ export function initialChoices(res: StatementResult, old: Choices = {}, placed: 
     if (!isOpen(t)) continue
     const c = old[t.id] ?? {
       cat: suggestedCat(t), year: t.year, month: t.month,
-      ...(t.status === 'receita' ? { on: !!t.learned, note: t.note_suggestion ?? '', ...(suggestedSalary(t, res) && { on: t.salary_suggestion!.sure, ...suggestedSalary(t, res) }) }
-        : { on: !!t.suggestion && !t.hint, note: t.description.replace(/\s+/g, ' ').slice(0, 60) }),
+      ...(t.status === 'receita' ? { on: !!t.learned && !t.already, note: t.note_suggestion ?? '', ...(suggestedSalary(t, res) && { on: t.salary_suggestion!.sure, ...suggestedSalary(t, res) }) }
+        : { on: !!t.suggestion && !t.hint && !t.already, note: t.description.replace(/\s+/g, ' ').slice(0, 60) }),
     }
     out[t.id] = placed[t.id] ? { ...c, on: false } : c
   }
@@ -85,12 +101,12 @@ export function initialChoices(res: StatementResult, old: Choices = {}, placed: 
 }
 
 /** Matches that are only probable: the user can say it is another movement, and record it. */
-export const canFree = (t: StatementTx) => t.status === 'dividida' || t.status === 'valor_diferente' || (!!t.match && t.confidence === 'baixa')
+export const canFree = (t: StatementTx) => t.status === 'dividida' || t.status === 'valor_diferente' || (!!t.match && (t.confidence === 'baixa' || !!t.loose))
 /** The statement with those of `ids` open again, as if nothing had matched them. */
 export const freed = (res: StatementResult, ids: number[]): StatementResult => ({
   ...res,
   transactions: res.transactions.map((t) => (!ids.includes(t.id) || !canFree(t) ? t : {
-    ...t, status: t.amount < 0 ? 'em_falta' : 'receita', match: undefined, matches: undefined, diff: undefined, confidence: undefined,
+    ...t, status: t.amount < 0 ? 'em_falta' : 'receita', match: undefined, matches: undefined, diff: undefined, confidence: undefined, loose: undefined,
     hint: undefined, note_suggestion: t.amount < 0 ? undefined : t.description.replace(/\s+/g, ' ').slice(0, 60),
   })),
 })
@@ -118,20 +134,22 @@ export const groupsOf = (res: StatementResult) => [
   { key: 'credit', title: 'Créditos', all: 'Selecionar todos os créditos', rows: res.transactions.filter((t) => t.amount > 0) },
 ].filter((g) => g.rows.length > 0)
 
-export type Counts = { expenses: number; incomes: number; moves: number; salaries: number }
-/** «18 despesas, 3 receitas, 1 movimento entre contas e 1 vencimento», without the ones that are 0. */
-export const countText = ({ expenses, incomes, moves, salaries }: Counts) => list.format([
+export type Counts = { expenses: number; incomes: number; moves: number; salaries: number; earned?: number }
+/** «18 despesas, 3 receitas, 1 movimento entre contas e 1 vencimento», without the ones that are 0. `other`: in the
+ *  statement of another account, where a movement can also be with outside. */
+export const countText = ({ expenses, incomes, moves, salaries, earned = 0 }: Counts, other = false) => list.format([
   ...(expenses ? [`${expenses} ${plural(expenses, 'despesa', 'despesas')}`] : []),
   ...(incomes ? [`${incomes} ${plural(incomes, 'receita', 'receitas')}`] : []),
-  ...(moves ? [`${moves} ${plural(moves, 'movimento', 'movimentos')} entre contas`] : []),
+  ...(moves ? [`${moves} ${plural(moves, 'movimento', 'movimentos')}${other ? '' : ' entre contas'}`] : []),
+  ...(earned ? [`${earned} ${plural(earned, 'rendimento', 'rendimentos')}`] : []),
   ...(salaries ? [`${salaries} ${plural(salaries, 'vencimento', 'vencimentos')}`] : []),
 ])
 
 /** The toast after «Adicionar N movimentos». `years`: of the ones with no category; «Por completar» shows one year. */
-export function addedText(n: Counts, uncategorised: number, years: number[]): string {
-  const added = n.expenses + n.incomes + n.moves
+export function addedText(n: Counts, uncategorised: number, years: number[], account?: string | null): string {
+  const earned = n.earned ?? 0, added = n.expenses + n.incomes + n.moves + earned
   const text = [
-    ...(added ? [`${countText({ ...n, salaries: 0 })} do extrato ${n.moves ? plural(added, 'adicionado', 'adicionados') : plural(added, 'adicionada', 'adicionadas')}.`] : []),
+    ...(added ? [`${countText({ ...n, salaries: 0 }, !!account)} do extrato${account ? ` de «${account}»` : ''} ${n.moves + earned ? plural(added, 'adicionado', 'adicionados') : plural(added, 'adicionada', 'adicionadas')}.`] : []),
     ...(n.salaries ? [`${n.salaries} ${plural(n.salaries, 'vencimento ficou como recebido', 'vencimentos ficaram como recebidos')}.`] : []),
   ].join(' ')
   return uncategorised
@@ -153,6 +171,14 @@ export function repeatedSalaries(rows: StatementTx[], choices: Choices): Set<num
 
 /** What saving does to the account or to the salary chosen, said before it. */
 export function destText(t: StatementTx, res: StatementResult, c: Choice): string | null {
+  if (res.account && c.dest?.kind !== 'salary') {
+    const here = `«${res.account}»`
+    if (!c.dest) return t.amount < 0 && c.cat ? `Despesa paga por ${here}. O saldo da conta principal não muda.` : null
+    if (c.dest.kind === 'rendimento') return `Rendimento de ${here}. Não conta como receita.`
+    const there = c.dest.kind === 'main' ? 'a conta principal' : `«${c.dest.name}»`
+    return t.amount < 0 ? `De ${here} para ${there}. Não conta como despesa.`
+      : `${c.dest.kind === 'main' ? 'Da conta principal' : `De ${there}`} para ${here}. Não conta como receita.`
+  }
   if (!c.dest) return null
   const { kind, name } = c.dest
   if (kind === 'account') {
@@ -169,11 +195,22 @@ export function destText(t: StatementTx, res: StatementResult, c: Choice): strin
 /** The note of an account's movement without the day the import puts before it («12/11 Reforço»), and with it again. */
 export const withoutDay = (note: string | null | undefined, t: StatementTx) => (note ?? '').replace(new RegExp(`^0?${Number(t.date.slice(8, 10))}/0?${t.month}(?!\\d)\\s*`), '')
 export const withDay = (note: string, t: StatementTx) => `${ddmm(t.date)} ${note.trim()}`.trim()
+/** The day a note starts with («13/11») and the rest of it. An entry keeps its own day when it is edited: the other bank can
+ *  have dated the same transfer some days apart (#344), and its statement finds the entry by that day. */
+export function splitDay(note: string | null | undefined): { day: string; text: string } {
+  const m = /^(\d{1,2}\/\d{1,2})(?!\d)\s*/.exec(note ?? '')
+  return { day: m?.[1] ?? '', text: (note ?? '').slice(m?.[0].length ?? 0) }
+}
+/** The entry with `here` in place of outside: the same money, seen from the other account's statement. */
+export function joined(e: AccountEntry, here: MoveEnd): EntryBody {
+  const end = <T extends MoveEnd | null>(x: T) => (x?.kind === 'outside' ? here : x)
+  return { ...shownOf(e), source: end(e.source), target: end(e.target) as MoveEnd }
+}
 
 /** How a movement already recorded is edited here: the expense, the other income or the account's movement it matched. */
 export function editKind(t: StatementTx): 'expense' | 'income' | 'move' | null {
   const m = t.match
-  if (m?.entry) return m.entry.editable && !m.entry.fixed_note ? 'move' : null
+  if (m?.entry) return m.entry.editable && !m.entry.fixed_note && !m.category ? 'move' : null
   if (!m || m.index == null) return null
   if (t.status === 'receita_registada') return m.kind === 'outras receitas' ? 'income' : null
   return ['registada', 'valor_diferente', 'com_devolucao', 'devolucao_registada'].includes(t.status) && m.section && m.category ? 'expense' : null
@@ -182,7 +219,8 @@ export function editKind(t: StatementTx): 'expense' | 'income' | 'move' | null {
 export function editLink(t: StatementTx): { href: string; label: string } | null {
   if (editKind(t)) return null
   if (t.status === 'receita_registada') return { href: '#receitas/vencimentos', label: 'Editar em Receitas' }
-  if (t.status === 'registada') return { href: '#contas', label: 'Editar em Contas' }
+  // an expense that account paid is also a movement: its description and its category are the expense's
+  if (t.status === 'registada') return t.match?.category ? { href: '#despesas/tabela', label: 'Editar em Despesas' } : { href: '#contas', label: 'Editar em Contas' }
   return t.status === 'dividida' || t.status === 'devolucao' ? { href: '#despesas/tabela', label: 'Editar em Despesas' } : null
 }
 

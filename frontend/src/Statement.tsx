@@ -12,9 +12,11 @@ type Kind = 'mensal' | 'anual'
 type Missing = 'kind' | 'year' | 'month' | 'file'
 type ReadVars = {
   file: File; password?: string; period: StatementPeriod
+  /** the one the statement is of; absent, the main account (#344) */
+  account?: string
   /** the same PDF again, after a save: the choices not saved yet stay */
   again?: boolean
-  /** which read this is: an answer that arrives after «Mudar período» is ignored */
+  /** which read this is: an answer that arrives after «Mudar conta ou período» is ignored */
   n: number
   /** the statement on screen, the same in every read of it */
   session: number
@@ -27,7 +29,7 @@ type ReadVars = {
 const MONTH_LONG = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 /** «março de 2026» for a monthly statement, «2026» for a yearly one */
 const periodLabel = (p: StatementPeriod) => (p.month ? `${MONTH_LONG[p.month - 1]} de ${p.year}` : String(p.year))
-const periodTitle = (p: StatementPeriod) => (p.month ? `Extrato de ${periodLabel(p)}` : `Extrato anual de ${p.year}`)
+const periodTitle = (p: StatementPeriod, account?: string | null) => (p.month ? `Extrato de ${periodLabel(p)}` : `Extrato anual de ${p.year}`) + (account ? ` · ${account}` : '')
 const dateRange = (a: string, b: string) => a.slice(0, 10) === b.slice(0, 10)
   ? `a ${shortDate(a)}`
   : `de ${shortDate(a, a.slice(0, 4) !== b.slice(0, 4))} a ${shortDate(b)}`
@@ -106,19 +108,23 @@ const KINDS: { kind: Kind; label: string; hint: string }[] = [
 ]
 
 export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: string) => void }) {
+  const [picked, setPicked] = useState('')  // the account of the statement; '' = the main one
   const [kind, setKind] = useState<Kind | null>(null)
   const [pickedYear, setYear] = useState<number | null>(null)
   const [month, setMonth] = useState<number | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [password, setPassword] = useState('')
   const [tried, setTried] = useState(false)  // a read was attempted with the period incomplete
-  const [locked, setLocked] = useState(false)  // the period of the list on screen: change it with «Mudar período»
+  const [locked, setLocked] = useState(false)  // the period of the list on screen: change it with «Mudar conta ou período»
   const [dirty, setDirty] = useState(false)  // the user changed a choice in the list
   const [choices, setChoices] = useState<Choices>({})
   const [res, setRes] = useState<StatementResult | null>(null)  // the list on screen: it stays while the PDF is read again
   const history = useQuery({ queryKey: qk.incomeHistory(ws), queryFn: () => api.incomeHistory(ws) })
   const meta = useQuery({ queryKey: qk.meta(ws), queryFn: () => api.meta(ws) })
+  const accounts = useQuery({ queryKey: qk.accounts(ws), queryFn: () => api.accounts(ws) })
   const incomeCats = history.data?.categories ?? []
+  const active = (accounts.data?.accounts ?? []).filter((a) => a.active)
+  const account = active.some((a) => a.name === picked) ? picked : ''  // one deleted meanwhile counts as not chosen
 
   const id = useId()
   const ids = { kindErr: `${id}-kind-err`, reason: `${id}-reason`, changeNote: `${id}-change-note`, excluded: `${id}-excluded` }
@@ -131,7 +137,7 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
   const [placed, setPlaced] = useState<Placed>({})
   const [free, setFree] = useState<number[]>([])  // the ones whose probable match the user refused
   const reads = useRef(0)
-  const session = useRef(0)  // the statement on screen: a save that ends after «Mudar período» does not read the old one again
+  const session = useRef(0)  // the statement on screen: a save that ends after «Mudar conta ou período» does not read the old one again
 
   // the years the app shows: the file's and the ones still to come, which the import creates (P0-2)
   const years = useMemo(() => [...(meta.data?.years ?? [])].sort((a, b) => a - b), [meta.data])
@@ -156,7 +162,7 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
   }, [locked])
 
   const read = useMutation({
-    mutationFn: (v: ReadVars) => api.readStatement(ws, v.file, v.period, v.password),
+    mutationFn: (v: ReadVars) => api.readStatement(ws, v.file, v.period, v.password, v.account),
     onMutate: (v) => { if (!v.again) setRes(null) },
     onSuccess: (answer, v) => {
       if (v.n !== reads.current) return
@@ -196,7 +202,7 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
       return
     }
     setTried(false)
-    read.mutate({ file, password: password || undefined, period: chosen, n: ++reads.current, session: ++session.current })
+    read.mutate({ file, password: password || undefined, period: chosen, account: account || undefined, n: ++reads.current, session: ++session.current })
   }
 
   const changePeriod = () => {
@@ -231,17 +237,25 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
   const err = (m: Missing, text: string) => (tried && missing === m ? <span className="form-error">{text}</span> : undefined)
 
   const changeButton = (
-    <button type="button" onClick={changePeriod} aria-label="Mudar período do extrato"
-      aria-describedby={dirty ? ids.changeNote : undefined}>Mudar período</button>
+    <button type="button" onClick={changePeriod} aria-label="Mudar conta ou período do extrato"
+      aria-describedby={dirty ? ids.changeNote : undefined}>Mudar conta ou período</button>
   )
 
   return (
     <div className="grid">
       <section className="card span-12">
         <h2>Importar extrato</h2>
-        <p className="hint">Escolhe o período e o PDF do extrato. Mostramos o que já está registado e o que falta. O PDF é lido no teu navegador e não é guardado nem enviado para os servidores do Pé-de-meia.</p>
+        <p className="hint">Escolhe a conta, o período e o PDF do extrato. Mostramos o que já está registado e o que falta. O PDF é lido no teu navegador e não é guardado nem enviado para os servidores do Pé-de-meia.</p>
         <form className="form statement-form" noValidate onSubmit={onRead}>
           <fieldset className="stmt-period" ref={periodRef} disabled={locked || read.isPending}>
+            <div className="row-3">
+              <Field label="Conta do extrato">
+                <select value={account} onChange={(e) => setPicked(e.target.value)}>
+                  <option value="">Conta principal</option>
+                  {active.map((a) => <option key={a.name} value={a.name}>{a.name}</option>)}
+                </select>
+              </Field>
+            </div>
             <fieldset className="stmt-kind">
               <legend>Período do extrato</legend>
               <div className="stmt-kind-opts">
@@ -288,7 +302,7 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
               </div>
             )}
           </fieldset>
-          <ErrorText error={meta.error} />
+          <ErrorText error={meta.error ?? accounts.error} />
           <div className="row-3">
             <Field label="Extrato do banco (PDF)"><input ref={fileRef} type="file" accept="application/pdf,.pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
             <Field label="Palavra-passe (se tiver)"><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" /></Field>
@@ -297,24 +311,24 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
                 aria-describedby={missing ? ids.reason : undefined}>{read.isPending ? 'A ler o extrato…' : 'Ler extrato'}</button>
             </div>
           </div>
-          <p className="stmt-summary" aria-live="polite">{chosen ? periodTitle(chosen) : ''}</p>
+          <p className="stmt-summary" aria-live="polite">{chosen ? periodTitle(chosen, account) : ''}</p>
           {missing && <p className="hint" id={ids.reason}>{reason[missing]}</p>}
           <ErrorText error={read.error} />
         </form>
       </section>
 
       {res && <IncomeMoves key={res.transactions.filter((t) => t.income_move).map((t) => t.id).join(',')} ws={ws} res={res} cats={incomeCats} busy={read.isPending} onDone={(msg) => { onDone(msg); reread() }} />}
-      {res && <StatementMonthEnd ws={ws} monthEnd={res.month_end ?? []} onDone={onDone} />}
+      {res && <StatementMonthEnd ws={ws} account={res.account} monthEnd={res.month_end ?? []} onDone={onDone} />}
       {res && (
         <section className="card span-12">
           <div className="card-head">
             <div>
-              <h2>{periodTitle(res.assigned_period)}</h2>
+              <h2>{periodTitle(res.assigned_period, res.account)}</h2>
               <p className="hint">{reviewMeta(res)}</p>
             </div>
             {res.transactions.length > 0 && <div className="stmt-review-actions">{changeButton}</div>}
           </div>
-          {dirty && <p className="hint" id={ids.changeNote}>Ao mudar o período, voltamos a ler o PDF e as escolhas feitas na lista perdem-se.</p>}
+          {dirty && <p className="hint" id={ids.changeNote}>Ao mudar a conta ou o período, voltamos a ler o PDF e as escolhas feitas na lista perdem-se.</p>}
           {res.excluded.length > 0 && (
             <div className="notice" role="status">
               {excludedText(res, 'notice')}{' '}

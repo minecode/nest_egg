@@ -543,7 +543,8 @@ def test_movements_between_accounts(client):
 @pytest.mark.parametrize("body, status", [
     ({"amount": 0}, 400), ({"amount": -5}, 400), ({"target": {"kind": "account", "name": "Não existe"}}, 400),
     ({"target": {"kind": "main"}}, 400), ({"target": {"kind": "outside"}}, 400), ({"target": {"kind": "account"}}, 400),
-    ({"source": {"kind": "outside"}}, 400), ({"source": {"kind": "account", "name": "Poupanças"}}, 400),
+    ({"source": {"kind": "outside"}, "target": {"kind": "main"}}, 400), ({"source": {"kind": "outside"}, "target": {"kind": "outside"}}, 400),
+    ({"source": {"kind": "account", "name": "Poupanças"}}, 400),
     ({"type": "rendimento", "target": {"kind": "main"}}, 400), ({"year": 2020}, 400),
     ({"month": 13}, 422), ({"target": None}, 422), ({"type": "reforco"}, 422),
 ])
@@ -702,6 +703,51 @@ def test_statement_moves_and_salaries(client, tmp_path):
     for bad in ({"moves": [line(out) | {"account": "Poupanças", "month": 13}]}, {"moves": [line(out)]},
                 {"salaries": [{"year": 2026, "month": 12, "person_index": 0, "amount": -5}]}):
         assert client.post(f"/api/w/{wid}/statement/apply", json=bad).status_code == 422
+
+
+def test_the_statement_of_another_account(client, tmp_path):
+    """#344: the user says which account the statement is of. Its movements are of that account; the ones with no other
+    account come from outside or go there."""
+    pytest.importorskip("fpdf")
+    from tests.test_statement import PT_HEADER, _pdf
+
+    wid = _ws(client, "Contas")
+    rows = [["02-12-2026", "02-12-2026", "LOJA EXEMPLO", "71,37", "", ""], ["03-12-2026", "03-12-2026", "JUROS", "", "2,11", ""],
+            ["04-12-2026", "04-12-2026", "TRF MENSAL", "", "300,45", ""], ["05-12-2026", "05-12-2026", "DEPOSITO", "", "40,55", ""]]
+    form = {"data": {"year": "2026", "month": "12", "account": "Poupanças"}, "files": {"file": ("e.pdf", _pdf(rows, PT_HEADER), "application/pdf")}}
+    first = client.post(f"/api/w/{wid}/statement", **form).json()
+    assert (first["account"], first["accounts"], first["people"]) == ("Poupanças", ["Investimentos"], {})
+    assert [t["status"] for t in first["transactions"]] == ["em_falta", "receita", "receita", "receita"]
+    blank = client.post(f"/api/w/{wid}/statement", **form | {"data": form["data"] | {"account": ""}}).json()
+    assert blank["account"] is None  # the main account's
+    unknown = client.post(f"/api/w/{wid}/statement", **form | {"data": form["data"] | {"account": "Não existe"}})
+    assert (unknown.status_code, unknown.json()["code"]) == (400, "not_found")
+
+    before, n, have = _totals(client, wid), _backups(tmp_path, wid), _entries(client, wid)
+    line = lambda t: {k: t[k] for k in ("date", "description", "amount", "year", "month")}  # noqa: E731
+    shop, interest, monthly, deposit = map(line, first["transactions"])
+    category = next(c["category"] for c in first["categories"]["2026"] if c["section"] == "regular")
+    apply = lambda **body: client.post(f"/api/w/{wid}/statement/apply", json={"account": "Poupanças"} | body)  # noqa: E731
+    r = apply(items=[shop | {"category": category}],
+              moves=[interest | {"kind": "rendimento"}, monthly | {"kind": "main"}, deposit | {"kind": "outside"}])
+    assert r.status_code == 200, r.text
+    assert (len(r.json()["added"]), r.json()["moves_added"], r.json()["rendimentos_added"]) == (1, 2, 1)
+    assert _backups(tmp_path, wid) == n + 1
+    new = [e for e in _entries(client, wid) if e not in have]
+    assert {(e["amount"], (e["source"] or {}).get("kind"), e["target"]["kind"], e["note"]) for e in new} == {
+        (71.37, "account", "main", "02/12 LOJA EXEMPLO"), (2.11, None, "account", "03/12 JUROS"),
+        (300.45, "main", "account", "04/12 TRF MENSAL"), (40.55, "outside", "account", "05/12 DEPOSITO")}
+
+    again = client.post(f"/api/w/{wid}/statement", **form).json()["transactions"]
+    assert [(t["status"], t["confidence"]) for t in again] == [("registada", "alta")] * 4
+    assert again[0]["match"]["category"] == category
+    assert client.post(f"/api/w/{wid}/undo").status_code == 200
+    assert _totals(client, wid) == before
+
+    for bad, status in (({"moves": [deposit | {"kind": "account"}]}, 422), ({"moves": [deposit | {"kind": "main", "account": "Investimentos"}]}, 422),
+                        ({"moves": [deposit | {"kind": "fora"}]}, 422), ({"moves": [deposit | {"account": "Poupanças"}]}, 400),
+                        ({"salaries": [{"year": 2026, "month": 12, "person_index": 0, "amount": 5}]}, 400)):
+        assert apply(**bad).status_code == status, bad
 
 
 def test_statement_debit_without_a_category_can_be_categorised_later(client):

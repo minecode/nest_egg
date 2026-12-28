@@ -41,9 +41,11 @@ AC = lambda col: f"{ACCOUNTS}!${col}$2:${col}$500"  # noqa: E731
 #   Receita          it arrived as an income already registered → Rendimento −x (the income moves Disponível)
 #   Transferência    to another account                         → Reforço −x here, +x on the other account
 #   Levantamento     withdrawn directly (cash, paid from there)  → Rendimento −x (leaves the household)
+#                    with FROM_OUTSIDE in column I, the opposite: money from outside every account → Rendimento +x
 # The Sumário formulas do not change: the reforço column moves the Disponível, the rendimento column does not.
 LIQ_KINDS = {"principal": "Conta principal", "receita": "Receita", "transferencia": "Transferência", "levantamento": "Levantamento"}
 LIQ_HEADERS = ("Liquidação", "Ligado a")
+FROM_OUTSIDE = "← Fora das contas"
 
 
 def _liq_kind(v) -> str | None:
@@ -62,6 +64,8 @@ def _as_written(kind, label, reforco: float, rendimento: float, link) -> bool:
         return False
     if kind == "transferencia":
         return not rendimento and str(link or "")[:1] in ("→", "←")
+    if kind == "levantamento" and link == FROM_OUTSIDE:
+        return rendimento >= 0 and not reforco
     return (reforco <= 0 and not rendimento) if kind == "principal" else (rendimento <= 0 and not reforco)
 
 
@@ -430,6 +434,11 @@ def _account(data, name):
     return a["name"]
 
 
+def account_name(values, name: str) -> str:
+    """The name of an account as the file has it; refused when there is none."""
+    return _account(read_accounts(values), name)
+
+
 def _rows_of(data, *, type: str, amount: float, source: dict | None, target: dict, income: str | None = None,
              link: str | None = None) -> list[tuple]:
     """(account, reforço, rendimento, kind, ligado a) of the rows an entry is written in."""
@@ -443,6 +452,10 @@ def _rows_of(data, *, type: str, amount: float, source: dict | None, target: dic
     ends = (source or MAIN)["kind"], target["kind"]
     if ends == ("main", "account"):
         return [(_account(data, target["name"]), amount, None, None, None)]
+    if ends == ("outside", "account"):
+        return [(_account(data, target["name"]), None, amount, "levantamento", FROM_OUTSIDE)]
+    if ends == ("outside", "main"):
+        raise _err("O dinheiro que entra de fora na conta principal regista-se em Receitas")
     if ends[0] != "account":
         raise _err("Escolhe duas contas diferentes")
     src = _account(data, source["name"])
@@ -564,15 +577,18 @@ def add_entry(path, *, type: str, year: int, month: int, amount: float, target: 
     return _ops()._commit(path, edit)
 
 
-def add_main_moves(path, items: list[dict]):
-    """Movements between the main account and another one, each in a row and a month of its own, in one commit (a bank
-    statement). `amount` as the bank shows it: below 0 the money went to `account`, above 0 it came from there."""
+def add_statement_moves(path, items: list[dict], here: dict = MAIN):
+    """The movements of a bank statement, the one of the account `here`, each in a row and a month of its own, in one
+    commit. `amount` as the bank shows it: below 0 the money went from `here` to the end `other`, above 0 it came from
+    there. `other` None: an income of `here`."""
     def edit(doc, ctx):
         data, taken, out = _need(ctx), set(), []
         for it in items:
-            there = account_end(it["account"])
-            source, target = (MAIN, there) if it["amount"] < 0 else (there, MAIN)
-            rows = _rows_of(data, type="movimento", amount=abs(it["amount"]), source=source, target=target)
+            if it["other"] is None:
+                rows = _rows_of(data, type="rendimento", amount=it["amount"], source=None, target=here)
+            else:
+                source, target = (here, it["other"]) if it["amount"] < 0 else (it["other"], here)
+                rows = _rows_of(data, type="movimento", amount=abs(it["amount"]), source=source, target=target)
             _ensure_month(ctx, it["year"], it["month"])
             out += _write_rows(doc, ctx, rows, year=it["year"], month=it["month"], note=it.get("note"), taken=taken)
         return {"rows": out}
@@ -588,7 +604,7 @@ def update_entry(path, *, row: int, expected: dict, type: str, year: int, month:
         if not entry["editable"]:
             raise _err(HAND_MADE_TEXT, "cell_not_editable")
         rows = _rows_of(data, type=type, amount=amount, source=source, target=target, income=income,
-                        link=mv["link"] if mv["kind"] == "levantamento" else None)
+                        link=mv["link"] if mv["kind"] == "levantamento" and mv["link"] != FROM_OUTSIDE else None)
         if (year, month) != (mv["year"], mv["month"]):
             _ensure_month(ctx, year, month)
         return {"rows": _write_rows(doc, ctx, rows, year=year, month=month, note=entry["note"] if entry["fixed_note"] else note,
