@@ -834,18 +834,40 @@ class StatementNote(BaseModel):
     date: str | None = Field(default=None, max_length=10)  # the movement's day; null keeps the item's date
 
 
+class StatementMove(BaseModel):
+    """A movement of the statement that is money moved between the main account and `account`."""
+    date: str
+    description: str
+    amount: float  # as in the statement: below 0 it went to the account, above 0 it came from there
+    year: int
+    month: int = Field(ge=1, le=12)
+    account: str
+    note: str | None = Field(default=None, max_length=120)
+
+
+class StatementSalary(BaseModel):
+    """A credit that is the salary of a person: that month's salary becomes this amount, received."""
+    year: int
+    month: int = Field(ge=1, le=12)
+    person_index: int = Field(ge=0)
+    amount: float = Field(gt=0)
+
+
 class StatementApply(BaseModel):
     """What the user accepted in the review, in one save: the debits to add as expenses (`items`), the
-    bank description of expenses already in the sheet (`notes`), and the credits (`income`)."""
+    bank description of expenses already in the sheet (`notes`), the credits (`income`), the movements
+    between accounts (`moves`) and the salaries (`salaries`)."""
     items: list[StatementLine] = []
     notes: list[StatementNote] = []
     income: OtherIncomeBatch = OtherIncomeBatch()
+    moves: list[StatementMove] = []
+    salaries: list[StatementSalary] = []
 
 
 @router.post("/api/w/{ws_id}/statement/apply")
 def apply_statement(ws_id: str, body: StatementApply):
     data = body.model_dump()
-    return _done(ws_id, wb(ws_id).apply_statement(data["items"], data["notes"], data["income"]))
+    return _done(ws_id, wb(ws_id).apply_statement(data["items"], data["notes"], data["income"], data["moves"], data["salaries"]))
 
 
 class ExpenseToIncome(BaseModel):

@@ -1,5 +1,5 @@
 /** The review of a bank statement (#327): what each movement is, what can be done with it and its texts. */
-import { MONTH_SHORT, type StatementItem, type StatementResult, type StatementStatus, type StatementTx } from './api'
+import { fmt, MONTH_SHORT, type StatementItem, type StatementResult, type StatementStatus, type StatementTx } from './api'
 import { isUncategorised } from './incomplete'
 
 export const plural = (n: number, one: string, many: string) => (n === 1 ? one : many)
@@ -14,7 +14,10 @@ const list = new Intl.ListFormat('pt-PT', { type: 'conjunction' })
 export type Ym = { year: number; month: number }
 /** What the user chose for a movement not recorded yet. `cat`: «secção|categoria» of an expense, the name of an
  *  income's category, '' = with no category (to categorise later). */
-export type Choice = Ym & { on: boolean; cat: string; note: string }
+export type Choice = Ym & { on: boolean; cat: string; note: string; dest?: Dest }
+/** What a movement is when it is not an expense nor an income (#335): money moved between the main account and another
+ *  one, or a person's salary. With one, `cat` does not count. */
+export type Dest = { kind: 'account' | 'salary'; name: string }
 export type Choices = Record<number, Choice>
 /** The movements just recorded from this list, by id, with the month chosen for each. */
 export type Placed = Record<number, Ym>
@@ -45,6 +48,25 @@ export function splitKey(key: string): { section: 'regular' | 'temporaria'; cate
 const suggestedCat = (t: StatementTx) => t.status === 'receita' ? t.income_suggestion ?? ''
   : t.suggestion ? expenseKey(t.suggestion.section, t.suggestion.category) : ''
 
+/** The value of an account or a person in the <select> of categories, and back (null: it is a category). */
+export const destKey = (d: Dest) => `${d.kind}:${d.name}`
+export function destOf(key: string): Dest | null {
+  const at = key.indexOf(':'), kind = key.slice(0, at)
+  return kind === 'account' || kind === 'salary' ? { kind, name: key.slice(at + 1) } : null
+}
+export const peopleOf = (res: StatementResult, year: number) => res.people?.[String(year)] ?? []
+
+/** The salary the engine detected in a credit: the person and the month it is waited for in. */
+function suggestedSalary(t: StatementTx, res: StatementResult): (Ym & { dest: Dest }) | null {
+  const s = t.salary_suggestion
+  const name = s && peopleOf(res, s.year)[s.person_index]
+  return name ? { year: s.year, month: s.month, dest: { kind: 'salary', name } } : null
+}
+export const isSuggestedSalary = (t: StatementTx, res: StatementResult, c: Choice) => {
+  const s = suggestedSalary(t, res)
+  return !!s && c.dest?.kind === 'salary' && c.dest.name === s.dest.name && c.year === s.year && c.month === s.month
+}
+
 /** The choices of a statement just read. When the same PDF is read again after a save, `old` has the ones to keep and
  *  `placed` what that save recorded: a movement put in a month too far for the engine to recognise it is still in the
  *  list, never selected, so the next save does not record it twice. */
@@ -54,13 +76,24 @@ export function initialChoices(res: StatementResult, old: Choices = {}, placed: 
     if (!isOpen(t)) continue
     const c = old[t.id] ?? {
       cat: suggestedCat(t), year: t.year, month: t.month,
-      ...(t.status === 'receita' ? { on: !!t.learned, note: t.note_suggestion ?? '' }
+      ...(t.status === 'receita' ? { on: !!t.learned, note: t.note_suggestion ?? '', ...(suggestedSalary(t, res) && { on: t.salary_suggestion!.sure, ...suggestedSalary(t, res) }) }
         : { on: !!t.suggestion && !t.hint, note: t.description.replace(/\s+/g, ' ').slice(0, 60) }),
     }
     out[t.id] = placed[t.id] ? { ...c, on: false } : c
   }
   return out
 }
+
+/** Matches that are only probable: the user can say it is another movement, and record it. */
+export const canFree = (t: StatementTx) => t.status === 'dividida' || t.status === 'valor_diferente' || (!!t.match && t.confidence === 'baixa')
+/** The statement with those of `ids` open again, as if nothing had matched them. */
+export const freed = (res: StatementResult, ids: number[]): StatementResult => ({
+  ...res,
+  transactions: res.transactions.map((t) => (!ids.includes(t.id) || !canFree(t) ? t : {
+    ...t, status: t.amount < 0 ? 'em_falta' : 'receita', match: undefined, matches: undefined, diff: undefined, confidence: undefined,
+    hint: undefined, note_suggestion: t.amount < 0 ? undefined : t.description.replace(/\s+/g, ' ').slice(0, 60),
+  })),
+})
 
 /** The months a movement can be recorded in: those of its year and, across the turn of the year, the one next to
  *  them, when the file has that year. `at`, the month it is in now, is always one of them. */
@@ -85,23 +118,62 @@ export const groupsOf = (res: StatementResult) => [
   { key: 'credit', title: 'Créditos', all: 'Selecionar todos os créditos', rows: res.transactions.filter((t) => t.amount > 0) },
 ].filter((g) => g.rows.length > 0)
 
-/** «18 despesas e 3 receitas», without the side that is 0. */
-export const countText = (expenses: number, incomes: number) => list.format([
+export type Counts = { expenses: number; incomes: number; moves: number; salaries: number }
+/** «18 despesas, 3 receitas, 1 movimento entre contas e 1 vencimento», without the ones that are 0. */
+export const countText = ({ expenses, incomes, moves, salaries }: Counts) => list.format([
   ...(expenses ? [`${expenses} ${plural(expenses, 'despesa', 'despesas')}`] : []),
   ...(incomes ? [`${incomes} ${plural(incomes, 'receita', 'receitas')}`] : []),
+  ...(moves ? [`${moves} ${plural(moves, 'movimento', 'movimentos')} entre contas`] : []),
+  ...(salaries ? [`${salaries} ${plural(salaries, 'vencimento', 'vencimentos')}`] : []),
 ])
 
 /** The toast after «Adicionar N movimentos». `years`: of the ones with no category; «Por completar» shows one year. */
-export function addedText(expenses: number, incomes: number, uncategorised: number, years: number[]): string {
-  const text = `${countText(expenses, incomes)} do extrato ${plural(expenses + incomes, 'adicionada', 'adicionadas')}.`
+export function addedText(n: Counts, uncategorised: number, years: number[]): string {
+  const added = n.expenses + n.incomes + n.moves
+  const text = [
+    ...(added ? [`${countText({ ...n, salaries: 0 })} do extrato ${n.moves ? plural(added, 'adicionado', 'adicionados') : plural(added, 'adicionada', 'adicionadas')}.`] : []),
+    ...(n.salaries ? [`${n.salaries} ${plural(n.salaries, 'vencimento ficou como recebido', 'vencimentos ficaram como recebidos')}.`] : []),
+  ].join(' ')
   return uncategorised
     ? `${text} ${uncategorised} ${plural(uncategorised, 'ficou sem categoria: está', 'ficaram sem categoria: estão')} em «Por completar» de ${list.format([...new Set(years)].sort().map(String))}.`
     : text
 }
 
-/** How a movement already recorded is edited here: the expense or the other income it matched, on its own row. */
-export function editKind(t: StatementTx): 'expense' | 'income' | null {
+/** The credits chosen as the salary of the same person and month as another one: a month has one salary. */
+export function repeatedSalaries(rows: StatementTx[], choices: Choices): Set<number> {
+  const by = new Map<string, number[]>()
+  for (const t of rows) {
+    const c = choices[t.id]
+    if (c.dest?.kind !== 'salary') continue
+    const key = `${c.year}-${c.month}-${c.dest.name}`
+    by.set(key, [...(by.get(key) ?? []), t.id])
+  }
+  return new Set([...by.values()].filter((ids) => ids.length > 1).flat())
+}
+
+/** What saving does to the account or to the salary chosen, said before it. */
+export function destText(t: StatementTx, res: StatementResult, c: Choice): string | null {
+  if (!c.dest) return null
+  const { kind, name } = c.dest
+  if (kind === 'account') {
+    return t.amount < 0 ? `Da conta principal para «${name}». Não conta como despesa.` : `De «${name}» para a conta principal. Não conta como receita.`
+  }
+  const now = res.salaries?.find((s) => s.year === c.year && s.month === c.month && s.person_index === peopleOf(res, c.year).indexOf(name))
+  const who = `O vencimento de ${name} em ${MONTH_SHORT[c.month - 1]} ${c.year}`
+  if (!now) return `${who} fica com ${fmt.eur(t.amount)} e como recebido.`
+  if (Math.abs(now.amount - t.amount) < 0.005) return `${who} fica como recebido.`
+  return `${who} passa de ${fmt.eur(now.amount)} para ${fmt.eur(t.amount)}${now.received ? '' : ' e fica como recebido'}.`
+    + (now.extras ? ` Inclui ${fmt.eur(now.extras)} de outros valores do recibo, que não mudam.` : '')
+}
+
+/** The note of an account's movement without the day the import puts before it («12/11 Reforço»), and with it again. */
+export const withoutDay = (note: string | null | undefined, t: StatementTx) => (note ?? '').replace(new RegExp(`^0?${Number(t.date.slice(8, 10))}/0?${t.month}(?!\\d)\\s*`), '')
+export const withDay = (note: string, t: StatementTx) => `${ddmm(t.date)} ${note.trim()}`.trim()
+
+/** How a movement already recorded is edited here: the expense, the other income or the account's movement it matched. */
+export function editKind(t: StatementTx): 'expense' | 'income' | 'move' | null {
   const m = t.match
+  if (m?.entry) return m.entry.editable && !m.entry.fixed_note ? 'move' : null
   if (!m || m.index == null) return null
   if (t.status === 'receita_registada') return m.kind === 'outras receitas' ? 'income' : null
   return ['registada', 'valor_diferente', 'com_devolucao', 'devolucao_registada'].includes(t.status) && m.section && m.category ? 'expense' : null

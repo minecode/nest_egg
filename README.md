@@ -86,7 +86,7 @@ por fórmulas normais com o mesmo cálculo.
 | Vencimento "deste mês em diante" | o mesmo, em cada mês até ao limite escolhido (ou até ao fim do último separador de Receitas): o valor é o total do 1.º mês e, nos seguintes, os outros valores do recibo que cada mês já tenha (ex.: subsídio de férias) somam-se a ele; "Recebido" só no 1.º mês; o Sumário não é alterado |
 | Recebido / por receber | separador Receitas (vencimentos): clicar no estado escreve `y`/`n` em "Recebido (s/n)", em qualquer mês. Meses futuros contam **sempre** para a projeção; `n` só tira o vencimento às contas no mês atual (ou passados). Para a folha fazer o mesmo, o Total de cada "Receitas AA" passa (na 1.ª alteração) de `IF(B9="n",0,B7)` para `IF(AND(B9="n",DATE(ano,mês,1)<=TODAY()),0,B7)`. "Editar" abre o vencimento desse mês (só esse mês ou daí em diante) |
 | Categorias (Definições) | renomear uma categoria/grupo regular muda o "Template despesas" (todos os anos); adicionar insere uma linha no template e em todos os "Despesas AA": totais e fórmulas do Sumário acompanham, para a app ler os valores certos; os gráficos do ficheiro também se deslocam. Categorias temporárias: por ano |
-| Importar extrato | as despesas entram como `valor+N("dd/mm descrição")` e os créditos nas "Outras receitas" do mês, todos num só passo (um só "Desfazer"). Uma despesa sem categoria fica na categoria extraordinária «Sem categoria» desse ano, criada nesse mesmo passo se ainda não existir |
+| Importar extrato | as despesas entram como `valor+N("dd/mm descrição")` e os créditos nas "Outras receitas" do mês, todos num só passo (um só "Desfazer"). Uma despesa sem categoria fica na categoria extraordinária «Sem categoria» desse ano, criada nesse mesmo passo se ainda não existir. O que for de outra conta entra em `Movimentos contas` e um vencimento na linha «Vencimento líquido» do mês, com «Recebido» |
 | Outra receita | acrescenta ao `=SUM(...)` de "Outras receitas" do mês, com categoria e descrição na nota: `40+N("[Vendas] OLX bicicleta")`, e a data opcional depois da categoria: `40+N("[Vendas] 03/12 OLX bicicleta")`. No separador **Receitas** cada valor dessa linha pode ser editado (valor, categoria, descrição, mês) ou removido; valores antigos sem nota aparecem como "Sem categoria" |
 | Evento | coluna "Eventos" do Sumário (aparece nos gráficos) |
 | Objetivo | separador `Objetivos` (criado se não existir): Nome, Valor, Data (AAAA, AAAA-MM ou AAAA-MM-DD), Métrica, Nota, Criado em. Objetivos sem "Criado em" assumem o mês atual |
@@ -194,8 +194,12 @@ O saldo impresso é comparado com a soma dos movimentos desde o saldo anterior (
 movimento do dia); se não bater, aparece um aviso. Os valores são lidos como euros, seja qual for a moeda do extrato.
 Cada débito é comparado com os itens já na folha (mesmo valor; no mesmo mês, ou no mês ao lado só na viragem do mês — 7 primeiros/últimos dias — ou quando a data completa é a mesma; a
 nota com o mesmo `dd/mm` dá confiança alta), um-para-um; entre valores iguais ganha o item cuja
-categoria condiz com o comerciante (Hospital → Hospital/Dentista, ATM → Levantamentos). Um reforço de
-conta (`Movimentos contas`) com nota `dd/mm …` do mesmo dia e valor também conta como registado.
+categoria condiz com o comerciante (Hospital → Hospital/Dentista, ATM → Levantamentos). Os débitos e os créditos também
+são comparados com os movimentos entre a conta principal e outra conta (`Movimentos contas`, #335): com o mesmo valor e
+sentido e a nota `dd/mm …` do mesmo dia, é esse movimento (entre dois iguais no mesmo dia, o que tem o mesmo texto ou
+diz o nome da conta); sem dia na nota (registado à mão em Contas), só no mesmo mês e quando o texto do banco fala de uma
+transferência ou diz o nome da conta, com confiança baixa. Uma transferência que diz o nome de uma conta nunca é
+explicada por uma soma de despesas.
 Para os que faltam sugere categoria por:
 regra aprendida (a categoria escolhida fica memorizada por comerciante, nas definições do workspace),
 notas anteriores e palavras-chave (Continente, Galp, Via Verde, farmácia, Netflix…). O PDF não é
@@ -205,12 +209,26 @@ A revisão é **uma só lista** (#327), com dois grupos: **Débitos** e **Crédi
 lista inteira e para cada grupo, e um só botão adiciona despesas e receitas (um só "Desfazer"). A categoria não é
 obrigatória: o que ficar «Sem categoria» aparece em «Por completar» para categorizar depois.
 
+Em vez de uma categoria, cada movimento pode ter (#335):
+- uma **conta**: num débito, para onde foi o dinheiro; num crédito, de onde veio. Fica em Contas como um movimento entre
+  a conta principal e essa conta, com o dia do extrato, e não conta como despesa nem como receita;
+- num crédito, o **vencimento** de uma pessoa: o vencimento desse mês passa a ter o valor do crédito, com os outros
+  valores do recibo incluídos, e fica como recebido. Dois créditos não podem ser o mesmo vencimento.
+
+Um vencimento **por receber** é detetado e já vem escolhido: basta guardar para ficar como recebido. É o crédito com o
+mesmo valor ou, se o texto do banco disser que é um vencimento («ordenado», «salário»…), com um valor até 20 % diferente,
+quando só falta receber o de uma pessoa nesse mês, ou o texto diz o nome dela. Se não der para saber de quem é, a linha
+pede para o escolheres. Nos primeiros 7 dias do mês, se o vencimento também puder ser o do mês anterior, vem preenchido mas
+não selecionado, para confirmares o mês. Ler um extrato nunca grava nada.
+
 Os movimentos **já registados** ficam na mesma lista, bloqueados, com o sítio onde estão e **Editar** (categoria, mês
 e descrição; na viragem do ano, também o dezembro anterior ou o janeiro seguinte); um vencimento, um movimento de uma conta ou um movimento dividido por várias despesas têm uma ligação
-para a página onde se editam. Quando a comparação exata não chega, a linha diz porquê (sempre dentro do mesmo mês):
+para a página onde se editam (um movimento entre contas edita-se ali: conta, mês e descrição; só os que a app não sabe
+alterar abrem Contas). Quando a comparação exata não chega, a linha diz porquê (sempre dentro do mesmo mês):
 movimento dividido por 2–3 despesas (crédito auto = Carro 612,35 + 9,40), compra com a devolução descontada
 (mesmo comerciante, ≤ 30 dias), devolução registada como despesa negativa, e valor próximo mas
-diferente (≤ 1 € ou 3%) com botão "Corrigir" (só muda esse item). Por baixo da lista, as despesas do ficheiro
+diferente (≤ 1 € ou 3%) com botão "Corrigir" (só muda esse item). Quando a correspondência é só provável, **Não é este
+movimento** desbloqueia a linha, para a registares. Por baixo da lista, as despesas do ficheiro
 nesses meses que não aparecem no extrato.
 
 **Despesas negativas que parecem receitas**: quando um crédito bate com uma despesa negativa (−X numa
@@ -223,8 +241,8 @@ receitas" (mesmo valor, mês igual ou, na viragem do mês, o do lado). Os que fa
 do mês com categoria e descrição (`TRF. P/O MARIA` → `[Transferências] 10/08 Transf. de MARIA`); os
 já registados sem descrição podem recebê-la; a categoria em falta escolhe-se em «Editar», que abre na sugerida. A categoria sugerida vem da regra aprendida por
 ordenante (`income_rules` nas definições do workspace) ou de palavras-chave (juros, IRS, Vinted/OLX,
-cashback, devolução, MB WAY/transferência). Resgates de poupança são assinalados (normalmente são um
-reforço negativo da conta, não receita).
+cashback, devolução, MB WAY/transferência). Resgates de poupança são assinalados, para escolheres a conta de onde
+vieram.
 
 Em «Completar com a descrição do extrato», as despesas e as outras receitas sem descrição recebem a do extrato, limpa de nº de cartão,
 referências e IBAN (`03/06 PayPal Europe`, `08/06 Levantamento BTA CENTRO`), só como nota
@@ -253,7 +271,7 @@ Separadores reconhecidos: `Receitas AA` (N colunas por mês = N pessoas; nomes v
 | `POST /api/w/{id}/statement/to-income` | despesas negativas → "Outras receitas" |
 | `POST /api/w/{id}/income/received` | marcar recebido (`y`) / por receber (`n`) |
 | `POST /api/w/{id}/expenses/item` | editar / mover / remover um item (`index` + `expected` como verificação) |
-| `POST /api/w/{id}/statement` · `statement/apply` | ler e reconciliar um extrato PDF (multipart `file`, `password` opcional, `year` obrigatório, `month` 1–12 opcional: sem mês = extrato anual; a resposta traz `assigned_period` `{year, month}`, `excluded` (`date`, `description`, `amount`, `reason`) e `period`, o intervalo de todas as datas lidas) / guardar tudo o que se escolheu na revisão, num só passo: `items` (débitos; `category: null` = «Sem categoria»), `income.add` (novas outras receitas; aprende ordenante → categoria) e `notes` / `income.notes` (descrição e categoria do que já estava registado). Responde `added`, `income_added`, `updated` e `skipped` |
+| `POST /api/w/{id}/statement` · `statement/apply` | ler e reconciliar um extrato PDF (multipart `file`, `password` opcional, `year` obrigatório, `month` 1–12 opcional: sem mês = extrato anual; a resposta traz `assigned_period` `{year, month}`, `excluded` (`date`, `description`, `amount`, `reason`) e `period`, o intervalo de todas as datas lidas, e o que se pode escolher: `accounts`, `people` (por ano) e `salaries`) / guardar tudo o que se escolheu na revisão, num só passo: `items` (débitos; `category: null` = «Sem categoria»), `income.add` (novas outras receitas; aprende ordenante → categoria), `moves` (movimentos com outra conta: `account` e `amount` com o sinal do extrato), `salaries` (`person_index`, `amount`: o total do mês, recebido) e `notes` / `income.notes` (descrição e categoria do que já estava registado). Responde `added`, `income_added`, `moves_added`, `salaries_updated`, `updated` e `skipped` |
 | `PUT /api/w/{id}/goals/{linha}` · `DELETE /api/w/{id}/goals/{linha}` · `POST /api/w/{id}/undo` | apagar objetivo / desfazer |
 | `GET/POST /api/w/{id}/people` · `POST people/rename` · `people/remove` | pessoas |
 | `GET /api/w/{id}/accounts` | tipos, contas, movimentos, saldos mensais por conta e da conta principal, e o saldo inicial desta (`main_opening`: `value`, `year`, `month`, `editable`) |

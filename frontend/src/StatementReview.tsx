@@ -1,13 +1,16 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, fmt, MONTH_SHORT, type StatementResult, type StatementTx } from './api'
+import { Ends } from './AccountEnds'
+import { accountEnd, MAIN_END, shownOf } from './entriesData'
 import { UNCAT } from './incomplete'
 import { dateClearedNote } from './itemDates'
 import { Icon } from './primitives/Icon'
 import { qk } from './queryKeys'
 import {
-  addedText, catInYear, countText, ddmm, editKind, editLink, expenseKey, groupsOf, isOpen, itemKey, keepsDay, monthsFor, plural, shortDate,
-  splitKey, STATUS, suggestedBy, toComplete, type Choice, type Choices, type Placed, type Ym,
+  addedText, canFree, catInYear, countText, ddmm, destKey, destOf, destText, editKind, editLink, expenseKey, groupsOf, isOpen, isSuggestedSalary, itemKey,
+  keepsDay, monthsFor, peopleOf, plural, repeatedSalaries, shortDate, splitKey, STATUS, suggestedBy, toComplete, withDay, withoutDay,
+  type Choice, type Choices, type Placed, type Ym,
 } from './statementData'
 import { ErrorText } from './ui'
 import { PHONE, useMedia } from './useMedia'
@@ -18,12 +21,16 @@ const sum = (rows: StatementTx[]) => rows.reduce((a, t) => a + Math.abs(t.amount
  * The review of a statement in one list (#327, owner decisions of 2026-12-28; painel.md §4.4): «Débitos» and
  * «Créditos», the movements already recorded among the others, locked, with «Editar». One bar at the bottom adds what
  * is selected, expenses and incomes together: one save, one Desfazer. A category is not needed to add a movement.
+ * Instead of a category, a movement can have an account (money moved from or to it) or, a credit, a person: it is their
+ * salary (#335).
  */
-export function StatementReview({ ws, res, choices, placed, onChoose, incomeCats, busy, excluded, onDone, onSaved }: {
+export function StatementReview({ ws, res, choices, placed, onChoose, onFree, incomeCats, busy, excluded, onDone, onSaved }: {
   ws: string; res: StatementResult; choices: Choices
   /** recorded from this list before the last read: one still here was put in a month far from its own */
   placed: Placed
   onChoose: (ids: number[], patch: Partial<Choice>) => void
+  /** the movement is not the probable match shown: open it to be recorded */
+  onFree: (id: number) => void
   incomeCats: string[]
   /** the PDF is being read again after a save: the list may be about to change */
   busy: boolean
@@ -36,10 +43,14 @@ export function StatementReview({ ws, res, choices, placed, onChoose, incomeCats
   const id = useId()
   const [editing, setEditing] = useState<number | null>(null)
   const [edited, setEdited] = useState<number | null>(null)  // the focus goes back to its «Editar»
+  const [opened, setOpened] = useState<number | null>(null)  // just opened with «Não é este movimento»: the focus goes to its fields
   const open = res.transactions.filter(isOpen)
   const picked = open.filter((t) => choices[t.id]?.on)
-  const debits = picked.filter((t) => t.amount < 0), credits = picked.filter((t) => t.amount > 0)
-  const uncategorised = picked.filter((t) => !choices[t.id].cat)
+  const plain = picked.filter((t) => !choices[t.id].dest)
+  const debits = plain.filter((t) => t.amount < 0), credits = plain.filter((t) => t.amount > 0)
+  const moves = picked.filter((t) => choices[t.id].dest?.kind === 'account'), salaries = picked.filter((t) => choices[t.id].dest?.kind === 'salary')
+  const uncategorised = plain.filter((t) => !choices[t.id].cat)
+  const repeated = repeatedSalaries(picked, choices)
   const complete = toComplete(res)
 
   const saved = async (msg: string, now: Placed = {}) => {
@@ -59,8 +70,17 @@ export function StatementReview({ ws, res, choices, placed, onChoose, incomeCats
           return { year: c.year, month: c.month, amount: t.amount, note: c.note.trim() || undefined, category: c.cat || undefined, merchant: t.merchant, date: t.date }
         }),
       },
+      moves: moves.map((t) => {
+        const c = choices[t.id]
+        return { date: t.date, description: t.description, amount: t.amount, year: c.year, month: c.month, account: c.dest!.name, note: c.note }
+      }),
+      salaries: salaries.map((t) => {
+        const c = choices[t.id]
+        return { year: c.year, month: c.month, person_index: peopleOf(res, c.year).indexOf(c.dest!.name), amount: t.amount }
+      }),
     }),
-    onSuccess: (r) => saved(addedText(r.added.length, r.income_added, uncategorised.length, uncategorised.map((t) => choices[t.id].year)) + (excluded ? ` ${excluded}` : ''),
+    onSuccess: (r) => saved(addedText({ expenses: r.added.length, incomes: r.income_added, moves: r.moves_added, salaries: r.salaries_updated },
+      uncategorised.length, uncategorised.map((t) => choices[t.id].year)) + (excluded ? ` ${excluded}` : ''),
       Object.fromEntries(picked.map((t) => [t.id, { year: choices[t.id].year, month: choices[t.id].month }]))),
   })
   const fill = useMutation({
@@ -96,9 +116,10 @@ export function StatementReview({ ws, res, choices, placed, onChoose, incomeCats
   }
   const rowProps = (t: StatementTx): RowProps => ({
     t, res, incomeCats, placed: isOpen(t) ? placed[t.id] : undefined, choice: isOpen(t) ? choices[t.id] : undefined, choose: (p) => onChoose([t.id], p),
-    editing: editing === t.id, edited: edited === t.id, pending, ws,
+    repeated: repeated.has(t.id), editing: editing === t.id, edited: edited === t.id, pending, ws,
     onEdit: (on) => { setEditing(on ? t.id : null); setEdited(on ? null : t.id) },
     onSaved: async (msg, at) => { await saved(msg, { [t.id]: at }); setEditing(null); setEdited(t.id) }, onFix: () => fix.mutate(t),
+    opened: opened === t.id, onFree: () => { setOpened(t.id); onFree(t.id) },
   })
   const todo = open.filter((t) => !placed[t.id]).length
   const known = res.transactions.filter((t) => (!isOpen(t) || placed[t.id]) && t.status !== 'sem_separador' && t.amount !== 0).length
@@ -149,10 +170,11 @@ export function StatementReview({ ws, res, choices, placed, onChoose, incomeCats
           <ErrorText error={add.error} />
           <p className="stmt-bar__text" role="status">
             {picked.length
-              ? <>{countText(debits.length, credits.length)}{uncategorised.length > 0 && ` · ${uncategorised.length} sem categoria`}</>
+              ? <>{countText({ expenses: debits.length, incomes: credits.length, moves: moves.length, salaries: salaries.length })}{uncategorised.length > 0 && ` · ${uncategorised.length} sem categoria`}</>
               : 'Seleciona os movimentos que queres adicionar.'}
           </p>
-          <button type="button" className="primary" disabled={!picked.length || pending} onClick={() => add.mutate()}>
+          {repeated.size > 0 && <p className="form-error">Há mais do que um movimento para o mesmo vencimento. Deixa só um.</p>}
+          <button type="button" className="primary" disabled={!picked.length || repeated.size > 0 || pending} onClick={() => add.mutate()}>
             {add.isPending ? 'A guardar…' : picked.length ? `Adicionar ${picked.length} ${plural(picked.length, 'movimento', 'movimentos')}` : 'Adicionar movimentos'}
           </button>
         </div>
@@ -177,8 +199,11 @@ interface RowProps {
   /** only a movement not recorded yet has one */
   choice?: Choice; choose: (p: Partial<Choice>) => void
   placed?: Ym
+  /** another credit selected is the same person's salary of the same month */
+  repeated: boolean
   editing: boolean; edited: boolean; onEdit: (on: boolean) => void; onSaved: (msg: string, at: Ym) => Promise<void>
   onFix: () => void; pending: boolean
+  opened: boolean; onFree: () => void
 }
 
 function Row(p: RowProps) {
@@ -219,10 +244,10 @@ function MoveBlock(p: RowProps) {
   )
 }
 
-const Hints = ({ t, placed }: RowProps) => (
+const Hints = ({ t, res, placed, choice }: RowProps) => (
   <>
     {placed && <div className="hint warn">Registado há pouco em {when(placed)}. Seleciona-o só se o quiseres registar outra vez.</div>}
-    {t.hint && <div className="hint warn">{t.hint}</div>}
+    {t.hint && (!choice?.dest || isSuggestedSalary(t, res, choice)) && <div className="hint warn">{t.hint}</div>}
     {t.maybe_previous_year && <div><span className="badge pending stmt-prev-year">Pode ser de {t.year - 1}</span></div>}
   </>
 )
@@ -231,33 +256,56 @@ const Hints = ({ t, placed }: RowProps) => (
 function Record(p: RowProps) {
   const { t, res, choice, choose, incomeCats } = p
   if (choice) {
-    const why = suggestedBy(t, choice.cat)
+    const { dest } = choice
+    const why = !dest ? suggestedBy(t, choice.cat) : isSuggestedSalary(t, res, choice) ? 'Vencimento detetado no extrato' : null
     const income = t.status === 'receita'
+    const moveTo = (at: Ym) => choose({
+      ...at, ...(income || catInYear(res, at.year, choice.cat) ? {} : { cat: '' }),
+      ...(dest?.kind === 'salary' && !peopleOf(res, at.year).includes(dest.name) ? { dest: undefined } : {}),
+    })
     return (
       <div className="stmt-fields">
-        <CategorySelect t={t} res={res} year={choice.year} incomeCats={incomeCats} value={choice.cat} blank={UNCAT}
-          onChange={(cat) => choose(cat ? { cat, on: true } : { cat })} />
-        <MonthSelect t={t} res={res} value={choice} onChange={(at) => choose({ ...at, ...(income || catInYear(res, at.year, choice.cat) ? {} : { cat: '' }) })} />
-        <NoteField t={t} value={choice.note} onChange={(note) => choose({ note })} />
+        <CategorySelect t={t} res={res} year={choice.year} incomeCats={incomeCats} value={dest ? destKey(dest) : choice.cat} blank={UNCAT} withDest autoFocus={p.opened}
+          onChange={(v) => { const to = destOf(v); choose(to ? { dest: to, on: true } : { dest: undefined, cat: v, ...(v && { on: true }) }) }} />
+        <MonthSelect t={t} res={res} value={choice} onChange={moveTo} />
+        {dest?.kind !== 'salary' && <NoteField t={t} value={choice.note} onChange={(note) => choose({ note })} />}
         {why && <small className="muted">{why}</small>}
+        {dest && <small className="muted">{destText(t, res, choice)}</small>}
+        {p.repeated && dest && <small className="form-error">Escolheste outro movimento para este vencimento. Deixa só um.</small>}
       </div>
     )
   }
-  return p.editing ? <EditRecord {...p} /> : <Recorded {...p} />
+  return !p.editing ? <Recorded {...p} /> : editKind(t) === 'move' ? <EditMove {...p} /> : <EditRecord {...p} />
 }
 
-function CategorySelect({ t, res, year, incomeCats, value, blank, onChange, autoFocus }: {
+function CategorySelect({ t, res, year, incomeCats, value, blank, withDest, onChange, autoFocus }: {
   t: StatementTx; res: StatementResult; year: number; incomeCats: string[]; value: string
+  /** also the accounts and, for a credit, the people whose salary it can be */
+  withDest?: boolean
   /** the text of «no category»; null when it is not an option */
   blank: string | null; onChange: (v: string) => void; autoFocus?: boolean
 }) {
   const income = t.status === 'receita' || t.status === 'receita_registada'
   const cats = (res.categories[String(year)] ?? []).filter((c) => expenseKey(c.section, c.category))
+  const accounts = withDest ? res.accounts ?? [] : [], people = withDest && income ? peopleOf(res, year) : []
+  const dest = withDest && !!destOf(value)
+  const incomes = [...new Set([...incomeCats, ...(value && !dest ? [value] : [])])].map((c) => <option key={c} value={c}>{c}</option>)
+  const what = ['Categoria', ...(accounts.length ? ['conta'] : []), ...(people.length ? ['vencimento'] : [])]
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={`Categoria de ${t.description}`} autoFocus={autoFocus}>
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={`${orList.format(what)} de ${t.description}`} autoFocus={autoFocus}>
       {blank && <option value="">{blank}</option>}
+      {accounts.length > 0 && (
+        <optgroup label={income ? 'Veio da conta' : 'Passou para a conta'}>
+          {accounts.map((name) => <option key={name} value={destKey({ kind: 'account', name })}>{name}</option>)}
+        </optgroup>
+      )}
+      {people.length > 0 && (
+        <optgroup label="Vencimentos">
+          {people.map((name) => <option key={name} value={destKey({ kind: 'salary', name })}>Vencimento de {name}</option>)}
+        </optgroup>
+      )}
       {income
-        ? [...new Set([...incomeCats, ...(value ? [value] : [])])].map((c) => <option key={c} value={c}>{c}</option>)
+        ? accounts.length + people.length > 0 ? incomes.length > 0 && <optgroup label="Categorias de receitas">{incomes}</optgroup> : incomes
         : (['regular', 'temporaria'] as const).map((s) => (
           <optgroup key={s} label={s === 'regular' ? 'Regulares' : 'Extraordinárias'}>
             {cats.filter((c) => c.section === s).map((c) => <option key={c.category} value={`${s}|${c.category}`}>{c.category}</option>)}
@@ -284,10 +332,11 @@ const NoteField = ({ t, value, onChange }: { t: StatementTx; value: string; onCh
     aria-label={`Descrição a guardar de ${t.description}`} placeholder="Descrição" />
 )
 
+const orList = new Intl.ListFormat('pt-PT', { type: 'disjunction' })
 const when = (m: Ym) => `${MONTH_SHORT[m.month - 1]} ${m.year}`
 
 /** A movement already recorded: where it is, what is different from the statement, and how to change it. */
-function Recorded({ t, onEdit, edited, onFix, pending }: RowProps) {
+function Recorded({ t, onEdit, edited, onFix, onFree, pending }: RowProps) {
   const st = STATUS[t.status]
   const m = t.match
   const link = editLink(t)
@@ -296,11 +345,12 @@ function Recorded({ t, onEdit, edited, onFix, pending }: RowProps) {
     if (t.amount === 0) return 'Sem valor para registar.'
     if (t.status === 'dividida' && t.matches?.length) return <>{t.matches.map((i) => `${i.category} ${fmt.eur(i.amount)}`).join(' + ')} · {when(t.matches[0])}</>
     if (!m) return null
+    if (m.entry?.source) return <><Ends source={m.entry.source} target={m.entry.target} /> · {when(m)}</>
     if (m.kind === 'vencimento') return <>Vencimento{m.who ? ` de ${m.who}` : ''} · {when(m)}</>
     if (t.status === 'receita_registada') return <>Outras receitas · {m.category ?? UNCAT} · {when(m)}</>
     return <>{m.category} · {when(m)}</>
   }
-  const note = t.status === 'receita_registada' ? m?.description : m?.note
+  const note = t.status === 'receita_registada' ? m?.description : m?.entry ? withoutDay(m.note, t) : m?.note
   return (
     <div className="stmt-record">
       <div><span className={`badge ${st.cls}`}>{t.amount === 0 ? 'Sem valor' : st.label}</span> {place()}</div>
@@ -315,6 +365,7 @@ function Recorded({ t, onEdit, edited, onFix, pending }: RowProps) {
           <button type="button" className="link" disabled={pending} onClick={onFix}>Corrigir para {fmt.eur(Math.abs(t.amount))}</button>
         )}
         {editKind(t) && <button type="button" className="link" autoFocus={edited} onClick={() => onEdit(true)} aria-label={`Editar ${t.description}`}>Editar</button>}
+        {canFree(t) && <button type="button" className="link" disabled={pending} onClick={onFree} aria-label={`Não é este movimento: ${t.description}`}>Não é este movimento</button>}
         {link && <a href={link.href} aria-label={`${link.label}: ${t.description}`}>{link.label}</a>}
       </div>
     </div>
@@ -355,6 +406,41 @@ function EditRecord({ t, res, incomeCats, ws, onEdit, onSaved, pending }: RowPro
       <NoteField t={t} value={note} onChange={setNote} />
       <div className="stmt-record__actions">
         <button type="submit" className="primary" disabled={pending || save.isPending || noCat}>{save.isPending ? 'A guardar…' : 'Guardar'}</button>
+        <button type="button" onClick={() => onEdit(false)}>Cancelar</button>
+      </div>
+      <ErrorText error={save.error} />
+    </form>
+  )
+}
+
+/** «Editar» on a movement between accounts already recorded (#335): the account, the month and the description. The day of
+ *  the statement stays before the description, so the next reading recognises it for certain. */
+function EditMove({ t, res, ws, onEdit, onSaved, pending }: RowProps) {
+  const entry = t.match!.entry!
+  const out = entry.source!.kind === 'main'
+  const was = (out ? entry.target : entry.source!).name!
+  const [account, setAccount] = useState(was)
+  const [at, setAt] = useState<Ym>({ year: entry.year, month: entry.month })
+  const [note, setNote] = useState(withoutDay(entry.note, t))
+  const save = useMutation({
+    mutationFn: () => {
+      const there = accountEnd(account)
+      return api.updateMovement(ws, entry.row, {
+        ...shownOf(entry), year: at.year, month: at.month, source: out ? MAIN_END : there, target: out ? there : MAIN_END, note: withDay(note, t), expected: shownOf(entry),
+      })
+    },
+    onSuccess: () => onSaved('Movimento atualizado.', at),
+  })
+  const submit = (e: FormEvent) => { e.preventDefault(); if (!save.isPending) save.mutate() }
+  return (
+    <form className="stmt-fields" onSubmit={submit} onKeyDown={(e) => { if (e.key === 'Escape') onEdit(false) }}>
+      <select value={account} onChange={(e) => setAccount(e.target.value)} aria-label={`Conta de ${t.description}`} autoFocus>
+        {[...new Set([...(res.accounts ?? []), was])].map((name) => <option key={name} value={name}>{name}</option>)}
+      </select>
+      <MonthSelect t={t} res={res} value={at} onChange={setAt} />
+      <NoteField t={t} value={note} onChange={setNote} />
+      <div className="stmt-record__actions">
+        <button type="submit" className="primary" disabled={pending || save.isPending}>{save.isPending ? 'A guardar…' : 'Guardar'}</button>
         <button type="button" onClick={() => onEdit(false)}>Cancelar</button>
       </div>
       <ErrorText error={save.error} />

@@ -22,6 +22,7 @@ from . import people as ppl
 from . import savings_rule as srule
 from . import statement as stmt
 from . import workbook_ops as ops
+from .parsing import join_item_note
 from .repository import LegacyRepository, goals_status, timeline
 from .sources import XlsxSource
 from .workbook_cache import workbook_grids
@@ -184,15 +185,21 @@ class Workbook:
                 self.save_settings(income_rules=rules)
         return out | tx.result
 
-    def apply_statement(self, lines: list[dict], notes: list[dict] = (), income: dict | None = None) -> dict:
+    def apply_statement(self, lines: list[dict], notes: list[dict] = (), income: dict | None = None,
+                        moves: list[dict] = (), salaries: list[dict] = ()) -> dict:
         """What the user accepted of a statement, in one save: debits as expenses (with the merchant →
         category rules they teach), the description of expenses already there (`notes`), and the
         credits (`income`: see statement_income). A debit with no category goes to the extraordinary
-        category «Sem categoria» of its year, created when missing, and teaches nothing."""
+        category «Sem categoria» of its year, created when missing, and teaches nothing. `moves`: money
+        that went to another account or came from one, neither an expense nor an income. `salaries`: a
+        credit that is somebody's salary: the month's amount becomes the credit's, marked as received."""
         income = income or {}
         credits, credit_notes = income.get("add") or [], income.get("notes") or []
-        if not (lines or notes or credits or credit_notes):
+        if not (lines or notes or credits or credit_notes or moves or salaries):
             raise OpError("Nada para adicionar")
+        slips = {(i["year"], i["month"], i["person_index"]) for i in salaries}
+        if len(slips) < len(salaries):  # the second one would take the place of the first
+            raise OpError("Há mais do que um movimento para o mesmo vencimento. Deixa só um")
         items = [{
             "year": i["year"], "month": i["month"], "category": i.get("category") or stmt.UNCATEGORISED,
             "section": i.get("section", "regular") if i.get("category") else "temporaria",
@@ -200,7 +207,9 @@ class Workbook:
             "date": i["date"], "strict_date": False,  # the bank's day, even if the user picked another month
             "new_category": i.get("new_category", False) or not i.get("category"),
         } for i in lines]
-        out = {"added": [], "income_added": 0, "updated": 0, "skipped": 0}
+        between = [{"year": i["year"], "month": i["month"], "account": i["account"], "amount": i["amount"],
+                    "note": join_item_note(None, ops._parse_date(i["date"]), stmt.note_text(i["description"], i.get("note")))} for i in moves]
+        out = {"added": [], "income_added": 0, "updated": 0, "skipped": 0, "moves_added": len(between), "salaries_updated": len(slips)}
         with self.transaction() as tx:
             # the descriptions first: they point at items by index, and an addition may move them
             if notes:
@@ -214,6 +223,10 @@ class Workbook:
                 out["skipped"] += len(r.get("skipped", []))
             if items:
                 out["added"] = ops.add_expenses(self.path, items)["added"]
+            if between:
+                acc.add_main_moves(self.path, between)
+            for i in salaries:  # the subsídios and other amounts the month already has stay, inside the new total
+                ops.set_salary(self.path, year=i["year"], month=i["month"], person_index=i["person_index"], net=round(i["amount"], 2))
             learn = {stmt.merchant_key(i["description"]): {"category": i["category"], "section": i.get("section", "regular")}
                      for i in lines if i.get("learn", True) and i.get("category")}
             learn.pop("", None)

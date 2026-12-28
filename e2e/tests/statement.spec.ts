@@ -1,6 +1,7 @@
 /**
  * «Importar extrato», the review in one list (#327): a long description is readable and stays in its column, and
- * movements are added all at once, with no category, then categorised from «Por completar».
+ * movements are added all at once, with no category, then categorised from «Por completar». A movement can also be money
+ * moved to or from an account, or a salary (#335).
  * The statement read is a sample (fixtures/statement.ts); everything saved goes through the real engine.
  */
 import type { Page } from '@playwright/test'
@@ -41,7 +42,7 @@ for (const theme of ['light', 'dark'] as const) {
       const wraps = await page.locator('.stmt-group .table-wrap').evaluateAll((es) => es.map((e) => e.scrollWidth - e.clientWidth))
       expect(Math.max(...wraps), `${width}: the table fits`).toBeLessThanOrEqual(0)
       await table.getByRole('row').nth(1).scrollIntoViewIfNeeded()
-      await expect(page.getByRole('button', { name: /^Adicionar 1 movimento/ })).toBeInViewport({ ratio: 1 })
+      await expect(page.getByRole('button', { name: 'Adicionar 2 movimentos' })).toBeInViewport({ ratio: 1 })
       if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/stmt-${theme}-${width}.png`, fullPage: true, animations: 'disabled' })
     }
     await page.getByRole('button', { name: 'Editar FARMACIA DE EXEMPLO' }).click()
@@ -56,13 +57,13 @@ test('select all, add with no category in one save, then categorise from «Por c
   const amounts = async (category: string) => ((await detail()).find((r) => r.category === category)?.months['11']?.items ?? []).map((i) => i.amount)
   const before = await workspace.backups()
   await review(page, workspace.id)
-  await page.getByRole('checkbox', { name: 'Selecionar todos os movimentos (4)' }).check()
-  await page.getByRole('combobox', { name: /^Categoria de COMPRA 1234/ }).selectOption({ label: 'Sem categoria' })
+  await page.getByRole('checkbox', { name: 'Selecionar todos os movimentos (5)' }).check()
+  await page.getByRole('combobox', { name: /^Categoria ou conta de COMPRA 1234/ }).selectOption({ label: 'Sem categoria' })
   await page.getByRole('combobox', { name: /^Mês de Compra Exemplo/ }).selectOption({ label: 'out' })
-  await page.getByRole('button', { name: 'Adicionar 4 movimentos' }).click()
-  await expect(page.getByText(/^3 despesas e 1 receita do extrato adicionadas\. 4 ficaram sem categoria: estão em «Por completar» de 2026\./)).toBeVisible()
+  await page.getByRole('button', { name: 'Adicionar 5 movimentos' }).click()
+  await expect(page.getByText(/^3 despesas e 1 receita do extrato adicionadas\. 1 vencimento ficou como recebido\. 4 ficaram sem categoria: estão em «Por completar» de 2026\./)).toBeVisible()
   expect(await amounts('Sem categoria')).toEqual([45.3, 1260])
-  expect((await workspace.backups()).length, 'expenses, income and the new category: one save').toBe(before.length + 1)
+  expect((await workspace.backups()).length, 'expenses, income, salary and the new category: one save').toBe(before.length + 1)
 
   // each entry opens its own month, also the second one chosen in the same year
   for (const [entry, month] of [[/COMPRA 1234/, 'Novembro'], [/Compra Exemplo/, 'Outubro']] as const) {
@@ -74,4 +75,45 @@ test('select all, add with no category in one save, then categorise from «Por c
     await page.keyboard.press('Escape')
     await expect(panel).toHaveCount(0)
   }
+})
+
+test('money moved to an account and a detected salary: one save, in Contas and Receitas, then edited from the statement', async ({ page, workspace }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.clock.setFixedTime(new Date('2026-12-03T10:00:00'))
+  type Entry = { row: number; amount: number; note: string | null; source: { kind: string; name: string | null } | null; target: { kind: string; name: string | null } }
+  const entries = async () => (await (await page.request.get(`${API_URL}/api/w/${workspace.id}/accounts`)).json()).entries as Entry[]
+  const income = async () => JSON.stringify(await (await page.request.get(`${API_URL}/api/w/${workspace.id}/income/2026`)).json())
+  const had = (await entries()).length, before = await workspace.backups()
+  await review(page, workspace.id)
+
+  await page.getByRole('combobox', { name: /^Categoria ou conta de Compra Exemplo/ }).selectOption({ label: 'Poupanças' })
+  await expect(page.getByText('Da conta principal para «Poupanças». Não conta como despesa.')).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Adicionar ORDENADO DE EXEMPLO' })).toBeChecked()  // detected: nothing to choose
+  await expect(page.getByText(/^O vencimento de Ana em nov 2026 passa de .* e fica como recebido\./)).toBeVisible()
+  await page.getByRole('checkbox', { name: /^Adicionar COMPRA 1234/ }).uncheck()
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/stmt-dest.png`, fullPage: true, animations: 'disabled' })
+
+  // the next reading finds it in Contas
+  await page.route((url) => url.pathname.endsWith('/statement'), async (r) => {
+    const entry = (await entries()).find((e) => e.amount === 4.1)
+    await r.fulfill({ json: { ...sample, transactions: sample.transactions.map((t) => (t.id === 2
+      ? { ...t, hint: undefined, status: 'registada', confidence: 'alta', match: { year: 2026, month: 11, kind: 'conta', amount: 4.1, note: entry!.note, entry } } : t)) } })
+  })
+  await page.getByRole('button', { name: 'Adicionar 2 movimentos' }).click()
+  await expect(page.getByText(/^1 movimento entre contas do extrato adicionado\. 1 vencimento ficou como recebido\./)).toBeVisible()
+  expect((await workspace.backups()).length, 'one save').toBe(before.length + 1)
+  expect(await income()).toContain('2612.4')
+  const now = await entries()
+  expect(now).toHaveLength(had + 1)
+  expect(now.find((e) => e.amount === 4.1)).toMatchObject({ source: { kind: 'main' }, target: { kind: 'account', name: 'Poupanças' }, note: expect.stringMatching(/^04\/11 Compra Exemplo/) })
+
+  const row = page.getByRole('table', { name: 'Débitos' }).getByRole('row').filter({ hasText: LONG })
+  await expect(row).toContainText('Poupanças · nov 2026')
+  await row.getByRole('button', { name: /^Editar/ }).click()
+  await row.getByRole('combobox', { name: /^Conta de/ }).selectOption({ label: 'Investimentos' })
+  await row.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByText('Movimento atualizado.')).toBeVisible()
+  expect((await entries()).find((e) => e.amount === 4.1)!.target.name).toBe('Investimentos')
+  await page.goto(`/?ws=${workspace.id}#contas`)
+  await expect(page.getByRole('row').filter({ hasText: '4,10' }).filter({ hasText: 'Investimentos' }).first()).toBeVisible()
 })

@@ -121,7 +121,7 @@ describe('Importar extrato on a phone: a block for each movement (§7.10)', () =
     vi.spyOn(api, 'incomeHistory').mockResolvedValue({ today: '2026-03-20', people: [], categories: [], years: [], items: [] })
     vi.spyOn(api, 'reconciliation').mockResolvedValue({ main: 0, rows: [[]] } as never)
     vi.spyOn(api, 'readStatement').mockResolvedValue(res)
-    const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0 } as never)
+    const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, moves_added: 0, salaries_updated: 0 } as never)
     const user = userEvent.setup()
     render(<QueryClientProvider client={client()}><StatementImport ws="w1" onDone={vi.fn()} /></QueryClientProvider>)
     await user.click(screen.getByRole('radio', { name: 'Anual' }))

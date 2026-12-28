@@ -161,7 +161,12 @@ export type StatementTx = {
   id: number; date: string; description: string; amount: number; balance: number | null; sign_source: string
   year: number; month: number; status: StatementStatus; merchant: string
   confidence?: 'alta' | 'media' | 'baixa'
-  match?: { year: number; month: number; section?: string; category?: string | null; index?: number; amount: number; note?: string | null; kind?: string; who?: string | null; description?: string | null; date?: string | null }
+  match?: { year: number; month: number; section?: string; category?: string | null; index?: number; amount: number; note?: string | null; kind?: string; who?: string | null; description?: string | null; date?: string | null
+    /** kind 'conta': the movement between accounts it is, as Contas lists it (#335) */
+    entry?: AccountEntry }
+  /** a credit detected as a salary still to be received: it comes chosen, and saving marks it as received. `sure` false:
+   *  it can be of the month before, so the user selects it */
+  salary_suggestion?: { year: number; month: number; person_index: number; sure: boolean }
   income_suggestion?: string | null
   /** a credit registered as a negative expense that looks like income: suggest moving it */
   income_move?: { income_category: string | null; note: string }
@@ -193,6 +198,12 @@ export type StatementResult = {
   excluded: StatementExcluded[]
   unmatched_items?: StatementItem[]
   categories: Record<string, { section: 'regular' | 'temporaria'; group: string | null; category: string }[]>
+  /** the active accounts: where a debit's money went, or a credit's came from (#335) */
+  accounts?: string[]
+  /** by year, in the order of person_index */
+  people?: Record<string, string[]>
+  /** what each month has now, the other payslip values (`extras`) included in `amount` */
+  salaries?: { year: number; month: number; person_index: number; amount: number; extras: number; received: boolean }[]
 }
 export type OtherIncomeItem = {
   year: number; month: number; is_future: boolean; index: number; expr: string; amount: number
@@ -215,6 +226,10 @@ export type StatementLine = {
   /** null: added with no category, to categorise later (#327) */
   category: string | null; section?: 'regular' | 'temporaria'; note?: string; new_category?: boolean; learn?: boolean
 }
+/** Money of the statement moved between the main account and `account`; `amount` with the statement's sign (#335). */
+export type StatementMove = { date: string; description: string; amount: number; year: number; month: number; account: string; note?: string }
+/** A credit that is somebody's salary: the month's total becomes `amount`, received. */
+export type StatementSalary = { year: number; month: number; person_index: number; amount: number }
 /** Credits: `add` as other income, and `notes` = the category and description of incomes already recorded. */
 export type StatementIncome = {
   add?: { year: number; month: number; amount: number; note?: string; category?: string; merchant?: string; date?: string }[]
@@ -354,9 +369,10 @@ export const api = {
       ...(period.month != null ? { month: String(period.month) } : {}),
       ...(password ? { password } : {}),
     }, opts),
-  /** Everything accepted in the review, in one save: expenses to add, descriptions of recorded ones, and credits. */
-  applyStatement: (ws: string, body: { items?: StatementLine[]; notes?: StatementNote[]; income?: StatementIncome }) =>
-    send<WriteResult & { added: unknown[]; income_added: number; updated: number; skipped: number }>('POST', `/api/w/${ws}/statement/apply`, body),
+  /** Everything accepted in the review, in one save: expenses to add, descriptions of recorded ones, credits, movements
+   *  between accounts and salaries. */
+  applyStatement: (ws: string, body: { items?: StatementLine[]; notes?: StatementNote[]; income?: StatementIncome; moves?: StatementMove[]; salaries?: StatementSalary[] }) =>
+    send<WriteResult & { added: unknown[]; income_added: number; updated: number; skipped: number; moves_added: number; salaries_updated: number }>('POST', `/api/w/${ws}/statement/apply`, body),
   setSalaryExtras: (ws: string, body: { year: number; month: number; person_index: number; extras: SalaryExtra[] }) =>
     send<WriteResult>('POST', `/api/w/${ws}/income/extras`, body),
   /** A net salary (ADR-0009): the month's total, the other payslip values inside it. */

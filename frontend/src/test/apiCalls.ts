@@ -33,6 +33,8 @@ export function apiCalls(api: typeof Api): [name: keyof typeof Api, call: () => 
       items: [{ date: '2026-03-02', description: 'Mercado', amount: 7, category: null }],
       notes: [{ ...yearMonth, category: 'Luz', index: 1, note: 'conta', date: '2026-03-02' }],
       income: { add: [{ ...yearMonth, amount: 5, date: '2026-03-06' }], notes: [] },
+      moves: [{ ...yearMonth, date: '2026-03-07', description: 'Transferência', amount: -50, account: 'Poupança' }],
+      salaries: [{ ...yearMonth, person_index: 0, amount: 1000 }],
     } as never)],
     ['setSalaryExtras', () => api.setSalaryExtras(W, { ...yearMonth, person_index: 0, extras: [{ amount: 50, note: 'prémio' }] as never })],
     ['setSalary', () => api.setSalary(W, { ...yearMonth, person_index: 0, net: 1000 })],

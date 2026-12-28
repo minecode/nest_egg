@@ -182,7 +182,7 @@ describe('StatementImport: period chosen before reading (STMT-1)', () => {
     vi.spyOn(api, 'readStatement').mockResolvedValue(result({ year: 2026, month: 3 },
       [tx(1, '2026-03-04', 'Mercado Exemplo', -12.5, { suggestion: { category: 'Supermercado', section: 'regular', source: 'memória' } })],
       [out('2026-04-01', 'Livraria Exemplo', -15)], ['2026-03-04', '2026-04-01']))
-    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, recalculated: 3, backup: 'b' } as never)
+    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, moves_added: 0, salaries_updated: 0, recalculated: 3, backup: 'b' } as never)
     const user = userEvent.setup()
     const onDone = renderImport()
     await pickMonthly(user, '2026', '3')
@@ -253,7 +253,7 @@ describe('StatementImport: period chosen before reading (STMT-1)', () => {
   it('yearly: the month of a kept line can be changed and is the one written', async () => {
     vi.spyOn(api, 'readStatement').mockResolvedValue(result({ year: 2026, month: null },
       [tx(1, '2026-06-30', 'Mercado Exemplo', -12.5, { suggestion: { category: 'Supermercado', section: 'regular', source: 'memória' } })]))
-    const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, recalculated: 1, backup: 'b' } as never)
+    const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, moves_added: 0, salaries_updated: 0, recalculated: 1, backup: 'b' } as never)
     const user = userEvent.setup()
     renderImport()
     await user.click(screen.getByRole('radio', { name: 'Anual' }))
@@ -363,7 +363,7 @@ describe('StatementImport: period chosen before reading (STMT-1)', () => {
       [tx(1, '2026-03-04', 'Mercado Exemplo', -12.5, { suggestion: { category: 'Supermercado', section: 'regular', source: 'memória' } })],
       [out('2026-04-01', 'Livraria Exemplo', -15), out('2026-04-02', 'Café Exemplo', -1.2), invalid('29.02', 'Padaria Exemplo', -3.2)],
       ['2026-03-04', '2026-04-02']))
-    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}, {}], income_added: 0, recalculated: 1, backup: 'b' } as never)
+    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}, {}], income_added: 0, moves_added: 0, salaries_updated: 0, recalculated: 1, backup: 'b' } as never)
     const user = userEvent.setup()
     const onDone = renderImport()
     await readMarch(user)
@@ -381,7 +381,7 @@ describe('StatementImport: period chosen before reading (STMT-1)', () => {
     vi.spyOn(api, 'readStatement').mockResolvedValue(result({ year: 2026, month: 3 },
       [tx(1, '2026-03-04', 'Mercado Exemplo', -12.5, { suggestion: { category: 'Supermercado', section: 'regular', source: 'memória' } })],
       [invalid('29.02', 'Padaria Exemplo', -3.2), invalid('30.02', 'Café Exemplo', -1)], ['2026-03-04', '2026-03-04']))
-    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, recalculated: 1, backup: 'b' } as never)
+    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, moves_added: 0, salaries_updated: 0, recalculated: 1, backup: 'b' } as never)
     const user = userEvent.setup()
     const onDone = renderImport()
     await readMarch(user)
@@ -394,7 +394,7 @@ describe('StatementImport: period chosen before reading (STMT-1)', () => {
     vi.spyOn(api, 'readStatement').mockResolvedValue(result({ year: 2026, month: 3 },
       [tx(1, '2026-03-04', 'Mercado Exemplo', -12.5, { suggestion: { category: 'Supermercado', section: 'regular', source: 'memória' } })],
       [invalid('29.02', 'Padaria Exemplo', -3.2)], ['2026-03-04', '2026-03-04']))
-    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, recalculated: 1, backup: 'b' } as never)
+    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, moves_added: 0, salaries_updated: 0, recalculated: 1, backup: 'b' } as never)
     const user = userEvent.setup()
     const onDone = renderImport()
     await readMarch(user)
@@ -535,7 +535,7 @@ describe('the review of a statement in one list (#327)', () => {
   })
 
   it('adds expenses and incomes together, with no category needed, and says what is left to categorise', async () => {
-    const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}, {}], income_added: 1, updated: 0, skipped: 0, recalculated: 1, backup: 'b' } as never)
+    const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}, {}], income_added: 1, moves_added: 0, salaries_updated: 0, updated: 0, skipped: 0, recalculated: 1, backup: 'b' } as never)
     const { user, onDone } = await review()
     await user.click(box('Selecionar todos os movimentos (3)'))
     await user.click(screen.getByRole('button', { name: 'Adicionar 3 movimentos' }))
@@ -600,7 +600,7 @@ describe('the review of a statement in one list (#327)', () => {
   })
 
   it('fills in the descriptions missing from recorded movements in one go, the probable matches left out', async () => {
-    const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [], income_added: 0, updated: 2, skipped: 0 } as never)
+    const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [], income_added: 0, moves_added: 0, salaries_updated: 0, updated: 2, skipped: 0 } as never)
     const noted = (id: number, extra: Partial<StatementTx>) => tx(id, '2026-03-04', `Movimento ${id}`, -5, { status: 'registada', note_suggestion: `nota ${id}`, confidence: 'alta',
       match: match({ section: 'regular', category: 'Saúde', index: id, amount: 5 }), ...extra })
     const { user, onDone } = await review(sample([noted(0, {}), noted(1, { confidence: 'baixa' }),
@@ -649,7 +649,7 @@ describe('the review of a statement in one list (#327)', () => {
     })
 
     it('31 Dec can be added to January of the next year, and nowhere else outside its year', async () => {
-      const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, updated: 0, skipped: 0 } as never)
+      const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, moves_added: 0, salaries_updated: 0, updated: 0, skipped: 0 } as never)
       const { user } = await review(turn(tx(0, '2026-12-31', 'Loja Exemplo', -9)))
       expect(months('Mês de Loja Exemplo')).toEqual([...MONTH_SHORT, 'jan 2027'])
       await user.selectOptions(screen.getByRole('combobox', { name: 'Mês de Loja Exemplo' }), 'jan 2027')
@@ -660,7 +660,7 @@ describe('the review of a statement in one list (#327)', () => {
   })
 
   it('a movement recorded in a far month is not offered again: not selected, not in «Selecionar todos», and the row says so', async () => {
-    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, updated: 0, skipped: 0 } as never)
+    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, moves_added: 0, salaries_updated: 0, updated: 0, skipped: 0 } as never)
     const { user, read } = await review()
     await user.selectOptions(screen.getByRole('combobox', { name: 'Mês de Mercado Exemplo' }), 'jul')
     await user.click(screen.getByRole('button', { name: 'Adicionar 1 movimento' }))
@@ -674,7 +674,7 @@ describe('the review of a statement in one list (#327)', () => {
 
   it('«Mudar período» while a save is running: the statement read next stays, the old one is not read again', async () => {
     let saved!: () => void
-    vi.spyOn(api, 'applyStatement').mockReturnValue(new Promise((r) => { saved = () => r({ added: [{}], income_added: 0, updated: 0, skipped: 0 } as never) }))
+    vi.spyOn(api, 'applyStatement').mockReturnValue(new Promise((r) => { saved = () => r({ added: [{}], income_added: 0, moves_added: 0, salaries_updated: 0, updated: 0, skipped: 0 } as never) }))
     const { user, read } = await review()
     await user.click(screen.getByRole('button', { name: 'Adicionar 1 movimento' }))
     await user.click(screen.getByRole('button', { name: 'Mudar período do extrato' }))
@@ -696,7 +696,7 @@ describe('the review of a statement in one list (#327)', () => {
   })
 
   it('an answer that arrives after «Mudar período» does not bring the old list back; a failed new comparison shows no list', async () => {
-    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, updated: 0, skipped: 0 } as never)
+    vi.spyOn(api, 'applyStatement').mockResolvedValue({ added: [{}], income_added: 0, moves_added: 0, salaries_updated: 0, updated: 0, skipped: 0 } as never)
     const { user, read } = await review()
     let answer!: (r: StatementResult) => void
     read.mockReturnValueOnce(new Promise<StatementResult>((r) => { answer = r }))
@@ -712,5 +712,181 @@ describe('the review of a statement in one list (#327)', () => {
     await user.click(screen.getByRole('button', { name: 'Adicionar 1 movimento' }))
     await screen.findByText(/Não foi possível ler este PDF\./)
     expect(screen.queryByRole('table', { name: 'Débitos' })).toBeNull()  // it would offer again what was just added
+  })
+
+  describe('movements between accounts and salaries (#335)', () => {
+    const DONE = { added: [], income_added: 0, updated: 0, skipped: 0, moves_added: 0, salaries_updated: 0 }
+    const withDest = (transactions: StatementTx[], extra: Partial<StatementResult> = {}): StatementResult => ({
+      ...sample(transactions), accounts: ['Poupança', 'XTB'], people: { 2026: ['Ana', 'Rui'] },
+      salaries: [{ year: 2026, month: 3, person_index: 0, amount: 1400, extras: 0, received: false }, { year: 2026, month: 3, person_index: 1, amount: 900, extras: 100, received: true }],
+      ...extra,
+    })
+    const debit = tx(0, '2026-03-02', 'Transferência Exemplo', -200, { hint: 'Parece uma transferência.' })
+    const credit = tx(1, '2026-03-05', 'Resgate Exemplo', 80, { status: 'receita', note_suggestion: 'resgate' })
+    const pay = tx(2, '2026-03-25', 'Ordenado Exemplo', 1500, { status: 'receita', note_suggestion: 'ordenado' })
+    const select = (name: string) => screen.getByRole<HTMLSelectElement>('combobox', { name })
+    const rowOf = (text: string) => screen.getByText(text).closest('tr')!
+
+    it('a debit can go to an account and a credit can come from one, saved with the rest and not as an expense or an income', async () => {
+      const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ ...DONE, added: [{}], moves_added: 2 } as never)
+      const { user, onDone } = await review(withDest([debit, credit, tx(3, '2026-03-09', 'Mercado Exemplo', -5)]))
+      expect(screen.getByText('Parece uma transferência.')).toBeTruthy()
+      const from = select('Categoria ou conta de Transferência Exemplo'), to = select('Categoria, conta ou vencimento de Resgate Exemplo')
+      expect(within(from).getByRole('group', { name: 'Passou para a conta' })).toBeTruthy()
+      expect(within(from).queryByRole('group', { name: 'Vencimentos' })).toBeNull()  // money out is nobody's salary
+      expect(within(to).getAllByRole('group').map((g) => (g as HTMLOptGroupElement).label)).toEqual(['Veio da conta', 'Vencimentos', 'Categorias de receitas'])
+      await user.selectOptions(from, 'Poupança')
+      await user.selectOptions(to, 'XTB')
+      expect(box('Adicionar Transferência Exemplo').checked).toBe(true)  // choosing selects it
+      expect(screen.queryByText('Parece uma transferência.')).toBeNull()  // answered
+      expect(screen.getByText('Da conta principal para «Poupança». Não conta como despesa.')).toBeTruthy()
+      expect(screen.getByText('De «XTB» para a conta principal. Não conta como receita.')).toBeTruthy()
+      await user.click(box('Adicionar Mercado Exemplo'))
+      expect(screen.getByText(/1 despesa e 2 movimentos entre contas · 1 sem categoria/)).toBeTruthy()
+      await user.click(screen.getByRole('button', { name: 'Adicionar 3 movimentos' }))
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith(
+        '1 despesa e 2 movimentos entre contas do extrato adicionados. 1 ficou sem categoria: está em «Por completar» de 2026.'))
+      const body = apply.mock.calls[0][1]
+      expect(body.moves).toEqual([
+        { date: '2026-03-02', description: 'Transferência Exemplo', amount: -200, year: 2026, month: 3, account: 'Poupança', note: 'Transferência Exemplo' },
+        { date: '2026-03-05', description: 'Resgate Exemplo', amount: 80, year: 2026, month: 3, account: 'XTB', note: 'resgate' }])
+      expect([body.items!.length, body.income!.add, body.salaries]).toEqual([1, [], []])
+    })
+
+    it('going back to a category takes the account away', async () => {
+      const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ ...DONE, added: [{}] } as never)
+      const { user } = await review(withDest([debit]))
+      const from = select('Categoria ou conta de Transferência Exemplo')
+      await user.selectOptions(from, 'Poupança')
+      await user.selectOptions(from, 'regular|Saúde')
+      expect(screen.queryByText(/Não conta como despesa/)).toBeNull()
+      await user.click(screen.getByRole('button', { name: 'Adicionar 1 movimento' }))
+      await waitFor(() => expect(apply).toHaveBeenCalled())
+      expect(apply.mock.calls[0][1].items).toEqual([expect.objectContaining({ category: 'Saúde' })])
+      expect(apply.mock.calls[0][1].moves).toEqual([])
+    })
+
+    it('a detected salary comes chosen and selected: saving marks it as received, with the amount of the statement', async () => {
+      const apply = vi.spyOn(api, 'applyStatement').mockResolvedValue({ ...DONE, salaries_updated: 1 } as never)
+      const { user, onDone } = await review(withDest([{ ...pay, salary_suggestion: { year: 2026, month: 3, person_index: 0, sure: true } }]))
+      expect(box('Adicionar Ordenado Exemplo').checked).toBe(true)
+      expect(select('Categoria, conta ou vencimento de Ordenado Exemplo').selectedOptions[0].textContent).toBe('Vencimento de Ana')
+      expect(screen.getByText('Vencimento detetado no extrato')).toBeTruthy()
+      expect(rowOf('Ordenado Exemplo').textContent).toContain(`O vencimento de Ana em mar 2026 passa de ${fmt.eur(1400)} para ${fmt.eur(1500)} e fica como recebido.`)
+      expect(screen.queryByRole('textbox', { name: 'Descrição a guardar de Ordenado Exemplo' })).toBeNull()  // a salary has none
+      expect(screen.getByRole('status').textContent).toBe('1 vencimento')
+      await user.click(screen.getByRole('button', { name: 'Adicionar 1 movimento' }))
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('1 vencimento ficou como recebido.'))
+      expect(apply.mock.calls[0][1]).toEqual({ items: [], income: { add: [] }, moves: [], salaries: [{ year: 2026, month: 3, person_index: 0, amount: 1500 }] })
+    })
+
+    it('a salary that can be of the month before is filled in but not selected, and says why until the user chooses', async () => {
+      const { user } = await review(withDest([{ ...pay, hint: 'Confirma se é o deste mês.', salary_suggestion: { year: 2026, month: 3, person_index: 0, sure: false } }]))
+      expect(box('Adicionar Ordenado Exemplo').checked).toBe(false)
+      expect(select('Categoria, conta ou vencimento de Ordenado Exemplo').selectedOptions[0].textContent).toBe('Vencimento de Ana')
+      expect(screen.getByText('Confirma se é o deste mês.')).toBeTruthy()
+      await user.selectOptions(select('Mês de Ordenado Exemplo'), 'fev')
+      expect(screen.queryByText('Confirma se é o deste mês.')).toBeNull()
+    })
+
+    it('«Não é este movimento» opens a probable match, also after the next reading, and never a certain one', async () => {
+      vi.spyOn(api, 'applyStatement').mockResolvedValue({ ...DONE, added: [{}] } as never)
+      const split = { ...rows[3], id: 5, description: 'Transferência Partida' }
+      const res = withDest([rows[0], rows[2], rows[4], split])
+      const { user, read } = await review(res)
+      expect(screen.queryByRole('button', { name: 'Não é este movimento: Farmácia Exemplo' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Não é este movimento: Restaurante Exemplo' })).toBeTruthy()
+      await user.click(screen.getByRole('button', { name: 'Não é este movimento: Transferência Partida' }))
+      const to = () => select('Categoria ou conta de Transferência Partida')
+      expect(document.activeElement).toBe(to())
+      expect(box('Adicionar Transferência Partida').checked).toBe(false)
+      await user.click(screen.getByRole('button', { name: 'Adicionar 1 movimento' }))  // another one
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(to()).toBeTruthy())
+      await user.selectOptions(to(), 'Poupança')
+      await user.click(screen.getByRole('button', { name: 'Adicionar 1 movimento' }))
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(3))
+      // recorded now: what the engine says about it counts again
+      await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Categoria ou conta de Transferência Partida' })).toBeNull())
+    })
+
+    it('says what changes in the salary: only received, already received, with other payslip values, none yet', async () => {
+      const { user } = await review(withDest([{ ...pay, amount: 1400 }]))
+      const to = select('Categoria, conta ou vencimento de Ordenado Exemplo')
+      await user.selectOptions(to, 'Vencimento de Ana')
+      expect(screen.getByText('O vencimento de Ana em mar 2026 fica como recebido.')).toBeTruthy()
+      expect(screen.queryByText('Vencimento detetado no extrato')).toBeNull()  // the user chose it
+      await user.selectOptions(to, 'Vencimento de Rui')
+      expect(rowOf('Ordenado Exemplo').textContent).toContain(`O vencimento de Rui em mar 2026 passa de ${fmt.eur(900)} para ${fmt.eur(1400)}. Inclui ${fmt.eur(100)} de outros valores do recibo, que não mudam.`)
+      await user.selectOptions(select('Mês de Ordenado Exemplo'), 'fev')
+      expect(rowOf('Ordenado Exemplo').textContent).toContain(`O vencimento de Rui em fev 2026 fica com ${fmt.eur(1400)} e como recebido.`)
+    })
+
+    it('two movements cannot be the same salary', async () => {
+      const { user } = await review(withDest([pay, { ...pay, id: 3, description: 'Segundo Exemplo' }]))
+      await user.selectOptions(select('Categoria, conta ou vencimento de Ordenado Exemplo'), 'Vencimento de Ana')
+      await user.selectOptions(select('Categoria, conta ou vencimento de Segundo Exemplo'), 'Vencimento de Ana')
+      const add = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Adicionar 2 movimentos' })
+      expect(screen.getAllByText('Escolheste outro movimento para este vencimento. Deixa só um.')).toHaveLength(2)
+      expect(screen.getByText('Há mais do que um movimento para o mesmo vencimento. Deixa só um.')).toBeTruthy()
+      expect(add().disabled).toBe(true)
+      await user.selectOptions(select('Categoria, conta ou vencimento de Segundo Exemplo'), 'Vencimento de Rui')
+      expect(add().disabled).toBe(false)
+    })
+
+    it('a person that is not in the year of the month chosen is not kept', async () => {
+      const t = tx(0, '2026-12-30', 'Ordenado Exemplo', 1500, { status: 'receita' })
+      const res = withDest([t], { people: { 2026: ['Ana', 'Rui'], 2027: ['Rui'] } })
+      const { user } = await review({ ...res, categories: { ...res.categories, 2027: [] } })
+      const to = select('Categoria, conta ou vencimento de Ordenado Exemplo')
+      await user.selectOptions(to, 'Vencimento de Rui')
+      await user.selectOptions(select('Mês de Ordenado Exemplo'), 'jan 2027')
+      expect(to.selectedOptions[0].textContent).toBe('Vencimento de Rui')
+      await user.selectOptions(select('Mês de Ordenado Exemplo'), 'dez')
+      await user.selectOptions(to, 'Vencimento de Ana')
+      await user.selectOptions(select('Mês de Ordenado Exemplo'), 'jan 2027')
+      expect(to.value).toBe('')
+    })
+
+    it('a movement already in Contas is locked, shows the two accounts, and «Editar» changes it here', async () => {
+      const entry = { type: 'movimento' as const, year: 2026, month: 3, amount: 200, source: { kind: 'main' as const, name: null }, target: { kind: 'account' as const, name: 'Poupança' },
+        note: '02/03 poupança do mês', income: null, row: 7, editable: true, fixed_note: false }
+      const known = { ...debit, hint: undefined, status: 'registada' as const, confidence: 'alta' as const, match: match({ kind: 'conta', amount: 200, note: entry.note, entry }) }
+      const update = vi.spyOn(api, 'updateMovement').mockResolvedValue({ recalculated: 1 } as never)
+      const { user, onDone } = await review(withDest([known]))
+      expect(rowOf('Transferência Exemplo').textContent).toContain('Conta principal →para Poupança · mar 2026')
+      expect(screen.getByText('poupança do mês')).toBeTruthy()
+      await user.click(screen.getByRole('button', { name: 'Editar Transferência Exemplo' }))
+      const account = select('Conta de Transferência Exemplo')
+      expect(document.activeElement).toBe(account)
+      await user.selectOptions(account, 'XTB')
+      await user.click(screen.getByRole('button', { name: 'Guardar' }))
+      const { row, editable: _e, fixed_note: _f, ...shown } = entry
+      await waitFor(() => expect(update).toHaveBeenCalledWith('w1', row, { ...shown, target: { kind: 'account', name: 'XTB' }, expected: shown }))
+      expect(onDone).toHaveBeenCalledWith('Movimento atualizado.')
+    })
+
+    it('one recorded by hand gets the day of the statement when it is saved; one the app cannot change opens Contas', async () => {
+      const entry = { type: 'movimento' as const, year: 2026, month: 3, amount: 80, source: { kind: 'account' as const, name: 'XTB' }, target: { kind: 'main' as const, name: null },
+        note: null, income: null, row: 9, editable: true, fixed_note: false }
+      const known = (id: number, description: string, more: object) => ({ ...credit, id, description, status: 'registada' as const, confidence: 'baixa' as const,
+        match: match({ kind: 'conta', amount: 80, note: null, entry: { ...entry, ...more } }) })
+      const update = vi.spyOn(api, 'updateMovement').mockResolvedValue({ recalculated: 1 } as never)
+      const { user } = await review(withDest([known(1, 'Feito à mão', {}), known(2, 'Antigo', { editable: false }), known(3, 'Automático', { fixed_note: true })]))
+      for (const name of ['Antigo', 'Automático']) {
+        expect(screen.queryByRole('button', { name: `Editar ${name}` })).toBeNull()
+        expect(screen.getByRole('link', { name: `Editar em Contas: ${name}` }).getAttribute('href')).toBe('#contas')
+      }
+      await user.click(screen.getByRole('button', { name: 'Editar Feito à mão' }))
+      await user.type(screen.getByRole('textbox', { name: 'Descrição a guardar de Feito à mão' }), 'Venda')
+      await user.click(screen.getByRole('button', { name: 'Guardar' }))
+      await waitFor(() => expect(update).toHaveBeenCalledWith('w1', 9, expect.objectContaining({ note: '05/03 Venda', source: entry.source, target: entry.target })))
+    })
+
+    it('with no accounts nor people the list has only categories, as before', async () => {
+      await review(withDest([debit, credit], { accounts: [], people: {} }))
+      expect(within(select('Categoria de Transferência Exemplo')).getAllByRole('group').map((g) => (g as HTMLOptGroupElement).label)).toEqual(['Regulares', 'Extraordinárias'])
+      expect(within(select('Categoria de Resgate Exemplo')).queryAllByRole('group')).toHaveLength(0)
+    })
   })
 })
