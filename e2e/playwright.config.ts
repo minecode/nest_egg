@@ -7,8 +7,8 @@
  *   prod   — the built app (vite build → vite preview :15181) + the same harness, with the target
  *            CSP injected on every response. Checks CSP, allow-list and axe on what ships.
  *   worker — the built app in worker mode (VITE_ENGINE=worker, the Pyodide engine in the browser), NO backend,
- *            with the target CSP and the mocked folder. Only tests/worker-mode.spec.ts runs there; it runs
- *            only there.
+ *            with the target CSP and the mocked folder. Only tests/worker-mode.spec.ts and tests/demo-phone.spec.ts
+ *            run there; they run only there.
  *   worker-firefox, worker-webkit — limited mode in the real engines of Firefox and Safari (no File System Access
  *            API, so the app finds it missing by itself): only the limited-mode test of worker-mode.spec.ts, on the
  *            worker build. Opt-in, after `npx playwright install firefox webkit`:
@@ -75,7 +75,7 @@ if (picked('worker')) {
   })
 }
 
-const WORKER_SPEC = /worker-mode\.spec\.ts$/
+const WORKER_SPEC = /(worker-mode|demo-phone)\.spec\.ts$/
 // opt-in through the environment, not argv: Playwright re-reads this config in its worker processes
 const OTHER_ENGINES = (process.env.E2E_OTHER_ENGINES ?? '').split(',').map((s) => s.trim())
 const otherEngines = (['firefox', 'webkit'] as const)

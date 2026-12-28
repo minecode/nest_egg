@@ -1,83 +1,21 @@
 /**
  * Every page on a phone (#284, docs/design/telemovel/telemovel.md §6–§7, §9, §12), from 320 px, with touch:
- * - nothing scrolls sideways or runs past the window (only the list of sections slides), no text under 12 px,
- *   targets of 44 px (a link inside a sentence is exempt), charts with a height;
+ * - nothing scrolls sideways, runs past the window or is too small in the states below (fixtures/layout.ts); every
+ *   page as it opens, at every size, is in responsive.spec.ts (#286);
  * - the tables read as lists or blocks: the category's name is there, the year's table shows a few months at a time;
  * - Contas edits one month at a time and saves everything typed in one commit, in the year where it was typed;
  * - «Importar extrato» is a block for each movement, with the action in view while the list scrolls.
  * Synthetic data only.
  */
 import type { Page } from '@playwright/test'
+import { layoutProblems, open, settled, TOUCH } from '../fixtures/layout'
 import { API_URL } from '../fixtures/paths'
 import { STATEMENT_SAMPLE } from '../fixtures/statement'
 import { expect, test } from '../fixtures/test'
 
-const WIDTHS = [320, 360, 390, 600] as const
-const ROUTES = ['dashboard/geral', 'dashboard/ano', 'dashboard/patrimonio', 'dashboard/ano/comparar', 'despesas/tabela', 'despesas/analise',
-  'despesas/analise/categorias', 'receitas/resumo', 'receitas/vencimentos', 'receitas/outras', 'contas', 'planear/objetivos', 'planear/simular',
-  'planear/autonomia', 'definicoes/categorias', 'definicoes/contas', 'definicoes/pessoas', 'definicoes/projecao', 'definicoes/aparencia', 'extrato']
-
 test.use({ hasTouch: true, isMobile: true })
 
-async function open(page: Page, ws: string, route: string) {
-  await page.goto(`/?ws=${ws}#${route}`)
-  await page.reload()
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-  await settled(page)
-}
-
-/** The data is there: nothing busy, no «A carregar…», no list of options still to come. */
-async function settled(page: Page) {
-  await expect(page.locator('main :is([aria-busy="true"], .chart-frame__placeholder, select:not(:has(option)))')).toHaveCount(0)
-  await expect(page.locator('main').getByText('A carregar…')).toHaveCount(0)
-  await page.evaluate(() => document.fonts.ready)
-}
-
-/** What does not fit, or is too small to read or to touch, in the page as it is now. */
-const problems = (page: Page) => page.evaluate(() => {
-  const out: string[] = []
-  const vw = document.documentElement.clientWidth
-  const label = (e: Element) => `${e.tagName.toLowerCase()}.${[...e.classList].slice(0, 2).join('.')} «${(e.getAttribute('aria-label') ?? e.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 30)}»`
-  const clipped = (e: Element) => !!e.closest('.sr-only, [hidden]') || [e, e.parentElement].some((x) => x && getComputedStyle(x).clipPath.includes('inset(50%)'))
-  const shown = (e: Element) => {
-    const r = e.getBoundingClientRect()
-    return r.width > 1 && r.height > 1 && getComputedStyle(e).visibility !== 'hidden' && !clipped(e)
-  }
-  if (document.scrollingElement!.scrollWidth > vw) out.push(`the page scrolls sideways: ${document.scrollingElement!.scrollWidth} > ${vw}`)
-  for (const e of document.querySelectorAll('main *')) {
-    if (!shown(e)) continue
-    const r = e.getBoundingClientRect(), s = getComputedStyle(e)
-    const sections = !!e.closest('.subnav')
-    if (!sections && (r.left < -1 || r.right > vw + 1)) out.push(`past the window (${Math.round(r.left)}–${Math.round(r.right)}): ${label(e)}`)
-    if (!sections && ['auto', 'scroll'].includes(s.overflowX) && e.scrollWidth > e.clientWidth + 1) out.push(`scrolls sideways: ${label(e)}`)
-    if (parseFloat(s.fontSize) < 12 && [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim())) out.push(`text ${s.fontSize}: ${label(e)}`)
-  }
-  for (const e of document.querySelectorAll('main :is(button, a[href], select, summary, input:not([type=hidden]))')) {
-    if (!shown(e)) continue
-    if (e.matches('.dash-link, .notice > .link') && getComputedStyle(e.parentElement!).display !== 'flex') continue  // inside a sentence
-    // the label of a checkbox, a radio or a colour is part of its target
-    const target = e.matches('[type=checkbox], [type=radio], [type=color]') ? e.closest('label') ?? e : e
-    const r = target.getBoundingClientRect()
-    if (r.width < 43.5 || r.height < 43.5) out.push(`target ${Math.round(r.width)}×${Math.round(r.height)}: ${label(e)}`)
-  }
-  for (const e of document.querySelectorAll('main .chart-frame__plot:not([hidden])')) {
-    if (e.getBoundingClientRect().height < 120) out.push(`chart ${Math.round(e.getBoundingClientRect().height)} px high`)
-  }
-  return [...new Set(out)].slice(0, 12)
-})
-
-for (const width of WIDTHS) {
-  test(`every page fits at ${width} px`, async ({ page, workspace }) => {
-    test.setTimeout(120_000)
-    await page.setViewportSize({ width, height: 760 })
-    const found: string[] = []
-    for (const route of ROUTES) {
-      await open(page, workspace.id, route)
-      found.push(...(await problems(page)).map((p) => `#${route}: ${p}`))
-    }
-    expect(found).toEqual([])
-  })
-}
+const problems = (page: Page) => layoutProblems(page.locator('main'), { target: TOUCH })
 
 test('Despesas: the name of every category is there; the whole year shows 2 or 3 months and turns the page', async ({ page, workspace }) => {
   for (const [width, months] of [[320, 2], [390, 2], [600, 3]] as const) {
@@ -96,7 +34,7 @@ test('Despesas: the name of every category is there; the whole year shows 2 or 3
     await expect(heads).toHaveCount(months + 2)  // the category, the months and the year
     const first = await heads.nth(1).textContent()
     expect(await problems(page), `${width} px: Ano inteiro`).toEqual([])
-    await page.getByRole('button', { name: /meses anteriores|meses seguintes/i }).first().click()
+    await page.getByRole('button', { name: /meses anteriores|meses seguintes/i, disabled: false }).first().click()
     await expect(heads.nth(1)).not.toHaveText(first!)
   }
 })

@@ -129,6 +129,11 @@
     text-decoration: none; white-space: nowrap; cursor: pointer;
     transition: background-color var(--motion-duration-fade) linear, color var(--motion-duration-fade) linear;
   }
+  /* on a touch screen each side is 44 px high (telemovel.md §9): the whole pill, without the track's padding */
+  @media (pointer: coarse) {
+    .topbar-rec { padding-block: 0; }
+    .topbar-brand { min-inline-size: var(--size-target-touch); min-block-size: var(--size-target-touch); }
+  }
   :root[data-motion='reduced'] .topbar-rec-side { transition: none; }
   .topbar-rec-side:hover { background: var(--color-surface-sunken); }
   .topbar-rec-side:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); z-index: 1; }
@@ -313,7 +318,7 @@
      page header; in Definições, a list on the left of the content ── */
   .subnav { display: flex; gap: var(--space-1); min-inline-size: 0; scrollbar-width: none; }
   .subnav-item {
-    display: inline-flex; align-items: center; min-block-size: var(--size-nav-item);
+    display: inline-flex; align-items: center; min-block-size: var(--size-nav-item); min-inline-size: var(--size-nav-item);
     padding: 0 var(--space-2); white-space: nowrap; text-decoration: none;
     color: var(--color-text-muted); font-size: var(--text-sm-size); font-weight: 700;
     border-radius: var(--radius-control) var(--radius-control) 0 0;
@@ -356,6 +361,7 @@
   }
   .page-sections__body { min-inline-size: 0; }
   .add-entry-statement { margin: var(--space-2) 0 0; font-size: var(--text-sm-size); }
+  .add-entry-statement a { display: inline-flex; align-items: center; min-block-size: var(--size-target-min); }
   /* «Adicionar» with kinds (Visão geral, #193): anchored at the top, one height for every kind (capped by the
      window), the form's button pinned to the bottom; the kind selector and the button never move */
   .ui-dialog.add-entry-dialog--kinds { margin-block: var(--space-7) auto; }

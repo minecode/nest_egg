@@ -262,6 +262,9 @@
     .dash-ano__months { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     :is(.kpis, .goal-figures) { grid-template-columns: minmax(0, 1fr); }
     .fund__empty { flex-direction: column; gap: var(--space-2); }
+    /* room for «Comparação», whatever the width this device draws the letters with */
+    .analysis-table :is(th, td):first-child { inline-size: 35%; padding-inline-end: var(--space-1); }
+    .analysis-table :is(th, td):last-child { inline-size: 34%; }
     /* three options and their icons do not fit: the words stay */
     .main .ui-seg:not(.ui-dialog *) [role=radio]:not(:has(> .sr-only)) > .ui-icon { display: none; }
   }
@@ -280,8 +283,8 @@
     }
     .main :is(button.icon, .today-btn):not(.dash *, .ui-dialog *) { min-inline-size: var(--size-target-touch); justify-content: center; }
     .main summary { padding-block: var(--space-3); }
-    .stmt-kind-opt label { min-block-size: var(--size-target-touch); }
-    table.statement td > input[type='checkbox'] { inline-size: var(--space-6); block-size: var(--space-6); }
+    .stmt-tick { min-inline-size: var(--size-target-touch); min-block-size: var(--size-target-touch); }
+    .stmt-tick > input { inline-size: var(--space-6); block-size: var(--space-6); }
     /* a button inside a sentence keeps the line's height, as a link does */
     .main .notice > button.link:not(.dash *, .ui-dialog *) { min-block-size: 0; }
     .main :is(.link, .sort-btn):not(.notice > *, .dash *, .ui-dialog *) { min-inline-size: var(--size-target-touch); }
