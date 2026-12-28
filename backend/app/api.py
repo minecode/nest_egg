@@ -485,6 +485,15 @@ def set_event(ws_id: str, body: EventIn):
     return _done(ws_id, ops.set_event(store().file(ws_id), **body.model_dump()))
 
 
+class GoalShown(BaseModel):
+    """What the screen shows of a goal: checked before changing it (#106). `when` as the goal's `date`."""
+    name: str
+    value: float
+    when: str
+    metric: str
+    note: str | None = None
+
+
 class GoalIn(BaseModel):
     name: str
     value: float = Field(gt=0)
@@ -493,19 +502,27 @@ class GoalIn(BaseModel):
     note: str | None = None
 
 
+class GoalUpdate(GoalIn):
+    expected: GoalShown
+
+
+class GoalDelete(BaseModel):
+    expected: GoalShown
+
+
 @router.post("/api/w/{ws_id}/goals")
 def add_goal(ws_id: str, body: GoalIn):
     return _done(ws_id, ops.add_goal(store().file(ws_id), **body.model_dump()))
 
 
 @router.put("/api/w/{ws_id}/goals/{row}")
-def update_goal(ws_id: str, row: int, body: GoalIn):
+def update_goal(ws_id: str, row: int, body: GoalUpdate):
     return _done(ws_id, ops.update_goal(store().file(ws_id), row, **body.model_dump()))
 
 
-@router.delete("/api/w/{ws_id}/goals/{row}")
-def delete_goal(ws_id: str, row: int):
-    return _done(ws_id, ops.delete_goal(store().file(ws_id), row))
+@router.post("/api/w/{ws_id}/goals/{row}/delete")
+def delete_goal(ws_id: str, row: int, body: GoalDelete):
+    return _done(ws_id, ops.delete_goal(store().file(ws_id), row, expected=body.expected.model_dump()))
 
 
 # ------------------------------------------------------------------ categories (settings)

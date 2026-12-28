@@ -1027,7 +1027,7 @@ def read_goals(values: dict[str, list[list]]) -> list[dict]:
         goals.append({
             "row": r, "name": str(name), "value": parse_number(value), "date": str(when),
             "target_date": target.isoformat(), "precision": precision,
-            "metric": key, "metric_label": GOAL_METRICS[key], "note": note or None,
+            "metric": key, "metric_label": GOAL_METRICS[key], "note": str(note) if note else None,
             "created": (created.strftime("%Y-%m-%d") if hasattr(created, "year") else (str(created).split(" ")[0] if created else None)),
         })
     return goals
@@ -1059,7 +1059,17 @@ def add_goal(path: Path, *, name: str, value: float, when: str, metric: str = "t
     return _commit(path, edit)
 
 
-def update_goal(path: Path, row: int, *, name: str, value: float, when: str, metric: str = "total",
+def _check_goal(ctx: Context, row: int, expected: dict) -> None:
+    """The row must still hold the goal the screen showed (`expected`: name, value, when as read_goals gives its `date`,
+    metric, note). The row number alone does not say so: another window or a Desfazer may have put another goal there,
+    or changed this one (#75, #106)."""
+    goal = next((g for g in read_goals(ctx.values) if g["row"] == row), None)
+    if (not goal or abs(goal["value"] - expected["value"]) >= 0.005 or goal["date"] != expected["when"]
+            or any((goal[k] or None) != (expected.get(k) or None) for k in ("name", "metric", "note"))):
+        raise OpError(CONFLICT_TEXT, "conflict")
+
+
+def update_goal(path: Path, row: int, *, expected: dict, name: str, value: float, when: str, metric: str = "total",
                 note: str | None = None) -> dict:
     """Change a goal in place; the creation date (column F) is kept, so the tracking stays."""
     parse_goal_date(when)
@@ -1067,18 +1077,16 @@ def update_goal(path: Path, row: int, *, name: str, value: float, when: str, met
         raise OpError(f"Métrica desconhecida: {metric}")
 
     def edit(doc, ctx):
-        if GOALS_SHEET not in doc.sheet_names() or row < 2 or ctx.cell(GOALS_SHEET, row, 1) in (None, ""):
-            raise OpError("Objetivo não encontrado", "not_found")
+        _check_goal(ctx, row, expected)
         for i, v in enumerate([name.strip(), float(value), when.strip(), GOAL_METRICS[metric], (note or "").strip() or None], 1):
             doc.set_value(GOALS_SHEET, cell_ref(row, i), v)
         return {"row": row}
     return _commit(path, edit)
 
 
-def delete_goal(path: Path, row: int) -> dict:
+def delete_goal(path: Path, row: int, *, expected: dict) -> dict:
     def edit(doc, ctx):
-        if GOALS_SHEET not in doc.sheet_names() or row < 2:
-            raise OpError("Objetivo não encontrado", "not_found")
+        _check_goal(ctx, row, expected)
         for i in range(1, 6):
             doc.set_value(GOALS_SHEET, cell_ref(row, i), None)
         return {"row": row}

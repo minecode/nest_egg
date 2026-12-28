@@ -557,15 +557,42 @@ def test_a_movement_that_makes_no_sense_is_refused(client, tmp_path, body, statu
     assert (_entries(client, wid), _backups(tmp_path, wid)) == (before, n)
 
 
+def _goal_shown(goal: dict) -> dict:
+    """What the goals screen sends to say which goal it is changing."""
+    return {"when": goal["date"]} | {k: goal[k] for k in ("name", "value", "metric", "note")}
+
+
 def test_update_goal_keeps_creation(client):
     wid = _ws(client, "G")
     assert client.post(f"/api/w/{wid}/goals", json={"name": "Casa", "value": 1000, "when": "2030"}).status_code == 200
     g = client.get(f"/api/w/{wid}/goals").json()["goals"][0]
-    r = client.put(f"/api/w/{wid}/goals/{g['row']}", json={"name": "Casa nova", "value": 2000, "when": "2031-06", "metric": "poupanca"})
+    new = {"name": "Casa nova", "value": 2000, "when": "2031-06", "metric": "poupanca"}
+    assert client.put(f"/api/w/{wid}/goals/{g['row']}", json=new).status_code == 422, "without what the screen showed"
+    r = client.put(f"/api/w/{wid}/goals/{g['row']}", json=new | {"expected": _goal_shown(g)})
     assert r.status_code == 200, r.text
     h = client.get(f"/api/w/{wid}/goals").json()["goals"][0]
     assert (h["name"], h["value"], h["precision"], h["metric"], h["created"]) == ("Casa nova", 2000, "mes", "poupanca", g["created"])
-    assert client.put(f"/api/w/{wid}/goals/99", json={"name": "x", "value": 1, "when": "2030"}).status_code == 400
+    r = client.put(f"/api/w/{wid}/goals/99", json={"name": "x", "value": 1, "when": "2030", "expected": _goal_shown(h)})
+    assert (r.status_code, r.json()["code"]) == (400, "conflict")
+
+
+def test_a_goal_that_changed_since_the_screen_showed_it_is_left_alone(client, tmp_path):
+    """#75, #106: another window (or a Desfazer) changed the goal, or put another one in its row. No save, no backup."""
+    wid = _ws(client, "G")
+    url = f"/api/w/{wid}/goals"
+    client.post(url, json={"name": "Casa", "value": 1000, "when": "2030", "note": "Entrada"})
+    [old] = client.get(url).json()["goals"]
+    assert client.put(f"{url}/{old['row']}", json={"name": "Barco", "value": 5000, "when": "2031", "expected": _goal_shown(old)}).status_code == 200
+    [now], n = client.get(url).json()["goals"], _backups(tmp_path, wid)
+    for r in (client.put(f"{url}/{old['row']}", json={"name": "Casa", "value": 2000, "when": "2030", "expected": _goal_shown(old)}),
+              client.post(f"{url}/{old['row']}/delete", json={"expected": _goal_shown(old)})):
+        assert (r.status_code, r.json()["code"]) == (400, "conflict"), r.text
+    assert (client.get(url).json()["goals"], _backups(tmp_path, wid)) == ([now], n)
+    # deleted as it is now; deleting it again finds nothing, and leaves no Desfazer that changes nothing
+    assert client.post(f"{url}/{now['row']}/delete", json={"expected": _goal_shown(now)}).status_code == 200
+    n = _backups(tmp_path, wid)
+    assert client.post(f"{url}/{now['row']}/delete", json={"expected": _goal_shown(now)}).json()["code"] == "conflict"
+    assert (client.get(url).json()["goals"], _backups(tmp_path, wid)) == ([], n)
 
 
 def test_projection_beyond_sheet(client):
