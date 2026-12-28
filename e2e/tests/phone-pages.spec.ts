@@ -3,7 +3,7 @@
  * - nothing scrolls sideways, runs past the window or is too small in the states below (fixtures/layout.ts); every
  *   page as it opens, at every size, is in responsive.spec.ts (#286);
  * - the tables read as lists or blocks: the category's name is there, the year's table shows a few months at a time;
- * - Contas edits one month at a time and saves everything typed in one commit, in the year where it was typed;
+ * - Contas lists the movements, adds one repeated over the months in one commit, and shows the totals one month at a time;
  * - «Importar extrato» is a block for each movement, with the action in view while the list scrolls.
  * Synthetic data only.
  */
@@ -59,39 +59,48 @@ test('a chart: tapping it shows the values, tapping outside hides them; its tabl
   expect(await problems(page)).toEqual([])
 })
 
-test('Contas: one month at a time; several months and years are saved together, each where it was typed', async ({ page, workspace }) => {
-  await page.setViewportSize({ width: 390, height: 760 })
+test('Contas: a movement repeated over the months is one save, shown in the list and in the totals', async ({ page, workspace }) => {
+  await page.setViewportSize({ width: 320, height: 760 })
   await open(page, workspace.id, 'contas')
-  const before = await workspace.backups()
-  const field = (name: string) => page.getByRole('textbox', { name })
-  const year = await page.getByRole('heading', { name: /^Movimentos de/ }).textContent().then((t) => Number(t!.match(/\d{4}/)![0]))
-  // it opens in the current month: from there to December, whatever today is
-  const shown = page.getByRole('group', { name: 'Mês dos movimentos' }).locator('[aria-live]')
-  for (let i = 0; i < 11 && !(await shown.textContent())!.startsWith('Dezembro'); i++) await page.getByRole('button', { name: 'Mês seguinte' }).tap()
-  await field('Reforço em Poupanças, dezembro').fill('321')
-  await page.getByRole('button', { name: 'Mês anterior' }).tap()
-  await field('Rendimento em Poupanças, novembro').fill('4,5')
-  await page.getByRole('button', { name: 'Trocar o sinal: Rendimento em Poupanças, novembro' }).tap()
-  await expect(field('Rendimento em Poupanças, novembro')).toHaveValue('-4,5')
+  const read = async () => (await page.request.get(`${API_URL}/api/w/${workspace.id}/accounts`)).json()
+  const [before, copies] = [await read(), (await workspace.backups()).length]
+  const [year, month] = (before.today as string).split('-').map(Number)
+  await page.getByRole('button', { name: '+ Movimento' }).tap()
+  const dialog = page.getByRole('dialog', { name: 'Novo movimento' })
+  await dialog.getByRole('combobox', { name: 'Para', exact: true }).selectOption('Poupanças')
+  await dialog.getByRole('combobox', { name: `Mês (${year})` }).selectOption('outubro')
+  await dialog.getByLabel('Valor em euros').fill('321,5')
+  await dialog.getByLabel('Nota (opcional)').fill('Plano novo')
+  await dialog.getByLabel('Repetir nos meses seguintes').check()
+  expect(await problems(page)).toEqual([])
+  await dialog.getByRole('button', { name: 'Adicionar' }).tap()
+  await expect(dialog).toBeHidden()
 
-  // the header's year changes with something to save: nothing is lost, and nothing goes to the other year
-  await page.getByRole('button', { name: /Ano anterior/ }).tap()
-  await expect(page.getByRole('heading', { name: `Movimentos de ${year - 1}` })).toBeVisible()
-  const bar = page.getByRole('group', { name: 'Alterações por guardar' })
-  await expect(bar).toContainText('2 alterações por guardar')
-  const b = (await bar.boundingBox())!
-  const nav = (await page.locator('nav.bottomnav').boundingBox())!
-  expect(b.y + b.height, 'the bar is above the bottom navigation').toBeLessThanOrEqual(nav.y + 1)
-  await bar.getByRole('button', { name: 'Guardar' }).tap()
-  await expect(page.getByText('2 alterações guardadas')).toBeVisible()
-  await expect(bar).toHaveCount(0)
+  await page.getByRole('combobox', { name: 'Mês', exact: true }).selectOption('novembro')
+  const row = page.getByRole('region', { name: `Novembro de ${year}` }).getByRole('listitem').filter({ hasText: 'Plano novo' })
+  await expect(row).toContainText(/Conta principal.*Poupanças.*321,50/)
+  expect(await problems(page)).toEqual([])
+  const after = await read()
+  const at = (d: typeof before, m: number) => d.balances['Poupanças'].find((p: { year: number; month: number }) => p.year === year && p.month === m)
+  for (const m of [10, 11, 12]) expect(at(after, m).entradas - at(before, m).entradas, `month ${m}`).toBeCloseTo(321.5)
+  expect((await workspace.backups()).length, 'one «Adicionar», one save').toBe(copies + 1)
 
-  const saved = await (await page.request.get(`${API_URL}/api/w/${workspace.id}/accounts`)).json()
-  const at = (y: number, m: number) => saved.balances['Poupanças'].find((p: { year: number; month: number }) => p.year === y && p.month === m)
-  expect(at(year, 12).reforco).toBe(321)
-  expect(at(year, 11).rendimento).toBe(-4.5)
-  expect(at(year - 1, 12).reforco).not.toBe(321)
-  expect((await workspace.backups()).length, 'one «Guardar», one save').toBe(before.length + 1)
+  // the totals: one month at a time, this month first, and the way back to its movements
+  await expect(page.getByRole('group', { name: 'Mês dos totais' }).locator('[aria-live]')).toHaveText(new RegExp(String(year)))
+  await page.getByRole('button', { name: /^Ver movimentos de / }).tap()
+  await expect(page.getByRole('combobox', { name: 'Mês', exact: true })).toHaveValue(String(month))
+  await expect(page.getByRole('heading', { name: `Movimentos de ${year}` })).toBeFocused()
+
+  // changed, then deleted
+  await page.getByRole('combobox', { name: 'Mês', exact: true }).selectOption('novembro')
+  await row.getByRole('button', { name: /^Editar/ }).tap()
+  const edit = page.getByRole('dialog', { name: 'Editar movimento' })
+  await edit.getByLabel('Valor em euros').fill('20')
+  await edit.getByRole('button', { name: 'Guardar' }).tap()
+  await expect(row).toContainText('20,00')
+  await row.getByRole('button', { name: /^Apagar/ }).tap()
+  await page.getByRole('button', { name: 'Apagar movimento' }).tap()
+  await expect(row).toHaveCount(0)
 })
 
 for (const width of [320, 390]) {

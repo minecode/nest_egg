@@ -1,4 +1,4 @@
-import type { api as Api } from '../api'
+import type { api as Api, EntryBody } from '../api'
 
 /** One call of every api.ts function, with invented values. The parity suite runs them through each
  *  transport; a test fails when api.ts gains a function that is missing here. */
@@ -7,6 +7,7 @@ export const pdf = () => new File(['%PDF-1.7 invented'], 'extrato.pdf', { type: 
 
 const W = 'w1'
 const yearMonth = { year: 2026, month: 3 }
+const entry: EntryBody = { type: 'movimento', ...yearMonth, amount: 20, source: { kind: 'main', name: null }, target: { kind: 'account', name: 'Conta B' }, note: 'Plano', income: null }
 
 export function apiCalls(api: typeof Api): [name: keyof typeof Api, call: () => Promise<unknown>][] {
   return [
@@ -70,11 +71,9 @@ export function apiCalls(api: typeof Api): [name: keyof typeof Api, call: () => 
     ['updateAccount', () => api.updateAccount(W, { old: 'Conta B', active: false })],
     ['setMainOpening', () => api.setMainOpening(W, -80.5)],
     ['deleteAccount', () => api.deleteAccount(W, 'Conta B')],
-    ['setMovement', () => api.setMovement(W, { ...yearMonth, account: 'Conta B', reforco: 10 })],
-    ['setMovements', () => api.setMovements(W, [{ ...yearMonth, account: 'Conta B', rendimento: 1 }])],
-    ['addLiquidation', () => api.addLiquidation(W, { ...yearMonth, account: 'Conta B', amount: 20, kind: 'principal' })],
-    ['updateLiquidation', () => api.updateLiquidation(W, 9, { ...yearMonth, account: 'Conta B', amount: 25, kind: 'principal' })],
-    ['deleteLiquidation', () => api.deleteLiquidation(W, 9)],
+    ['addMovement', () => api.addMovement(W, { ...entry, until_month: 6 })],
+    ['updateMovement', () => api.updateMovement(W, 9, { ...entry, amount: 25, note: null, expected: entry })],
+    ['deleteMovement', () => api.deleteMovement(W, 9, entry)],
     // the variants that change the request shape
     ['readStatement', () => api.readStatement(W, pdf(), { year: 2026, month: null })],
   ]

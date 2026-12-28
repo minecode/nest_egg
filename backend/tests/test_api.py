@@ -195,6 +195,32 @@ def test_the_main_accounts_opening_balance(client):
     assert client.put(f"/api/w/{wid}/accounts/main", json={}).status_code == 422  # a missing value is not 0
 
 
+def _move(client, wid, amount, source=None, target=None, *, month, year=2026, row=None, expected=None, **more):
+    """A movement between two accounts: an account's name, "main" (None too) or "outside"."""
+    end = lambda e: {"kind": e or "main"} if e in (None, "main", "outside") else {"kind": "account", "name": e}  # noqa: E731
+    body = {"type": "movimento", "year": year, "month": month, "amount": amount, "source": end(source), "target": end(target), **more}
+    if row is None:
+        return client.post(f"/api/w/{wid}/accounts/movements", json=body)
+    return client.put(f"/api/w/{wid}/accounts/movements/{row}", json=body | {"expected": _shown(expected)})
+
+
+def _income(client, wid, amount, account, *, month, year=2026, **more):
+    return client.post(f"/api/w/{wid}/accounts/movements", json={
+        "type": "rendimento", "year": year, "month": month, "amount": amount, "target": {"kind": "account", "name": account}, **more})
+
+
+def _shown(entry):
+    return {k: entry[k] for k in ("type", "year", "month", "amount", "source", "target", "note", "income")}
+
+
+def _entries(client, wid):
+    return client.get(f"/api/w/{wid}/accounts").json()["entries"]
+
+
+def _delete(client, wid, entry):
+    return client.post(f"/api/w/{wid}/accounts/movements/{entry['row']}/delete", json={"expected": _shown(entry)})
+
+
 def test_accounts_flow(client):
     """Every workbook of the current format has the accounts (ADR-0007): the synthetic one, the two the migration
     created (fixture_workbook.ACCOUNTS)."""
@@ -208,23 +234,22 @@ def test_accounts_flow(client):
     assert client.post(f"/api/w/{wid}/accounts", json={"name": "XTB", "type": "Investimento", "initial": 0}).status_code == 200
     # a new current account aggregates into "Outras contas"
     assert client.post(f"/api/w/{wid}/accounts", json={"name": "CGD", "type": "Conta à ordem", "initial": 0}).status_code == 200
-    r = client.post(f"/api/w/{wid}/accounts/movements", json={"year": 2026, "month": 11, "account": "CGD", "reforco": 100})
+    r = _move(client, wid, 100, target="CGD", month=11)
     assert r.status_code == 200, r.text
     rows = {(x["year"], x["month"]): x for x in client.get(f"/api/w/{wid}/timeline").json()["rows"]}
     old = {(y, m): (t, a) for y, m, t, s, i, a in before}
     assert rows[(2026, 11)]["other_accounts"] == 100
     assert round(rows[(2026, 11)]["available"] - old[(2026, 11)][1], 2) == -100
     assert rows[(2026, 11)]["total"] == old[(2026, 11)][0]  # money moved, not created
-    r = client.post(f"/api/w/{wid}/accounts/movements/batch", json={"items": [
-        {"year": 2026, "month": 11, "account": "CGD", "reforco": 150},
-        {"year": 2026, "month": 12, "account": "CGD", "reforco": 10, "rendimento": 1},
-        {"year": 2026, "month": 12, "account": "XTB", "reforco": 0, "rendimento": 5}]})
-    assert r.status_code == 200, r.text
+    for r in (_move(client, wid, 50, target="CGD", month=11), _move(client, wid, 10, target="CGD", month=12),
+              _income(client, wid, 1, "CGD", month=12), _income(client, wid, 5, "XTB", month=12)):
+        assert r.status_code == 200, r.text
     bal = client.get(f"/api/w/{wid}/accounts").json()["balances"]["CGD"]
     assert [p["saldo"] for p in bal if (p["year"], p["month"]) in ((2026, 11), (2026, 12))] == [150, 161]
     rows = {(x["year"], x["month"]): x for x in client.get(f"/api/w/{wid}/timeline").json()["rows"]}
     assert rows[(2026, 12)]["total"] == round(old[(2026, 12)][0] + 6, 2)  # only income adds money
-    client.post(f"/api/w/{wid}/accounts/movements", json={"year": 2026, "month": 12, "account": "XTB", "rendimento": 0})
+    xtb = next(e for e in _entries(client, wid) if e["target"]["name"] == "XTB")
+    assert _delete(client, wid, xtb).status_code == 200
     # rename cascades; type in use can't be deleted
     assert client.put(f"/api/w/{wid}/accounts", json={"old": "CGD", "name": "Caixa"}).status_code == 200
     data = client.get(f"/api/w/{wid}/accounts").json()
@@ -399,22 +424,19 @@ def _backups(tmp_path, wid):
     return len(list((tmp_path / "ws" / wid / "backups").glob("data-*.xlsx")))
 
 
-def test_movements_of_several_years_are_one_save_and_one_undo(client, tmp_path):
-    """Contas › Movimentos keeps what was typed when the year on screen changes (#284): one «Guardar» can bring items
-    of two years, each written in its own year, in one commit."""
+def test_a_repeated_movement_is_one_save_and_one_undo(client, tmp_path):
+    """Contas › «Repetir nos meses seguintes»: a row for each month, all in one commit."""
     wid = _ws(client)
-    def saved():
-        moves = client.get(f"/api/w/{wid}/accounts").json()["movements"]
-        return {(m["year"], m["month"]): m["reforco"] for m in moves if m["account"] == "Poupanças" and not m["kind"]}
-    before, n = saved(), _backups(tmp_path, wid)
-    r = client.post(f"/api/w/{wid}/accounts/movements/batch", json={"items": [
-        {"year": 2025, "month": 12, "account": "Poupanças", "reforco": 71},
-        {"year": 2026, "month": 1, "account": "Poupanças", "reforco": 72}]})
+    before, n = _entries(client, wid), _backups(tmp_path, wid)
+    r = _move(client, wid, 71, target="Poupanças", month=10, note="Plano mensal", until_month=12)
     assert r.status_code == 200, r.text
-    assert saved() == {**before, (2025, 12): 71, (2026, 1): 72}
+    new = [e for e in _entries(client, wid) if e["note"] == "Plano mensal"]
+    assert [(e["month"], e["amount"], e["target"]["name"]) for e in new] == [(m, 71, "Poupanças") for m in (10, 11, 12)]
+    assert len({e["row"] for e in new}) == 3
     assert _backups(tmp_path, wid) == n + 1
     assert client.post(f"/api/w/{wid}/undo").status_code == 200
-    assert saved() == before
+    assert _entries(client, wid) == before
+    assert _move(client, wid, 71, target="Poupanças", month=10, until_month=9).status_code == 400
 
 
 def test_income_history_and_statement_income(client, tmp_path):
@@ -454,11 +476,11 @@ def test_analytics(client):
     assert all(m["expenses_projected"] >= m["expenses"] - 0.005 and m["income"] == m["income_forecast"] for m in fut)
 
 
-def test_liquidations(client):
+def test_movements_between_accounts(client):
     wid = _ws(client, "L")
     assert client.post(f"/api/w/{wid}/accounts", json={"name": "XTB", "type": "Investimento", "initial": 0}).status_code == 200
     assert client.post(f"/api/w/{wid}/accounts", json={"name": "CGD", "type": "Conta à ordem", "initial": 0}).status_code == 200
-    client.post(f"/api/w/{wid}/accounts/movements", json={"year": 2026, "month": 10, "account": "CGD", "reforco": 500})
+    assert _move(client, wid, 500, target="CGD", month=10).status_code == 200
 
     def state():
         rows = {(x["year"], x["month"]): x for x in client.get(f"/api/w/{wid}/timeline").json()["rows"]}
@@ -468,51 +490,69 @@ def test_liquidations(client):
 
     t0, a0, cgd, xtb0, _ = state()
     assert cgd["saldo"] == 500
-    liq = lambda **b: client.post(f"/api/w/{wid}/accounts/liquidations", json={"year": 2026, "month": 11, "account": "CGD", **b})  # noqa: E731
+    move = lambda *a, **b: _move(client, wid, *a, month=11, **b)  # noqa: E731
     # back to the main account: money moves, the total stays
-    assert liq(amount=100, kind="principal").status_code == 200
+    assert move(100, "CGD", "main").status_code == 200
     t, a, cgd, _, _ = state()
     assert (round(t - t0, 2), round(a - a0, 2), cgd["saldo"], cgd["liquidacao"], cgd["reforco"]) == (0, 100, 400, -100, 0)
     # to another account: both rows, the main account does not move
-    r = liq(amount=50, kind="transferencia", target="XTB")
+    r = move(50, "CGD", "XTB")
     assert r.status_code == 200, r.text
     t, a, cgd, xtb, acc = state()
     assert (round(t - t0, 2), round(a - a0, 2), cgd["saldo"], round(xtb["saldo"] - xtb0["saldo"], 2)) == (0, 100, 350, 50)
-    # direct withdrawal: leaves the household
-    assert liq(amount=30, kind="levantamento").status_code == 200
+    # spent or withdrawn directly: leaves the household
+    assert move(30, "CGD", "outside").status_code == 200
     t, a, cgd, _, _ = state()
     assert (round(t - t0, 2), round(a - a0, 2), cgd["saldo"]) == (-30, 100, 320)
-    # linked to a received income: needs the link; the account drops, the main account does not move here
-    assert liq(amount=20, kind="receita").status_code == 400
-    assert liq(amount=20, kind="receita", link="Receitas 26 · nov · Venda ações").status_code == 200
+    # already recorded as an income: the account drops, the main account does not move here
+    assert move(20, "CGD", "main", income="Receitas 26 · nov · Venda ações").status_code == 200
     t, a, cgd, _, acc = state()
     assert (round(t - t0, 2), round(a - a0, 2), cgd["saldo"]) == (-50, 100, 300)
-    # editing the month's reforço in the grid keeps the liquidation rows apart
-    client.post(f"/api/w/{wid}/accounts/movements", json={"year": 2026, "month": 11, "account": "CGD", "reforco": 10})
+    # a second movement into the account in the month is another entry, never added to the ones there
+    assert move(10, target="CGD").status_code == 200 and move(5, target="CGD").status_code == 200
     t, a, cgd, _, acc = state()
-    assert (cgd["reforco"], cgd["liquidacao"], cgd["saldo"]) == (10, -200, 310)
-    # editing: the transfer becomes a withdrawal of 40 in December (one row left), then back to a transfer
-    tr = next(m for m in acc["movements"] if m["kind"] == "transferencia" and m["account"] == "CGD")
-    put = lambda row, **b: client.put(f"/api/w/{wid}/accounts/liquidations/{row}", json={"year": 2026, "month": 11, "account": "CGD", **b})  # noqa: E731
-    r = put(tr["row"], amount=40, kind="levantamento", note="dinheiro")
+    assert (cgd["reforco"], cgd["liquidacao"], cgd["saldo"]) == (15, -200, 315)
+    assert (cgd["entradas"], cgd["saidas"]) == (15, -200)
+    ours = [e for e in acc["entries"] if e["month"] == 11 and "CGD" in ((e["source"] or {}).get("name"), e["target"]["name"])]
+    assert [(e["amount"], e["source"]["kind"], e["target"]["kind"], bool(e["income"])) for e in ours] == [
+        (100, "account", "main", False), (50, "account", "account", False), (30, "account", "outside", False),
+        (20, "account", "main", True), (10, "main", "account", False), (5, "main", "account", False)]
+    # editing: the transfer becomes a withdrawal of 40 (one row left), then a transfer again
+    r = move(40, "CGD", "outside", note="dinheiro", row=ours[1]["row"], expected=ours[1])
     assert r.status_code == 200, r.text
-    acc = client.get(f"/api/w/{wid}/accounts").json()
+    t, a, cgd, xtb, acc = state()
     assert not any(m["kind"] == "transferencia" for m in acc["movements"])
     lev = [m for m in acc["movements"] if m["kind"] == "levantamento"]
     assert sorted(m["rendimento"] for m in lev) == [-40, -30] and any(m["note"] == "dinheiro" for m in lev)
-    t, a, cgd, xtb, _ = state()
     assert (round(t - t0, 2), round(xtb["saldo"] - xtb0["saldo"], 2)) == (-90, 0)
-    row = next(m["row"] for m in lev if m["note"] == "dinheiro")
-    assert put(row, amount=50, kind="transferencia", target="XTB").status_code == 200
+    cash = next(e for e in acc["entries"] if e["note"] == "dinheiro")
+    assert move(50, "CGD", "XTB", row=cash["row"], expected=cash).status_code == 200
     t, a, cgd, xtb, acc = state()
-    assert (round(t - t0, 2), round(xtb["saldo"] - xtb0["saldo"], 2), cgd["saldo"]) == (-50, 50, 310)
-    assert put(999, amount=1, kind="levantamento").status_code == 400
-    # deleting one half of a transfer removes both
-    tr = next(m for m in acc["movements"] if m["kind"] == "transferencia" and m["account"] == "XTB")
-    assert client.delete(f"/api/w/{wid}/accounts/liquidations/{tr['row']}").status_code == 200
+    assert (round(t - t0, 2), round(xtb["saldo"] - xtb0["saldo"], 2), cgd["saldo"]) == (-50, 50, 315)
+    assert move(1, "CGD", "outside", row=999, expected=cash).json()["code"] == "conflict"  # no such row
+    assert _delete(client, wid, cash | {"row": 999}).json()["code"] == "conflict"
+    # deleting a transfer removes both halves
+    tr = next(e for e in acc["entries"] if e["target"]["name"] == "XTB")
+    assert _delete(client, wid, tr).status_code == 200
     acc = client.get(f"/api/w/{wid}/accounts").json()
     assert not any(m["kind"] == "transferencia" for m in acc["movements"])
     assert sorted(m["kind"] for m in acc["movements"] if m["kind"]) == ["levantamento", "principal", "receita"]
+
+
+@pytest.mark.parametrize("body, status", [
+    ({"amount": 0}, 400), ({"amount": -5}, 400), ({"target": {"kind": "account", "name": "Não existe"}}, 400),
+    ({"target": {"kind": "main"}}, 400), ({"target": {"kind": "outside"}}, 400), ({"target": {"kind": "account"}}, 400),
+    ({"source": {"kind": "outside"}}, 400), ({"source": {"kind": "account", "name": "Poupanças"}}, 400),
+    ({"type": "rendimento", "target": {"kind": "main"}}, 400), ({"year": 2020}, 400),
+    ({"month": 13}, 422), ({"target": None}, 422), ({"type": "reforco"}, 422),
+])
+def test_a_movement_that_makes_no_sense_is_refused(client, tmp_path, body, status):
+    wid = _ws(client)
+    before, n = _entries(client, wid), _backups(tmp_path, wid)
+    ok = {"type": "movimento", "year": 2026, "month": 11, "amount": 5, "source": {"kind": "main"}, "target": {"kind": "account", "name": "Poupanças"}}
+    r = client.post(f"/api/w/{wid}/accounts/movements", json=ok | body)
+    assert r.status_code == status, r.text
+    assert (_entries(client, wid), _backups(tmp_path, wid)) == (before, n)
 
 
 def test_update_goal_keeps_creation(client):
@@ -563,16 +603,16 @@ def test_renaming_an_account_keeps_transfer_pairs(client):
     transfer removed only one row and the balance kept 100 that no longer existed."""
     wid = _ws(client, "R")
     assert client.post(f"/api/w/{wid}/accounts", json={"name": "CGD", "type": "Conta à ordem", "initial": 0}).status_code == 200
-    client.post(f"/api/w/{wid}/accounts/movements", json={"year": 2026, "month": 10, "account": "CGD", "reforco": 500})
-    r = client.post(f"/api/w/{wid}/accounts/liquidations",
-                    json={"year": 2026, "month": 11, "account": "CGD", "amount": 100, "kind": "transferencia", "target": "Investimentos"})
+    assert _move(client, wid, 500, target="CGD", month=10).status_code == 200
+    r = _move(client, wid, 100, "CGD", "Investimentos", month=11)
     assert r.status_code == 200, r.text
     assert client.put(f"/api/w/{wid}/accounts", json={"old": "Investimentos", "name": "Corretora"}).status_code == 200
     acc = client.get(f"/api/w/{wid}/accounts").json()
     pair = [m for m in acc["movements"] if m["kind"] == "transferencia"]
     assert sorted(m["link"] for m in pair) == ["← CGD", "→ Corretora"]
-    src = next(m for m in pair if m["account"] == "CGD")
-    assert client.delete(f"/api/w/{wid}/accounts/liquidations/{src['row']}").status_code == 200
+    moved = next(e for e in acc["entries"] if e["source"] == {"kind": "account", "name": "CGD"})
+    assert moved["target"] == {"kind": "account", "name": "Corretora"}
+    assert _delete(client, wid, moved).status_code == 200
     acc = client.get(f"/api/w/{wid}/accounts").json()
     assert not any(m["kind"] == "transferencia" for m in acc["movements"])
 

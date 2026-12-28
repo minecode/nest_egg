@@ -28,7 +28,7 @@
 > **Decisões do dono (2026-12-16, aprovação do modelo de conteúdo da #187, `painel.md` §9, na pasta de trabalho da #187)**: prevalecem sobre as anteriores. O desenho de referência das páginas é a maqueta `painel.html` da #187.
 > 9. **IA-1:** a Visão geral fica com **Geral · Ano**; a secção «Análise» sai e `#dashboard/analise` redireciona para `#dashboard/ano`. A comparação avançada passa a página de detalhe `#dashboard/ano/comparar`; a evolução do património passa a `#dashboard/patrimonio`.
 > 10. **IA-2:** confirma a decisão 7 (`#extrato`, página de detalhe).
-> 11. **IA-3:** Contas passa a ter as secções **Saldos · Movimentos · Saídas** (nome da decisão 17); `#contas` abre `#contas/saldos`.
+> 11. **IA-3:** Contas passa a ter as secções **Saldos · Movimentos · Saídas** (nome da decisão 17); `#contas` abre `#contas/saldos`. **Substituída em 2026-12-28 (#334, ADR-0012):** as saídas são movimentos; Contas = Saldos · Movimentos.
 > 12. **IA-4:** «Ver a projeção atual» (Simular, §7) leva a `#dashboard/patrimonio`.
 > 13. **IA-5:** o **cabeçalho da página tem uma só linha de 52 px** (`--size-pagebar`), **sem descrição**: `h1` com o seletor de ano colado, secções na mesma linha, ações à direita (§5).
 > 14. **IA-6:** as páginas de topo não fazem scroll a partir de 1280 × 650 de área útil, por isso o **contorno inferior da barra e o `scroll-padding-top` só se aplicam às páginas de detalhe** (§2).
@@ -36,7 +36,7 @@
 > 16. **IA-8:** o **seletor de Ano** aparece também em **Contas** (as três secções) e em **Visão geral › Ano**.
 >
 > **Decisões do dono (2026-12-16, nomes propostos pelo copywriter para a #187)**: prevalecem sobre as anteriores.
-> 17. A secção «Liquidações» de Contas passa a chamar-se **«Saídas»**. Contas fica com **Saldos · Movimentos · Saídas**; a rota é `#contas/saidas`, e `#contas/liquidacoes` redireciona para lá. Altera a decisão 11.
+> 17. A secção «Liquidações» de Contas passa a chamar-se **«Saídas»**. Contas fica com **Saldos · Movimentos · Saídas**; a rota é `#contas/saidas`, e `#contas/liquidacoes` redireciona para lá. Altera a decisão 11. **Substituída em 2026-12-28 (#334, ADR-0012):** as saídas são movimentos; Contas = Saldos · Movimentos.
 > 18. «Movimentos» fica com os dois usos: a secção de Contas e as linhas de um extrato.
 > 19. A frescura diz **«ficheiro lido às 14:05»**, e não «atualizado às» (§5).
 > 20. «Poupança prevista» passa a **«Saldo previsto em 2026»** e «Poupança acumulada» passa a **«Saldo acumulado»**.
@@ -79,7 +79,7 @@
 | 1 | Visão geral | `dashboard` | `geral` Geral · `ano` Ano (decisão 9) | «Adicionar» (escolhe o tipo) |
 | 2 | Despesas | `despesas` | `tabela` Mês a mês · `analise` **Por categoria** | «Adicionar despesa»; secundária «Importar extrato» (decisão 24) |
 | 3 | Receitas | `receitas` | `resumo` Resumo · `vencimentos` Vencimentos · `outras` Outras receitas · `irs` IRS (escondido no modo líquido) | «Adicionar receita»; secundária «Importar extrato» (nenhuma das duas aparece em `irs`) |
-| 4 | Contas | `contas` | `saldos` Saldos · `movimentos` Movimentos · `saidas` Saídas (decisões 11 e 17) | — (cada secção tem as suas ações; «Tirar dinheiro de uma conta» em Saídas) |
+| 4 | Contas | `contas` | `saldos` Saldos · `movimentos` Movimentos (decisões 11 e 17, revistas em 2026-12-28 pela #334) | — (cada secção tem as suas ações; «+ Movimento» e «+ Rendimento» em Movimentos) |
 | 5 | **Planear** | `planear` | `objetivos` Objetivos · `simular` Simular · `autonomia` Autonomia | — (os Objetivos mantêm os seus botões dentro da página) |
 | — | Importar extrato (página de detalhe, fora da barra) | `extrato` | — | — (o fluxo tem os seus próprios passos) |
 | ⚙ | Definições | `definicoes` | Categorias · Contas e poupança · Pessoas · Vencimento · Tabelas de IRS · Projeção · Aparência (Tema e Animações) · mais tarde, `ficheiro` Ficheiro e cópias (DW-7, [ultimas-alteracoes.md](ultimas-alteracoes.md)) | — |

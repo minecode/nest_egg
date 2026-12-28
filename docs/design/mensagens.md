@@ -13,6 +13,12 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 ---
 
 
+> **Decisões do dono do produto (2026-12-28, movimentos entre contas, #334)**: prevalecem sobre as linhas de `Accounts.tsx`, `AccountsExtra.tsx` e `accounts.py` das tabelas abaixo:
+> - **Avisos:** «Movimento de {valor} adicionado em {mês}» · «Movimento de {valor} adicionado em cada mês, de {mês} a {mês}» · «… alterado em {mês}» · «Movimento apagado», e o mesmo com «Rendimento».
+> - **Efeito**, por baixo de «De» e «Para»: «O Disponível desce e «{conta}» sobe.» · ««{conta}» desce e o Disponível sobe.» · ««{conta}» desce e «{conta}» sobe. O Disponível não muda.» · «Gastaste ou levantaste este dinheiro diretamente. «{conta}» desce e o Disponível não muda.» · ««{conta}» desce. O Disponível não volta a subir, porque o dinheiro já está nas receitas.»
+> - **Apagar:** «Apagar este movimento?» · [Apagar movimento]; entre duas contas, com o texto «O saldo das duas contas é acertado.»
+> - **`conflict`** ao editar ou apagar: o texto de sempre, na lista, que já mostra a versão mais recente.
+
 > **Decisão do dono do produto (2026-12-28, #311)**: prevalece sobre o resto deste documento:
 > - O saldo com que a conta principal começou muda-se na app, em dois sítios e com o mesmo diálogo: no cartão «Conta principal» da página Contas (**Alterar saldo inicial**) e na primeira linha de Definições › Contas (**Editar**). O valor aparece com o mês a que diz respeito: «Saldo no início de {mês} de {ano}».
 > - Diálogo: título «Saldo inicial da conta principal»; corpo «O Disponível e os totais de todos os meses sobem ou descem o mesmo. As outras contas, os vencimentos e as despesas ficam como estão.»; campo «Saldo no início de {mês} de {ano}», com a ajuda «O que tinhas na conta antes do vencimento e das despesas desse mês. Se deixares vazio, fica 0,00 €.»; botões **Cancelar** e **Guardar**. Depois de guardar: «Saldo inicial da conta principal alterado».

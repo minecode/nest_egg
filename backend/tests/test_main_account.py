@@ -253,9 +253,9 @@ def test_the_month_is_the_first_one_with_something_in_it(tmp_path):
         assert read(path)["month"] == 10
         ops.add_expense(path, year=2026, month=8, category="Supermercado", amount=20)  # typed for an earlier month
         assert read(path)["month"] == 8
-        accounts.set_movement(path, year=2026, month=5, account="À ordem", rendimento=1)
+        accounts.add_entry(path, type="rendimento", year=2026, month=5, amount=1, target=accounts.account_end("À ordem"))
         assert read(path)["month"] == 5
-        accounts.set_movement(path, year=2026, month=3, account="Poupança", reforco=50)
+        accounts.add_entry(path, type="movimento", year=2026, month=3, amount=50, source=accounts.MAIN, target=accounts.account_end("Poupança"))
         assert read(path)["month"] == 3
 
 

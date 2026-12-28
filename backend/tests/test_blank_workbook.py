@@ -152,7 +152,7 @@ def test_the_first_month_moves_the_opening_disponivel_and_desfazer_brings_it_bac
         before = path.read_bytes()
         ops.set_received(path, year=2026, month=12, person_index=0, recebido=True)
         ops.add_expense(path, year=2026, month=12, category="Supermercado", amount=100.25)
-        accounts.set_movement(path, year=2026, month=12, account="Poupança", reforco=300)
+        accounts.add_entry(path, type="movimento", year=2026, month=12, amount=300, source=accounts.MAIN, target=accounts.account_end("Poupança"))
         november, december = sumario(path)[11:13]
         assert december["Disponível"] == pytest.approx(800.5 + 1500 - 100.25 - 300)
         assert december["Total"] == pytest.approx(1650 + 800.5 + 1500 - 100.25)

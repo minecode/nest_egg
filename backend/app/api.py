@@ -618,6 +618,7 @@ def accounts(ws_id: str):
     rows = timeline(sheet, r.today)["rows"] if sheet else []
     months = [(x["year"], x["month"]) for x in rows]
     data["balances"] = acc.balances(data, months)
+    data["entries"] = acc.entries(data)
     data["main"] = [{"year": x["year"], "month": x["month"], "saldo": x["available"], "is_future": x["is_future"]} for x in rows]
     data["main_opening"] = main_account.read(ops.Context(values, formulas), r, data["movements"])
     data["today"] = r.today.isoformat()
@@ -693,55 +694,48 @@ def delete_account(ws_id: str, body: PersonIn):
     return _done(ws_id, acc.delete_account(store().file(ws_id), name=body.name))
 
 
-class MovementIn(BaseModel):
+class MoveEnd(BaseModel):
+    kind: Literal["main", "account", "outside"]
+    name: str | None = None
+
+
+class MoveShown(BaseModel):
+    """What the screen shows of a movement or an income: checked before changing it (#106)."""
+    type: Literal["movimento", "rendimento"]
     year: int
     month: int = Field(ge=1, le=12)
-    account: str
-    reforco: float | None = None
-    rendimento: float | None = None
+    amount: float
+    source: MoveEnd | None = None
+    target: MoveEnd
     note: str | None = None
+    income: str | None = None
 
 
-class MovementBatch(BaseModel):
-    items: list[MovementIn]
+class MoveAdd(MoveShown):
+    until_month: int | None = Field(default=None, ge=1, le=12)
+
+
+class MoveUpdate(MoveShown):
+    expected: MoveShown
+
+
+class MoveDelete(BaseModel):
+    expected: MoveShown
 
 
 @router.post("/api/w/{ws_id}/accounts/movements")
-def set_movement(ws_id: str, body: MovementIn):
-    return _done(ws_id, acc.set_movement(store().file(ws_id), **body.model_dump()))
+def add_movement(ws_id: str, body: MoveAdd):
+    return _done(ws_id, acc.add_entry(store().file(ws_id), **body.model_dump()))
 
 
-@router.post("/api/w/{ws_id}/accounts/movements/batch")
-def set_movements(ws_id: str, body: MovementBatch):
-    if not body.items:
-        raise ops.OpError("Nada para gravar")
-    return _done(ws_id, acc.set_movements(store().file(ws_id), [i.model_dump() for i in body.items]))
+@router.put("/api/w/{ws_id}/accounts/movements/{row}")
+def update_movement(ws_id: str, row: int, body: MoveUpdate):
+    return _done(ws_id, acc.update_entry(store().file(ws_id), row=row, **body.model_dump()))
 
 
-class LiquidationIn(BaseModel):
-    year: int
-    month: int = Field(ge=1, le=12)
-    account: str
-    amount: float = Field(gt=0)
-    kind: Literal["principal", "receita", "transferencia", "levantamento"]
-    target: str | None = None
-    link: str | None = None
-    note: str | None = None
-
-
-@router.post("/api/w/{ws_id}/accounts/liquidations")
-def add_liquidation(ws_id: str, body: LiquidationIn):
-    return _done(ws_id, acc.add_liquidation(store().file(ws_id), **body.model_dump()))
-
-
-@router.put("/api/w/{ws_id}/accounts/liquidations/{row}")
-def update_liquidation(ws_id: str, row: int, body: LiquidationIn):
-    return _done(ws_id, acc.update_liquidation(store().file(ws_id), row=row, **body.model_dump()))
-
-
-@router.delete("/api/w/{ws_id}/accounts/liquidations/{row}")
-def delete_liquidation(ws_id: str, row: int):
-    return _done(ws_id, acc.delete_liquidation(store().file(ws_id), row=row))
+@router.post("/api/w/{ws_id}/accounts/movements/{row}/delete")
+def delete_movement(ws_id: str, row: int, body: MoveDelete):
+    return _done(ws_id, acc.delete_entry(store().file(ws_id), row=row, expected=body.expected.model_dump()))
 
 
 # ------------------------------------------------------------------ the Disponível's limit (Configurações A5; #216)
