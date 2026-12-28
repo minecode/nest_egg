@@ -396,6 +396,9 @@
      rises a little, the new one comes up from below. ≤ 250 ms in total, so the next click is not held
      by the transition snapshot. Movement × --motion-scale; under reduced motion React starts no
      transition (App.tsx) and motion.css cancels any that starts. ── */
+  /* the layer with the snapshots covers the page and took every tap made during the transition: they go through to
+     the page below, which is already the new one (#341) */
+  ::view-transition { pointer-events: none; }
   ::view-transition-old(.page-exit) {
     animation: page-out var(--motion-duration-exit) var(--motion-easing-exit) both;
   }

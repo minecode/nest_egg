@@ -39,6 +39,33 @@ test('Despesas: the name of every category is there; the whole year shows 2 or 3
   }
 })
 
+test('a tap made while a page gives way to another is not lost (MOB-13, #341)', async ({ page, workspace }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.setViewportSize({ width: 390, height: 760 })
+  await open(page, workspace.id, 'dashboard')
+  const nav = page.getByRole('navigation', { name: 'Páginas' })
+  const next = (await nav.getByRole('link', { name: 'Receitas' }).boundingBox())!
+  // the page transition, held as soon as it moves, so that the tap always lands in the middle of it
+  await page.evaluate(() => {
+    const moving = () => document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith('::view-transition'))
+    Object.assign(window, { __held: new Promise<number>((resolve) => {
+      const look = () => {
+        const all = moving()
+        if (!all.length) return requestAnimationFrame(look)
+        all.forEach((a) => a.pause())
+        resolve(all.length)
+      }
+      look()
+    }), __release: () => moving().forEach((a) => a.finish()) })
+  })
+  await nav.getByRole('link', { name: 'Despesas' }).tap()
+  expect(await page.evaluate(() => (window as any).__held), 'the page transition').toBeGreaterThan(0)
+  await page.touchscreen.tap(next.x + next.width / 2, next.y + next.height / 2)
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#receitas')
+  await page.evaluate(() => (window as any).__release())
+  await expect(page.getByRole('heading', { level: 1, name: /Receitas/ })).toBeVisible()
+})
+
 test('a chart: tapping it shows the values, tapping outside hides them; its table is blocks that fit', async ({ page, workspace }) => {
   await page.setViewportSize({ width: 320, height: 760 })
   await open(page, workspace.id, 'dashboard/patrimonio')

@@ -13,6 +13,9 @@ test.use({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true
 test('the demo on a phone: add an expense and undo it, with taps only', async ({ page }) => {
   await page.goto('/?demo#dashboard')
   await expect(page.getByRole('heading', { level: 1, name: /Visão geral/ })).toBeVisible({ timeout: BOOT_MS })
+  // the first page arrives with a transition, and while the browser takes its snapshots (tens of ms) no tap reaches any
+  // page: a person is not that fast, this test is. Taps during the animation itself: phone-pages.spec.ts (#341)
+  await expect.poll(() => page.evaluate(() => document.documentElement.matches(':active-view-transition'))).toBe(false)
   await page.getByRole('navigation', { name: 'Páginas' }).getByRole('link', { name: 'Despesas' }).tap()
   await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible()
 
