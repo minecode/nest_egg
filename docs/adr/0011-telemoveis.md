@@ -18,7 +18,7 @@ Verificado na #280, com emulação no Playwright (Chromium com o perfil Pixel 7 
 - **Download na primeira visita:** cerca de 8,5 MB comprimidos (15,7 MB sem compressão). Depois ficam em cache como `immutable`.
 - **Memória:** a memória WebAssembly do motor tem 45 MB e o heap JS do worker 8,5 MB, depois de abrir o livro e depois de 25 gravações. Não cresceu.
 - **iOS:** o Safari não tem `showDirectoryPicker`, por isso fica sempre em modo limitado.
-- **Android:** o Chrome para Android publica a File System Access (o caniuse indica o `showDirectoryPicker` a partir do Chrome 159), por isso a app entra no modo de pasta. Ainda não foi verificado num aparelho.
+- **Android:** o Chrome para Android publica a File System Access (o caniuse indica o `showDirectoryPicker` a partir do Chrome 159), por isso a app poderia entrar no modo de pasta. Ainda não foi verificado num aparelho (decisão 2).
 
 A emulação não mede os limites de memória de um separador no iOS, a remoção de dados pelo browser, a persistência do OPFS entre sessões, o limite de 7 dias do Safari, o tempo de CPU de um telemóvel (a CDP não abranda workers) nem a interface de descarga do iOS. Ficam para a verificação em aparelhos reais (ver «Validação»).
 
@@ -27,6 +27,9 @@ A emulação não mede os limites de memória de um separador no iOS, a remoçã
 2. **O modo depende do que o browser oferece, não do tamanho do ecrã.** Com `showDirectoryPicker`, há modo de pasta. Sem ele, há modo limitado. Deixa de haver um ecrã [T] e a regra «< 768 px ou tátil sem `showDirectoryPicker`».
    - **iPhone e iPad (Safari, e também Chrome e Firefox no iOS, que usam o WebKit):** modo limitado.
    - **Android (Chrome):** modo de pasta, se a verificação em aparelho real o confirmar: escrever na pasta, as cópias de segurança, o acesso na visita seguinte e o Web Lock. Até lá, ou se falhar, o Android fica em modo limitado. Para isso, o `appBoot` força o modo limitado com o mesmo mecanismo de `?storage=limited`, e não por deteção do user agent.
+     - **Como se reconhece o Android (2026-12-28, #296):** pela existência de `window.orientation`. Entre os browsers com `showDirectoryPicker`, só os do Android a têm: no Chromium, está ligada só nesse sistema. Um computador com ecrã tátil não a tem e fica em modo de pasta. O user agent e o `userAgentData.platform` não servem, porque num tablet o Chrome pode pedir a versão para computador e dizer que é «Linux». A regra está em `frontend/src/storage/storageMode.ts`.
+     - **Para a verificação em aparelho real**, `?storage=folder` no endereço deixa o Android entrar em modo de pasta. Não dá pastas a um browser que não as tenha.
+     - Quando a verificação passar, retira-se esta regra e o Android passa a modo de pasta.
 3. **O modo limitado tem uma cópia de recuperação local**, em qualquer browser (condição para lançar no iOS; alargada a 2026-12-28, #294):
    - Depois de cada alteração, o `data.xlsx` em memória é copiado para o IndexedDB desta origem, numa base só para isto (`pe-de-meia-recuperacao`). Se a escrita falhar, a app avisa logo e tenta outra vez em `visibilitychange` (escondida) e em `pagehide`. Não se usa o OPFS: escrever nele fora de um worker não é igual em todos os browsers, e o IndexedDB troca o ficheiro inteiro numa só transação, por isso nunca fica meio escrito.
    - Na visita seguinte, se houver uma cópia por descarregar, a app oferece continuar com ela, descarregá-la ou apagá-la, antes de qualquer outro ecrã. Uma cópia aberta noutra janela (Web Lock) não aparece.
