@@ -19,5 +19,7 @@ PDM_SHOTS_DIR=/tmp/shots npx playwright test visual-shots gallery --project=dev 
 
 `tests/responsive.spec.ts` opens every route of `frontend/src/routing.ts` (read from the file: a new page is checked without touching the spec) and the main dialogs, panels and forms, at 320, 360, 390, 600, 768 and 844 × 390 px with touch and 1024 px with a mouse. The rules (nothing past the window, 44 px or 24 px targets, text of 12 px, fields of 16 px on touch) are in `fixtures/layout.ts`. A new dialog or panel goes in its list `SURFACES`. `tests/demo-phone.spec.ts` (project `worker`) adds an expense and undoes it in the demo, with taps only.
 
+In CI, `e2e-worker` and `e2e-phones` do not run on pull requests for now: they run every night on `main`, and by hand on any branch with `gh workflow run ci.yml --ref <branch>` (the result shows in the Actions tab and on the branch's last commit).
+
 Prerequisites: `backend/.venv` (see backend/CLAUDE.md) and `frontend/node_modules`.
 Read TEST_PLAN.md for the risks, the coverage and the defects.

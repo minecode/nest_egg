@@ -4,12 +4,44 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The browser jobs (e2e-worker, e2e-phones) run only here, not on pull requests or pushes: every night on main, or by
+  # hand on any branch with `gh workflow run ci.yml --ref <branch>` (owner decision 2026-12-28, for now, to keep pull
+  # requests fast). A job skipped by its `if` counts as passed for the ruleset of main, which still names e2e-worker: to
+  # have the gate back, delete the two `if` lines.
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
 
 permissions:
   contents: read
 
 jobs:
+  # Each side's tests run only when that side changes (owner decision 2026-12-28); at night and by hand, all of them.
+  # `backend` and `frontend` are the paths each suite reads: its own folder, this file, and the few files it reads
+  # elsewhere. A test that starts to read another file outside its folder adds it here. If this job fails, every
+  # suite runs (the conditions below compare with 'false').
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.sides.outputs.backend }}
+      frontend: ${{ steps.sides.outputs.frontend }}
+    steps:
+      # a pull request is checked out merged into main, and main only takes squash merges: in both cases the change is
+      # the difference to the first parent
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: sides
+        env:
+          ALL: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: |
+          touches() { if [ "$ALL" != true ] && git diff --quiet HEAD^1 HEAD -- .github/workflows/ci.yml "$@"; then echo false; else echo true; fi; }
+          echo "backend=$(touches backend frontend/src/setup/engineRules.json)" | tee -a "$GITHUB_OUTPUT"
+          echo "frontend=$(touches frontend vercel.json docs/design/redesign/tokens-proposta.md)" | tee -a "$GITHUB_OUTPUT"
+
   backend:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -29,6 +61,8 @@ jobs:
   # The same engine tests under Pyodide (WebAssembly), the runtime the browser app will use
   # (roadmap ADR-002). Catches code that works in CPython but not in the browser.
   backend-pyodide:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -50,6 +84,8 @@ jobs:
       - run: npm test
 
   frontend:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.frontend != 'false' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -71,6 +107,7 @@ jobs:
   # on any CSP violation, uncaught page error or request that is not a same-origin static GET (#254:
   # #246 + #247 broke production in a way only a browser shows, #251).
   e2e-worker:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -122,6 +159,7 @@ jobs:
   # Every page and the main dialogs at phone and tablet sizes, in both themes (#286): nothing past the window, no
   # small text or targets. The built app under the served CSP with the FastAPI harness, on synthetic data.
   e2e-phones:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
