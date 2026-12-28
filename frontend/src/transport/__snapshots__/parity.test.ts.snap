@@ -31,6 +31,7 @@ exports[`api.ts ↔ transport parity > builds the same requests as before FE-1 (
   "POST /api/w/w1/income/other {"year":2026,"month":3,"amount":30,"note":"venda","date":"2026-03-05"}",
   "GET /api/w/w1/income-history",
   "POST /api/w/w1/income/other/item {"year":2026,"month":3,"index":0,"expected":30,"delete":true}",
+  "POST /api/w/w1/income/other/convert {"year":2026,"month":3,"index":0,"expected":30,"account":"Poupança","date":"2026-03-05"}",
   "POST /api/w/w1/statement/to-income {"items":[{"year":2026,"month":3,"section":"regular","category":"Luz","index":0,"expected":-5,"date":"2026-03-07"}]}",
   "POST /api/w/w1/events {"year":2026,"month":3,"text":"Mudança"}",
   "POST /api/w/w1/goals {"name":"Férias","value":900,"when":"2027-06","metric":"savings"}",

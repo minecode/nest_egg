@@ -18,9 +18,10 @@ the migration script (app/migration.py, scripts/migrate_workbook.py), never from
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
-from .parsing import normalize, parse_number
+from .parsing import MONTHS_PT, normalize, parse_number
 from .xlsx_writer import cell_ref
 
 TYPES = "Tipos de conta"
@@ -432,6 +433,37 @@ def _account(data, name):
     if not a:
         raise _err(f"A conta «{name}» não existe" if name else "Escolhe a conta", "not_found" if name else "validation")
     return a["name"]
+
+
+_INCOME_LINK = re.compile(r"receitas (\d\d) · (\w{3}) · (.*) · ([^·]*)", re.I)
+
+
+def has_income_link(data: dict, incomes: list[dict], item: dict) -> bool:
+    """Does a movement say that its money is `item`, one of `incomes` («Já o registei como receita»)? The link is the text
+    the form wrote («Receitas 26 · nov · Vendas · 40,55 €»): the income of that month and amount, so two equal ones are
+    one here. When there is none, it was edited since: it is the one that still has the text and the month or the amount."""
+    def cents(i):
+        return round(i["amount"] * 100)
+
+    def text(i):
+        description = i["description"] if i["description"] is not None else i["note"]
+        return normalize(" · ".join(t for t in (i["category"], description) if t) or "sem descrição")
+
+    if item["amount"] < 0:  # the form offers only money that came in
+        return False
+    at = (item["year"], item["month"])
+    for mv in data["movements"]:
+        m = _INCOME_LINK.fullmatch(str(mv["link"] or "")) if mv.get("kind") == "receita" else None
+        month = m and next((n for n, name in enumerate(MONTHS_PT, start=1) if name[:3] == m[2].lower()), None)
+        if not month:
+            continue
+        there, amount = (2000 + int(m[1]), month), int(re.sub(r"\D", "", m[4]) or 0)
+        if any((i["year"], i["month"]) == there and cents(i) == amount for i in incomes):
+            if at == there and cents(item) == amount:
+                return True
+        elif text(item) == normalize(m[3]) and (at == there or cents(item) == amount):
+            return True
+    return False
 
 
 def account_name(values, name: str) -> str:

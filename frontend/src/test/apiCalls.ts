@@ -47,6 +47,7 @@ export function apiCalls(api: typeof Api): [name: keyof typeof Api, call: () => 
     ['addOtherIncome', () => api.addOtherIncome(W, { ...yearMonth, amount: 30, note: 'venda', date: '2026-03-05' })],
     ['incomeHistory', () => api.incomeHistory(W)],
     ['editOtherIncome', () => api.editOtherIncome(W, { ...yearMonth, index: 0, expected: 30, delete: true })],
+    ['convertOtherIncome', () => api.convertOtherIncome(W, { ...yearMonth, index: 0, expected: 30, account: 'Poupança', date: '2026-03-05' })],
     ['statementToIncome', () => api.statementToIncome(W, [{ ...yearMonth, section: 'regular', category: 'Luz', index: 0, expected: -5, date: '2026-03-07' }])],
     ['setEvent', () => api.setEvent(W, { ...yearMonth, text: 'Mudança' })],
     ['addGoal', () => api.addGoal(W, { name: 'Férias', value: 900, when: '2027-06', metric: 'savings' as never })],

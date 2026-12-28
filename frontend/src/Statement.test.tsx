@@ -628,6 +628,48 @@ describe('the review of a statement in one list (#327)', () => {
     await waitFor(() => expect(edit).toHaveBeenCalledWith('w1', { year: 2026, month: 3, index: 2, expected: 5, note: 'Transf. de Bruno', category: 'Transferências' }))
   })
 
+  describe('«Editar» on a recorded income that is something else (#348)', () => {
+    const recorded = { ...sample([tx(0, '2026-03-04', 'Bruno Exemplo', 5, { status: 'receita_registada', confidence: 'alta',
+      match: match({ kind: 'outras receitas', index: 2, amount: 5, description: 'Transf. de Bruno', category: 'Vendas' }) })]),
+      accounts: ['Poupança'], people: { 2026: ['Ana', 'Bruno'] }, salaries: [{ year: 2026, month: 2, person_index: 1, amount: 1200, extras: 0, received: true }] } as StatementResult
+    const edit = async () => {
+      const convert = vi.spyOn(api, 'convertOtherIncome').mockResolvedValue({ recalculated: 1, backup: 'b' } as never)
+      const { user, onDone, read } = await review(recorded)
+      await user.click(screen.getByRole('button', { name: 'Editar Bruno Exemplo' }))
+      return { user, onDone, read, convert, kind: screen.getByRole<HTMLSelectElement>('combobox', { name: 'Categoria, conta ou vencimento de Bruno Exemplo' }) }
+    }
+
+    it('money of another account, with the day of the statement when it had none', async () => {
+      const { user, onDone, convert, kind } = await edit()
+      expect(kind.value).toBe('Vendas')
+      await user.selectOptions(kind, 'Poupança')
+      expect(screen.getByText('De «Poupança» para a conta principal. Não conta como receita.')).toBeTruthy()
+      await user.click(screen.getByRole('button', { name: 'Guardar' }))
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('A receita passou a ser um movimento com «Poupança».'))
+      expect(convert).toHaveBeenCalledWith('w1', { year: 2026, month: 3, index: 2, expected: 5, note: 'Transf. de Bruno', date: '2026-03-04', account: 'Poupança' })
+    })
+
+    it('a salary of the month chosen, said before it is saved', async () => {
+      const { user, onDone, convert, kind } = await edit()
+      await user.selectOptions(kind, 'Vencimento de Bruno')
+      expect(screen.queryByRole('textbox', { name: /^Descrição a guardar de Bruno/ })).toBeNull()
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Mês de Bruno Exemplo' }), 'fev')
+      expect(screen.getByText(/^O vencimento de Bruno em fev 2026 passa de 1\s200,00\s€ para 5,00\s€\.$/)).toBeTruthy()
+      await user.click(screen.getByRole('button', { name: 'Guardar' }))
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('A receita passou a ser o vencimento de Bruno em fev 2026.'))
+      expect(convert).toHaveBeenCalledWith('w1', { year: 2026, month: 3, index: 2, expected: 5, to_year: 2026, to_month: 2, person_index: 1, date: '2026-03-04' })
+    })
+
+    it('the focus goes to «Editar em Receitas», which a salary has in place of «Editar»', async () => {
+      const { user, read, kind } = await edit()
+      read.mockResolvedValue({ ...recorded, transactions: [{ ...recorded.transactions[0], match: match({ kind: 'vencimento', who: 'Bruno', amount: 5 }) }] })
+      await user.selectOptions(kind, 'Vencimento de Bruno')
+      await user.click(screen.getByRole('button', { name: 'Guardar' }))
+      const link = await screen.findByRole('link', { name: 'Editar em Receitas: Bruno Exemplo' })
+      await waitFor(() => expect(document.activeElement).toBe(link))
+    })
+  })
+
   describe('across the turn of the year', () => {
     const cats = (...extra: string[]) => ['Supermercado', 'Saúde'].map((category) => ({ section: 'regular' as const, group: null, category }))
       .concat(extra.map((category) => ({ section: 'temporaria' as never, group: null, category })))

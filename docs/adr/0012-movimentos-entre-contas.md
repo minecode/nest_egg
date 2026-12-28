@@ -43,6 +43,13 @@ Decisão do dono: ao importar, a pessoa diz de que conta é o extrato. A leitura
 - A folha cresce mais depressa. Os `SUMIFS` leem até à linha 5000 (`accounts.MAX_ROWS`), e a app recusa um movimento que ficasse depois dela, em vez de o gravar sem contar.
 - O nome interno das colunas («Reforço», «Liquidação») já não é o da interface («De», «Para», «Rendimento»). A correspondência está no topo de `accounts.py` e no README.
 
+## Receita que era outra coisa (#348, 2026-12-28)
+Decisão do dono: uma receita já registada pode passar a ser um movimento entre contas ou o vencimento de uma pessoa (`engine.Workbook.convert_other_income`).
+- **Num só commit,** a receita sai de «Outras receitas» e entra o que a #335 já grava a partir do extrato: a linha em `Movimentos contas`, com o mesmo dia e texto, ou o vencimento do mês, recebido. Não há formato novo. O saldo da conta principal não muda no primeiro caso, e o mesmo extrato volta a reconhecer o movimento.
+- **Uma receita negativa** é dinheiro que saiu: o movimento vai da conta principal para a conta. Nunca é um vencimento.
+- **O vencimento fica como recebido** se o dia do dinheiro já chegou (o vencimento de dezembro pode ser pago a 30 de novembro). Sem dia, conta o mês da receita: se ainda não chegou, o vencimento fica por receber.
+- **Uma receita a que um movimento já se refere** («Já o registei como receita») é recusada, porque a conta desceria duas vezes. A ligação é um texto, que não muda quando a receita é editada, por isso compara-se o mês e o valor (`accounts.has_income_link`): com duas receitas iguais no mês, ambas são recusadas. Se já nenhuma tem esse mês e valor, é a que mantém o texto e um dos dois. Uma receita a que mudaram tudo já não se reconhece.
+
 ## Alternativas consideradas
 - **Folha nova com colunas «De» e «Para»:** mais legível no ficheiro, mas exigia uma `TEMPLATE_VERSION` nova, um passo de migração e fórmulas novas no Sumário, sem ganho para quem usa a app.
 - **Manter a grelha editável ao lado da lista:** um valor escrito na grelha teria de ser repartido por vários movimentos do mês. Rejeitada pelo dono.

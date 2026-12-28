@@ -17,6 +17,12 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 > - Pasta com outros ficheiros e sem ficheiro de dados: fica o texto que a app já mostra, «Podemos guardar aqui o ficheiro de dados. …», com **Escolher outra pasta** e «Usar esta pasta mesmo assim» (era «Podemos criar o ficheiro de dados aqui. …», com «Criar pasta nova»). Está na §3, em `folder_empty`.
 > - `write_failed` com o ficheiro bloqueado por outro programa: «Fecha o ficheiro no Excel e tenta outra vez.» (§3).
 
+> **Textos de uma receita que era outra coisa (2026-12-28, #348)**, a confirmar pelo dono:
+> - **Painel da receita:** «O que é», com «Receita», as contas («Veio da conta»; «Passou para a conta» num valor negativo) e «Vencimento de {pessoa}». Em «Editar», no extrato, são as mesmas escolhas, na lista das categorias.
+> - **Efeito**, por baixo da escolha: os textos da #335. Se o dinheiro ainda não chegou, «… fica com {valor} e por receber.»
+> - **Aviso ao guardar:** «A receita passou a ser um movimento com «{conta}».» · «A receita passou a ser o vencimento de {pessoa} em {mês}.»
+> - **Erros:** «Um movimento em Contas já diz que o dinheiro dele é esta receita. Altera ou apaga primeiro esse movimento» (`conflict`) · «O vencimento tem de ser maior do que 0» (`validation`).
+
 > **Textos do extrato de qualquer conta (2026-12-28, #344)**, a confirmar pelo dono:
 > - **Formulário:** «Conta do extrato» · «Escolhe a conta, o período e o PDF do extrato. …» · [Mudar conta ou período] · «Ao mudar a conta ou o período, voltamos a ler o PDF e as escolhas feitas na lista perdem-se.»
 > - **Por cima da lista:** «Se não escolheres outra conta, o dinheiro de cada movimento veio de fora das contas ou foi para fora delas. Muda só o saldo de «{conta}», e não conta como receita nem como despesa.»

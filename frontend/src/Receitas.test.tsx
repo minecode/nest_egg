@@ -132,6 +132,73 @@ describe('Receitas › Outras receitas (#223)', () => {
     expect('date' in edit.mock.calls[0][1]).toBe(false)
     expect('to_month' in edit.mock.calls[0][1]).toBe(false)
   })
+
+  describe('an income that is something else (#348)', () => {
+    const open = async (name: RegExp, items = history.items) => {
+      vi.spyOn(api, 'incomeHistory').mockResolvedValue({ ...history, items })
+      vi.spyOn(api, 'accounts').mockResolvedValue({ accounts: [{ name: 'Poupança', active: true }, { name: 'Conta antiga', active: false }] } as never)
+      vi.spyOn(api, 'income').mockResolvedValue({ year: 2026, tab: '', people: ['Ana', 'Bruno'], payslips: [
+        { month: 12, person: 'Bruno', liquido: 1200, recebido: false, status: 'por_receber', extra_items: [], extra_total: 100 },
+        { month: 3, person: 'Bruno', liquido: 1200, recebido: true, status: 'recebido', extra_items: [], extra_total: 0 }] })
+      const convert = vi.spyOn(api, 'convertOtherIncome').mockResolvedValue({ recalculated: 1, backup: 'b' }), edit = vi.spyOn(api, 'editOtherIncome')
+      const onDone = vi.fn()
+      wrap(<OtherIncomePage ws="w1" year={2026} onDone={onDone} />)
+      fireEvent.click(await screen.findByRole('button', { name }))
+      const panel = screen.getByRole('dialog'), kind = await within(panel).findByLabelText<HTMLSelectElement>('O que é')
+      return { panel, kind, convert, edit, onDone, text: () => within(panel).getByRole('status').textContent!.replace(/\s/g, ' ') }
+    }
+
+    it('money of another account: says what happens, and goes with its description and no category', async () => {
+      const { panel, kind, convert, edit, onDone, text } = await open(/^Juros, Juros, 20 de dezembro: /)
+      expect(kind.value).toBe('')
+      expect([...kind.options].map((o) => o.text)).toEqual(['Receita', 'Poupança', 'Vencimento de Ana', 'Vencimento de Bruno'])  // only the active accounts
+      fireEvent.change(kind, { target: { value: 'account:Poupança' } })
+      expect(text()).toBe('De «Poupança» para a conta principal. Não conta como receita.')
+      expect(within(panel).queryByLabelText('Categoria')).toBeNull()
+      fireEvent.click(within(panel).getByRole('button', { name: 'Guardar' }))
+      await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith('A receita passou a ser um movimento com «Poupança».'))
+      expect(convert.mock.calls[0][1]).toEqual({ year: 2026, month: 12, index: 1, expected: 5, amount: 5, account: 'Poupança', note: 'Juros' })
+      expect(edit).not.toHaveBeenCalled()
+    })
+
+    it('a salary: from how much to how much, in the month chosen, before it is saved', async () => {
+      const { panel, kind, convert, onDone, text } = await open(/^Juros, Juros, 20 de dezembro: /)
+      fireEvent.change(kind, { target: { value: 'salary:Bruno' } })
+      expect(text()).toBe('O vencimento de Bruno em dez 2026 passa de 1 200,00 € para 5,00 € e fica como recebido. Inclui 100,00 € de outros valores do recibo, que não mudam.')
+      expect([within(panel).queryByLabelText('Descrição'), within(panel).queryByLabelText(/^Data/)]).toEqual([null, null])
+      fireEvent.change(within(panel).getByLabelText('Mês'), { target: { value: '3' } })
+      expect(text()).toBe('O vencimento de Bruno em mar 2026 passa de 1 200,00 € para 5,00 €.')
+      fireEvent.change(kind, { target: { value: 'salary:Ana' } })
+      expect(text()).toBe('O vencimento de Ana em mar 2026 fica com 5,00 € e como recebido.')
+      fireEvent.click(within(panel).getByRole('button', { name: 'Guardar' }))
+      await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith('A receita passou a ser o vencimento de Ana em mar 2026.'))
+      expect(convert.mock.calls[0][1]).toEqual({ year: 2026, month: 12, index: 1, expected: 5, amount: 5, person_index: 0, to_year: 2026, to_month: 3 })
+    })
+
+    it('an amount below 0 went to the account, and is nobody\'s salary', async () => {
+      const { kind, text } = await open(/^Acerto, /, [item(3, 0, { amount: -4, description: 'Acerto' })])
+      expect([...kind.options].map((o) => o.text)).toEqual(['Receita', 'Poupança'])
+      fireEvent.change(kind, { target: { value: 'account:Poupança' } })
+      expect(text()).toBe('Da conta principal para «Poupança». Não conta como receita.')
+    })
+
+    it('the day of the money says whether the salary was received: one of a month to come can be paid already', async () => {
+      const { kind, text } = await open(/^Pago antes, /, [item(12, 0, { is_future: true, description: 'Pago antes', date: '2026-11-30' })])
+      fireEvent.change(kind, { target: { value: 'salary:Ana' } })
+      expect(text()).toBe('O vencimento de Ana em dez 2026 fica com 10,00 € e como recebido.')
+    })
+
+    it('an income still to come is a salary still to be received; back to «Receita» it is edited as before', async () => {
+      const { panel, kind, convert, edit, text } = await open(/^Previsto, /, [item(12, 0, { is_future: true, description: 'Previsto' })])
+      fireEvent.change(kind, { target: { value: 'salary:Ana' } })
+      expect(text()).toBe('O vencimento de Ana em dez 2026 fica com 10,00 € e por receber.')
+      fireEvent.change(kind, { target: { value: '' } })
+      edit.mockResolvedValue({ recalculated: 1, backup: 'b' })
+      fireEvent.click(within(panel).getByRole('button', { name: 'Guardar' }))
+      await vi.waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+      expect(convert).not.toHaveBeenCalled()
+    })
+  })
 })
 
 function summary(year: number, income: number): Summary {
