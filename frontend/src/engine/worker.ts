@@ -349,11 +349,18 @@ const writeFailedText = (reason: string) => reason === 'disk_full'
   : reason === 'busy'
     ? 'Não foi possível guardar. Fecha o ficheiro no Excel e tenta outra vez. As tuas alterações continuam aqui.'
     : 'Não foi possível guardar. As tuas alterações continuam aqui.'
+const LOCKED_TEXT = 'Esta pasta está aberta noutra janela. Só uma janela pode guardar de cada vez.'
 const EXTERNAL_TEXT = 'O ficheiro foi alterado noutro programa. Para não perderes nada, vamos usar a versão do ficheiro.'
 
 // ---------------------------------------------------------------- folder sync
 /** data.xlsx on disk is a version this app has not read: writing would lose it (QA-D9). */
 class OutsideChange extends Error {}
+
+/** Another window has the folder's lock: nothing is written to it from here, and what was changed here stays in
+ *  memory (QA-D12). Set as soon as the page says so, also in the middle of a save. */
+let lockedElsewhere = false
+class LockedElsewhere extends Error {}
+const lockedAnswer = () => fail(423, 'locked_elsewhere', LOCKED_TEXT)
 
 /** Writes memory → folder. Returns an error answer, or null when the folder matches memory. After a failed save, a
  *  request that changed nothing repeats it in silence: «A guardar…» and the same error again would be announced
@@ -369,13 +376,16 @@ async function sync(py: Pyodide, asked = false): Promise<Omit<WorkerResponseMess
   // with a version not read here), and again when data.xlsx is about to be replaced (the copies take time).
   const check = async (rel: string) => {
     if (rel === DATA_FILE && await changedOutside(target.handle, target.stamp)) throw new OutsideChange()
+    if (lockedElsewhere) throw new LockedElsewhere()  // last: nothing is awaited between this and the write
   }
+  const since = target.failed && diff(target.failed, now)
+  const repeated = !asked && !!since && !since.write.length && !since.remove.length
   try {
+    if (lockedElsewhere) throw new LockedElsewhere()
     if (changes.write.includes(DATA_FILE)) await check(DATA_FILE)
     // the file on disk is meant to be the one here: also not when it is gone (the copy alone is not «Guardado»)
     else if (await externallyChanged()) throw new OutsideChange()
-    const since = target.failed && diff(target.failed, now)
-    if (asked || !since || since.write.length || since.remove.length) emit({ type: 'saving' })
+    if (!repeated) emit({ type: 'saving' })
     await writeChanges(target.handle, py.FS, ENGINE_DIR, changes, {
       beforeCommit: check,
       // what is on disk is known file by file: if a later step fails, a retry writes only what is missing, and does
@@ -387,6 +397,10 @@ async function sync(py: Pyodide, asked = false): Promise<Omit<WorkerResponseMess
     })
   } catch (e) {
     target.failed = now
+    if (e instanceof LockedElsewhere) {
+      if (!repeated) emit({ type: 'save_failed', code: 'locked_elsewhere' })
+      return lockedAnswer()
+    }
     if (e instanceof OutsideChange) {
       emit({ type: 'save_failed', code: 'external_change' })
       return fail(409, 'external_change', EXTERNAL_TEXT)
@@ -429,6 +443,7 @@ async function request(py: Pyodide, m: WorkerRequestMessage): Promise<Omit<Worke
   if (!served) return noFolder()
   const writes = MUTATING.has(m.method)
   if (served.kind === 'folder' && writes) {
+    if (lockedElsewhere) return lockedAnswer()  // sent before the page knew: nothing is changed
     const problem = await outsideChange(served.name)
     if (problem) return problem
   }
@@ -468,7 +483,7 @@ async function request(py: Pyodide, m: WorkerRequestMessage): Promise<Omit<Worke
   return out
 }
 
-async function control(py: Pyodide, c: ControlMessage): Promise<Omit<WorkerResponseMessage, 'id'>> {
+async function control(py: Pyodide, c: Exclude<ControlMessage, { op: 'lock' }>): Promise<Omit<WorkerResponseMessage, 'id'>> {
   switch (c.op) {
     case 'boot': return boot(py, c.source)
     case 'create': return create(py, c.target, c.answers)
@@ -486,13 +501,16 @@ async function control(py: Pyodide, c: ControlMessage): Promise<Omit<WorkerRespo
       }
     case 'reload': {
       if (served?.kind !== 'folder') return noFolder()
+      if (lockedElsewhere) return lockedAnswer()
       const { handle, name } = served
       // Keep the app's version as the newest backup, then take the file from disk. Never write data.xlsx here.
       pyCall(py, '_pdm_backup', ENGINE_DIR)
       const changes = diff(served.synced, snapshot(py.FS, ENGINE_DIR))
       try {
-        await writeChanges(handle, py.FS, ENGINE_DIR, { write: changes.write.filter((p) => p !== DATA_FILE), remove: changes.remove })
+        await writeChanges(handle, py.FS, ENGINE_DIR, { write: changes.write.filter((p) => p !== DATA_FILE), remove: changes.remove },
+          { beforeCommit: async () => { if (lockedElsewhere) throw new LockedElsewhere() } })
       } catch (e) {
+        if (e instanceof LockedElsewhere) return lockedAnswer()
         const { code, reason } = classify(e)
         return fail(code === 'permission_lost' ? 403 : 500, code, code === 'permission_lost' ? permissionText(name) : writeFailedText(reason), { reason })
       }
@@ -511,11 +529,17 @@ let queue: Promise<void> = Promise.resolve()
 
 scope.onmessage = (e: MessageEvent<WorkerRequestMessage | WorkerControlMessage>) => {
   const m = e.data
+  const c = 'control' in m ? m.control as ControlMessage : null
+  if (c?.op === 'lock') {
+    lockedElsewhere = !c.held
+    scope.postMessage({ id: m.id, status: 200, body: { ok: true } } satisfies WorkerResponseMessage)
+    return
+  }
   queue = queue.then(async () => {
     let out: Omit<WorkerResponseMessage, 'id'>
     try {
       const py = await engineReady
-      out = 'control' in m ? await control(py, m.control as ControlMessage) : await request(py, m)
+      out = c ? await control(py, c) : await request(py, m as WorkerRequestMessage)
     } catch (err) {
       // Never the message: it can carry workbook values. The type is enough to find the bug.
       console.error('engine worker error', err instanceof Error ? err.name : typeof err)

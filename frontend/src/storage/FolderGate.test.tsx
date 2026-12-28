@@ -139,6 +139,7 @@ describe('FolderGate: a change that is not in the folder yet (QA-D11)', () => {
       ['changed outside the app with a change pending', { status: 'external-change', ...folder, unsaved: true }, true],
       ['changed outside the app, everything saved', { status: 'external-change', ...folder, unsaved: false }, false],
       ['another window has the folder', { status: 'locked-elsewhere', ...folder }, false],
+      ['another window has the folder and a change is only here', { status: 'locked-elsewhere', ...folder, unsaved: true }, true],
     ]
     for (const [what, state, expected] of cases) {
       go(state)

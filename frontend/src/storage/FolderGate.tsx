@@ -52,7 +52,8 @@ export function FolderGate({ store, engine, children }: { store: FolderStore; en
 
   // a change that is not in the folder yet: the indicator says so, and so does a toast that stays, with what to do
   // (mensagens.md §3, write_failed and permission_lost). The pages go on as after any change: it is made (QA-D11).
-  const trouble = hasUnsaved(state) ? indicatorView(state, 0) : null
+  // Not with the folder in another window: the notice under the top bar says it, with «Usar aqui» (StorageNotices)
+  const trouble = hasUnsaved(state) && state.status !== 'locked-elsewhere' ? indicatorView(state, 0) : null
   const problem = trouble && `${trouble.title} ${trouble.detail}`
   const { status } = state
   useEffect(() => {

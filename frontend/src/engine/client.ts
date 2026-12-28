@@ -43,10 +43,13 @@ export interface EngineClient {
   /** Create data.xlsx from the setup's answers and serve it (P0-1). In memory, `bytes` is the new file. */
   create(target: CreateTarget, answers: SetupBody): Promise<CreateResult & { bytes?: ArrayBuffer }>
   control(c: ControlMessage): Promise<EngineResult>
+  /** Whether this window has the folder's lock: without it the engine writes nothing to the folder (QA-D12). */
+  setLock(held: boolean): void
 }
 
 export function createEngineClient(createWorker: () => Worker): EngineClient {
   let source: BootSource | null = null
+  let held = true
   let load: EngineLoad = { state: 'loading', done: 0, total: 1 }
   const loadListeners = new Set<() => void>()
   const transport = new WorkerTransport(createWorker, {
@@ -62,6 +65,9 @@ export function createEngineClient(createWorker: () => Worker): EngineClient {
     else return
     loadListeners.forEach((l) => l())
   })
+  // a failure here means that the worker crashed: the one that takes its place is told below
+  const tellLock = () => { transport.control({ op: 'lock', held }).catch(() => {}) }
+  transport.subscribe(() => { if (!held) tellLock() })
   try {
     transport.start()  // Pyodide starts loading now, while React renders the first screen
   } catch {
@@ -97,5 +103,10 @@ export function createEngineClient(createWorker: () => Worker): EngineClient {
       return made
     },
     control: (c) => transport.control(c),
+    setLock(next) {
+      if (next === held) return
+      held = next
+      tellLock()
+    },
   }
 }
