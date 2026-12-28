@@ -55,7 +55,7 @@ Definições que pertencem aos dados ficam na folha oculta `_app` (`app_settings
 | leitura de livros (`xlsx_reader`, `legacy_reader`, `structure`) | backend + Pyodide; acrescenta à fixture o caso de livro antigo |
 | `api.py`, `router.py`, `worker_api.py`, `frontend/src/api.ts`, `transport/` | backend + frontend (paridade nos dois lados) |
 | `frontend/src/` | lint + build + test |
-| ecrãs, CSS ou diálogos | `cd e2e && npm run test:phones` (320 a 1024 px, nos dois temas; no CI é o job `e2e-phones`) |
+| ecrãs, CSS ou diálogos | `cd e2e && npm run test:phones` (320 a 1024 px, nos dois temas; no CI é o job `e2e-phones`, só de noite ou à mão) |
 | datas e períodos | um teste com "hoje" fixado em 31 dez e outro em 1 jan (ver `backend/tests/test_year_rollover.py`) |
 | dependências ou `requirements.lock` | as três suites |
 
@@ -107,7 +107,7 @@ Se encontrares um conflito entre o código e os documentos de design, assinala-o
 
 ## Fluxo no GitHub
 - **Tudo em inglês:** issues, commits e PRs.
-- **1 issue → 1 ramo → 1 PR → 1 commit.** O ramo chama-se `<N>-<slug>`. A PR entra no `main` só por **squash and merge** (o repositório só permite este tipo de merge e apaga o ramo depois). Nunca fazer push direto para o `main`. O ruleset «main: e2e-worker must pass» (decisão do dono de 2026-12-23) exige que o job `e2e-worker` do CI passe antes de qualquer merge no `main`, sem exceções.
+- **1 issue → 1 ramo → 1 PR → 1 commit.** O ramo chama-se `<N>-<slug>`. A PR entra no `main` só por **squash and merge** (o repositório só permite este tipo de merge e apaga o ramo depois). Nunca fazer push direto para o `main`. **Os testes de browser não correm nas PRs, por agora** (decisão do dono de 2026-12-28, para o CI ser mais rápido): os jobs `e2e-worker` e `e2e-phones` correm todas as noites no `main` e à mão, com `gh workflow run ci.yml --ref <ramo>`. O ruleset «main: e2e-worker must pass» (2026-12-23) continua ativo, mas um job saltado conta como passado, por isso não trava o merge. Quem muda `frontend/`, o motor ou a CSP corre em local o projeto `worker` antes de abrir a PR e diz na PR o resultado: o `main` vai para produção sem mais nenhum teste de browser.
 - **O commit e o título da PR começam pelo número da issue:** `#51 Make undo atomic`, no imperativo, com o ID do plano entre parênteses no fim quando existir (`… (P0-4)`). O corpo da PR leva `Closes #N` (conclui) ou `Refs #N` (avança).
 - **Cada item do plano é uma issue**, criada antes do trabalho, com o template `.github/ISSUE_TEMPLATE/plan-item.md`: `## Description`, `## Current behavior`, `## Expected behavior`. Título `<ID do plano> · <título>`.
 - **Agrupamento:** labels `team: DEV|DESIGN|QA|COPY|INFRA` e `domain: backend|frontend` (as duas, se tocar nos dois); o **tipo é o campo nativo da issue** (Feature, Bug ou Task, para melhorias); a **milestone é a fase** do roteiro (`Phase N — …`; o backlog fica sem milestone). No quadro, os campos Team, Domain e Plan ID repetem isto para agrupar.

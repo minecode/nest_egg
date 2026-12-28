@@ -4,6 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The browser jobs (e2e-worker, e2e-phones) run only here, not on pull requests or pushes: every night on main, or by
+  # hand on any branch with `gh workflow run ci.yml --ref <branch>` (owner decision 2026-12-28, for now, to keep pull
+  # requests fast). A job skipped by its `if` counts as passed for the ruleset of main, which still names e2e-worker: to
+  # have the gate back, delete the two `if` lines.
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
 
 permissions:
   contents: read
@@ -71,6 +78,7 @@ jobs:
   # on any CSP violation, uncaught page error or request that is not a same-origin static GET (#254:
   # #246 + #247 broke production in a way only a browser shows, #251).
   e2e-worker:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -122,6 +130,7 @@ jobs:
   # Every page and the main dialogs at phone and tablet sizes, in both themes (#286): nothing past the window, no
   # small text or targets. The built app under the served CSP with the FastAPI harness, on synthetic data.
   e2e-phones:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

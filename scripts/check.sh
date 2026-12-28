@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Run every check CI runs (plus tokens:check), locally. Usage: scripts/check.sh [--fast]
+# In CI the e2e checks run only at night or by hand (.github/workflows/ci.yml).
 #   --fast  skip the Pyodide engine suite and the e2e checks (worker project, phone and tablet sizes)
 # Never downloads anything: if the Pyodide wheels are missing it stops and says how to fetch them.
 set -euo pipefail
