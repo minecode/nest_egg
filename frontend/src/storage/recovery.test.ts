@@ -43,7 +43,7 @@ function openWindow(b: Browser, over: Partial<FolderDeps> = {}) {
   const locks = b.locks.window()
   const saved: { name: string; blob: Blob }[] = []
   const store = new FolderStore({
-    engine: { ...engine, boot: (s: BootSource) => engine.boot(s), create: (t: { name: string }) => engine.create(t), onEvent: (fn: (e: EngineEvent) => void) => { listeners.add(fn); return () => {} } } as unknown as EngineClient,
+    engine: { ...engine, boot: (s: BootSource) => engine.boot(s), create: (t: { name: string }) => engine.create(t), onEvent: (fn: (e: EngineEvent) => void) => { listeners.add(fn); return () => {} }, onCrash: () => () => {}, unsavedFile: () => null } as unknown as EngineClient,
     handles: { get: async () => null, put: async () => {}, clear: async () => {}, others: async () => [], putOthers: async () => {} },
     recovery: b.store,
     locks,

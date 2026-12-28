@@ -36,11 +36,12 @@ export type FolderState =
   | { status: 'recover'; copies: CopyInfo[]; error?: string; shown?: string; refused?: { id: string; code: string } }
   | { status: 'no-folder'; problem?: 'denied' | 'demo' }
   | { status: 'needs-permission'; name: string; problem?: 'demo' }
-  | { status: 'opening'; name: string }
+  /** `unsaved` (also in 'unreadable'): a change that is not in the folder is still in this window (QA-D15) */
+  | { status: 'opening'; name: string; unsaved?: boolean }
   /** the folder has no data.xlsx (§3a empty, §3c other files); `backups`: copies of a previous file in it */
   | { status: 'empty'; name: string; otherFiles: boolean; backups: number; error?: string }
   /** data.xlsx is not a workbook we can read (§3d); `format`: it is one, of another format (ADR-0007) */
-  | { status: 'unreadable'; name: string; format?: 'old' | 'newer' }
+  | { status: 'unreadable'; name: string; format?: 'old' | 'newer'; unsaved?: boolean }
   | { status: 'ready'; name: string; ws: string; save: SaveState; backups: number }
   /** `unsaved`: a change made here is still only in memory (not when the access was lost with everything saved) */
   | { status: 'lost'; name: string; ws: string; unsaved?: boolean }
@@ -136,6 +137,7 @@ export class FolderStore {
     this.d = { now: Date.now, newId: () => crypto.randomUUID(), ...deps }
     this.copies = new RecoveryCopies({ store: deps.recovery, locks: deps.locks, now: this.d.now, newId: this.d.newId, onWritten: (kept) => this.onCopyWritten(kept) })
     deps.engine.onEvent((e) => this.onEngineEvent(e))
+    deps.engine.onCrash(() => void this.onEngineCrash())
   }
 
   /** No folder can be used here: everything happens on an opened file. */
@@ -292,7 +294,7 @@ export class FolderStore {
 
   private async open(byUser: boolean): Promise<void> {
     const saved = this.saved!
-    this.set({ status: 'opening', name: saved.name })
+    this.set({ status: 'opening', name: saved.name, ...this.stillHere() })
     try {
       await this.boot(undefined, byUser)
     } catch (e) {
@@ -301,9 +303,12 @@ export class FolderStore {
       if (code === 'file_old_format' || code === 'file_newer_format') {
         return this.set({ status: 'unreadable', name: saved.name, format: code === 'file_old_format' ? 'old' : 'newer' })
       }
-      this.set({ status: 'unreadable', name: saved.name })
+      this.set({ status: 'unreadable', name: saved.name, ...this.stillHere() })
     }
   }
+
+  /** `unsaved`, when the page has a change that a failed save left out of the folder. */
+  private stillHere(): { unsaved?: true } { return this.d.engine.unsavedFile() ? { unsaved: true } : {} }
 
   private async boot(seed: { name: string; bytes: ArrayBuffer } | undefined, byUser: boolean): Promise<void> {
     const saved = this.saved!
@@ -323,14 +328,18 @@ export class FolderStore {
       throw e
     }
     this.d.onDataReplaced?.()
-    if (this.opened(result.name, result.ws_id, result.backups) && byUser) this.d.onOpened?.(result.name)
+    const left = this.stillHere()  // the engine has it again: it still has to be saved
+    if (!this.opened(result.name, result.ws_id, result.backups, left)) return
+    if (byUser) this.d.onOpened?.(result.name)
+    if (left.unsaved) await this.saveLeft()
   }
 
-  /** The folder is open and everything is in it. Only the window with the lock may write, and another one may have
-   *  taken it while the engine was working (QA-D12): false then. */
-  private opened(name: string, ws: string, backups = 0): boolean {
+  /** The folder is open and everything is in it, except what is `left` to save. Only the window with the lock may
+   *  write, and another one may have taken it while the engine was working (QA-D12): false then. */
+  private opened(name: string, ws: string, backups = 0, left: { unsaved?: true } = {}): boolean {
     const mine = !this.d.locks || !!this.lock
-    this.set(mine ? { status: 'ready', name, ws, save: { state: 'saved', at: this.d.now() }, backups } : { status: 'locked-elsewhere', name, ws })
+    this.set(mine ? { status: 'ready', name, ws, save: left.unsaved ? { state: 'saving' } : { state: 'saved', at: this.d.now() }, backups }
+      : { status: 'locked-elsewhere', name, ws, ...left })
     return mine
   }
 
@@ -458,7 +467,7 @@ export class FolderStore {
     if (s.status !== 'locked-elsewhere' || (this.d.locks && !this.lock)) return
     if (!s.unsaved) return this.open(false)
     this.set({ status: 'ready', name: s.name, ws: s.ws, save: { state: 'saving' }, backups: 0 })
-    await this.retrySave()
+    await this.saveLeft()
   }
 
   // ------------------------------------------------------------ problems
@@ -547,14 +556,43 @@ export class FolderStore {
       else if (e.type === 'save_failed' && e.code === 'external_change') this.set({ status: 'external-change', name: s.name, ws: s.ws, unsaved: true })
       else if (e.type === 'save_failed' && e.code === 'permission_lost') this.set({ status: 'lost', name: s.name, ws: s.ws, unsaved: true })
     } else if (s.status === 'lost' || s.status === 'external-change' || s.status === 'locked-elsewhere') {
-      // a save that was under way, or that a read repeated: whether a change is still only here
-      if (e.type === 'saved') this.set(s.status === 'external-change' ? { ...s, unsaved: false, failed: undefined } : { ...s, unsaved: false })
+      // a save that was under way, or that a read repeated, or a new engine that found it in the folder: whether a
+      // change is still only here
+      if (e.type === 'saved' || (e.type === 'unsaved' && !e.kept)) this.set(s.status === 'external-change' ? { ...s, unsaved: false, failed: undefined } : { ...s, unsaved: false })
       else if (e.type === 'save_failed') this.set({ ...s, unsaved: true })
     } else if (s.status === 'limited' && e.type === 'changed' && !s.demo) {
       if (this.limitedFile) this.limitedFile = { ...this.limitedFile, bytes: e.bytes }
       this.set({ ...s, dirty: s.dirty + 1, firstDirtyAt: s.firstDirtyAt ?? e.at })
       this.keepCopy(e.at)
     }
+  }
+
+  /** The engine died (§4.4, QA-D15). A change that a save had already left out of the folder is still here (the next
+   *  engine has it); one that had no answer yet is not, and its error says to make it again if it is missing. */
+  private async onEngineCrash(): Promise<void> {
+    const s = this.state
+    if (s.status === 'lost' || s.status === 'external-change' || s.status === 'locked-elsewhere') {
+      if (s.unsaved && !this.d.engine.unsavedFile()) this.set({ ...s, unsaved: false })
+      return
+    }
+    // the save under way ended with that engine: the next one says how things are
+    if (s.status === 'ready' && onlyInWindow(s)) await this.saveLeft()
+  }
+
+  /** Saves what is only in this window, and never leaves «A guardar…» on screen without an engine to do it. */
+  private async saveLeft(): Promise<void> {
+    await this.retrySave()
+    const now: FolderState = this.state
+    if (now.status !== 'ready' || now.save.state !== 'saving') return
+    // no answer: there is no engine any more
+    this.set({ ...now, save: this.d.engine.unsavedFile() ? { state: 'failed', reason: 'io' } : { state: 'idle' } })
+  }
+
+  /** [Descarregar ficheiro] when the engine cannot give it: the changes not saved, from the page's own copy. */
+  downloadUnsaved(): void {
+    const s = this.state
+    const bytes = this.d.engine.unsavedFile()
+    if (bytes && 'name' in s) this.save(`${s.name}.xlsx`, bytes)  // the engine's own name for it
   }
 
   /** [Esquecer esta pasta] (§4.8): only the handle goes; the files stay on the computer. While another window has the

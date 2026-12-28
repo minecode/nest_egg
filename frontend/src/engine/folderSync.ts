@@ -11,6 +11,8 @@
  *  the deletions (backup rotation). createWritable() writes to a temp file and swaps it in on close(),
  *  so each file on disk is either the old or the new version. */
 
+import type { Unsaved } from './protocol'
+
 export const DATA_FILE = 'data.xlsx'
 const PREVIOUS_DIR = 'backups/anteriores'
 /** backups/anteriores/ is only in memory while a new file is created (copyIn with `previous`): its files are
@@ -70,6 +72,35 @@ export function diff(before: Snapshot, after: Snapshot): Changes {
   write.sort((a, b) => (a === DATA_FILE ? 1 : 0) - (b === DATA_FILE ? 1 : 0) || a.localeCompare(b))
   const remove = [...before.keys()].filter((p) => !after.has(p)).sort()
   return { write, remove }
+}
+
+/** `left`, what the folder does not have, with its bytes: enough for another worker to go on from there. */
+export function keepUnsaved(fs: MemFS, root: string, left: Changes, stamp: DiskStamp): Unsaved {
+  const files = Object.fromEntries(left.write.map((rel) => [rel, fs.readFile(`${root}/${rel}`).slice().buffer as ArrayBuffer]))
+  return { files, removed: left.remove, stamp }
+}
+
+/** Puts it back in memory, over what was read from the folder. False, with nothing changed, when that version is already
+ *  in the folder, because the worker died after writing and before it could say so: as its data.xlsx, or as the copy of
+ *  it that comes with the next change. `stamp`: of the data.xlsx that was read. */
+export function restoreUnsaved(fs: MemFS, root: string, { files, removed, stamp: from }: Unsaved, stamp: DiskStamp): boolean {
+  /** by content: a write that failed leaves an empty file under the copy's name (QA-D7) */
+  const inFolder = (rel: string, as = rel) => {
+    if (!exists(fs, `${root}/${as}`)) return false
+    const disk = fs.readFile(`${root}/${as}`), mine = new Uint8Array(files[rel])
+    return disk.length === mine.length && disk.every((b, i) => b === mine[i])
+  }
+  if (inFolder(DATA_FILE)) return false
+  if (stamp?.size && !sameStamp(stamp, from) && exists(fs, `${root}/backups`)
+    && fs.readdir(`${root}/backups`).some((name) => managed(name) && inFolder(DATA_FILE, `backups/${name}`))) return false
+  for (const [rel, bytes] of Object.entries(files)) {
+    if (inFolder(rel)) continue
+    const path = `${root}/${rel}`
+    fs.mkdirTree(path.slice(0, path.lastIndexOf('/')))
+    fs.writeFile(path, new Uint8Array(bytes))
+  }
+  for (const rel of removed) if (exists(fs, `${root}/${rel}`)) fs.unlink(`${root}/${rel}`)
+  return true
 }
 
 async function dirFor(root: FileSystemDirectoryHandle, rel: string, create: boolean): Promise<[FileSystemDirectoryHandle, string]> {

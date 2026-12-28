@@ -986,6 +986,331 @@ test('the engine restarts and cannot read the file: the screen says so and tryin
   await expect(page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })).toHaveAttribute('data-state', 'ready')
 })
 
+/** The engine worker dies (an error nobody catches) and the page starts another one. Resolves with the new one there,
+ *  which still has to load. */
+async function crashEngine(page: Page) {
+  const next = page.waitForEvent('worker')
+  await page.workers()[0].evaluate(() => { setTimeout(() => { throw new Error('simulated crash') }) })
+  await next
+  await expect.poll(() => page.workers().length).toBe(1)
+}
+
+/** The engine worker dies in its next save: right before data.xlsx is replaced, or right after (before it can say so). */
+async function dieOnSave(page: Page, when: 'before' | 'after') {
+  await page.workers()[0].evaluate((at) => {
+    const FH = (self as unknown as { FileSystemFileHandle: { prototype: Record<string, unknown> } }).FileSystemFileHandle.prototype
+    const create = FH.createWritable as (this: FileSystemFileHandle, o?: unknown) => Promise<FileSystemWritableFileStream>
+    FH.createWritable = async function (this: FileSystemFileHandle, o?: unknown) {
+      const w = await create.call(this, o)
+      if (this.name !== 'data.xlsx') return w
+      const close = w.close.bind(w)
+      w.close = async () => {
+        if (at === 'after') await close()
+        setTimeout(() => { throw new Error('simulated crash') })
+        await new Promise(() => {})
+      }
+      return w
+    }
+  }, when)
+}
+
+const engineBanner = (page: Page) => page.getByRole('alert').filter({ hasText: 'A app teve um problema' })
+const CRASH_TEXT = 'O que já estava guardado está seguro. Se a última alteração não aparecer, volta a fazê-la.'
+
+test('the engine dies in the middle of a save: data.xlsx is whole, nothing stays «A guardar…», and the change is made once (§5.9, #164)', async ({ page, folder, syntheticXlsx }, testInfo) => {
+  test.setTimeout(240_000)
+  page.setDefaultTimeout(20_000)
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const form = page.getByRole('dialog', { name: 'Adicionar' })
+  const disk = () => folder.readFile('data.xlsx')
+  const total = async (name: string, category: string) => {
+    const file = testInfo.outputPath(name)
+    await writeFile(file, await disk())
+    return expenseTotal(file, 3, category)
+  }
+  const undo = async () => {
+    await page.locator('[data-slot="undo"]').click()
+    await expect(page.getByRole('status').filter({ hasText: 'desfeita' })).toBeVisible()
+    await expect.poll(async () => (await disk()).equals(syntheticXlsx), { message: 'one Desfazer brings the file back' }).toBe(true)
+  }
+
+  for (const when of ['before', 'after'] as const) {
+    await dieOnSave(page, when)
+    const category = await tryExpense(page)
+    await expect(engineBanner(page)).toContainText(CRASH_TEXT)
+    // no answer came, so nothing says it was made: the form is still there, with what to do
+    await expect(form.getByText(CRASH_TEXT)).toBeVisible()
+    await expect(pill, `${when}: the save under way is over`).toHaveAttribute('data-save', 'saved', { timeout: BOOT_MS })
+    await form.getByRole('button', { name: 'Fechar' }).first().click() // the form's own, not the toast's
+    await expect(form).toBeHidden()
+    await engineBanner(page).getByRole('button', { name: 'Fechar' }).click()
+    const before = await total(`${when}.xlsx`, category)
+    if (when === 'before') {
+      expect((await disk()).equals(syntheticXlsx), 'data.xlsx is the version before the save').toBe(true)
+      await addExpense(page) // as the message says: made again, and only this one counts
+      await expect.poll(async () => (await disk()).equals(syntheticXlsx)).toBe(false)
+      expect(await total('again.xlsx', category)).toBeCloseTo(before + 12.34, 2)
+    } else {
+      expect((await disk()).equals(syntheticXlsx), 'data.xlsx is the version after the save').toBe(false)
+      await page.goto('/#receitas') // reads repeat a save that failed: there is none here
+      await expect(page.getByRole('heading', { level: 1, name: /Receitas/ })).toBeVisible()
+      await page.goto('/#despesas')
+      await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible()
+      expect(await total('after-reads.xlsx', category), 'not made twice').toBeCloseTo(before, 2)
+    }
+    await undo()
+    if (when === 'after') expect(before, 'it was in the file').toBeCloseTo(await total('undone.xlsx', category) + 12.34, 2)
+    await expect(page.getByRole('status').filter({ hasText: 'desfeita' })).toBeHidden({ timeout: 15_000 })
+  }
+})
+
+test('the engine dies with a change that is only in the window: the next engine has it, and saves it once there is room, or access (QA-D15, #164)', async ({ page, folder, syntheticXlsx }, testInfo) => {
+  test.setTimeout(300_000)
+  page.setDefaultTimeout(20_000)
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const popover = page.locator('.storage-popover')
+  const disk = () => folder.readFile('data.xlsx')
+  const copies = async () => (await folder.backups()).filter((b) => (b.size ?? 0) > 0).map((b) => b.path).sort()
+  const total = async (bytes: Buffer, name: string, category: string) => {
+    const file = testInfo.outputPath(name)
+    await writeFile(file, bytes)
+    return expenseTotal(file, 3, category)
+  }
+  const download = async () => {
+    await expect(popover).toBeHidden()
+    await pill.click()
+    const file = page.waitForEvent('download')
+    await popover.getByRole('button', { name: 'Descarregar ficheiro' }).click()
+    return readFile(await (await file).path())
+  }
+
+  // the disk is full, for the new engine too: the indicator goes on saying the truth, and the change is there
+  await failWrites(page, 'all', 'QuotaExceededError')
+  const category = await tryExpense(page)
+  await expect(pill).toHaveAttribute('data-save', 'failed')
+  await crashEngine(page)
+  const refused = await failWrites(page, 'all', 'QuotaExceededError')
+  await expect(engineBanner(page)).toContainText(CRASH_TEXT)
+  await expect.poll(refused, { message: 'the new engine tries to save it', timeout: BOOT_MS }).toBeGreaterThan(0)
+  await expect(pill).toHaveAttribute('data-save', 'failed')
+  await asksAndStays(page, 'a failed save, after a restart')
+  const kept = await download()
+  const before = await total(syntheticXlsx, 'original.xlsx', category)
+  expect(await total(kept, 'kept.xlsx', category), 'the download has the change').toBeCloseTo(before + 12.34, 2)
+  expect((await disk()).equals(syntheticXlsx), 'data.xlsx unchanged').toBe(true)
+
+  // room again: exactly what was kept, with one copy, and Desfazer undoes it
+  await failWrites(page, 'all', null)
+  await page.locator('.ui-toast').getByRole('button', { name: 'Tentar outra vez' }).click()
+  await expect(pill).toHaveAttribute('data-save', 'saved')
+  expect((await disk()).equals(kept), 'data.xlsx is what was kept').toBe(true)
+  const saved = await copies()
+  expect(saved, 'one copy for the save').toHaveLength(1)
+  expect((await folder.readFile(saved[0])).equals(syntheticXlsx), 'the file before the save').toBe(true)
+  await page.locator('[data-slot="undo"]').click()
+  await expect.poll(async () => (await disk()).equals(syntheticXlsx), { message: 'Desfazer brings the file back' }).toBe(true)
+
+  // the access is lost, for the new engine too: it cannot read the folder, and still has the data and the change
+  expect(await xlsxIn(folder, 'backups/redo'), 'the undone version, which the next change drops').toHaveLength(1)
+  await failWrites(page, 'all', 'NotAllowedError')
+  await tryExpense(page)
+  await expect(pill).toHaveAttribute('data-state', 'lost')
+  await crashEngine(page)
+  await failReads(page, 'NotAllowedError')
+  await failWrites(page, 'all', 'NotAllowedError')
+  await page.goto('/#receitas')
+  await expect(page.getByRole('heading', { level: 1, name: /Receitas/ })).toBeVisible({ timeout: BOOT_MS })
+  await asksAndStays(page, 'access lost, after a restart')
+  expect(await total(await download(), 'lost.xlsx', category)).toBeCloseTo(before + 12.34, 2)
+  await failReads(page, null)
+  await failWrites(page, 'all', null)
+  await pill.click()
+  await popover.getByRole('button', { name: 'Dar acesso outra vez' }).click()
+  await expect(pill).toHaveAttribute('data-save', 'saved')
+  expect(await total(await disk(), 'back.xlsx', category)).toBeCloseTo(before + 12.34, 2)
+  expect(await xlsxIn(folder, 'backups/redo'), 'what that change dropped is gone too, though that engine never saw it').toEqual([])
+})
+
+test('the engine dies after a failed save and a change made outside the app: both versions are kept, and the one set aside does not come back (QA-D15, #164)', async ({ page, folder, syntheticXlsx }, testInfo) => {
+  test.setTimeout(240_000)
+  page.setDefaultTimeout(20_000)
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const disk = () => folder.readFile('data.xlsx')
+  const copies = async () => (await folder.backups()).filter((b) => (b.size ?? 0) > 0).map((b) => b.path).sort()
+  const total = async (bytes: Buffer, name: string, category: string) => {
+    const file = testInfo.outputPath(name)
+    await writeFile(file, bytes)
+    return expenseTotal(file, 3, category)
+  }
+  // the outside version: another valid file (an expense added here, then undone)
+  const category = await addExpense(page)
+  await expect.poll(async () => (await disk()).equals(syntheticXlsx)).toBe(false)
+  const outside = await disk()
+  await page.locator('[data-slot="undo"]').click()
+  await expect.poll(async () => (await disk()).equals(syntheticXlsx)).toBe(true)
+  const before = await total(syntheticXlsx, 'original.xlsx', category)
+
+  await failWrites(page, 'all', 'QuotaExceededError')
+  await tryExpense(page)
+  await expect(pill).toHaveAttribute('data-save', 'failed')
+  await folder.writeFile('data.xlsx', outside)
+  await crashEngine(page)
+  // the new engine reads that version for the first time, and still knows that it is not the one it had
+  await expect(pill).toHaveAttribute('data-state', 'external-change', { timeout: BOOT_MS })
+  expect((await disk()).equals(outside), 'the outside version is still there').toBe(true)
+  const older = await copies()
+  await page.locator('.ui-toast').getByRole('button', { name: 'Usar a versão do ficheiro' }).click()
+  await expect(pill).toHaveAttribute('data-state', 'ready')
+  expect((await disk()).equals(outside)).toBe(true)
+  const added = (await copies()).filter((c) => !older.includes(c))
+  expect(added.length, 'the version made here is in the folder').toBeGreaterThan(0)
+  expect(await total(await folder.readFile(added.at(-1)!), 'mine.xlsx', category)).toBeCloseTo(before + 12.34, 2)
+
+  // from here on it is a copy like the others: an engine that dies now does not bring it back over the file
+  await crashEngine(page)
+  await addExpense(page)
+  await expect(pill).toHaveAttribute('data-save', 'saved')
+  await expect.poll(async () => (await disk()).equals(outside)).toBe(false)
+  expect(await total(await disk(), 'next.xlsx', category)).toBeCloseTo((await total(outside, 'outside.xlsx', category)) + 12.34, 2)
+})
+
+test('the engine dies after a failed save and the next one cannot start with the change: it is still here, to download, and «Tentar outra vez» saves it (QA-D15, #164)', async ({ page, folder, syntheticXlsx }, testInfo) => {
+  test.setTimeout(180_000)
+  page.setDefaultTimeout(20_000)
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const total = async (bytes: Buffer, name: string, category: string) => {
+    const file = testInfo.outputPath(name)
+    await writeFile(file, bytes)
+    return expenseTotal(file, 3, category)
+  }
+  await failWrites(page, 'all', 'QuotaExceededError')
+  const category = await tryExpense(page)
+  await expect(pill).toHaveAttribute('data-save', 'failed')
+  await crashEngine(page)
+  // no memory to put the change back: an error, but not one that ends the worker
+  const memory = (enough: boolean) => page.workers()[0].evaluate((ok) => {
+    const o = Object as unknown as { entries(v: object): unknown; real?: (v: object) => unknown }
+    const real = o.real ??= o.entries
+    o.entries = ok ? real : (v) => {
+      if (Object.hasOwn(Object(v), 'data.xlsx')) throw new RangeError('Array buffer allocation failed')
+      return real(v)
+    }
+  }, enough)
+  await memory(false)
+  await expect(page.getByRole('heading', { level: 1, name: 'Não conseguimos ler o ficheiro de dados desta pasta' })).toBeVisible({ timeout: BOOT_MS })
+  await expect(page.getByText('As alterações que ainda não foram guardadas continuam aqui.')).toBeVisible()
+  await asksAndStays(page, 'a change that is only in the window')
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Descarregar ficheiro' }).click()
+  const kept = await readFile(await (await download).path())
+  expect(await total(kept, 'kept.xlsx', category)).toBeCloseTo(await total(syntheticXlsx, 'original.xlsx', category) + 12.34, 2)
+  expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx), 'data.xlsx unchanged').toBe(true)
+
+  await memory(true)
+  await page.getByRole('button', { name: 'Tentar outra vez' }).click()
+  await expect(pill).toHaveAttribute('data-save', 'saved', { timeout: BOOT_MS })
+  expect((await folder.readFile('data.xlsx')).equals(kept), 'data.xlsx is what was kept').toBe(true)
+})
+
+test('the engine dies after «Usar a versão do ficheiro» could not keep the app\'s version: that version is still here, and gets its copy later (QA-D15, #164)', async ({ page, folder, syntheticXlsx }) => {
+  test.setTimeout(180_000)
+  page.setDefaultTimeout(20_000)
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const popover = page.locator('.storage-popover')
+  await addExpense(page)
+  await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(false)
+  const mine = await folder.readFile('data.xlsx')  // saved, and then replaced by another program
+  await folder.writeFile('data.xlsx', syntheticXlsx)
+  await tryExpense(page)
+  await expect(pill).toHaveAttribute('data-state', 'external-change')
+  await page.keyboard.press('Escape')
+  await failWrites(page, 'all', 'QuotaExceededError')
+  await pill.click()
+  await popover.getByRole('button', { name: 'Usar a versão do ficheiro' }).click()
+  await expect(page.locator('.ui-toast').filter({ hasText: 'Não foi possível guardar. O disco está cheio.' })).toHaveCount(1)
+
+  await crashEngine(page)
+  await page.goto('/#receitas')
+  await expect(page.getByRole('heading', { level: 1, name: /Receitas/ })).toBeVisible({ timeout: BOOT_MS })
+  await expect(pill).toHaveAttribute('data-state', 'external-change')
+  await asksAndStays(page, 'the app\'s version is only in the window')
+  await expect(popover).toBeHidden()
+  await pill.click()
+  await popover.getByRole('button', { name: 'Usar a versão do ficheiro' }).click()
+  await expect(pill).toHaveAttribute('data-state', 'ready', { timeout: BOOT_MS })
+  expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx), 'the other program\'s version stays').toBe(true)
+  const copies = await Promise.all((await xlsxIn(folder, 'backups')).map((p) => folder.readFile(p)))
+  expect(copies.filter((c) => c.equals(mine)), 'one copy of the app\'s version').toHaveLength(1)
+})
+
+/** Python itself breaks (Pyodide's fatal error, as when memory runs out) in the next request: a browser function that
+ *  its WebAssembly calls throws. The worker lives on, but nothing works in it any more. */
+async function breakPython(page: Page) {
+  await page.workers()[0].evaluate(() => {
+    const breaks = (o: Record<string, unknown>, name: string) => {
+      const real = o[name] as (...a: unknown[]) => unknown
+      o[name] = function (this: unknown, ...a: unknown[]) {
+        if (new Error().stack?.includes('wasm')) throw new Error('simulated fatal error')
+        return real.apply(this, a)
+      }
+    }
+    breaks(Date as unknown as Record<string, unknown>, 'now')
+    breaks(TextDecoder.prototype as unknown as Record<string, unknown>, 'decode')
+  })
+}
+
+test('Python breaks inside the engine: it starts again with the change that was not saved; when it stops for good, the change can still be downloaded (QA-D16, #164)', async ({ page, folder, syntheticXlsx }, testInfo) => {
+  test.setTimeout(240_000)
+  page.setDefaultTimeout(20_000)
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const pill = page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })
+  const popover = page.locator('.storage-popover')
+  const total = async (bytes: Buffer, name: string, category: string) => {
+    const file = testInfo.outputPath(name)
+    await writeFile(file, bytes)
+    return expenseTotal(file, 3, category)
+  }
+  await failWrites(page, 'all', 'QuotaExceededError')
+  const category = await tryExpense(page)
+  await expect(pill).toHaveAttribute('data-save', 'failed')
+  const before = await total(syntheticXlsx, 'original.xlsx', category)
+  await breakPython(page)
+  await page.goto('/#receitas')
+  await expect(engineBanner(page)).toContainText('foi reiniciada')
+  await expect(page.getByRole('heading', { level: 1, name: /Receitas/ })).toBeVisible({ timeout: BOOT_MS })
+  await expect(pill).toHaveAttribute('data-save', 'saved', { timeout: BOOT_MS })
+  expect(await total(await folder.readFile('data.xlsx'), 'saved.xlsx', category)).toBeCloseTo(before + 12.34, 2)
+
+  // it is in the folder, and then undone: an engine that dies now has nothing to put back over the file
+  await page.locator('[data-slot="undo"]').click()
+  await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(syntheticXlsx)).toBe(true)
+  await crashEngine(page)
+  await page.goto('/#despesas')
+  await failWrites(page, 'all', 'QuotaExceededError')
+  await tryExpense(page)
+  await expect(pill).toHaveAttribute('data-save', 'failed')
+  await crashEngine(page)
+  await page.workers()[0].evaluate(() => { setTimeout(() => { throw new Error('simulated crash') }) })
+  await expect(engineBanner(page)).toContainText('Recarrega a página para continuar.')
+  await expect(pill).toHaveAttribute('data-save', 'failed')
+  await asksAndStays(page, 'no engine any more')
+  await pill.click()
+  const file = page.waitForEvent('download')
+  await popover.getByRole('button', { name: 'Descarregar ficheiro' }).click()
+  expect(await total(await readFile(await (await file).path()), 'rescued.xlsx', category)).toBeCloseTo(before + 12.34, 2)
+})
+
 /** Tries to close the window: the browser must ask, and the answer is to stay. */
 async function asksAndStays(page: Page, what: string) {
   const dialog = page.waitForEvent('dialog', { timeout: 5_000 }).catch(() => null)

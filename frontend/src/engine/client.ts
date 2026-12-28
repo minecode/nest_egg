@@ -2,6 +2,7 @@
  *  Worker mode is chosen with `?engine=worker` in the URL or VITE_ENGINE=worker at build time
  *  (default: the FastAPI dev server through FetchTransport). */
 import { EngineError, WorkerTransport, type EngineResult, type RequestOptions } from '../transport'
+import { DATA_FILE } from './folderSync'
 import type { BootResult, BootSource, ControlMessage, CreateResult, CreateTarget, EngineEvent, SetupBody } from './protocol'
 
 export function isWorkerMode(search = typeof location === 'undefined' ? '' : location.search): boolean {
@@ -45,6 +46,11 @@ export interface EngineClient {
   control(c: ControlMessage): Promise<EngineResult>
   /** Whether this window has the folder's lock: without it the engine writes nothing to the folder (QA-D12). */
   setLock(held: boolean): void
+  /** The engine died: what was waiting for it has failed. Another one is starting, with the same folder and the change
+   *  that was not saved, unless it died too often (then every answer is engine_crash). */
+  onCrash(fn: () => void): () => void
+  /** data.xlsx with the changes that a failed save left out of the folder, or null. The page's copy: it needs no engine. */
+  unsavedFile(): ArrayBuffer | null
 }
 
 export function createEngineClient(createWorker: () => Worker): EngineClient {
@@ -62,9 +68,12 @@ export function createEngineClient(createWorker: () => Worker): EngineClient {
     else if (e.type === 'ready') load = { state: 'ready', ms: e.ms }
     else if (e.type === 'load_failed') load = { state: 'failed' }
     else if (e.type === 'changed' && source?.kind === 'file') source = { ...source, bytes: e.bytes.slice(0) }
+    else if (e.type === 'unsaved' && source?.kind === 'folder') source = { ...source, unsaved: e.kept ?? undefined }
     else return
     loadListeners.forEach((l) => l())
   })
+  /** what the page still has of the folder that is open (the worker may have said, while booting, that it is in it) */
+  const left = () => (source?.kind === 'folder' && source.unsaved ? { unsaved: source.unsaved } : {})
   // a failure here means that the worker crashed: the one that takes its place is told below
   const tellLock = () => { transport.control({ op: 'lock', held }).catch(() => {}) }
   transport.subscribe(() => { if (!held) tellLock() })
@@ -80,10 +89,16 @@ export function createEngineClient(createWorker: () => Worker): EngineClient {
     subscribeLoad: (fn) => { loadListeners.add(fn); return () => { loadListeners.delete(fn) } },
     onEvent: (fn) => transport.onEvent((e) => fn(e as EngineEvent)),
     async boot(next, opts) {
-      source = null  // a worker restarted while this boot is pending must not serve the previous folder
-      const r = await transport.control({ op: 'boot', source: next }, opts)
-      // file bytes are transferred to the worker on restart only; keep our own copy
-      source = next.kind === 'file' ? { ...next, bytes: next.bytes.slice(0) } : next
+      // The folder that is open, opened again (the engine that took a dead one's place could not start with it): the
+      // change that is not in it goes along, also if this fails too (QA-D15). A folder that the person chooses comes
+      // with another handle, also when it is the same one.
+      const same = next.kind === 'folder' && source?.kind === 'folder' && source.handle === next.handle && source.unsaved ? source : null
+      source = same  // a worker restarted while this boot is pending must not serve the previous folder
+      const r = await transport.control({ op: 'boot', source: same ? { ...next, unsaved: same.unsaved } : next }, opts)
+      // file bytes are transferred to the worker on restart only; keep our own copy. A chosen file is in the folder by
+      // now: copying it in again would be refused
+      source = next.kind === 'file' ? { ...next, bytes: next.bytes.slice(0) }
+        : next.kind === 'folder' ? { kind: 'folder', handle: next.handle, name: next.name, ...left() } : next
       if (!r.body) throw new EngineError('unknown', 'Resposta vazia do motor')
       return r.body as BootResult
     },
@@ -108,5 +123,7 @@ export function createEngineClient(createWorker: () => Worker): EngineClient {
       held = next
       tellLock()
     },
+    onCrash: (fn) => transport.subscribe(fn),
+    unsavedFile: () => (source?.kind === 'folder' && source.unsaved?.files[DATA_FILE]) || null,
   }
 }

@@ -131,4 +131,4 @@ export const hasUnsaved = (s: FolderState) => (s.status === 'ready' && s.save.st
 /** A change that is only in this window now: closing the tab would lose it, so the browser asks (QA-D14). Narrower
  *  than hasUnsaved when access is lost (only with a change pending), and a save under way counts too. */
 export const onlyInWindow = (s: FolderState) => (s.status === 'ready' && (s.save.state === 'failed' || s.save.state === 'saving'))
-  || ((s.status === 'lost' || s.status === 'external-change' || s.status === 'locked-elsewhere') && !!s.unsaved)
+  || (s.status !== 'ready' && 'unsaved' in s && !!s.unsaved)

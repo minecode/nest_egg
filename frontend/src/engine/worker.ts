@@ -6,13 +6,14 @@
  *  - Folder mode: the folder's app files are copied into memory (ENGINE_DIR) at boot; after every request
  *    the changed files are written back to the folder BEFORE the answer is posted. If that fails, the change
  *    stays in memory until a later sync works, the save_failed event says so, and the request still gets the
- *    engine's answer: the change was made, only not saved yet (QA-D11).
+ *    engine's answer: the change was made, only not saved yet (QA-D11). The page is given a copy of it ('unsaved'),
+ *    for the worker that takes the place of this one if it dies (QA-D15).
  *  - Before every write request, and again before data.xlsx is written (a retry, or a read that repeats a failed
  *    save, comes later), data.xlsx on disk is compared with what was last read or written: a difference (edited
  *    in Excel) refuses the write with external_change.
  *  - Static assets are fetched from this origin only (public/engine/, built by `npm run engine`). */
 import type { WireFile, WorkerControlMessage, WorkerEventMessage, WorkerRequestMessage, WorkerResponseMessage } from '../transport/worker'
-import { changedOutside, classify, copyIn, DATA_FILE, diff, diskStamp, sameStamp, snapshot, writeChanges, writeNewFile, type DiskStamp, type MemFS, type Snapshot } from './folderSync'
+import { changedOutside, classify, copyIn, DATA_FILE, diff, diskStamp, keepUnsaved, restoreUnsaved, sameStamp, snapshot, writeChanges, writeNewFile, type DiskStamp, type FolderContents, type MemFS, type Snapshot } from './folderSync'
 import { ENGINE_DIR, type BootResult, type BootSource, type ControlMessage, type CreateResult, type CreateTarget, type EngineEvent, type SetupBody } from './protocol'
 import { engineBaseURL } from './paths'
 
@@ -42,7 +43,7 @@ const ENGINE_BASE = engineBaseURL(import.meta.env.BASE_URL, scope.location.origi
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const t0 = performance.now()
 
-const emit = (event: EngineEvent) => scope.postMessage({ event } satisfies WorkerEventMessage)
+const emit = (event: EngineEvent, transfer: Transferable[] = []) => scope.postMessage({ event } satisfies WorkerEventMessage, transfer)
 const json = (status: number, body: unknown): Omit<WorkerResponseMessage, 'id'> => ({ status, body })
 const fail = (status: number, code: string, detail: string, params?: Record<string, unknown>) =>
   json(status, params ? { detail, code, params } : { detail, code })
@@ -156,7 +157,8 @@ const hasPdf = (files: Record<string, WireFile> | undefined) =>
 
 // ---------------------------------------------------------------- state
 type Served =
-  | { kind: 'folder'; handle: FileSystemDirectoryHandle; name: string; synced: Snapshot; stamp: DiskStamp; failed?: Snapshot }
+  /** `kept`: the data.xlsx (as in Snapshot) of the 'unsaved' the page has, if any */
+  | { kind: 'folder'; handle: FileSystemDirectoryHandle; name: string; synced: Snapshot; stamp: DiskStamp; failed?: Snapshot; kept?: string }
   | { kind: 'memory'; name: string; demo: boolean; last: Snapshot }
 let served: Served | null = null
 
@@ -232,15 +234,20 @@ async function boot(py: Pyodide, source: BootSource): Promise<Omit<WorkerRespons
     if (res.status === 200) served = { kind: 'memory', name, demo: source.kind === 'demo', last: snapshot(py.FS, ENGINE_DIR) }
     return res
   }
-  const { handle, name } = source
-  let contents
+  const { handle, name, unsaved } = source
+  let contents: FolderContents
   let atStart: DiskStamp = null
   try {
     if (source.seed) atStart = await diskStamp(handle)
     contents = await readFolder(py, handle)
   } catch (e) {
     const { code, reason } = classify(e)
-    return fail(code === 'permission_lost' ? 403 : 500, code, permissionText(name), { reason })
+    if (!unsaved) return fail(code === 'permission_lost' ? 403 : 500, code, permissionText(name), { reason })
+    // The change does not need the folder to stay here, which is what the screen promises (QA-D15). The copies in the
+    // folder are not known until it is opened again: Desfazer has only the ones not saved yet, and none is deleted.
+    clearDir(py.FS, ENGINE_DIR)
+    py.FS.mkdirTree(ENGINE_DIR)
+    contents = { hasData: false, otherFiles: false, stamp: null }
   }
   if (source.seed) {
     if (contents.hasData) return fail(409, 'conflict', CONFLICT_TEXT)
@@ -260,7 +267,11 @@ async function boot(py: Pyodide, source: BootSource): Promise<Omit<WorkerRespons
     }
     contents = { ...contents, hasData: true, stamp: await diskStamp(handle).catch(() => null) }
   }
-  if (!contents.hasData) {
+  const inFolder = snapshot(py.FS, ENGINE_DIR)
+  const restored = !!unsaved && restoreUnsaved(py.FS, ENGINE_DIR, unsaved, contents.stamp)
+  if (restored) unsaved.removed.forEach((rel) => inFolder.set(rel, ''))  // still to delete, also when the folder was not read
+  else if (unsaved) emit({ type: 'unsaved', kept: null })
+  if (!contents.hasData && !restored) {
     // copies of a previous file (the data file was deleted), the undone ones too: what «Começar do zero» sets aside
     return fail(409, 'folder_empty', 'A pasta não tem um ficheiro de dados', { other_files: contents.otherFiles, backups: backupCount(py, '_pdm_previous') })
   }
@@ -268,7 +279,9 @@ async function boot(py: Pyodide, source: BootSource): Promise<Omit<WorkerRespons
   if (res.status !== 200) return res
   // The stamp of the version read above, never of what is on disk by now: another program may have saved meanwhile,
   // and the next write has to see that as an outside change (QA-D10).
-  served = { kind: 'folder', handle, name, synced: snapshot(py.FS, ENGINE_DIR), stamp: contents.stamp }
+  served = restored
+    ? { kind: 'folder', handle, name, synced: inFolder, stamp: unsaved.stamp, kept: snapshot(py.FS, ENGINE_DIR).get(DATA_FILE) }
+    : { kind: 'folder', handle, name, synced: inFolder, stamp: contents.stamp }
   return json(200, { ...(res.body as BootResult), backups: backupCount(py) })
 }
 
@@ -362,6 +375,19 @@ let lockedElsewhere = false
 class LockedElsewhere extends Error {}
 const lockedAnswer = () => fail(423, 'locked_elsewhere', LOCKED_TEXT)
 
+/** Gives the page a copy of what is only in memory, or tells it that nothing is any more. `replaced`: the folder's
+ *  data.xlsx is another program's, so the version here is not in the folder even if it was saved. */
+function tellUnsaved(py: Pyodide, target: Extract<Served, { kind: 'folder' }>, now: Snapshot, replaced = false) {
+  const left = diff(target.synced, now)
+  if (replaced && !left.write.includes(DATA_FILE)) left.write.push(DATA_FILE)
+  const kept = left.write.includes(DATA_FILE) ? now.get(DATA_FILE) : undefined  // with data.xlsx saved, nothing can be lost
+  if (kept === target.kept) return
+  target.kept = kept
+  if (!kept) return emit({ type: 'unsaved', kept: null })
+  const unsaved = keepUnsaved(py.FS, ENGINE_DIR, left, target.stamp)
+  emit({ type: 'unsaved', kept: unsaved }, Object.values(unsaved.files))
+}
+
 /** Writes memory → folder. Returns an error answer, or null when the folder matches memory. After a failed save, a
  *  request that changed nothing repeats it in silence: «A guardar…» and the same error again would be announced
  *  once per read. `asked`: the person chose to try again, so they see it happen. */
@@ -397,6 +423,7 @@ async function sync(py: Pyodide, asked = false): Promise<Omit<WorkerResponseMess
     })
   } catch (e) {
     target.failed = now
+    tellUnsaved(py, target, now, e instanceof OutsideChange)
     if (e instanceof LockedElsewhere) {
       if (!repeated) emit({ type: 'save_failed', code: 'locked_elsewhere' })
       return lockedAnswer()
@@ -414,6 +441,7 @@ async function sync(py: Pyodide, asked = false): Promise<Omit<WorkerResponseMess
   }
   target.synced = now
   target.failed = undefined
+  tellUnsaved(py, target, now)
   emit({ type: 'saved', at: Date.now(), backups: backupCount(py) })
   return null
 }
@@ -511,9 +539,11 @@ async function control(py: Pyodide, c: Exclude<ControlMessage, { op: 'lock' }>):
           { beforeCommit: async () => { if (lockedElsewhere) throw new LockedElsewhere() } })
       } catch (e) {
         if (e instanceof LockedElsewhere) return lockedAnswer()
+        tellUnsaved(py, served, snapshot(py.FS, ENGINE_DIR), true)
         const { code, reason } = classify(e)
         return fail(code === 'permission_lost' ? 403 : 500, code, code === 'permission_lost' ? permissionText(name) : writeFailedText(reason), { reason })
       }
+      if (served.kept) emit({ type: 'unsaved', kept: null })
       // From here on the app's version is a copy in the folder, and this worker lets go of it: if the file cannot be
       // read (damaged, being written, no access), the page has to open the folder again (QA-D13).
       const out = await boot(py, { kind: 'folder', handle, name })
@@ -525,6 +555,19 @@ async function control(py: Pyodide, c: Exclude<ControlMessage, { op: 'lock' }>):
 }
 
 // ---------------------------------------------------------------- message loop (one at a time)
+/** Pyodide does not work again after a fatal error (no memory, endless recursion), but the worker lives on and the page
+ *  would get an error for everything until it is reloaded (QA-D16). It marks the error, and then refuses every call. */
+async function isBroken(err: unknown): Promise<boolean> {
+  if ((err as { pyodide_fatal_error?: boolean } | null)?.pyodide_fatal_error) return true
+  const py = await engineReady.catch(() => null)  // null: it never loaded, and the page knows ('load_failed')
+  try {
+    py?.runPython('0')
+    return false
+  } catch {
+    return true
+  }
+}
+
 let queue: Promise<void> = Promise.resolve()
 
 scope.onmessage = (e: MessageEvent<WorkerRequestMessage | WorkerControlMessage>) => {
@@ -543,6 +586,11 @@ scope.onmessage = (e: MessageEvent<WorkerRequestMessage | WorkerControlMessage>)
     } catch (err) {
       // Never the message: it can carry workbook values. The type is enough to find the bug.
       console.error('engine worker error', err instanceof Error ? err.name : typeof err)
+      if (await isBroken(err)) {
+        // an error that nobody catches: the page starts another worker and fails everything that waits for this one
+        setTimeout(() => { throw new Error('engine stopped') })
+        return new Promise<void>(() => {})
+      }
       out = fail(500, 'engine_crash', 'Erro interno do motor')
     }
     const transfer = out.file ? [out.file.bytes] : []

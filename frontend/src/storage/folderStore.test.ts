@@ -21,7 +21,11 @@ function fakeHandle(name: string, perm: PermissionState = 'granted') {
 
 function fakeEngine() {
   const listeners = new Set<(e: EngineEvent) => void>()
+  const onCrash = new Set<() => void>()
   const engine = {
+    /** the page's copy of what a failed save left out of the folder */
+    unsaved: null as ArrayBuffer | null,
+    crash: () => onCrash.forEach((l) => l()),
     booted: [] as BootSource[],
     controls: [] as ControlMessage[],
     /** what the engine was told about the folder's lock, in order */
@@ -44,6 +48,8 @@ function fakeEngine() {
     create: (t, answers) => { engine.created.push({ target: t, answers }); return engine.createAnswer(t) },
     control: (c) => { engine.controls.push(c); return engine.controlAnswer(c) },
     setLock: (held) => { engine.locks.push(held) },
+    onCrash: (fn) => { onCrash.add(fn); return () => onCrash.delete(fn) },
+    unsavedFile: () => engine.unsaved,
   }
   return engine
 }
@@ -428,6 +434,134 @@ describe('FolderStore: saving and problems', () => {
     expect(t.store.getState()).toMatchObject({ status: 'lost', unsaved: true })
   })
 
+  describe('the engine dies (§5.9, QA-D15)', () => {
+    const dead = () => Promise.reject(new EngineError('engine_crash', 'x'))
+    const syncs = (engine: ReturnType<typeof fakeEngine>) => engine.controls.filter((c) => c.op === 'sync').length
+
+    it('in the middle of a save: the next engine says how things are, and nothing stays «A guardar…»', async () => {
+      const { store, engine } = await ready()
+      engine.emit({ type: 'saving' })
+      engine.controlAnswer = () => Promise.resolve({ status: 200, body: { ok: true, backups: 3 } })
+      engine.crash()
+      await tick()
+      expect(store.getState()).toMatchObject({ status: 'ready', save: { state: 'saved' }, backups: 3 })
+      expect(onlyInWindow(store.getState()), 'closing the tab does not ask').toBe(false)
+    })
+
+    it('with a save that had failed: tried again, and still an error while it cannot be saved', async () => {
+      const { store, engine } = await ready()
+      engine.emit({ type: 'save_failed', code: 'write_failed', reason: 'disk_full' })
+      engine.unsaved = new ArrayBuffer(4)
+      engine.controlAnswer = () => Promise.reject(new EngineError('write_failed', 'x', { status: 500, params: { reason: 'disk_full' } }))
+      engine.crash()
+      await tick()
+      expect(syncs(engine)).toBe(1)
+      expect(store.getState()).toMatchObject({ save: { state: 'failed', reason: 'disk_full' } })
+      engine.controlAnswer = () => Promise.resolve({ status: 200, body: { ok: true } })
+      engine.crash()
+      await tick()
+      expect(store.getState()).toMatchObject({ save: { state: 'saved' } })
+    })
+
+    it('for good, in the middle of a save: an error only if the page has a change to give back', async () => {
+      const a = await ready()
+      a.engine.controlAnswer = dead
+      a.engine.emit({ type: 'saving' })
+      a.engine.crash()
+      await tick()
+      expect(a.store.getState()).toMatchObject({ status: 'ready', save: { state: 'idle' } })
+      a.store.downloadUnsaved()
+      expect(a.deps.saveFile).not.toHaveBeenCalled()
+
+      const b = await ready()
+      b.engine.controlAnswer = dead
+      b.engine.unsaved = new ArrayBuffer(4)
+      b.engine.emit({ type: 'saving' })
+      b.engine.crash()
+      await tick()
+      expect(b.store.getState()).toMatchObject({ status: 'ready', save: { state: 'failed' } })
+      b.store.downloadUnsaved()
+      expect(b.deps.saveFile).toHaveBeenCalledWith(expect.objectContaining({ name: 'Casa Teste.xlsx' }))
+    })
+
+    it('with everything saved: nothing changes', async () => {
+      const { store, engine } = await ready()
+      const before = store.getState()
+      engine.crash()
+      await tick()
+      expect(store.getState()).toBe(before)
+      expect(engine.controls).toEqual([])
+    })
+
+    it.each(['permission_lost', 'external_change'] as const)('after %s: the change is still here only if the page kept it', async (code) => {
+      const { store, engine } = await ready()
+      engine.emit({ type: 'save_failed', code })
+      engine.unsaved = new ArrayBuffer(4)
+      engine.crash()
+      expect(store.getState()).toMatchObject({ unsaved: true })
+      engine.unsaved = null
+      engine.crash()
+      expect(store.getState()).toMatchObject({ status: code === 'permission_lost' ? 'lost' : 'external-change', unsaved: false })
+      expect(syncs(engine)).toBe(0)
+    })
+
+    it.each(['permission_lost', 'external_change'] as const)('after %s: the next one finds the change in the folder after all, and closing the tab does not ask', async (code) => {
+      const { store, engine } = await ready()
+      engine.emit({ type: 'save_failed', code })
+      engine.unsaved = new ArrayBuffer(4)
+      engine.crash()
+      engine.emit({ type: 'unsaved', kept: { files: {}, removed: [], stamp: null } })
+      expect(onlyInWindow(store.getState())).toBe(true)
+      engine.emit({ type: 'unsaved', kept: null })
+      expect(onlyInWindow(store.getState())).toBe(false)
+    })
+
+    describe('and the next one cannot start with the change that is only here', () => {
+      const closed = () => new EngineError('precondition', 'x', { status: 409, params: { closed: true } })
+      const refused = () => Promise.reject(new EngineError('engine_crash', 'x', { status: 500 }))
+      /** A failed save, then an engine that has no folder open: it is opened again. */
+      async function reopened(bootAnswer: 'refused' | 'opens') {
+        const t = await ready()
+        const { engine } = t
+        engine.emit({ type: 'save_failed', code: 'write_failed', reason: 'disk_full' })
+        engine.unsaved = new ArrayBuffer(4)
+        let open = false
+        const opens = async () => { open = true; return { ws_id: 'pasta', name: 'Casa Teste', backups: 1 } }
+        engine.bootAnswer = bootAnswer === 'refused' ? refused : opens
+        engine.controlAnswer = () => (open ? Promise.resolve({ status: 200, body: { ok: true, backups: 2 } }) : Promise.reject(closed()))
+        engine.crash()
+        expect(onlyInWindow(t.store.getState())).toBe(true)
+        await tick()
+        return { ...t, opens }
+      }
+
+      it('opened again with it: saved, not «Guardado» before that', async () => {
+        const { store, engine } = await reopened('opens')
+        expect(engine.controls.map((c) => c.op), 'the first one had no folder').toEqual(['sync', 'sync'])
+        expect(store.getState()).toMatchObject({ status: 'ready', save: { state: 'saved' }, backups: 2 })
+
+        const full = await ready()
+        full.engine.unsaved = new ArrayBuffer(4)
+        full.engine.controlAnswer = () => Promise.reject(new EngineError('write_failed', 'x', { status: 500, params: { reason: 'disk_full' } }))
+        full.store.onRequestError(closed())
+        expect(full.store.getState()).toEqual({ status: 'opening', name: 'Casa Teste', unsaved: true })
+        await tick()
+        expect(full.store.getState()).toMatchObject({ status: 'ready', save: { state: 'failed', reason: 'disk_full' } })
+      })
+
+      it('refused again: the screen has it to download, closing the tab asks, and «Tentar outra vez» saves it', async () => {
+        const { store, engine, deps, opens } = await reopened('refused')
+        expect(store.getState()).toEqual({ status: 'unreadable', name: 'Casa Teste', unsaved: true })
+        expect(onlyInWindow(store.getState())).toBe(true)
+        store.downloadUnsaved()
+        expect(deps.saveFile).toHaveBeenCalledWith(expect.objectContaining({ name: 'Casa Teste.xlsx' }))
+        engine.bootAnswer = opens
+        await store.reopen()
+        expect(store.getState()).toMatchObject({ status: 'ready', save: { state: 'saved' } })
+      })
+    })
+  })
+
   it('forgetting the folder only drops the handle', async () => {
     const { store, handles } = await ready()
     await store.forget()
@@ -516,6 +650,29 @@ describe('FolderStore: one writer per folder', () => {
     await takeA()
     expect(a.engine.controls).toEqual([{ op: 'check' }])
     expect(a.engine.booted).toHaveLength(2)
+  })
+
+  it('opened again with a change only here while another window has the folder: it is not written, and it says so (QA-D15)', async () => {
+    const { a, takeB } = await pair()
+    a.engine.emit({ type: 'save_failed', code: 'write_failed', reason: 'busy' })
+    a.engine.unsaved = new ArrayBuffer(4)
+    await takeB()
+    a.store.onRequestError(new EngineError('precondition', 'x', { status: 409, params: { closed: true } }))
+    await tick()
+    expect(a.engine.booted).toHaveLength(2)
+    expect(a.store.getState()).toEqual({ status: 'locked-elsewhere', name: 'Casa Teste', ws: 'pasta', unsaved: true })
+    expect(a.engine.controls).toEqual([])
+  })
+
+  it('«Usar aqui» with no engine any more: an error with the change still here, never «A guardar…» for good (QA-D15)', async () => {
+    const { a, takeB, takeA } = await pair()
+    a.engine.emit({ type: 'save_failed', code: 'write_failed', reason: 'busy' })
+    a.engine.unsaved = new ArrayBuffer(4)
+    await takeB()
+    a.engine.controlAnswer = () => Promise.reject(new EngineError('engine_crash', 'x'))
+    a.engine.crash()
+    await takeA()
+    expect(a.store.getState()).toMatchObject({ status: 'ready', save: { state: 'failed' } })
   })
 
   const until = () => { let go = () => {}; const wait = new Promise<void>((r) => { go = r }); return { wait, go } }
