@@ -299,7 +299,7 @@ describe('the main account\'s balance (#298)', () => {
     expect(create.mock.calls[0][0]).toMatchObject({ opening_available: 1234.5, accounts: [] })
   })
 
-  it('left empty it starts at 0, and the review says so (it cannot be changed in the app); 0 is an answer', async () => {
+  it('left empty it starts at 0, and the review says so; 0 is an answer', async () => {
     renderGate(empty())
     await toStep(5)
     click('Adicionar conta')
@@ -366,7 +366,7 @@ describe('with the real folder store', () => {
       control: async () => ({ status: 200, body: {} }),
     } as unknown as EngineClient
     const store = new FolderStore({
-      engine, locks: null, handles: { get: async () => null, put: async () => {}, clear: async () => {} },
+      engine, locks: null, handles: { get: async () => null, put: async () => {}, clear: async () => {}, others: async () => [], putOthers: async () => {} },
       pickDirectory: async () => {
         const dir = fakeDirectory(Object.keys(folders)[picked++])
         return Object.assign(dir, over.permission ? { requestPermission: over.permission } : {})

@@ -36,6 +36,11 @@ export type ControlMessage =
    *  or external_change when data.xlsx was changed outside the app meanwhile (nothing is written). With no
    *  folder open here, this and every other message is refused: precondition, with params.closed. */
   | { op: 'sync' }
+  /** Does this window have the folder's lock («Aberto noutra janela»)? Without it nothing is written to the folder:
+   *  writes, `sync` and `reload` are refused (locked_elsewhere) and a change already made stays in memory. Acts as
+   *  soon as it arrives, not in its turn: a save under way stops before it replaces a file. Once data.xlsx is replaced
+   *  that save is done, and it still deletes the copies that go with it (QA-D12). */
+  | { op: 'lock'; held: boolean }
   /** Was data.xlsx changed outside the app since the last read or save? Answer: {changed: boolean}. */
   | { op: 'check' }
   /** "Usar a versão do ficheiro": back up the app's version in backups/, then serve the file on disk. An error with
@@ -69,10 +74,11 @@ export type EngineEvent =
   | { type: 'saving' }
   /** The folder on disk now matches the engine. `at` = epoch ms; `backups` = how many Desfazer can use now. */
   | { type: 'saved'; at: number; backups: number }
-  /** Writing to the folder failed, or was refused because data.xlsx changed outside the app; the change is still in memory.
+  /** Writing to the folder failed, or was refused because data.xlsx changed outside the app or another window took the
+   *  folder; the change is still in memory.
    *  Comes before the answer to the request, which is the engine's own unless the file changed outside the app.
    *  `backups`: how many Desfazer can use now, the copy of that change included (also in the params of a failed `sync`). */
-  | { type: 'save_failed'; code: 'permission_lost' | 'write_failed' | 'external_change'; reason?: string; backups?: number }
+  | { type: 'save_failed'; code: 'permission_lost' | 'write_failed' | 'external_change' | 'locked_elsewhere'; reason?: string; backups?: number }
   /** Limited mode: the workbook changed in memory; `bytes` is the new data.xlsx (to download, or to boot a restarted worker). */
   | { type: 'changed'; bytes: ArrayBuffer; at: number }
 

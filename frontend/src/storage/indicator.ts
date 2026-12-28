@@ -58,7 +58,7 @@ export function indicatorView(s: FolderState, now: number): IndicatorView | null
         ? 'Para não perderes nada, a tua versão vai para uma cópia de segurança. Depois de usares a versão do ficheiro, «Desfazer» volta à tua.'
         : 'Para não perderes nada, vamos usar a versão do ficheiro.' }
     case 'locked-elsewhere':
-      return { label: 'Aberto noutra janela', tone: 'warning', icon: 'windows', announce: 'polite', title: 'Esta pasta está aberta noutra janela.', detail: 'Só uma janela pode guardar de cada vez.' }
+      return { label: 'Aberto noutra janela', tone: 'warning', icon: 'windows', announce: 'polite', title: 'Esta pasta está aberta noutra janela.', detail: s.unsaved ? LOCKED_UNSAVED : 'Só uma janela pode guardar de cada vez.' }
     case 'read-only':
       return { label: 'Só leitura', tone: 'warning', icon: 'eye', announce: 'polite', title: 'Só leitura', detail: 'Podes ver e descarregar tudo, mas não fazer alterações.' }
     case 'limited':
@@ -84,6 +84,9 @@ export function indicatorView(s: FolderState, now: number): IndicatorView | null
       return null
   }
 }
+
+/** Another window took the folder while a change made here was not in it yet (QA-D12). */
+export const LOCKED_UNSAVED = 'As alterações que ainda não foram guardadas continuam aqui. Para as guardares, carrega em «Usar aqui».'
 
 /** The new file of limited mode exists only in this window (assistente.md §16 P7). */
 export const FRESH_DETAIL = 'O ficheiro novo só existe nesta janela. Descarrega-o para não o perderes.'
@@ -113,11 +116,11 @@ export const peopleText = (people: string[]) => LIST.format(people)
 export const STORAGE_HINT = 'Estado da pasta. Carrega para ver os detalhes ou mudar de pasta.'
 
 /** Changes that would be lost by leaving this folder: the last save failed (also when the file was then changed
- *  outside the app), or access to the folder was lost (what was not saved yet stays only in this window). */
+ *  outside the app, or the folder taken by another window), or access to the folder was lost (what was not saved yet stays only in this window). */
 export const hasUnsaved = (s: FolderState) => (s.status === 'ready' && s.save.state === 'failed') || s.status === 'lost'
-  || (s.status === 'external-change' && !!s.unsaved)
+  || ((s.status === 'external-change' || s.status === 'locked-elsewhere') && !!s.unsaved)
 
 /** A change that is only in this window now: closing the tab would lose it, so the browser asks (QA-D14). Narrower
  *  than hasUnsaved when access is lost (only with a change pending), and a save under way counts too. */
 export const onlyInWindow = (s: FolderState) => (s.status === 'ready' && (s.save.state === 'failed' || s.save.state === 'saving'))
-  || ((s.status === 'lost' || s.status === 'external-change') && !!s.unsaved)
+  || ((s.status === 'lost' || s.status === 'external-change' || s.status === 'locked-elsewhere') && !!s.unsaved)

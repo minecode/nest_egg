@@ -9,6 +9,8 @@ import { AccountMoves } from './AccountMoves'
 import { AccountsEvolution, Liquidations } from './AccountsExtra'
 import { useConfirm } from './primitives/confirmContext'
 import { ErrorText, Field } from './ui'
+import { MainOpeningDialog } from './MainAccount'
+import { MAIN } from './mainAccountText'
 
 function parse(text: string): number | null {
   const t = text.trim()
@@ -24,7 +26,7 @@ export function AccountsPage({ ws, year, onDone }: { ws: string; year: number; o
   const acc = q.data as Accounts
   return (
     <div className="grid">
-      <Balances acc={acc} />
+      <Balances acc={acc} ws={ws} onDone={onDone} />
       <AccountsEvolution acc={acc} year={year} />
       <Liquidations acc={acc} ws={ws} year={year} onDone={onDone} />
       <AccountMoves acc={acc} ws={ws} year={year} onDone={onDone} />
@@ -39,6 +41,7 @@ export function AccountsSettings({ ws, onDone }: { ws: string; onDone: (msg: str
   const qc = useQueryClient()
   const q = useQuery({ queryKey: qk.accounts(ws), queryFn: () => api.accounts(ws) })
   const [typeForm, setTypeForm] = useState<{ old?: string; name: string; bucket: Bucket } | null>(null)
+  const [mainForm, setMainForm] = useState(false)
   const [accForm, setAccForm] = useState<{ old?: string; name: string; type: string; initial: string; note: string } | null>(null)
   const run = useMutation({
     mutationFn: async (f: () => Promise<unknown>) => f(),
@@ -94,7 +97,7 @@ export function AccountsSettings({ ws, onDone }: { ws: string; onDone: (msg: str
         <div className="card-head">
           <div>
             <h2>Contas</h2>
-            <p className="hint">A conta principal é o “Disponível” do Sumário e não aparece aqui. Renomear atualiza os movimentos; remover apaga os movimentos dessa conta.</p>
+            <p className="hint">A conta principal é onde recebes o vencimento; o saldo dela é o Disponível. Renomear outra conta atualiza os movimentos dela; apagar uma conta apaga também os movimentos.</p>
           </div>
           <button onClick={() => setAccForm({ name: '', type: d.types[0]?.name ?? '', initial: '', note: '' })} disabled={!d.types.length}>+ Conta</button>
         </div>
@@ -121,6 +124,18 @@ export function AccountsSettings({ ws, onDone }: { ws: string; onDone: (msg: str
           </form>
         )}
         <ul className="settings-list">
+          {d.main_opening && (
+            <li>
+              <span className="settings-item">
+                <b>{MAIN.name}</b> <span className="hint">{MAIN.field(d.main_opening)}: {fmt.eur(d.main_opening.value)}{!d.main_opening.editable && <> · {MAIN.locked}</>}</span>
+              </span>
+              {d.main_opening.editable && (
+                <span className="actions">
+                  <button className="link" aria-label="Editar o saldo inicial da conta principal" onClick={() => setMainForm(true)}>Editar</button>
+                </span>
+              )}
+            </li>
+          )}
           {d.accounts.map((a, i) => (
             <li key={a.name}>
               <span className="settings-item">
@@ -140,13 +155,16 @@ export function AccountsSettings({ ws, onDone }: { ws: string; onDone: (msg: str
         </ul>
         <ErrorText error={run.error} />
       </section>
+      {mainForm && d.main_opening && <MainOpeningDialog ws={ws} opening={d.main_opening} onClose={() => setMainForm(false)} onDone={onDone} />}
     </>
   )
 }
 
 /** How much is in each account today (last month that is not in the future), and since when it grew. */
-function Balances({ acc }: { acc: Accounts }) {
+function Balances({ acc, ws, onDone }: { acc: Accounts; ws: string; onDone: (msg: string) => void }) {
   const color = useColor()
+  const [editing, setEditing] = useState(false)
+  const opening = acc.main_opening
   const today = new Date(acc.today)
   const ty = today.getFullYear(), tm = today.getMonth() + 1
   const at = <T extends { year: number; month: number }>(pts: T[]): T | undefined => [...pts].reverse().find((p) => p.year < ty || (p.year === ty && p.month <= tm))
@@ -176,9 +194,15 @@ function Balances({ acc }: { acc: Accounts }) {
         </p>
         <div className="acc-cards">
           <div className="acc-card">
-            <span className="name"><i className="swatch" style={{ background: 'var(--series-7)' }} />Conta principal</span>
+            <span className="name"><i className="swatch" style={{ background: 'var(--series-7)' }} />{MAIN.name}</span>
             <span className="bal">{fmt.eur(main?.saldo)}</span>
-            <span className="hint">“Disponível” do Sumário</span>
+            <span className="hint">{MAIN.what}</span>
+            {opening && <>
+              <dl><dt>{MAIN.field(opening)}</dt><dd>{fmt.eur(opening.value)}</dd></dl>
+              {opening.editable
+                ? <button className="link" onClick={() => setEditing(true)}>{MAIN.change}</button>
+                : <span className="hint">{MAIN.locked}</span>}
+            </>}
           </div>
           {cards.map((c) => (
             <div className="acc-card" key={c.a.name}>
@@ -203,6 +227,7 @@ function Balances({ acc }: { acc: Accounts }) {
         <p className="hint">Sem a conta principal. Os tipos e as cores configuram-se nas Definições.</p>
         <Donut slices={types} center="em contas" title="Por tipo de conta" />
       </section>
+      {editing && opening && <MainOpeningDialog ws={ws} opening={opening} onClose={() => setEditing(false)} onDone={onDone} />}
     </>
   )
 }

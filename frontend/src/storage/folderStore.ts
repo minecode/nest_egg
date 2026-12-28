@@ -36,7 +36,8 @@ export type FolderState =
   | { status: 'ready'; name: string; ws: string; save: SaveState; backups: number }
   /** `unsaved`: a change made here is still only in memory (not when the access was lost with everything saved) */
   | { status: 'lost'; name: string; ws: string; unsaved?: boolean }
-  | { status: 'locked-elsewhere'; name: string; ws: string }
+  /** `unsaved`: a change made here is still only in memory, and «Usar aqui» saves it (QA-D12) */
+  | { status: 'locked-elsewhere'; name: string; ws: string; unsaved?: boolean }
   /** `unsaved`: a change made here is still only in memory («Usar a versão do ficheiro» keeps it as a backup).
    *  `failed`: that backup could not be written (the reason, as in SaveState): the folder stays as it was */
   | { status: 'external-change'; name: string; ws: string; unsaved?: boolean; failed?: string }
@@ -63,9 +64,10 @@ export function writeBlock(s: FolderState): EngineError | null {
   }
 }
 
-type Lock = { release(): void }
+/** `done`: the browser has let the lock go (after release(), or because another window took it) */
+type Lock = { release(): void; done: Promise<unknown> }
 /** navigator.locks, or null where there is none (then a second tab is not detected). */
-export type Locks = Pick<LockManager, 'request'> | null
+export type Locks = Pick<LockManager, 'request' | 'query'> | null
 
 type PermissionHandle = FileSystemDirectoryHandle & {
   queryPermission?(d: { mode: 'readwrite' }): Promise<PermissionState>
@@ -90,8 +92,12 @@ export type FolderDeps = {
   newId?: () => string
 }
 
+/** The one window that may write to the folder */
 const LOCK_PREFIX = 'pe-de-meia:pasta:'
-/** Held for a moment while a chosen folder is compared with the saved one and saved (remember) */
+/** Shared by every window that has the folder, writing or not, until it leaves it or closes (#320). The writer's
+ *  lock is not enough to know it: a window that only reads would be left with the id of a folder nobody knows. */
+const OPEN_PREFIX = 'pe-de-meia:aberta:'
+/** Held for a moment while a window changes, or reads, which folders are known (inTurn) */
 const CHOOSE_LOCK = 'pe-de-meia:escolher-pasta'
 
 /** The engine's backup count in a control answer (sync, reload); 0 when it has none. */
@@ -106,6 +112,7 @@ export class FolderStore {
   private readonly listeners = new Set<() => void>()
   private saved: SavedFolder | null = null
   private lock: Lock | null = null
+  private openLock: Lock | null = null
   private limitedFile: { name: string; bytes: ArrayBuffer } | null = null
   private readonly d: Required<Pick<FolderDeps, 'now' | 'newId'>> & FolderDeps
 
@@ -128,9 +135,13 @@ export class FolderStore {
   // ------------------------------------------------------------ entry
   async init(): Promise<void> {
     if (!this.d.pickDirectory || this.d.forceLimited) return this.enter({ status: 'unsupported' })
-    const saved = await this.d.handles.get().catch(() => null)
+    const saved = await this.inTurn(async () => {
+      this.saved = await this.d.handles.get().catch(() => null)
+      if (this.saved) await this.markOpen(this.saved.id)
+      await this.keep(this.saved)
+      return this.saved
+    })
     if (!saved) return this.enter({ status: 'no-folder' })
-    this.saved = saved
     // a link to the demo does not open the saved folder: leaving the demo asks for it with one click
     if (this.d.startDemo) return this.enter({ status: 'needs-permission', name: saved.name })
     const perm = await (saved.handle as PermissionHandle).queryPermission?.({ mode: 'readwrite' }).catch(() => 'prompt' as const)
@@ -160,28 +171,50 @@ export class FolderStore {
   }
 
   /** Makes `handle` this window's folder and saves it for the next visit. A folder already known keeps its id, which
-   *  is the key of its lock: with two ids, two windows could write to it (#302). One window at a time, so two that
-   *  choose the same folder at once end up with one id. False when a file started being created here meanwhile. */
-  private async remember(handle: FileSystemDirectoryHandle): Promise<boolean> {
-    const save = async () => {
+   *  is the key of its lock: with two ids, two windows could write to it (#302). In turn, so two windows that choose
+   *  the same folder at once end up with one id. False when a file started being created here meanwhile. */
+  private remember(handle: FileSystemDirectoryHandle): Promise<boolean> {
+    return this.inTurn(async () => {
       const id = await this.knownId(handle)
       if (this.creating) return false
-      this.releaseLock()
-      this.saved = { id: id ?? this.d.newId(), handle, name: handle.name }
-      await this.d.handles.put(this.saved).catch(() => {})  // without IndexedDB the next visit asks again
+      const left = this.leave()
+      const saved = this.saved = { id: id ?? this.d.newId(), handle, name: handle.name }
+      await left
+      await this.markOpen(saved.id)
+      await this.keep(saved)
+      await this.d.handles.put(saved).catch(() => {})  // without IndexedDB the next visit asks again
       return true
-    }
-    if (!this.d.locks) return save()
-    return this.d.locks.request(CHOOSE_LOCK, save).catch(save)  // save never fails: only the lock can
+    })
   }
 
-  /** The id of this folder when it is the saved one (another window may have saved it since this one opened) or
-   *  the one this window has. The saved one first: it is what every window uses after a reload. */
+  /** The id of this folder when it is the saved one (another window may have saved it since this one opened), the
+   *  one this window has, or one that another window still has open (#320). The saved one first: it is what every
+   *  window uses after a reload. */
   private async knownId(handle: FileSystemDirectoryHandle): Promise<string | null> {
-    for (const known of [await this.d.handles.get().catch(() => null), this.saved]) {
+    for (const known of [await this.d.handles.get().catch(() => null), this.saved, ...await this.d.handles.others().catch(() => [])]) {
       if (known && await known.handle.isSameEntry(handle).catch(() => false)) return known.id
     }
     return null
+  }
+
+  /** Before the saved folder changes to `next` (null: none): keeps the known folders that some window still has open
+   *  and drops the rest, so no handle outlives its use. In turn (inTurn). */
+  private async keep(next: SavedFolder | null): Promise<void> {
+    const { handles, locks } = this.d
+    const others = await handles.others().catch(() => [])
+    const known = [await handles.get().catch(() => null), ...others].filter((f) => f != null && f.id !== next?.id) as SavedFolder[]
+    if (!known.length && !others.length) return
+    // nobody to share a folder with when there are no locks; an error says nothing about it, so all stay for now
+    const held = locks ? await locks.query().then((q) => new Set(q.held?.map((l) => l.name)), () => null) : new Set<string>()
+    const kept = known.filter((f, i) => known.findIndex((k) => k.id === f.id) === i
+      && (!held || held.has(OPEN_PREFIX + f.id) || held.has(LOCK_PREFIX + f.id)))
+    if (kept.length !== others.length || kept.some((f, i) => f.id !== others[i].id)) await handles.putOthers(kept).catch(() => {})
+  }
+
+  /** One window at a time. If the browser refuses the lock, it runs anyway: `fn` never fails, only the lock can. */
+  private inTurn<T>(fn: () => Promise<T>): Promise<T> {
+    if (!this.d.locks) return fn()
+    return this.d.locks.request(CHOOSE_LOCK, fn).catch(fn) as Promise<T>
   }
 
   /** [Abrir pasta] (P4) / [Dar acesso outra vez] (lost): asks the browser for access, then opens or resyncs. */
@@ -228,6 +261,8 @@ export class FolderStore {
   private async boot(seed: { name: string; bytes: ArrayBuffer } | undefined, byUser: boolean): Promise<void> {
     const saved = this.saved!
     const mine = await this.acquireLock(false)
+    // a data file is on its way there from another window: never written over
+    if (seed && !mine) throw new EngineError('conflict', 'Esta pasta já tem um ficheiro de dados.', { status: 409 })
     let result
     try {
       result = await this.d.engine.boot({ kind: 'folder', handle: saved.handle, name: saved.name, ...(seed ? { seed } : {}) })
@@ -241,9 +276,15 @@ export class FolderStore {
       throw e
     }
     this.d.onDataReplaced?.()
-    if (!mine) return this.set({ status: 'locked-elsewhere', name: result.name, ws: result.ws_id })
-    this.set({ status: 'ready', name: result.name, ws: result.ws_id, save: { state: 'saved', at: this.d.now() }, backups: result.backups ?? 0 })
-    if (byUser) this.d.onOpened?.(result.name)
+    if (this.opened(result.name, result.ws_id, result.backups) && byUser) this.d.onOpened?.(result.name)
+  }
+
+  /** The folder is open and everything is in it. Only the window with the lock may write, and another one may have
+   *  taken it while the engine was working (QA-D12): false then. */
+  private opened(name: string, ws: string, backups = 0): boolean {
+    const mine = !this.d.locks || !!this.lock
+    this.set(mine ? { status: 'ready', name, ws, save: { state: 'saved', at: this.d.now() }, backups } : { status: 'locked-elsewhere', name, ws })
+    return mine
   }
 
   // ------------------------------------------------------------ a new file (P0-1, the setup)
@@ -273,7 +314,7 @@ export class FolderStore {
         throw e
       }
       this.d.onDataReplaced?.()
-      this.set({ status: 'ready', name: r.name, ws: r.ws_id, save: { state: 'saved', at: this.d.now() }, backups: r.backups ?? 0 })
+      this.opened(r.name, r.ws_id, r.backups)
       // after a try that stopped once the copies were already aside, the engine finds none: say what the folder had
       return { previousBackups: Math.max(r.previous_backups ?? 0, s.backups) }
     }
@@ -309,8 +350,9 @@ export class FolderStore {
     return new Promise<boolean>((resolve) => {
       let releaseFn = () => {}
       const held = new Promise<void>((r) => { releaseFn = r })
-      const lock: Lock = { release: () => releaseFn() }
-      this.d.locks!.request(key, steal ? { steal: true } : { ifAvailable: true }, (l) => {
+      const lock: Lock = { release: () => releaseFn(), done: held }
+      lock.done = this.d.locks!.request(key, steal ? { steal: true } : { ifAvailable: true }, (l) => {
+        this.d.engine.setLock(!!l)
         if (!l) { resolve(false); return undefined }
         this.lock = lock
         resolve(true)
@@ -319,23 +361,54 @@ export class FolderStore {
         // stolen by another tab ("Usar aqui" there): this tab may only read from now on
         if (this.lock !== lock) return
         this.lock = null
+        this.d.engine.setLock(false)
         const s = this.state
-        if (hasData(s) && s.status !== 'limited') this.set({ status: 'locked-elsewhere', name: s.name, ws: s.ws })
+        if (hasData(s) && s.status !== 'limited') this.set({ status: 'locked-elsewhere', name: s.name, ws: s.ws, unsaved: onlyInWindow(s) })
       })
     })
   }
 
-  private releaseLock() {
+  private releaseLock(): Promise<unknown> | undefined {
     const l = this.lock
     this.lock = null
     l?.release()
+    return l?.done
   }
 
-  /** [Usar aqui]: take the folder from the other tab and read the files again (it may have written). */
+  /** Says that this window has the folder. Never waits for another window (it is shared). */
+  private markOpen(id: string): Promise<void> {
+    if (!this.d.locks) return Promise.resolve()
+    return new Promise((resolve) => {
+      let release = () => {}
+      const held = new Promise<void>((r) => { release = r })
+      const done = this.d.locks!.request(OPEN_PREFIX + id, { mode: 'shared' }, () => { resolve(); return held }).catch(() => resolve())
+      this.openLock = { release, done }
+    })
+  }
+
+  /** This window has the folder no more: resolves when the browser has let both locks go. */
+  private leave(): Promise<unknown> {
+    const o = this.openLock
+    this.openLock = null
+    o?.release()
+    return Promise.all([this.releaseLock(), o?.done])
+  }
+
+  /** [Usar aqui]: take the folder from the other tab and read the files again (it may have written). With a change
+   *  that is only in this window, reading would drop it, so it is saved instead; if the other tab did write, the
+   *  answer is «Alterado fora da app», which keeps both versions (QA-D12). */
   async useHere(): Promise<void> {
     if (this.state.status !== 'locked-elsewhere' || !this.saved) return
     await this.acquireLock(true)
-    await this.open(false)
+    // A change sent just before the folder was taken may still be in the engine: this waits its turn behind it, and the
+    // engine's events, which come first, say whether it was saved. The answer itself does not matter here.
+    await this.d.engine.control({ op: 'check' }).catch(() => {})
+    const s: FolderState = this.state
+    // a second click (the first one is at it), or the folder was taken again meanwhile
+    if (s.status !== 'locked-elsewhere' || (this.d.locks && !this.lock)) return
+    if (!s.unsaved) return this.open(false)
+    this.set({ status: 'ready', name: s.name, ws: s.ws, save: { state: 'saving' }, backups: 0 })
+    await this.retrySave()
   }
 
   // ------------------------------------------------------------ problems
@@ -355,9 +428,9 @@ export class FolderStore {
       const r = await this.d.engine.control({ op: 'reload' })
       if (this.saved !== folder) return  // forgotten, or another one chosen, meanwhile
       this.d.onDataReplaced?.()
-      this.set({ status: 'ready', name: s.name, ws: s.ws, save: { state: 'saved', at: this.d.now() }, backups: backupsIn(r.body) })
+      this.opened(s.name, s.ws, backupsIn(r.body))
     } catch (e) {
-      if (this.saved !== folder) return
+      if (this.saved !== folder || (this.state.status === 'locked-elsewhere' && !(isEngineError(e) && noFolderOpen(e)))) return
       // the copy of the app's version could not be written: nothing was read over it, and it is only here now
       if (isEngineError(e) && e.code === 'write_failed' && !noFolderOpen(e)) {
         return this.set({ status: 'external-change', name: s.name, ws: s.ws, unsaved: true, failed: String(e.params?.reason ?? 'io') })
@@ -369,12 +442,12 @@ export class FolderStore {
   /** [Tentar outra vez] after a failed save; also after access was given back. */
   async retrySave(): Promise<void> {
     const s = this.state
-    if (!hasData(s) || s.status === 'limited') return
+    if (!hasData(s) || s.status === 'limited' || s.status === 'locked-elsewhere') return
     const folder = this.saved
     try {
       const r = await this.d.engine.control({ op: 'sync' })
       if (this.saved !== folder) return  // forgotten, or another one chosen, meanwhile
-      this.set({ status: 'ready', name: s.name, ws: s.ws, save: { state: 'saved', at: this.d.now() }, backups: backupsIn(r.body) })
+      this.opened(s.name, s.ws, backupsIn(r.body))
     } catch (e) {
       if (this.saved === folder) this.onRequestError(e)
     }
@@ -385,6 +458,7 @@ export class FolderStore {
     const s = this.state
     if (s.status !== 'ready' || !this.saved) return
     const perm = await (this.saved.handle as PermissionHandle).queryPermission?.({ mode: 'readwrite' }).catch(() => 'prompt' as const)
+    if (this.state.status === 'locked-elsewhere') return  // another window took the folder meanwhile
     // (a save may have ended while the browser was being asked: the state now, not `s`)
     if (perm && perm !== 'granted') return this.set({ status: 'lost', name: s.name, ws: s.ws, unsaved: onlyInWindow(this.state) })
     try {
@@ -403,6 +477,8 @@ export class FolderStore {
     // Opening the folder reads the file once more and, if it still cannot, shows the screen for what is wrong. Only
     // the first of several answers does it: from then on the state is 'opening', with no data
     if (noFolderOpen(e)) { if (this.saved) void this.open(false) }
+    // a late answer: the folder is another window's now, and the worker's events say whether a change is only here
+    else if (s.status === 'locked-elsewhere') return
     else if (e.code === 'external_change') this.set({ status: 'external-change', name: s.name, ws: s.ws, unsaved: onlyInWindow(s) })
     else if (e.code === 'permission_lost') this.set({ status: 'lost', name: s.name, ws: s.ws, unsaved: onlyInWindow(s) })
     // access is back but the disk is full, say: not «Sem acesso» any more
@@ -419,10 +495,10 @@ export class FolderStore {
       else if (e.type === 'saved') this.set({ ...s, save: { state: 'saved', at: e.at }, backups: e.backups })
       else if (e.type === 'save_failed' && e.code === 'write_failed') this.set({ ...s, save: { state: 'failed', reason: e.reason ?? 'io' }, backups: e.backups ?? s.backups })
       else if (e.type === 'save_failed' && e.code === 'external_change') this.set({ status: 'external-change', name: s.name, ws: s.ws, unsaved: true })
-      else if (e.type === 'save_failed') this.set({ status: 'lost', name: s.name, ws: s.ws, unsaved: true })
-    } else if (s.status === 'lost' || s.status === 'external-change') {
+      else if (e.type === 'save_failed' && e.code === 'permission_lost') this.set({ status: 'lost', name: s.name, ws: s.ws, unsaved: true })
+    } else if (s.status === 'lost' || s.status === 'external-change' || s.status === 'locked-elsewhere') {
       // a save that was under way, or that a read repeated: whether a change is still only here
-      if (e.type === 'saved') this.set(s.status === 'lost' ? { ...s, unsaved: false } : { ...s, unsaved: false, failed: undefined })
+      if (e.type === 'saved') this.set(s.status === 'external-change' ? { ...s, unsaved: false, failed: undefined } : { ...s, unsaved: false })
       else if (e.type === 'save_failed') this.set({ ...s, unsaved: true })
     } else if (s.status === 'limited' && e.type === 'changed' && !s.demo) {
       if (this.limitedFile) this.limitedFile = { ...this.limitedFile, bytes: e.bytes }
@@ -430,11 +506,16 @@ export class FolderStore {
     }
   }
 
-  /** [Esquecer esta pasta] (§4.8): only the handle goes; the files stay on the computer. */
+  /** [Esquecer esta pasta] (§4.8): only the handle goes; the files stay on the computer. While another window has the
+   *  folder open its handle stays, for that window's lock, and goes when a window next chooses or opens one (keep). */
   async forget(): Promise<void> {
-    this.releaseLock()
-    this.saved = null
-    await this.d.handles.clear().catch(() => {})
+    await this.inTurn(async () => {
+      const left = this.leave()
+      this.saved = null
+      await left
+      await this.keep(null)
+      await this.d.handles.clear().catch(() => {})
+    })
     this.d.onDataReplaced?.()
     this.set({ status: 'no-folder' })
   }

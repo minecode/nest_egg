@@ -60,6 +60,7 @@ exports[`api.ts ↔ transport parity > builds the same requests as before FE-1 (
   "POST /api/w/w1/accounts/types/delete {"name":"Prazo"}",
   "POST /api/w/w1/accounts {"name":"Conta B","type":"Depósito","initial":0}",
   "PUT /api/w/w1/accounts {"old":"Conta B","active":false}",
+  "PUT /api/w/w1/accounts/main {"value":-80.5}",
   "POST /api/w/w1/accounts/delete {"name":"Conta B"}",
   "POST /api/w/w1/accounts/movements {"year":2026,"month":3,"account":"Conta B","reforco":10}",
   "POST /api/w/w1/accounts/movements/batch {"items":[{"year":2026,"month":3,"account":"Conta B","rendimento":1}]}",

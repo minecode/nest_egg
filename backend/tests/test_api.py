@@ -178,6 +178,23 @@ def _totals(client, wid):
             for r in client.get(f"/api/w/{wid}/timeline").json()["rows"]]
 
 
+def test_the_main_accounts_opening_balance(client):
+    """#311: read with the accounts, changed on its own route; every month moves by the difference."""
+    wid = _ws(client)
+    opening = client.get(f"/api/w/{wid}/accounts").json()["main_opening"]
+    assert set(opening) == {"value", "year", "month", "editable"} and opening["editable"] is True
+    before = client.get(f"/api/w/{wid}/accounts").json()["main"]
+    r = client.put(f"/api/w/{wid}/accounts/main", json={"value": opening["value"] - 120.5})
+    assert r.status_code == 200, r.text
+    data = client.get(f"/api/w/{wid}/accounts").json()
+    assert data["main_opening"] == opening | {"value": opening["value"] - 120.5}
+    assert [round(a["saldo"] - b["saldo"], 2) for a, b in zip(data["main"], before)] == [-120.5] * len(before)
+    assert client.put(f"/api/w/{wid}/accounts/main", json={"value": None}).status_code == 200  # left empty: 0
+    assert client.get(f"/api/w/{wid}/accounts").json()["main_opening"]["value"] == 0
+    assert client.put(f"/api/w/{wid}/accounts/main", json={"value": "muito"}).status_code == 422
+    assert client.put(f"/api/w/{wid}/accounts/main", json={}).status_code == 422  # a missing value is not 0
+
+
 def test_accounts_flow(client):
     """Every workbook of the current format has the accounts (ADR-0007): the synthetic one, the two the migration
     created (fixture_workbook.ACCOUNTS)."""

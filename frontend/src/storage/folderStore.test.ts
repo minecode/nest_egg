@@ -5,7 +5,7 @@ import { EngineError, type EngineResult } from '../transport'
 import { FolderStore, writeBlock, type FolderDeps, type Locks } from './folderStore'
 import { GatedTransport } from './gatedTransport'
 import type { HandleStore, SavedFolder } from './handles'
-import { hasUnsaved } from './indicator'
+import { hasUnsaved, onlyInWindow } from './indicator'
 
 const tick = () => new Promise((r) => setTimeout(r, 0))
 
@@ -23,6 +23,8 @@ function fakeEngine() {
   const engine = {
     booted: [] as BootSource[],
     controls: [] as ControlMessage[],
+    /** what the engine was told about the folder's lock, in order */
+    locks: [] as boolean[],
     created: [] as { target: CreateTarget; answers: SetupBody }[],
     createAnswer: (t: CreateTarget): Promise<CreateResult & { bytes?: ArrayBuffer }> =>
       Promise.resolve({ ws_id: 'pasta', name: t.name, household: 'Casa Nova', previous_backups: t.kind === 'folder' ? 3 : 0, backups: 0, ...(t.kind === 'memory' ? { bytes: new ArrayBuffer(4) } : {}) }),
@@ -40,48 +42,69 @@ function fakeEngine() {
     boot: (s) => { engine.booted.push(s); return engine.bootAnswer(s) },
     create: (t, answers) => { engine.created.push({ target: t, answers }); return engine.createAnswer(t) },
     control: (c) => { engine.controls.push(c); return engine.controlAnswer(c) },
+    setLock: (held) => { engine.locks.push(held) },
   }
   return engine
 }
 
-function memoryHandles(initial: SavedFolder | null = null): HandleStore & { value: SavedFolder | null } {
+function memoryHandles(initial: SavedFolder | null = null): HandleStore & { value: SavedFolder | null; open: SavedFolder[] } {
   const h = {
     value: initial,
+    open: [] as SavedFolder[],
     get: async () => h.value,
     put: async (f: SavedFolder) => { h.value = f },
     clear: async () => { h.value = null },
+    others: async () => h.open,
+    putOthers: async (list: SavedFolder[]) => { h.open = list },
   }
   return h
 }
 
-type LockOptions = { ifAvailable?: boolean; steal?: boolean }
+type LockOptions = { ifAvailable?: boolean; steal?: boolean; mode?: 'exclusive' | 'shared' }
 type LockCallback = (l: unknown) => unknown
+type WindowLocks = NonNullable<Locks> & { /** the window is closed: the browser lets go of what it held */ close(): void }
 
-/** Web Locks shared by "tabs" in one test: without options, a request waits for its turn. */
-function fakeLocks() {
-  const held = new Map<string, { reject: (e: unknown) => void }>()
-  const waiting = new Map<string, (() => void)[]>()
-  const locks: Locks = {
-    request: ((name: string, ...rest: [LockCallback] | [LockOptions, LockCallback]) => {
-      const [opts, cb] = rest.length === 1 ? [{} as LockOptions, rest[0]] : rest
-      if (held.has(name) && opts.steal) { held.get(name)!.reject(new DOMException('stolen', 'AbortError')); held.delete(name) }
-      if (held.has(name) && opts.ifAvailable) return Promise.resolve(cb(null))
-      return new Promise<unknown>((resolve, reject) => {
-        const mine = { reject }
-        const run = () => {
-          held.set(name, mine)
-          void Promise.resolve(cb({ name })).then((v) => {
-            if (held.get(name) === mine) held.delete(name)
-            resolve(v)
-            if (!held.has(name)) waiting.get(name)?.shift()?.()
-          })
-        }
-        if (held.has(name)) waiting.set(name, [...(waiting.get(name) ?? []), run])
-        else run()
-      })
-    }) as never,
+/** Web Locks shared by "tabs" in one test: without options, a request waits for its turn. `window()`: the same locks
+ *  seen by one more window, which can be closed. `slow`: a lock let go is free only a moment later. */
+function fakeLocks(slow = false): WindowLocks & { window(): WindowLocks } {
+  type Held = { name: string; mode: 'exclusive' | 'shared'; owner: object; reject: (e: unknown) => void }
+  let held: Held[] = []
+  let waiting: { name: string; mode: Held['mode']; run: () => void }[] = []
+  const free = (name: string, mode: Held['mode']) => held.every((h) => h.name !== name || (mode === 'shared' && h.mode === 'shared'))
+  const next = () => {
+    for (const w of [...waiting]) if (free(w.name, w.mode)) { waiting = waiting.filter((x) => x !== w); w.run() }
   }
-  return locks
+  const window = (): WindowLocks => {
+    const owner = {}
+    return {
+      request: ((name: string, ...rest: [LockCallback] | [LockOptions, LockCallback]) => {
+        const [opts, cb] = rest.length === 1 ? [{} as LockOptions, rest[0]] : rest
+        const mode = opts.mode ?? 'exclusive'
+        if (opts.steal) {
+          held.filter((h) => h.name === name).forEach((h) => h.reject(new DOMException('stolen', 'AbortError')))
+          held = held.filter((h) => h.name !== name)
+        }
+        if (opts.ifAvailable && !free(name, mode)) return Promise.resolve(cb(null))
+        return new Promise<unknown>((resolve, reject) => {
+          const run = () => {
+            const mine: Held = { name, mode, owner, reject }
+            held.push(mine)
+            void Promise.resolve(cb({ name, mode })).then(async (v) => {
+              if (slow) await tick()
+              held = held.filter((h) => h !== mine)
+              resolve(v)
+              next()
+            })
+          }
+          if (free(name, mode)) run()
+          else waiting.push({ name, mode, run })
+        })
+      }) as never,
+      query: async () => ({ held: held.map(({ name, mode }) => ({ name, mode, clientId: 'x' })), pending: [] }),
+      close: () => { held = held.filter((h) => h.owner !== owner); next() },
+    }
+  }
+  return { ...window(), window }
 }
 
 function setup(over: Partial<FolderDeps> = {}, saved: SavedFolder | null = null) {
@@ -477,14 +500,186 @@ describe('FolderStore: one writer per folder', () => {
     expect(a.store.getState().status).toBe('locked-elsewhere')
   })
 
+  // ---- the window that loses the folder with a change not in it yet (QA-D12)
+  /** A has the folder and B only reads it; `take`: «Usar aqui» in the other window. */
+  async function pair() {
+    const locks = fakeLocks()
+    const saved = (): SavedFolder => ({ id: 'same', name: 'Casa Teste', handle: fakeHandle('Casa Teste') })
+    const a = setup({ locks }, saved())
+    const b = setup({ locks }, saved())
+    await a.store.init()
+    await b.store.init()
+    const takeWith = (w: typeof a) => async () => { await w.store.useHere(); await tick() }
+    return { a, b, takeB: takeWith(b), takeA: takeWith(a) }
+  }
+  const outside = () => new EngineError('external_change', 'x', { status: 409 })
+
+  it('the window that loses the folder with a change not saved keeps saying so, and «Usar aqui» there saves it', async () => {
+    const { a, b, takeB, takeA } = await pair()
+    a.engine.emit({ type: 'save_failed', code: 'write_failed', reason: 'disk_full', backups: 3 })
+    await takeB()
+    expect(a.store.getState()).toEqual({ status: 'locked-elsewhere', name: 'Casa Teste', ws: 'pasta', unsaved: true })
+    expect([hasUnsaved(a.store.getState()), onlyInWindow(a.store.getState())], 'leaving the folder or the tab asks').toEqual([true, true])
+    expect([a.engine.locks, b.engine.locks], 'each engine knows whether it may write').toEqual([[true, false], [false, true]])
+
+    // late answers do not take the folder back
+    for (const code of ['external_change', 'permission_lost', 'write_failed'] as const) a.store.onRequestError(new EngineError(code, 'x', { status: 409 }))
+    await a.store.retrySave()
+    expect(a.store.getState()).toMatchObject({ status: 'locked-elsewhere', unsaved: true })
+    expect(a.engine.controls).toEqual([])
+
+    // back here: the change is saved, never read over
+    a.engine.controlAnswer = async () => ({ status: 200, body: { ok: true, backups: 4 } })
+    await takeA()
+    expect(a.engine.controls).toEqual([{ op: 'check' }, { op: 'sync' }])
+    expect(a.engine.booted, 'the folder is not opened again').toHaveLength(1)
+    expect(a.engine.locks.at(-1)).toBe(true)
+    expect(a.store.getState()).toMatchObject({ status: 'ready', save: { state: 'saved' }, backups: 4 })
+    expect(b.store.getState()).toMatchObject({ status: 'locked-elsewhere', unsaved: false })
+  })
+
+  it('«Usar aqui» back in it after the other window wrote: «Alterado fora da app», with the change still there', async () => {
+    const { a, takeB, takeA } = await pair()
+    a.engine.emit({ type: 'save_failed', code: 'write_failed', reason: 'busy' })
+    await takeB()
+    a.engine.controlAnswer = (c) => c.op === 'sync' ? Promise.reject(outside()) : Promise.resolve({ status: 200, body: { changed: true } })
+    await takeA()
+    expect(a.store.getState()).toMatchObject({ status: 'external-change', unsaved: true })
+    expect(a.engine.booted).toHaveLength(1)
+  })
+
+  it('the folder is taken during a save: what the engine says next decides whether the change is only here', async () => {
+    const { a, takeB, takeA } = await pair()
+    a.engine.emit({ type: 'saving' })
+    await takeB()
+    expect(a.store.getState()).toMatchObject({ status: 'locked-elsewhere', unsaved: true })
+    a.engine.emit({ type: 'saved', at: 2_000, backups: 3 })  // it was already in the folder
+    expect(a.store.getState()).toMatchObject({ status: 'locked-elsewhere', unsaved: false })
+    a.engine.emit({ type: 'save_failed', code: 'locked_elsewhere' })  // or it was not
+    expect(a.store.getState()).toMatchObject({ status: 'locked-elsewhere', unsaved: true })
+    a.engine.emit({ type: 'saved', at: 2_000, backups: 3 })
+    // with nothing at stake, «Usar aqui» reads the files again, as always
+    await takeA()
+    expect(a.engine.controls).toEqual([{ op: 'check' }])
+    expect(a.engine.booted).toHaveLength(2)
+  })
+
+  const until = () => { let go = () => {}; const wait = new Promise<void>((r) => { go = r }); return { wait, go } }
+
+  it('«Usar aqui» while a change sent before is still in the engine waits to know whether it was saved', async () => {
+    for (const failed of [true, false]) {
+      const { a, b, takeB } = await pair()
+      await takeB()  // the engine had not said anything of the change yet
+      expect(a.store.getState()).toMatchObject({ status: 'locked-elsewhere', unsaved: false })
+      const busy = until()
+      a.engine.controlAnswer = (c) => c.op === 'check'
+        ? busy.wait.then(() => { if (failed) a.engine.emit({ type: 'save_failed', code: 'write_failed', reason: 'disk_full' }); return { status: 200, body: { changed: false } } })
+        : Promise.reject(new EngineError('write_failed', 'x', { status: 500, params: { reason: 'disk_full', backups: 3 } }))
+      const back = [a.store.useHere(), a.store.useHere()]  // and two clicks are one
+      await tick()
+      expect(a.engine.booted, 'nothing is read over it meanwhile').toHaveLength(1)
+      busy.go()
+      await Promise.all(back)
+      await tick()
+      expect(a.engine.booted).toHaveLength(failed ? 1 : 2)
+      expect(a.engine.controls.filter((c) => c.op === 'sync')).toHaveLength(failed ? 1 : 0)
+      expect(a.store.getState()).toMatchObject({ status: 'ready', save: { state: failed ? 'failed' : 'saved' } })
+      expect(b.store.getState().status).toBe('locked-elsewhere')
+    }
+  })
+
+  it('the folder is taken again while «Usar aqui» waits: this window is the one that only reads', async () => {
+    const { a, b, takeB } = await pair()
+    a.engine.emit({ type: 'save_failed', code: 'write_failed', reason: 'busy' })
+    await takeB()
+    const busy = until()
+    a.engine.controlAnswer = () => busy.wait.then(() => ({ status: 200, body: {} }))
+    const back = a.store.useHere()
+    await tick()
+    await takeB()
+    busy.go()
+    await back
+    expect(a.store.getState()).toMatchObject({ status: 'locked-elsewhere', unsaved: true })
+    expect(a.engine.controls, 'nothing is saved from here').toEqual([{ op: 'check' }])
+    expect(b.store.getState().status).toBe('ready')
+  })
+
+  it('the folder is taken while the engine works: the answer never makes this window one that writes', async () => {
+    // «Tentar outra vez»
+    const retry = await pair()
+    retry.a.engine.emit({ type: 'save_failed', code: 'write_failed', reason: 'busy' })
+    const synced = until()
+    retry.a.engine.controlAnswer = () => synced.wait.then(() => ({ status: 200, body: { ok: true } }))
+    const retrying = retry.a.store.retrySave()
+    await retry.takeB()
+    synced.go()
+    await retrying
+    expect(retry.a.store.getState().status).toBe('locked-elsewhere')
+
+    // «Usar a versão do ficheiro»: refused by an engine that knows it lost the folder, or failed just before it knew
+    for (const code of ['locked_elsewhere', 'write_failed'] as const) {
+      const reload = await pair()
+      reload.a.engine.emit({ type: 'save_failed', code: 'external_change' })
+      const refused = until()
+      reload.a.engine.controlAnswer = () => refused.wait.then(() => Promise.reject(new EngineError(code, 'x', { status: 423, params: { reason: 'busy' } })))
+      const reloading = reload.a.store.useFileVersion()
+      await reload.takeB()
+      refused.go()
+      await reloading
+      expect(reload.a.store.getState(), code).toMatchObject({ status: 'locked-elsewhere', unsaved: true })
+    }
+
+    // opening the folder
+    const open = await pair()
+    const read = until()
+    open.a.engine.bootAnswer = (s) => read.wait.then(() => ({ ws_id: 'pasta', name: s.kind === 'folder' ? s.name : '' }))
+    const opening = open.a.store.reopen()
+    await tick()
+    await open.takeB()
+    read.go()
+    await opening
+    expect(open.a.store.getState().status).toBe('locked-elsewhere')
+  })
+
+  it('back on the tab at the moment the folder is taken: not «Sem acesso à pasta»', async () => {
+    const locks = fakeLocks()
+    const handle = fakeHandle('Casa Teste')
+    const a = setup({ locks }, { id: 'same', name: 'Casa Teste', handle })
+    const b = setup({ locks }, { id: 'same', name: 'Casa Teste', handle: fakeHandle('Casa Teste') })
+    await a.store.init()
+    await b.store.init()
+    handle.perm = 'prompt'
+    const checking = a.store.recheck()
+    void b.store.useHere()
+    await checking
+    await tick()
+    expect(a.store.getState().status).toBe('locked-elsewhere')
+  })
+
+  it('a file chosen for a folder that another window is opening is not written there', async () => {
+    const locks = fakeLocks()
+    const { store, engine } = setup({ locks })
+    engine.bootAnswer = () => Promise.reject(new EngineError('folder_empty', 'vazia', { status: 409, params: { other_files: false, backups: 0 } }))
+    await store.init()
+    await store.choose()
+    void locks!.request('pe-de-meia:pasta:id-1', () => new Promise(() => {}))
+    await store.seed(new File(['x'], 'meu.xlsx'))
+    expect(engine.booted, 'the engine was not asked').toHaveLength(1)
+    expect(store.getState()).toMatchObject({ status: 'empty', error: 'Esta pasta já tem um ficheiro de dados.' })
+  })
+
   /** Two windows of one browser: the same IndexedDB and Web Locks, their own engine, and every id is a new one. */
-  function windows(saved: SavedFolder | null = null, locks: Locks = fakeLocks()) {
+  function windows(saved: SavedFolder | null = null, shared: Locks = fakeLocks()) {
     const handles = memoryHandles(saved)
     let n = 0
-    const pick = { a: 'Casa Teste', b: 'Casa Teste' }
-    const open = (w: 'a' | 'b') => setup({ locks, handles, newId: () => `id-${++n}`, pickDirectory: async () => fakeHandle(pick[w]) })
-    return { a: open('a'), b: open('b'), handles, pick }
+    const pick = { a: 'Casa Teste', b: 'Casa Teste', c: 'Casa Teste' }
+    const open = (w: 'a' | 'b' | 'c') => {
+      const mine = shared && 'window' in shared ? (shared as ReturnType<typeof fakeLocks>).window() : null
+      return { ...setup({ locks: mine ?? shared, handles, newId: () => `id-${++n}`, pickDirectory: async () => fakeHandle(pick[w]) }), close: () => mine?.close() }
+    }
+    return { a: open('a'), b: open('b'), c: open('c'), handles, pick }
   }
+  const statuses = (...w: { store: FolderStore }[]) => w.map((x) => x.store.getState().status)
 
   it('two windows with no saved folder choose the same one: one id, the second sees «aberto noutra janela» (#302)', async () => {
     const { a, b, handles } = windows()
@@ -553,11 +748,130 @@ describe('FolderStore: one writer per folder', () => {
 
     const locks = fakeLocks()!
     const request = locks.request as unknown as (name: string, ...rest: unknown[]) => Promise<unknown>
-    const refusing = { request: ((name: string, ...rest: unknown[]) => name.endsWith('escolher-pasta') ? Promise.reject(new DOMException('x', 'SecurityError')) : request(name, ...rest)) as never }
-    const refused = windows(null, refusing)
-    await refused.a.store.init()
-    await refused.a.store.choose()
-    expect(refused.a.store.getState().status).toBe('ready')
+    for (const which of ['escolher-pasta', 'aberta:id-1']) {
+      const refusing = { query: locks.query, request: ((name: string, ...rest: unknown[]) => name.endsWith(which) ? Promise.reject(new DOMException('x', 'SecurityError')) : request(name, ...rest)) as never }
+      const refused = windows(null, refusing)
+      await refused.a.store.init()
+      await refused.a.store.choose()
+      expect(refused.a.store.getState().status, which).toBe('ready')
+      await refused.a.store.forget()
+      expect(refused.a.store.getState().status, which).toBe('no-folder')
+      await tick()
+    }
+  })
+
+  describe('a window that leaves the folder and comes back (#320)', () => {
+    /** A and B have «Casa Teste» open: A writes, B only reads. */
+    async function both() {
+      const w = windows(null, fakeLocks(true))
+      await w.a.store.init()
+      await w.b.store.init()
+      await w.a.store.choose()
+      await w.b.store.choose()
+      expect(statuses(w.a, w.b)).toEqual(['ready', 'locked-elsewhere'])
+      return w
+    }
+
+    it('chooses another folder and then the first one again: the same lock, and «Usar aqui» moves it', async () => {
+      const { a, b, handles, pick } = await both()
+      pick.b = 'Outra Casa'
+      await b.store.choose()
+      expect(statuses(a, b)).toEqual(['ready', 'ready'])  // two folders, a writer in each
+      expect(handles.value?.name).toBe('Outra Casa')
+      expect(handles.open.map((f) => f.id)).toEqual(['id-1'])  // A has it open
+      pick.b = 'Casa Teste'
+      await b.store.choose()
+      expect(statuses(a, b)).toEqual(['ready', 'locked-elsewhere'])
+      expect(handles.value).toMatchObject({ id: 'id-1', name: 'Casa Teste' })
+      expect(handles.open).toEqual([])  // nobody has «Outra Casa» any more
+
+      await b.store.useHere()
+      await tick()
+      expect(statuses(a, b)).toEqual(['locked-elsewhere', 'ready'])
+    })
+
+    it('forgets the folder and chooses it again: the same lock; the handle goes once no window has it open', async () => {
+      const { a, b, handles } = await both()
+      await b.store.forget()
+      expect(statuses(a, b)).toEqual(['ready', 'no-folder'])
+      expect(handles.value).toBeNull()  // the next visit does not open it
+      expect(handles.open.map((f) => f.id)).toEqual(['id-1'])
+      await b.store.choose()
+      expect(statuses(a, b)).toEqual(['ready', 'locked-elsewhere'])
+      expect(handles.value?.id).toBe('id-1')
+
+      await a.store.forget()
+      await b.store.forget()
+      expect([handles.value, handles.open]).toEqual([null, []])
+    })
+
+    it.each(['chosen', 'opened with the app'])('the window that writes is closed: the one that only reads (%s) still has the folder, and its lock', async (how) => {
+      const w = how === 'chosen' ? await both() : windows()
+      const { a, b, c, handles, pick } = w
+      if (how !== 'chosen') {
+        await a.store.init()
+        await a.store.choose()
+        await b.store.init()  // a second tab: the saved folder, open in the first one
+        expect(statuses(a, b)).toEqual(['ready', 'locked-elsewhere'])
+      }
+      a.close()
+      pick.c = 'Outra Casa'
+      await c.store.init()
+      await c.store.choose()
+      expect(handles.open.map((f) => f.id)).toEqual(['id-1'])  // nobody writes to it, but B has it open
+      pick.c = 'Casa Teste'
+      await c.store.choose()
+      expect(statuses(b, c)).toEqual(['locked-elsewhere', 'ready'])
+      await b.store.useHere()
+      await tick()
+      expect(statuses(b, c)).toEqual(['ready', 'locked-elsewhere'])  // never two that write
+    })
+
+    it('a window closed without leaving anything: the next one to open the app drops the handle', async () => {
+      const { a, b, c, handles } = await both()
+      await b.store.forget()
+      expect(handles.open).toHaveLength(1)
+      a.close()
+      await c.store.init()
+      expect(c.store.getState().status).toBe('no-folder')
+      expect(handles.open).toEqual([])
+    })
+
+    it('a window opens the saved folder while another one changes it: the folder is not lost', async () => {
+      const w = windows({ id: 'guardada', name: 'Casa Teste', handle: fakeHandle('Casa Teste') })
+      await w.a.store.init()
+      w.a.close()
+      // B reads the saved folder, and by the time it says that it has it, C has chosen another one
+      const { get } = w.handles
+      let first = true
+      w.handles.get = async () => {
+        const v = await get()
+        if (first) { first = false; for (let i = 0; i < 9; i++) await tick() }
+        return v
+      }
+      w.pick.c = 'Outra Casa'
+      await Promise.all([w.b.store.init(), w.c.store.choose()])
+      expect(statuses(w.b, w.c)).toEqual(['ready', 'ready'])
+      expect(w.handles.open.map((f) => f.id)).toEqual(['guardada'])
+    })
+
+    it('with no locks nothing is kept; when the browser cannot say who has them, everything is for now', async () => {
+      const alone = windows(null, null)
+      await alone.a.store.init()
+      await alone.a.store.choose()
+      alone.pick.a = 'Outra Casa'
+      await alone.a.store.choose()
+      expect(alone.handles.open).toEqual([])
+
+      const locks = fakeLocks()
+      const unsure = windows(null, { request: locks.request, query: () => Promise.reject(new Error('x')) })
+      await unsure.a.store.init()
+      await unsure.a.store.choose()
+      unsure.pick.a = 'Outra Casa'
+      await unsure.a.store.choose()
+      expect(unsure.a.store.getState().status).toBe('ready')
+      expect(unsure.handles.open.map((f) => f.name)).toEqual(['Casa Teste'])
+    })
   })
 })
 
