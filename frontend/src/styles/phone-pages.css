@@ -262,6 +262,9 @@
     .dash-ano__months { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     :is(.kpis, .goal-figures) { grid-template-columns: minmax(0, 1fr); }
     .fund__empty { flex-direction: column; gap: var(--space-2); }
+    /* room for «Comparação», whatever the width this device draws the letters with */
+    .analysis-table :is(th, td):first-child { inline-size: 35%; padding-inline-end: var(--space-1); }
+    .analysis-table :is(th, td):last-child { inline-size: 34%; }
     /* three options and their icons do not fit: the words stay */
     .main .ui-seg:not(.ui-dialog *) [role=radio]:not(:has(> .sr-only)) > .ui-icon { display: none; }
   }
