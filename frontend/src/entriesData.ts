@@ -46,6 +46,7 @@ export function effectOf(source: MoveEnd | null, target: MoveEnd | null, income:
   if (!source || !target) return null
   const [from, to] = [endName(source), endName(target)]
   if (source.kind === 'main') return `O Disponível desce e «${to}» sobe.`
+  if (source.kind === 'outside') return `«${to}» sobe com dinheiro que veio de fora. O Disponível não muda e não conta como receita.`
   if (target.kind === 'outside') return `Gastaste ou levantaste este dinheiro diretamente. «${from}» desce e o Disponível não muda.`
   if (target.kind === 'account') return `«${from}» desce e «${to}» sobe. O Disponível não muda.`
   return income ? `«${from}» desce. O Disponível não volta a subir, porque o dinheiro já está nas receitas.` : `«${from}» desce e o Disponível sobe.`

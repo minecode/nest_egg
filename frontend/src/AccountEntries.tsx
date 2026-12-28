@@ -200,8 +200,9 @@ function EntryDialog({ acc, ws, year, filter, type, entry, onClose, onDone, onCo
   const close = () => { if (!save.isPending) onClose() }
   const chooseSource = (next: MoveEnd | null) => {
     setSource(next)
-    // the other end stays when it still makes sense: money never goes from the main account to outside, nor to where it was
-    if (endKey(next) === endKey(target) || (next?.kind === 'main' && target?.kind === 'outside')) setTarget(null)
+    // the other end stays when it still makes sense: money never goes between the main account and outside (that is an
+    // expense or an income), nor to where it was
+    if (endKey(next) === endKey(target) || (next?.kind !== 'account' && target?.kind !== 'account')) setTarget(null)
   }
 
   const from = source?.kind === 'main' ? acc.main : source?.kind === 'account' ? acc.balances[source.name ?? ''] : undefined
@@ -235,14 +236,15 @@ function EntryDialog({ acc, ws, year, filter, type, entry, onClose, onDone, onCo
               <Select value={endKey(source)} onChange={(e) => chooseSource(endOf(e.target.value))}>
                 <option value={endKey(MAIN_END)}>{endName(MAIN_END)}</option>
                 {accountOptions(source)}
+                <option value={endKey(OUTSIDE)}>{endName(OUTSIDE)}</option>
               </Select>
             </Field>
             <Field label="Para">
               <Select value={endKey(target)} onChange={(e) => setTarget(endOf(e.target.value))}>
                 <option value="">Escolhe a conta…</option>
-                {source?.kind !== 'main' && <option value={endKey(MAIN_END)}>{endName(MAIN_END)}</option>}
+                {source?.kind === 'account' && <option value={endKey(MAIN_END)}>{endName(MAIN_END)}</option>}
                 {accountOptions(target, source)}
-                {source?.kind !== 'main' && <option value={endKey(OUTSIDE)}>{endName(OUTSIDE)}</option>}
+                {source?.kind === 'account' && <option value={endKey(OUTSIDE)}>{endName(OUTSIDE)}</option>}
               </Select>
             </Field>
           </div>

@@ -10,7 +10,7 @@ A folha «Movimentos contas» guardava duas coisas de forma diferente:
 Um reforço vinha sempre da conta principal, não tinha nota, e dois reforços no mesmo mês tinham de ser somados à mão. Juntar linhas também impedia de registar o que vem num extrato, movimento a movimento.
 
 ## Decisão
-1. **Um movimento tem uma origem e um destino** (`source` e `target`), cada um a conta principal, uma conta ou, só no destino, «fora das contas». Um **rendimento** só tem conta e pode ser negativo.
+1. **Um movimento tem uma origem e um destino** (`source` e `target`), cada um a conta principal, uma conta ou «fora das contas» (só no destino até à #344; ver abaixo). Um **rendimento** só tem conta e pode ser negativo.
 2. **Cada movimento e cada rendimento é uma linha própria** (duas numa passagem entre duas contas, como antes). A app nunca junta nem soma linhas. O Sumário (`SUMIFS`) e os saldos já somavam todas as linhas, por isso nenhum total muda.
 3. **O formato não muda:** as colunas, os rótulos de «Liquidação» e o texto de «Ligado a» são os mesmos. `TEMPLATE_VERSION` fica igual e a migração não ganha passos. `accounts.entries()` lê as linhas que já existem como movimentos:
    - uma linha com reforço e rendimento (da grelha antiga) aparece como dois registos; editar ou apagar um deixa o outro como estava;
@@ -28,6 +28,15 @@ Um reforço vinha sempre da conta principal, não tinha nota, e dois reforços n
 - **O dia na nota é o que identifica o movimento** na leitura seguinte (`statement._move_score`). Sem dia, a correspondência é só uma sugestão (confiança baixa); guardá-la em «Editar» acrescenta o dia.
 - Um movimento ligado a uma receita («Já o registei como receita») fica de fora: o crédito é essa receita.
 - Um crédito também pode ser o vencimento de uma pessoa (`set_salary`: o total do mês passa a ser o do crédito, e fica como recebido). Um vencimento por receber que seja detetado vem escolhido, mas só é gravado com o resto: **ler um extrato nunca escreve**. O ficheiro não guarda o dia em que um vencimento foi recebido; por isso, um crédito dos primeiros 7 dias do mês que também sirva para o mês anterior vem preenchido mas não selecionado, para nunca marcar dois vencimentos com o mesmo dinheiro.
+
+## Extrato de qualquer conta (#344, 2026-12-28)
+Decisão do dono: ao importar, a pessoa diz de que conta é o extrato. A leitura e a gravação recebem `account` (nulo = conta principal).
+- **«Fora das contas» também é origem.** O dinheiro que entra numa conta e não vem de outra é o inverso de um levantamento: Rendimento +x com «Levantamento» e «← Fora das contas» em «Ligado a» (`accounts.FROM_OUTSIDE`). O Sumário não muda de fórmulas, o Disponível não mexe e não há `TEMPLATE_VERSION` nova. Um «Levantamento» positivo sem esse texto continua a ser uma linha escrita à mão, que a app só apaga. De fora para a conta principal é uma receita, por isso é recusado.
+- **Por omissão, um movimento do extrato de outra conta é com fora das contas.** Pode ser com a conta principal, com outra conta ou, num crédito, um rendimento. Um vencimento só existe no extrato da conta principal.
+- **Uma compra paga por outra conta** pode ter categoria. As despesas contam no saldo da conta principal, por isso grava-se a despesa e o mesmo valor dessa conta para a principal, com o mesmo dia e texto, num só commit. É assim que a leitura as volta a juntar (`statement._paid_from_accounts`). Não há ligação escrita entre as duas linhas: apagar a despesa em Despesas não apaga o movimento em Contas.
+- **A mesma transferência está em dois extratos,** às vezes com dias diferentes. Até 3 dias (`BANK_DAYS`), a correspondência é provável e pode ser recusada com «Não é este movimento». Se o texto também for igual, só é a mesma quando esse dia está neste extrato sem movimento próprio; de outra forma pode ser uma transferência igual do extrato anterior, e a linha só avisa. «Editar» mantém o dia da linha, porque é por ele que o outro extrato a encontra.
+- **O mesmo dinheiro pode já estar registado de outra forma:** como «fora das contas» na outra conta (a escolha por omissão do extrato dela), ou como despesa ou receita sem categoria na conta principal. A linha avisa (`already`) e nunca é escolhida por «Selecionar todos», porque juntá-la contava o dinheiro duas vezes. No primeiro caso, «É o mesmo movimento» põe esta conta no lugar de «fora das contas», sem criar outra linha.
+- **Uma despesa que outra conta pagou** não explica débitos da conta principal (soma ou valor próximo) e só existe num dia. Uma compra com o mesmo dia e valor de uma transferência não fica com a linha dela, quando há outro movimento que fala de uma transferência.
 
 ## Consequências
 - A grelha de 12 meses passa a mostrar só totais. Escrever muitos valores seguidos fica mais lento; «Repetir nos meses seguintes» compensa o caso mais comum.

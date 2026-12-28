@@ -81,18 +81,19 @@ export function Reconciliation({ ws, year, onDone }: { ws: string; year: number;
 }
 
 /** In the statement import: save each month's closing balance as the main account's real balance. */
-export function StatementMonthEnd({ ws, monthEnd, onDone }: {
-  ws: string; monthEnd: { year: number; month: number; date: string; balance: number }[]; onDone: (msg: string) => void
+/** `account`: the one the statement is of; null or absent, the main account. Its balance is never another one's. */
+export function StatementMonthEnd({ ws, account, monthEnd, onDone }: {
+  ws: string; account?: string | null; monthEnd: { year: number; month: number; date: string; balance: number }[]; onDone: (msg: string) => void
 }) {
   const qc = useQueryClient()
   const rec = useQuery({ queryKey: qk.reconciliation(ws), queryFn: () => api.reconciliation(ws) })
   const save = useMutation({
-    mutationFn: () => api.setRealBalances(ws, monthEnd.map((m) => ({ year: m.year, month: m.month, account: 'Conta principal', real: m.balance, note: `extrato (${m.date})` }))),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); onDone(monthEnd.length === 1 ? 'Saldo final de 1 mês guardado como saldo real da conta principal' : `Saldo final de ${monthEnd.length} meses guardado como saldo real da conta principal`) },
+    mutationFn: () => api.setRealBalances(ws, monthEnd.map((m) => ({ year: m.year, month: m.month, account: account ?? 'Conta principal', real: m.balance, note: `extrato (${m.date})` }))),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: qk.ws(ws) }); onDone(`Saldo final de ${monthEnd.length} ${monthEnd.length === 1 ? 'mês' : 'meses'} guardado como saldo real ${account ? `de «${account}»` : 'da conta principal'}`) },
   })
   const phone = useMedia(PHONE)
   if (!monthEnd.length) return null
-  const sheet = (y: number, m: number) => rec.data?.rows[rec.data.main].find((r) => r.year === y && r.month === m)?.sheet
+  const sheet = (y: number, m: number) => rec.data?.rows[account ?? rec.data.main]?.find((r) => r.year === y && r.month === m)?.sheet
   const rows = monthEnd.map((m) => {
     const s = sheet(m.year, m.month)
     const diff = s != null ? Math.round((m.balance - s) * 100) / 100 : null
@@ -107,7 +108,7 @@ export function StatementMonthEnd({ ws, monthEnd, onDone }: {
       <div className="card-head">
         <div>
           <h2>Saldo final por mês segundo o extrato</h2>
-          <p className="hint">Último saldo de cada mês no PDF. Se o extrato for da conta principal, grava-o como saldo do banco no fim do mês (separador Contas). Meses incompletos no extrato não são o saldo de fim de mês.</p>
+          <p className="hint">Último saldo de cada mês no PDF, comparado com o de «{account ?? 'Conta principal'}» na app. Podes gravá-lo como saldo do banco no fim do mês. Num mês incompleto no extrato, não é o saldo de fim de mês.</p>
         </div>
         <button className="primary" onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? 'A gravar…' : 'Gravar como saldo do banco'}</button>
       </div>
@@ -119,7 +120,7 @@ export function StatementMonthEnd({ ws, monthEnd, onDone }: {
               <dl>
                 <div><dt>Último movimento</dt><dd>{r.last}</dd></div>
                 <div><dt>Saldo no extrato</dt><dd>{r.balance}</dd></div>
-                <div><dt>Saldo na folha</dt><dd>{r.sheet}</dd></div>
+                <div><dt>Saldo na app</dt><dd>{r.sheet}</dd></div>
                 <div><dt>Diferença</dt><dd>{r.diff}</dd></div>
               </dl>
             </li>
@@ -127,7 +128,7 @@ export function StatementMonthEnd({ ws, monthEnd, onDone }: {
         </ul>
       ) : (
         <table>
-          <thead><tr><th>Mês</th><th>Último movimento</th><th>Saldo no extrato</th><th>Saldo na folha</th><th>Diferença</th></tr></thead>
+          <thead><tr><th>Mês</th><th>Último movimento</th><th>Saldo no extrato</th><th>Saldo na app</th><th>Diferença</th></tr></thead>
           <tbody>
             {rows.map((r) => <tr key={r.key}><td>{r.month}</td><td>{r.last}</td><td>{r.balance}</td><td>{r.sheet}</td><td>{r.diff}</td></tr>)}
           </tbody>

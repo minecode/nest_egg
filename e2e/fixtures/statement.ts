@@ -22,6 +22,21 @@ const transactions = [
   tx(10, '25', 'ORDENADO DE EXEMPLO', 2612.4, 'receita', { note_suggestion: 'ordenado de exemplo', salary_suggestion: { year: 2026, month: 11, person_index: 0, sure: true } }),
 ]
 
+/** The statement of another account (#344): nothing recorded yet, one of each kind. */
+export const ACCOUNT_SAMPLE = {
+  account: 'Poupanças', accounts: ['Investimentos'], people: {}, salaries: [], unmatched_items: [], excluded: [], warnings: [],
+  month_end: [{ year: 2026, month: 11, date: '2026-11-28', balance: 1383.21 }], period: ['2026-11-05', '2026-11-28'], assigned_period: { year: 2026, month: 11 },
+  counts: { em_falta: 2, receita: 3 },
+  transactions: [
+    tx(0, '05', 'LOJA DE EXEMPLO PAGA PELA POUPANCA', -35.2, 'em_falta'),
+    tx(1, '06', 'ORDEM DE EXEMPLO', -61.7, 'em_falta', { hint: 'Parece uma transferência. Se o dinheiro foi para outra conta tua, escolhe essa conta.' }),
+    tx(2, '12', 'DEPOSITO DE EXEMPLO', 84.3, 'receita', { note_suggestion: 'depósito de exemplo' }),
+    tx(3, '20', 'TRANSFERENCIA DE EXEMPLO', 92.6, 'receita', { note_suggestion: 'transferência de exemplo' }),
+    tx(4, '28', 'JUROS DE EXEMPLO', 3.4, 'receita', { note_suggestion: 'juros de exemplo', hint: 'Parece um rendimento. Se for, escolhe «Rendimento».' }),
+  ],
+  categories: { 2026: [{ section: 'regular', group: null, category: 'Supermercados' }] },
+}
+
 export const STATEMENT_SAMPLE = {
   month_end: [{ year: 2026, month: 11, date: '2026-11-28', balance: 3383.21 }],
   period: ['2026-10-31', '2026-11-28'], warnings: [],

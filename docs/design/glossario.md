@@ -20,6 +20,12 @@
 > - **«Repetir nos meses seguintes»**: grava o mesmo movimento ou rendimento em cada mês, até ao escolhido.
 > - «Reforço» continua fora da página Contas, só nas projeções. Na importação do extrato passa a ser também um **movimento** (#335).
 
+> **Decisões do dono do produto (2026-12-28, extrato de qualquer conta, #344)**:
+> - **«Conta do extrato»**: a conta a que o extrato se refere, escolhida ao importar. Por omissão, «Conta principal».
+> - **«Fora das contas»** passa a ser também uma origem («De»): dinheiro que entrou numa conta sem vir de outra. Não é uma receita nem um rendimento. No extrato de outra conta, é a escolha por omissão.
+> - **Rendimento** é uma escolha da pessoa, nunca automática: a app só o sugere quando o texto do banco fala de juros ou dividendos.
+> - Uma **despesa paga por outra conta** pode ter categoria, mas não é obrigatório.
+
 > **Decisões do dono do produto (2026-12-28, extrato com contas e vencimentos, #335)**:
 > - Na revisão do extrato, um movimento pode ser de outra conta: **«Passou para a conta»** (débito) ou **«Veio da conta»** (crédito). Nos totais diz-se **«movimento entre contas»**.
 > - Um crédito pode ser o **«Vencimento de {pessoa}»**: o vencimento do mês passa a ter esse valor e fica **como recebido**. Quando a app o reconhece sozinha, diz «Vencimento detetado no extrato».

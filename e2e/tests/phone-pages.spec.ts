@@ -10,7 +10,7 @@
 import type { Page } from '@playwright/test'
 import { layoutProblems, open, settled, TOUCH } from '../fixtures/layout'
 import { API_URL } from '../fixtures/paths'
-import { STATEMENT_SAMPLE } from '../fixtures/statement'
+import { ACCOUNT_SAMPLE, STATEMENT_SAMPLE } from '../fixtures/statement'
 import { expect, test } from '../fixtures/test'
 
 test.use({ hasTouch: true, isMobile: true })
@@ -136,6 +136,32 @@ test('Contas: a movement repeated over the months is one save, shown in the list
   await row.getByRole('button', { name: /^Apagar/ }).tap()
   await page.getByRole('button', { name: 'Apagar movimento' }).tap()
   await expect(row).toHaveCount(0)
+})
+
+test('Importar extrato at 320 px: the statement of another account, with what each choice does', async ({ page, workspace }) => {
+  await page.setViewportSize({ width: 320, height: 760 })
+  const entry = { type: 'movimento', year: 2026, month: 11, amount: 92.6, source: { kind: 'account', name: 'Investimentos' }, target: { kind: 'outside', name: null }, note: '19/11 ordem', income: null, row: 5, editable: true, fixed_note: false }
+  const already = { entry, text: 'Já há um movimento igual em «Investimentos», de 19/11, que foi para fora das contas.' }
+  await page.route((url) => url.pathname.endsWith('/statement'), (r) => r.fulfill({ json: { ...ACCOUNT_SAMPLE, transactions: ACCOUNT_SAMPLE.transactions.map((t) => (t.id === 3 ? { ...t, already } : t)) } }))
+  await open(page, workspace.id, 'extrato')
+  await page.getByLabel('Conta do extrato').selectOption({ label: 'Poupanças' })
+  await page.getByRole('radio', { name: 'Mensal' }).check()
+  await page.getByLabel('Ano do extrato').selectOption('2026')
+  await page.getByLabel('Mês do extrato').selectOption('11')
+  expect(await problems(page), 'the form').toEqual([])
+  await page.getByLabel('Extrato do banco (PDF)').setInputFiles({ name: 'extrato.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF') })
+  await page.getByRole('button', { name: 'Ler extrato' }).tap()
+  const debits = page.getByRole('list', { name: 'Débitos' }), credits = page.getByRole('list', { name: 'Créditos' })
+  await expect(credits.getByRole('listitem')).toHaveCount(3)
+  await debits.getByRole('combobox', { name: 'Destino ou categoria de LOJA DE EXEMPLO PAGA PELA POUPANCA' }).selectOption({ label: 'Supermercados' })
+  await expect(debits.getByText('Despesa paga por «Poupanças». O saldo da conta principal não muda.')).toBeVisible()
+  await credits.getByRole('combobox', { name: 'Origem de JUROS DE EXEMPLO' }).selectOption({ label: 'Rendimento' })
+  await credits.getByRole('listitem').first().evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  await expect(page.getByRole('button', { name: 'Adicionar 2 movimentos' })).toBeInViewport({ ratio: 1 })
+  await expect(credits.getByRole('button', { name: 'É o mesmo movimento: TRANSFERENCIA DE EXEMPLO' })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Selecionar todos os movimentos (4)' })).toBeVisible()
+  expect(await problems(page), 'the list').toEqual([])
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/stmt-account-320.png`, fullPage: true, animations: 'disabled' })
 })
 
 for (const width of [320, 390]) {

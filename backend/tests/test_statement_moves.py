@@ -96,8 +96,8 @@ def test_a_recorded_movement_is_recognised_by_its_day(book, amount, source, targ
     assert (t["status"], t["confidence"], t["match"]["kind"]) == ("registada", "alta", "conta")
     entry = t["match"]["entry"]
     assert (entry["source"], entry["target"], entry["amount"], entry["editable"]) == (source, target, 871.37, True)
-    # another day, the other direction or another amount is another movement
-    for other in (tx("2026-11-13", amount), tx("2026-11-12", -amount), tx("2026-11-12", amount * 2)):
+    # another day (more than the 3 that two banks can differ, #344), the other direction or another amount is another movement
+    for other in (tx("2026-11-16", amount), tx("2026-11-12", -amount), tx("2026-11-12", amount * 2)):
         assert one(book, other)["status"] in ("em_falta", "receita")
 
 

@@ -43,6 +43,7 @@ it('says what happens to each balance', () => {
   expect(effectOf(a, MAIN_END, true)).toContain('O Disponível não volta a subir')
   expect(effectOf(a, b, false)).toBe('«A» desce e «B» sobe. O Disponível não muda.')
   expect(effectOf(a, OUTSIDE, false)).toContain('o Disponível não muda')
+  expect(effectOf(OUTSIDE, a, false)).toBe('«A» sobe com dinheiro que veio de fora. O Disponível não muda e não conta como receita.')
   expect(effectOf(a, null, false)).toBeNull()
 })
 

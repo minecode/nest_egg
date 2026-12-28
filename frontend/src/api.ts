@@ -162,7 +162,8 @@ export type StatementTx = {
   year: number; month: number; status: StatementStatus; merchant: string
   confidence?: 'alta' | 'media' | 'baixa'
   match?: { year: number; month: number; section?: string; category?: string | null; index?: number; amount: number; note?: string | null; kind?: string; who?: string | null; description?: string | null; date?: string | null
-    /** kind 'conta': the movement between accounts it is, as Contas lists it (#335) */
+    /** kind 'conta': the movement or the income of an account it is, as Contas lists it (#335). With a `category`, the
+     *  movement is an expense that account paid (#344) */
     entry?: AccountEntry }
   /** a credit detected as a salary still to be received: it comes chosen, and saving marks it as received. `sure` false:
    *  it can be of the month before, so the user selects it */
@@ -175,6 +176,11 @@ export type StatementTx = {
   maybe_previous_year?: boolean
   suggestion?: { category: string; section: 'regular' | 'temporaria'; source: string } | null
   hint?: string
+  /** this money seems to be recorded already (#344), so it is never selected with the others. `entry`: it is in the other
+   *  account as coming from outside or going there, and only needs this account in its place */
+  already?: { text: string; entry?: AccountEntry }
+  /** recognised by its day and amount alone: sure, but the user can still refuse it */
+  loose?: boolean
   note_suggestion?: string
   matches?: StatementItem[]
   diff?: number
@@ -189,6 +195,8 @@ export type StatementExcluded =
   /** the PDF has a date that does not exist (e.g. 29.02 in a non-leap year): date_text is what it says */
   | { date: null; date_text?: string | null; description: string; amount: number; reason: 'invalid_date' }
 export type StatementResult = {
+  /** the one the statement is of; null or absent: the main account (#344) */
+  account?: string | null
   month_end: { year: number; month: number; date: string; balance: number }[]
   /** [first, last] valid date of every movement read, the excluded ones included; nulls when no date is valid */
   period: [string, string] | [null, null]; warnings: string[]; counts: Partial<Record<StatementStatus, number>>
@@ -198,7 +206,7 @@ export type StatementResult = {
   excluded: StatementExcluded[]
   unmatched_items?: StatementItem[]
   categories: Record<string, { section: 'regular' | 'temporaria'; group: string | null; category: string }[]>
-  /** the active accounts: where a debit's money went, or a credit's came from (#335) */
+  /** the active accounts, without the statement's: where a debit's money went, or a credit's came from (#335) */
   accounts?: string[]
   /** by year, in the order of person_index */
   people?: Record<string, string[]>
@@ -226,8 +234,9 @@ export type StatementLine = {
   /** null: added with no category, to categorise later (#327) */
   category: string | null; section?: 'regular' | 'temporaria'; note?: string; new_category?: boolean; learn?: boolean
 }
-/** Money of the statement moved between the main account and `account`; `amount` with the statement's sign (#335). */
-export type StatementMove = { date: string; description: string; amount: number; year: number; month: number; account: string; note?: string }
+/** Money moved between the statement's account and another one: `account`, or the main one (`kind` main); `amount` with
+ *  the statement's sign (#335). In the statement of another account also from or to outside, or an income of it (#344). */
+export type StatementMove = { date: string; description: string; amount: number; year: number; month: number; kind?: 'account' | 'main' | 'outside' | 'rendimento'; account?: string; note?: string }
 /** A credit that is somebody's salary: the month's total becomes `amount`, received. */
 export type StatementSalary = { year: number; month: number; person_index: number; amount: number }
 /** Credits: `add` as other income, and `notes` = the category and description of incomes already recorded. */
@@ -363,16 +372,18 @@ export const api = {
   /** S4 of ADR-0008 (#229): a value written by hand that the app cannot split becomes one expense with the same amount. */
   replaceExpenseCellWithValue: (ws: string, body: { year: number; month: number; section: 'regular' | 'temporaria'; category: string; expected: number }) =>
     send<WriteResult>('POST', `/api/w/${ws}/expenses/cell/replace-with-value`, body),
-  readStatement: (ws: string, file: File, period: StatementPeriod, password?: string, opts?: RequestOptions) =>
+  /** `account`: the one the statement is of; absent, the main account. */
+  readStatement: (ws: string, file: File, period: StatementPeriod, password?: string, account?: string, opts?: RequestOptions) =>
     upload<StatementResult>('POST', `/api/w/${ws}/statement`, { file }, {
       year: String(period.year),
       ...(period.month != null ? { month: String(period.month) } : {}),
       ...(password ? { password } : {}),
+      ...(account ? { account } : {}),
     }, opts),
   /** Everything accepted in the review, in one save: expenses to add, descriptions of recorded ones, credits, movements
    *  between accounts and salaries. */
-  applyStatement: (ws: string, body: { items?: StatementLine[]; notes?: StatementNote[]; income?: StatementIncome; moves?: StatementMove[]; salaries?: StatementSalary[] }) =>
-    send<WriteResult & { added: unknown[]; income_added: number; updated: number; skipped: number; moves_added: number; salaries_updated: number }>('POST', `/api/w/${ws}/statement/apply`, body),
+  applyStatement: (ws: string, body: { items?: StatementLine[]; notes?: StatementNote[]; income?: StatementIncome; moves?: StatementMove[]; salaries?: StatementSalary[]; account?: string }) =>
+    send<WriteResult & { added: unknown[]; income_added: number; updated: number; skipped: number; moves_added: number; rendimentos_added: number; salaries_updated: number }>('POST', `/api/w/${ws}/statement/apply`, body),
   setSalaryExtras: (ws: string, body: { year: number; month: number; person_index: number; extras: SalaryExtra[] }) =>
     send<WriteResult>('POST', `/api/w/${ws}/income/extras`, body),
   /** A net salary (ADR-0009): the month's total, the other payslip values inside it. */
