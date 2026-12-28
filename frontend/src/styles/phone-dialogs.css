@@ -128,6 +128,11 @@
   .row-2.row-pair { grid-template-columns: 1fr 1fr; }
   /* 16 px text in fields below 768 px or on touch: with less, Safari on the iPhone zooms in on focus */
   @media (max-width: 767px), (pointer: coarse) {
+    /* the other amounts of a payslip: the amount and «Remover» in one line, the description under them (it ran past the
+       window, and «Remover» with it) */
+    .extras-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .extras-row + .extras-row { margin-block-start: var(--space-3); }
+    .extras-row > input[list] { grid-column: 1 / -1; grid-row: 2; }
     :is(input:not([type=checkbox], [type=radio], [type=file], [type=range], [type=color]), select, textarea),
     .ui-input--sm {
       font-size: var(--text-body-size);

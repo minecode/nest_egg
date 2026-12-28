@@ -240,6 +240,10 @@ Os painéis são «Disponível agora», categoria de um mês, vencimento de um m
   - O foco vai para o título do diálogo (`tabindex="-1"`), que o leitor de ecrã anuncia.
   - Exceção: os diálogos com um só campo de texto, como o nome de uma pasta, onde abrir o teclado é o objetivo. Aí mantém-se o `data-autofocus`.
   - Com rato e teclado, tudo fica como hoje.
+- **Valores negativos (#328):** o teclado decimal do iPhone não tem a tecla «−». Cada campo que aceita um valor negativo tem um botão «±» à esquerda, com 44 × 44 px e o nome «Trocar o sinal: {campo}».
+  - O foco fica no campo e o teclado não fecha. Num campo vazio, escreve primeiro o sinal.
+  - Só aparece com `pointer: coarse`. Um campo que só aceita valores positivos não o tem.
+  - No código: `NumberField` (com `allowNegative`) e `AmountInput`, em `src/primitives/`.
 
 ### 4.4 Fechar
 

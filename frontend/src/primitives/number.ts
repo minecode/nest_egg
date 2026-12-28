@@ -46,6 +46,12 @@ export function parseDecimal(text: string, { decimals = 2, allowNegative = true 
   return { ok: true, value: Object.is(value, -0) ? 0 : value }
 }
 
+/** The same text with the other sign. Empty text becomes a lone «-», to type the amount after it. */
+export const flipSign = (text: string) => (MINUS.test(text.trim()) ? text.trim().slice(1).trim() : `-${text.trim()}`)
+
+/** Only a sign so far: not a number yet, and not a mistake either while it is being typed. */
+export const onlySign = (text: string) => /^[-−+]$/.test(text.trim())
+
 const formatters = new Map<number, Intl.NumberFormat>()
 
 /** `1234.5` → `1 234,50`: pt-PT, always grouped (also with 4 digits, voz.md V2), like fmt.eur

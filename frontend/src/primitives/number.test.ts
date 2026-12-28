@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fmt } from '../api'
-import { formatDecimal, parseDecimal } from './number'
+import { flipSign, formatDecimal, onlySign, parseDecimal } from './number'
 
 const value = (text: string, o?: Parameters<typeof parseDecimal>[1]) => {
   const r = parseDecimal(text, o)
@@ -80,5 +80,16 @@ describe('formatDecimal and fmt.eur', () => {
     for (const n of [0, 7.5, 1234.5, 79492.85, -1234567.8]) {
       expect(value(fmt.eur(n).replace(/ €$/, ''))).toBe(n)
     }
+  })
+})
+
+describe('the sign button (#328)', () => {
+  it('changes the sign of an amount, with either minus sign, and starts a negative one from nothing', () => {
+    expect(['12,5', '-12,5', '\u221212,5', ' - 12,5', '', '-', '1 234,50'].map(flipSign)).toEqual(['-12,5', '12,5', '12,5', '12,5', '-', '', '-1 234,50'])
+    expect(value(flipSign('1 234,50'))).toBe(-1234.5)
+  })
+
+  it('a sign alone is not a number yet', () => {
+    expect(['-', '\u2212', ' + ', '-1', '', '--'].map(onlySign)).toEqual([true, true, true, false, false, false])
   })
 })

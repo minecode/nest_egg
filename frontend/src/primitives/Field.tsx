@@ -1,6 +1,8 @@
 import { cloneElement, isValidElement, useId, type InputHTMLAttributes, type ReactElement, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react'
+import { AmountInput } from './AmountInput'
 import { Choice } from './Choice'
 import { Icon } from './Icon'
+import { NumberField } from './NumberField'
 import { Segmented } from './Segmented'
 
 type Props = Record<string, unknown>
@@ -9,6 +11,8 @@ type Props = Record<string, unknown>
  * A labelled control. The hint and the error are not part of the control's name: they are linked with
  * aria-describedby, and an error also sets aria-invalid on the control. Around a <Segmented> (a radio
  * group) or a <Choice> (a radio group, or a select on a phone) the label names it instead of wrapping it (QA-D3).
+ * An amount (<NumberField>, <AmountInput>) can have a button for its sign (#328): the label is only the field's, so it
+ * does not wrap them either.
  */
 export function Field({ label, hint, error, children }: { label: string; hint?: ReactNode; error?: ReactNode; children: ReactNode }) {
   const id = useId()
@@ -35,6 +39,18 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
       ...(error ? { 'aria-invalid': true } : {}),
     })
     : children
+  if (only?.type === NumberField || only?.type === AmountInput) {
+    const controlId = (only.props.id as string | undefined) ?? `${id}-control`
+    return (
+      <div className="field ui-field">
+        <div className="field-main">
+          <label className="field-label" htmlFor={controlId}>{label}</label>
+          {cloneElement(control as ReactElement<Props>, { id: controlId, signName: only.props.signName ?? label })}
+        </div>
+        {notes}
+      </div>
+    )
+  }
   return (
     <div className="field ui-field">
       <label className="field-main">

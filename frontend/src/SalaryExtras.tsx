@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, fmt, type SalaryExtra } from './api'
 import { qk } from './queryKeys'
 import { fromRows, toRows, type ExtraRow } from './salaryExtraRows'
+import { AmountInput } from './primitives/AmountInput'
 import { ErrorText } from './ui'
 
 const SUGGESTIONS = ['Subsídio de refeição', 'Subsídio de férias', 'Subsídio de Natal', 'Prémio', 'Horas extra', 'Acerto']
@@ -14,7 +15,7 @@ export function ExtrasList({ rows, onChange }: { rows: ExtraRow[]; onChange: (ro
     <div className="extras-list">
       {rows.map((r, i) => (
         <div className="extras-row" key={i}>
-          <input inputMode="decimal" autoComplete="off" value={r.amount} placeholder="0,00" aria-label="Valor (€)" onChange={(e) => set(i, { amount: e.target.value })} />
+          <AmountInput value={r.amount} placeholder="0,00" aria-label="Valor (€)" signName={r.note.trim() || undefined} onTextChange={(amount) => set(i, { amount })} />
           <input list="extra-suggestions" value={r.note} placeholder="Descrição (ex.: Subsídio de refeição)" aria-label="Descrição" onChange={(e) => set(i, { note: e.target.value })} />
           <button type="button" className="link" onClick={() => onChange(rows.filter((_, j) => j !== i))} aria-label="Remover">Remover</button>
         </div>

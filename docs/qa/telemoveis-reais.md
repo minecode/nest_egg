@@ -46,11 +46,12 @@ Faz os testes por ordem: cada um continua o anterior.
 ### 3. Adicionar com o teclado e desfazer
 1. Despesas › «Adicionar».
 2. Toca em «Valor (€)» e escreve `12,34`. Preenche também a nota.
-3. Com o teclado aberto, procura o botão «Adicionar despesa».
-4. Guarda. Depois toca em «Desfazer» e confirma que a despesa saiu.
-5. Adiciona-a outra vez.
+3. Toca duas vezes em «±», ao lado do valor: fica `-12,34` e volta a `12,34`, sem o teclado fechar.
+4. Com o teclado aberto, procura o botão «Adicionar despesa».
+5. Guarda. Depois toca em «Desfazer» e confirma que a despesa saiu.
+6. Adiciona-a outra vez.
 
-**Passa se** a página não faz zoom ao tocar nos campos, o teclado tem vírgula, o botão fica visível por cima do teclado e o Desfazer funciona. A falta da tecla «−» já é conhecida (#328).
+**Passa se** a página não faz zoom ao tocar nos campos, o teclado tem vírgula, o botão fica visível por cima do teclado, o «±» troca o sinal sem fechar o teclado e o Desfazer funciona.
 
 ### 4. Descarregar outra vez e reabrir
 1. Descarrega o ficheiro no botão da barra de cima. Anota o nome que o iPhone lhe deu, porque já existe um igual.
