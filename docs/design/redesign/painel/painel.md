@@ -56,8 +56,8 @@
 > 22. **Os botões nunca mudam de lugar quando se anda entre páginas ou secções**, porque isso confunde e parece que o mesmo botão passou para outro sítio. Cada controlo do cabeçalho tem uma posição fixa (um *slot*), igual em todas as páginas e secções a uma dada largura. Quando um controlo não se aplica, o lugar dele fica vazio ou mostra-o desativado com o motivo, mas nunca encolhe. A regra vale também para as secções, as ações dos cartões, os paginadores e os botões dos painéis e janelas. O modelo está na §3.5.
 
 > **Decisões do dono (2026-12-16, pontos em aberto do copywriter)**: prevalecem sobre tudo o que está abaixo, exceto a decisão 22.
-> 16. A secção de Contas **«Liquidações» passa a «Saídas»** (o glossário evita «liquidação»). Contas = **Saldos · Movimentos · Saídas**; endereço `#contas/saidas`, e `#contas/liquidacoes` redireciona para lá. Atualiza IA-3.
-> 17. **«Movimentos»** serve para as duas coisas: os reforços e rendimentos das contas (secção de Contas) e as linhas do extrato.
+> 16. A secção de Contas **«Liquidações» passa a «Saídas»** (o glossário evita «liquidação»). Contas = **Saldos · Movimentos · Saídas**; endereço `#contas/saidas`, e `#contas/liquidacoes` redireciona para lá. Atualiza IA-3. **Substituída em 2026-12-28 (#334, ADR-0012):** as saídas são movimentos; Contas = Saldos · Movimentos.
+> 17. **«Movimentos»** serve para as duas coisas: os reforços e rendimentos das contas (secção de Contas) e as linhas do extrato. **Desde 2026-12-28 (#334):** os movimentos entre contas, com «De» e «Para», e os rendimentos.
 > 18. **«Poupança prevista» passa a «Saldo previsto em 2026»** e **«Poupança acumulada» a «Saldo acumulado»** (Saldo = receitas − despesas, decisão do glossário).
 > 19. Frescura: **«ficheiro lido às 14:05»**, não «atualizado às».
 > 20. **«habitual»** fica reservado ao ritmo do mês («Dentro do habitual», «habitual até 12 dez»). As despesas fixas chamam-se **«regulares»** («Despesas regulares»).

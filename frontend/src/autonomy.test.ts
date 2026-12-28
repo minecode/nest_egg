@@ -232,9 +232,9 @@ describe('runwayRange: the interval around the forecast, its spread from the his
   })
 })
 
-const pt = (year: number, month: number, saldo: number) => ({ year, month, reforco: 0, rendimento: 0, liquidacao: 0, saldo })
+const pt = (year: number, month: number, saldo: number) => ({ year, month, reforco: 0, rendimento: 0, liquidacao: 0, entradas: 0, saidas: 0, saldo })
 const accounts = (balances: Record<string, ReturnType<typeof pt>[]>, extra: { name: string; type: string; bucket: string; active?: boolean }[] = []): Accounts => ({
-  types: [], movements: [], buckets: [], main: [], today: '2026-12-18',
+  types: [], movements: [], entries: [], buckets: [], main: [], today: '2026-12-18',
   accounts: [
     { row: 1, name: 'Conta poupança', type: 'Depósito a prazo', bucket: 'Poupança', initial: 0, active: true, note: null },
     { row: 2, name: 'Mealheiro', type: 'Depósito a prazo', bucket: 'Poupança', initial: 0, active: true, note: null },
@@ -416,9 +416,9 @@ describe('fundProgress: the emergency fund over the crisis view\'s rows and the 
   const T = '2026-12-17'
   const F = { value: 780.55, year: 2027, month: 1 }
   const disp = { value: 2140.5, savings: 18300, investments: 24600 } // the Sumário's: Cripto's −300 included
-  const pt = (saldo: number) => [{ year: 2026, month: 12, reforco: 0, rendimento: 0, liquidacao: 0, saldo }]
+  const pt = (saldo: number) => [{ year: 2026, month: 12, reforco: 0, rendimento: 0, liquidacao: 0, entradas: 0, saidas: 0, saldo }]
   const acc = {
-    types: [], movements: [], buckets: [], main: [], today: T,
+    types: [], movements: [], entries: [], buckets: [], main: [], today: T,
     accounts: [
       { row: 1, name: 'Conta Poupança', type: 'Conta poupança', bucket: 'Poupança', initial: 0, active: true, note: null },
       { row: 2, name: 'Depósito a prazo', type: 'Depósito a prazo', bucket: 'Poupança', initial: 0, active: true, note: null },

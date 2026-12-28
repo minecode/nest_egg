@@ -14,7 +14,7 @@ const OPENING: MainOpening = { value: 800.5, year: 2026, month: 12, editable: tr
 const accounts = (main_opening: MainOpening | null): Accounts => ({
   types: [{ row: 2, name: 'Conta poupança', bucket: 'Poupança', note: null }], buckets: ['Investimento', 'Poupança', 'Outras contas'],
   accounts: [{ row: 2, name: 'Cofre', type: 'Conta poupança', bucket: 'Poupança', initial: 100, active: true, note: null }],
-  movements: [], balances: { Cofre: [{ year: 2026, month: 12, reforco: 0, rendimento: 0, liquidacao: 0, saldo: 100 }] },
+  movements: [], entries: [], balances: { Cofre: [{ year: 2026, month: 12, reforco: 0, rendimento: 0, liquidacao: 0, entradas: 0, saidas: 0, saldo: 100 }] },
   main: [{ year: 2026, month: 12, saldo: 950, is_future: false }], main_opening, today: '2026-12-28',
 })
 

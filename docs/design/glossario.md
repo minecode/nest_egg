@@ -12,6 +12,14 @@
 ---
 
 
+> **Decisões do dono do produto (2026-12-28, movimentos entre contas, #334, [ADR-0012](../adr/0012-movimentos-entre-contas.md))**: prevalecem sobre a §4 e sobre as decisões anteriores:
+> - **Movimento** (§4): dinheiro que passa de uma conta para outra, com **«De»** e **«Para»**. Substitui, na página Contas, «reforço», «liquidação», «saída», «transferência» e «levantamento» como nomes de ações: é tudo um movimento. Os destinos «Voltou para a conta principal», «Passou para outra conta» e «Gastei-o ou levantei-o diretamente» passam a ser a escolha em «Para»: «Conta principal», o nome da conta ou **«Fora das contas»**.
+> - **«Já o registei como receita»** fica, como opção de um movimento de uma conta para a conta principal.
+> - **Rendimento** mantém-se à parte: não tem «De», porque o dinheiro não vem de outra conta.
+> - **Textos propostos na #334**, a confirmar pelo dono: o sinal de um rendimento escolhe-se com **«Ganhou valor»** / **«Perdeu valor»**; **entradas** e **saídas** são os totais dos movimentos de uma conta num mês ou num ano. Só em totais e gráficos, nunca como nome de uma ação.
+> - **«Repetir nos meses seguintes»**: grava o mesmo movimento ou rendimento em cada mês, até ao escolhido.
+> - «Reforço» continua fora da página Contas: na importação do extrato e nas projeções.
+
 > **Decisão do dono do produto (2026-12-23, [ADR-0010](../adr/0010-anos-e-livro-em-branco-pelo-motor.md); textos de 2026-12-24, #195)**: o utilizador nunca prepara um ano. Saem os termos «Preparar {ano}» e «ainda não está preparado» (§1 e estados da importação). Quando o ficheiro começa depois de hoje, diz-se «Os teus dados começam em {ano}.»
 
 > **Decisões do dono do produto (2026-12-24, assistente de início, #276, [assistente/assistente.md](assistente/assistente.md) §15–16)**: prevalecem sobre as propostas abaixo e sobre as decisões anteriores:

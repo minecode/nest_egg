@@ -268,9 +268,19 @@ export type Movement = {
   row: number; year: number; month: number; account: string; reforco: number; rendimento: number; note: string | null
   kind: LiqKind | null; link: string | null
 }
-export type AccountPoint = { year: number; month: number; reforco: number; rendimento: number; liquidacao: number; saldo: number }
+/** One end of a movement between accounts: the main account, one of the others by name, or outside every account. */
+export type MoveEnd = { kind: 'main' | 'account' | 'outside'; name: string | null }
+export type EntryType = 'movimento' | 'rendimento'
+/** A movement (`amount` from `source` to `target`) or an income of `target` (no source, may be negative), #334.
+ *  `income`: the income already recorded that this money is. */
+export type EntryBody = {
+  type: EntryType; year: number; month: number; amount: number; source: MoveEnd | null; target: MoveEnd; note: string | null; income: string | null
+}
+/** `editable`: false when it was written by hand in a way the app can only delete. `fixed_note`: the note cannot change. */
+export type AccountEntry = EntryBody & { row: number; editable: boolean; fixed_note: boolean }
+export type AccountPoint = { year: number; month: number; reforco: number; rendimento: number; liquidacao: number; entradas: number; saidas: number; saldo: number }
 export type Accounts = {
-  types: AccountType[]; accounts: Account[]; movements: Movement[]; buckets: Bucket[]
+  types: AccountType[]; accounts: Account[]; movements: Movement[]; entries: AccountEntry[]; buckets: Bucket[]
   balances: Record<string, AccountPoint[]>
   main: { year: number; month: number; saldo: number | null; is_future: boolean }[]
   main_opening: MainOpening | null
@@ -400,15 +410,11 @@ export const api = {
   /** null: 0,00 € */
   setMainOpening: (ws: string, value: number | null) => send<WriteResult>('PUT', `/api/w/${ws}/accounts/main`, { value }),
   deleteAccount: (ws: string, name: string) => send<WriteResult>('POST', `/api/w/${ws}/accounts/delete`, { name }),
-  setMovement: (ws: string, body: { year: number; month: number; account: string; reforco?: number; rendimento?: number; note?: string }) =>
-    send<WriteResult>('POST', `/api/w/${ws}/accounts/movements`, body),
-  setMovements: (ws: string, items: { year: number; month: number; account: string; reforco?: number; rendimento?: number }[]) =>
-    send<WriteResult>('POST', `/api/w/${ws}/accounts/movements/batch`, { items }),
-  addLiquidation: (ws: string, body: { year: number; month: number; account: string; amount: number; kind: LiqKind; target?: string; link?: string; note?: string }) =>
-    send<WriteResult>('POST', `/api/w/${ws}/accounts/liquidations`, body),
-  updateLiquidation: (ws: string, row: number, body: { year: number; month: number; account: string; amount: number; kind: LiqKind; target?: string; link?: string; note?: string }) =>
-    send<WriteResult>('PUT', `/api/w/${ws}/accounts/liquidations/${row}`, body),
-  deleteLiquidation: (ws: string, row: number) => send<WriteResult>('DELETE', `/api/w/${ws}/accounts/liquidations/${row}`),
+  /** `until_month`: the same in each month up to that one, in one save. */
+  addMovement: (ws: string, body: EntryBody & { until_month: number | null }) => send<WriteResult>('POST', `/api/w/${ws}/accounts/movements`, body),
+  /** `expected`: what the screen showed; an entry that changed in the meantime is refused (`conflict`). */
+  updateMovement: (ws: string, row: number, body: EntryBody & { expected: EntryBody }) => send<WriteResult>('PUT', `/api/w/${ws}/accounts/movements/${row}`, body),
+  deleteMovement: (ws: string, row: number, expected: EntryBody) => send<WriteResult>('POST', `/api/w/${ws}/accounts/movements/${row}/delete`, { expected }),
 }
 
 // Money is always grouped, also with 4 digits (`1 234,50 €`, voz.md V2): Intl pt-PT leaves 1234,50 alone,

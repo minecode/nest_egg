@@ -35,7 +35,8 @@ MV = lambda col: f"{_Q(MOVES)}!${col}$2:${col}${MAX_ROWS}"  # noqa: E731
 AC = lambda col: f"{ACCOUNTS}!${col}$2:${col}$500"  # noqa: E731
 
 
-# Liquidations (column H) are rows of their own, never merged with the month's reforço/rendimento:
+# Each movement or income is a row of its own (ADR-0012). Money from the main account is a Reforço +x without a kind,
+# an income a Rendimento ±x without a kind. Money that leaves an account has its kind in column H:
 #   Conta principal  the money goes back to the main account   → Reforço −x (Disponível +x)
 #   Receita          it arrived as an income already registered → Rendimento −x (the income moves Disponível)
 #   Transferência    to another account                         → Reforço −x here, +x on the other account
@@ -50,6 +51,18 @@ def _liq_kind(v) -> str | None:
         return None
     n = normalize(str(v))
     return next((k for k, label in LIQ_KINDS.items() if normalize(label) == n or k == n), "principal")
+
+
+def _as_written(kind, label, reforco: float, rendimento: float, link) -> bool:
+    """False for a row with a kind that the app never writes: another label, the amount in the other column or with
+    the other sign, a transfer that points nowhere. Writing it again would move a total (hand-made, ADR-0008)."""
+    if kind is None:
+        return True
+    if normalize(str(label)) not in (kind, normalize(LIQ_KINDS[kind])):
+        return False
+    if kind == "transferencia":
+        return not rendimento and str(link or "")[:1] in ("→", "←")
+    return (reforco <= 0 and not rendimento) if kind == "principal" else (rendimento <= 0 and not reforco)
 
 
 def _ops():
@@ -100,22 +113,25 @@ def read_accounts(values) -> dict:
         y, m, acc = parse_number(_cell(row, 0)), parse_number(_cell(row, 1)), _cell(row, 2)
         if not y or not m or acc in (None, ""):
             continue
+        ref, ren, kind, link = parse_number(_cell(row, 4)) or 0.0, parse_number(_cell(row, 5)) or 0.0, _liq_kind(_cell(row, 7)), _cell(row, 8) or None
         movements.append({
-            "row": r, "year": int(y), "month": int(m), "account": str(acc).strip(),
-            "reforco": parse_number(_cell(row, 4)) or 0.0, "rendimento": parse_number(_cell(row, 5)) or 0.0,
-            "note": _cell(row, 6), "kind": _liq_kind(_cell(row, 7)), "link": _cell(row, 8) or None,
+            "row": r, "year": int(y), "month": int(m), "account": str(acc).strip(), "reforco": ref, "rendimento": ren,
+            "note": _cell(row, 6), "kind": kind, "link": link, "as_written": _as_written(kind, _cell(row, 7), ref, ren, link),
         })
     return {"types": types, "accounts": accounts, "movements": movements, "buckets": BUCKETS}
 
 
 def balances(data: dict, months: list[tuple[int, int]]) -> dict[str, list[dict]]:
-    """Per account, for each (year, month): reforço and rendimento (the month's own row), the
-    liquidations (negative = money that left the account) and the balance at month end."""
+    """Per account, for each (year, month): reforço and rendimento (the rows without a kind), the
+    liquidations (negative = money that left the account) and the balance at month end. `entradas` and
+    `saidas` (negative) are the same movements by direction: reforço + liquidação = entradas + saídas."""
     by = {}
     for mv in data["movements"]:
-        cell = by.setdefault(normalize(mv["account"]), {}).setdefault((mv["year"], mv["month"]), [0.0, 0.0, 0.0])
+        cell = by.setdefault(normalize(mv["account"]), {}).setdefault((mv["year"], mv["month"]), [0.0, 0.0, 0.0, 0.0, 0.0])
+        moved = mv["reforco"] + (mv["rendimento"] if mv.get("kind") else 0.0)
+        cell[3 if moved > 0 else 4] += moved
         if mv.get("kind"):
-            cell[2] += mv["reforco"] + mv["rendimento"]
+            cell[2] += moved
         else:
             cell[0] += mv["reforco"]
             cell[1] += mv["rendimento"]
@@ -125,12 +141,13 @@ def balances(data: dict, months: list[tuple[int, int]]) -> dict[str, list[dict]]
         series = []
         moves = by.get(normalize(a["name"]), {})
         for k in [k for k in moves if months and k < months[0]]:
-            bal += sum(moves[k])
+            bal += sum(moves[k][:3])
         for ym in months:
-            ref, ren, liq = moves.get(ym, (0.0, 0.0, 0.0))
+            ref, ren, liq, into, out_of = moves.get(ym, (0.0,) * 5)
             bal += ref + ren + liq
             series.append({"year": ym[0], "month": ym[1], "reforco": round(ref, 2), "rendimento": round(ren, 2),
-                           "liquidacao": round(liq, 2), "saldo": round(bal, 2)})
+                           "liquidacao": round(liq, 2), "entradas": round(into, 2), "saidas": round(out_of, 2),
+                           "saldo": round(bal, 2)})
         out[a["name"]] = series
     return out
 
@@ -330,189 +347,245 @@ def delete_account(path, *, name: str):
     return _ops()._commit(path, edit)
 
 
-def set_movement(path, *, year: int, month: int, account: str, reforco: float | None = None,
-                 rendimento: float | None = None, note: str | None = None):
-    """Set (replace) the month's reinforcement / income of an account."""
-    return set_movements(path, [{"year": year, "month": month, "account": account, "reforco": reforco,
-                                 "rendimento": rendimento, "note": note}])
+# ------------------------------------------------------------------ movements and income, one by one (ADR-0012)
+#
+# The app shows a row (two for a transfer) as an entry: a movement of `amount` from `source` to `target`, or an
+# income of the account `target`. An end is {"kind": "main" | "account" | "outside", "name": the account's name | None}.
+# A row without a kind can hold a movement and an income (the ones typed in the old monthly grid): two entries,
+# told apart by their type.
+
+HAND_MADE_TEXT = "Este movimento foi escrito à mão no ficheiro e a app não o consegue alterar. Podes apagá-lo e registá-lo de novo."
+MAIN = {"kind": "main", "name": None}
+OUTSIDE = {"kind": "outside", "name": None}
 
 
-def set_movements(path, items: list[dict]):
-    """Several month/account cells in one commit (one backup, one recalculation)."""
-    def edit(doc, ctx):
-        return {"rows": write_movements(doc, ctx, items)}
-    return _ops()._commit(path, edit)
+def account_end(name: str) -> dict:
+    return {"kind": "account", "name": name}
 
 
-def _next_row(ctx, start: int, taken: set[int]) -> int:
-    r = start
-    while r in taken or (r - 1 < len(ctx.values.get(MOVES) or []) and ctx.cell(MOVES, r, 1) not in (None, "")):
-        r += 1
-    return r
+def _linked(mv: dict) -> str:
+    """The account a transfer half points at ("→ X" / "← X")."""
+    return str(mv.get("link") or "").lstrip("→←").strip()
 
 
-def write_movements(doc, ctx, items: list[dict], add: bool = False, separate: bool = False) -> list[int]:
-    """Write movements inside an edit. add=True adds the reforço/rendimento to what is there. separate=True writes
-    each item in a row of its own, never merged with the month's row (the Sumário and the balances add all rows)."""
-    data = _need(ctx)
-    rows_out = []
-    taken: set[int] = set()
-    grid_rows: dict[tuple, list[int]] = {}
-    current: dict[int, dict] = {}
+def _pairs(movements: list[dict]) -> dict[int, dict]:
+    """{row: the other half} of the transfers with both halves in the file. Each half has one pair at most, also
+    when two transfers are equal."""
+    halves = [m for m in movements if m.get("kind") == "transferencia"]
+    out: dict[int, dict] = {}
+    for a in (m for m in halves if m["reforco"] < 0):
+        b = next((m for m in halves if m["row"] not in out and m["reforco"] > 0
+                  and (m["year"], m["month"]) == (a["year"], a["month"])
+                  and normalize(m["account"]) == normalize(_linked(a)) and normalize(_linked(m)) == normalize(a["account"])
+                  and abs(m["reforco"] + a["reforco"]) < 0.005), None)
+        if b:
+            out[a["row"]], out[b["row"]] = b, a
+    return out
+
+
+def entries(data: dict) -> list[dict]:
+    """The movements and the income of 'Movimentos contas', one by one, by month and row. `editable`: False for a row
+    written by hand in a way the app never does, which can only be deleted; `fixed_note`: the note says what the row
+    is (savings_rule.NOTE) and stays."""
+    from .savings_rule import NOTE
+    pairs = _pairs(data["movements"])
+    names = {normalize(a["name"]): a["name"] for a in data["accounts"]}  # a row typed by hand may write it another way
+    out = []
+
+    def end(name):
+        return account_end(names.get(normalize(name), name))
+
+    def add(mv, type, amount, source, target, income=None):
+        if not round(amount, 2):
+            return
+        if type == "movimento" and amount < 0:  # e.g. a negative reforço typed in the old grid: money going back
+            amount, source, target = -amount, target, source
+        out.append({"row": mv["row"], "type": type, "year": mv["year"], "month": mv["month"], "amount": round(amount, 2),
+                    "source": source, "target": target, "note": None if mv["note"] in (None, "") else str(mv["note"]), "income": income,
+                    "editable": mv["as_written"], "fixed_note": str(mv["note"] or "").strip() == NOTE})
+
     for mv in data["movements"]:
-        if mv.get("kind"):  # liquidations keep their own rows
+        if not 1 <= mv["month"] <= 12:  # typed by hand: no month of the Sumário nor of the balances has it
             continue
-        grid_rows.setdefault((mv["year"], mv["month"], normalize(mv["account"])), []).append(mv["row"])
-        current[mv["row"]] = mv
-    next_free = _free_row(ctx, MOVES)
-    for it in items:
-        account = it["account"]
-        a = next((a for a in data["accounts"] if normalize(a["name"]) == normalize(account)), None)
-        if not a:
-            raise _err(f"A conta '{account}' não existe", "not_found")
-        key = (int(it["year"]), int(it["month"]), normalize(account))
-        existing = [] if separate else (grid_rows.get(key) or [])
-        base = {"reforco": 0.0, "rendimento": 0.0}
-        if existing:
-            r = existing[0]
-            for row in existing:
-                if row in current:
-                    base["reforco"] += current[row]["reforco"]
-                    base["rendimento"] += current[row]["rendimento"]
-            for extra in existing[1:]:  # merge duplicates typed in the sheet
-                for c in range(1, 8):
-                    doc.set_value(MOVES, cell_ref(extra, c), None)
-            grid_rows[key] = [r]
+        here = end(mv["account"])
+        moved = mv["reforco"] + mv["rendimento"]
+        if mv["kind"] is None:
+            add(mv, "movimento", mv["reforco"], MAIN, here)
+            add(mv, "rendimento", mv["rendimento"], None, here)
+        elif mv["kind"] == "transferencia":
+            if mv["reforco"] > 0 and mv["row"] in pairs:
+                continue  # shown once, from its source
+            add(mv, "movimento", moved, end(_linked(mv)), here)
+        elif mv["kind"] == "levantamento":
+            add(mv, "movimento", -moved, here, OUTSIDE)
         else:
-            r = next_free = _next_row(ctx, next_free, taken)
-            taken.add(r)
-            grid_rows[key] = [r]
-            doc.set_value(MOVES, cell_ref(r, 1), key[0])
-            doc.set_value(MOVES, cell_ref(r, 2), key[1])
-            doc.set_value(MOVES, cell_ref(r, 3), a["name"])
-            doc.set_formula(MOVES, cell_ref(r, 4), _move_bucket_formula(r))
-        for f, c in (("reforco", 5), ("rendimento", 6)):
-            if it.get(f) is not None:
-                v = (base[f] + it[f]) if add else it[f]
-                doc.set_value(MOVES, cell_ref(r, c), round(v, 2) or 0)
-            elif add and existing and len(existing) > 1:
-                doc.set_value(MOVES, cell_ref(r, c), round(base[f], 2) or 0)
-        if it.get("note") is not None:
-            prev = (current.get(r) or {}).get("note") if add else None
-            doc.set_value(MOVES, cell_ref(r, 7), "; ".join(x for x in (prev, it["note"]) if x) or None)
-        rows_out.append(r)
-        if add:  # later items for the same cell add on top of this one
-            current[r] = {"reforco": (base["reforco"] + (it.get("reforco") or 0)), "rendimento": (base["rendimento"] + (it.get("rendimento") or 0)),
-                          "note": "; ".join(x for x in ((current.get(r) or {}).get("note"), it.get("note")) if x)}
-    return rows_out
+            add(mv, "movimento", -moved, here, MAIN, income=str(mv["link"] or LIQ_KINDS["receita"]) if mv["kind"] == "receita" else None)
+    return sorted(out, key=lambda e: (e["year"], e["month"], e["row"]))
 
-
-# ------------------------------------------------------------------ liquidations
 
 def _account(data, name):
     a = next((a for a in data["accounts"] if normalize(a["name"]) == normalize(name or "")), None)
     if not a:
-        raise _err(f"A conta '{name}' não existe", "not_found")
-    return a
+        raise _err(f"A conta «{name}» não existe" if name else "Escolhe a conta", "not_found" if name else "validation")
+    return a["name"]
 
 
-def _liq_rows(data, *, account, amount, kind, target, link):
-    """(account, reforço, rendimento, ligado a) of the rows a liquidation writes."""
-    if kind not in LIQ_KINDS:
-        raise _err(f"Destino desconhecido: {kind}")
-    amount = round(abs(float(amount)), 2)
+def _rows_of(data, *, type: str, amount: float, source: dict | None, target: dict, income: str | None = None,
+             link: str | None = None) -> list[tuple]:
+    """(account, reforço, rendimento, kind, ligado a) of the rows an entry is written in."""
+    amount = round(float(amount), 2) or 0
     if not amount:
-        raise _err("Indica o valor a liquidar")
-    src = _account(data, account)
-    if kind == "transferencia":
-        dst = _account(data, target)
-        if dst["name"] == src["name"]:
-            raise _err("Escolhe outra conta para a transferência")
-        return [(src["name"], -amount, None, f"→ {dst['name']}"), (dst["name"], amount, None, f"← {src['name']}")]
-    if kind == "principal":
-        return [(src["name"], -amount, None, link or "Conta principal")]
-    if kind == "receita" and not link:
-        raise _err("Escolhe a receita recebida a que a liquidação corresponde")
-    return [(src["name"], None, -amount, link)]
+        raise _err("Indica o valor")
+    if type == "rendimento":
+        return [(_account(data, target["name"]), None, amount, None, None)]
+    if amount < 0:
+        raise _err("O valor tem de ser maior do que 0. Para o sentido contrário, troca «De» e «Para»")
+    ends = (source or MAIN)["kind"], target["kind"]
+    if ends == ("main", "account"):
+        return [(_account(data, target["name"]), amount, None, None, None)]
+    if ends[0] != "account":
+        raise _err("Escolhe duas contas diferentes")
+    src = _account(data, source["name"])
+    if ends[1] == "outside":
+        return [(src, None, -amount, "levantamento", link)]
+    if ends[1] == "main":
+        return [(src, None, -amount, "receita", income)] if income else [(src, -amount, None, "principal", "Conta principal")]
+    dst = _account(data, target["name"])
+    if dst == src:
+        raise _err("Escolhe duas contas diferentes")
+    return [(src, -amount, None, "transferencia", f"→ {dst}"), (dst, amount, None, "transferencia", f"← {src}")]
 
 
-def _write_liq(doc, ctx, rows, *, year, month, kind, note, reuse=()):
-    for c, h in enumerate(LIQ_HEADERS, 8):
-        if not str(ctx.cell(MOVES, 1, c) or "").strip():
-            doc.set_value(MOVES, cell_ref(1, c), h)
-    taken: set[int] = set()
+def _next_row(ctx, taken: set[int]) -> int:
+    """The first row with nothing typed in it (a row half typed by hand is not free), after the ones in `taken`."""
+    last, r = ctx.max_row(MOVES), max(taken) + 1 if taken else 2
+    while r <= last and any(ctx.cell(MOVES, r, c) not in (None, "") for c in (1, 2, 3, 5, 6, 7, 8, 9)):
+        r += 1
+    if r > MAX_ROWS:  # the totals of the Sumário stop there: a movement after it would not count
+        raise _err("O ficheiro já não tem espaço para mais movimentos das contas")
+    return r
+
+
+def _write_rows(doc, ctx, rows: list[tuple], *, year: int, month: int, note: str | None, taken: set[int], reuse=()) -> list[int]:
+    """Each of `rows` (see _rows_of) in a row of its own, never merged with another: first in `reuse`, then in free
+    ones. The rows of `reuse` left over are cleared (a transfer that became a single row)."""
     free = list(reuse)
-    r = _free_row(ctx, MOVES)
     out = []
-    for acc_name, ref, ren, lk in rows:
-        if free:
-            row = free.pop(0)
-        else:
-            r = row = _next_row(ctx, r, taken)
+    for name, reforco, rendimento, kind, link in rows:
+        row = free.pop(0) if free else _next_row(ctx, taken)
         taken.add(row)
-        doc.set_value(MOVES, cell_ref(row, 1), int(year))
-        doc.set_value(MOVES, cell_ref(row, 2), int(month))
-        doc.set_value(MOVES, cell_ref(row, 3), acc_name)
+        if kind:
+            for c, h in enumerate(LIQ_HEADERS, 8):
+                if not str(ctx.cell(MOVES, 1, c) or "").strip():
+                    doc.set_value(MOVES, cell_ref(1, c), h)
+        for c, v in ((1, int(year)), (2, int(month)), (3, name), (5, reforco), (6, rendimento), (7, (note or "").strip() or None)):
+            doc.set_value(MOVES, cell_ref(row, c), v)
         doc.set_formula(MOVES, cell_ref(row, 4), _move_bucket_formula(row))
-        doc.set_value(MOVES, cell_ref(row, 5), ref)
-        doc.set_value(MOVES, cell_ref(row, 6), ren)
-        doc.set_value(MOVES, cell_ref(row, 7), (note or "").strip() or None)
-        doc.set_value(MOVES, cell_ref(row, 8), LIQ_KINDS[kind])
-        doc.set_value(MOVES, cell_ref(row, 9), lk)
+        if kind or row in reuse:  # a free row has nothing there
+            doc.set_value(MOVES, cell_ref(row, 8), LIQ_KINDS[kind] if kind else None)
+            doc.set_value(MOVES, cell_ref(row, 9), link)
         out.append(row)
-    for row in free:  # a transfer that became a single row
-        for c in range(1, 10):
-            doc.set_value(MOVES, cell_ref(row, c), None)
+    for row in free:
+        _clear_row(doc, row)
     return out
 
 
-def _liq_group(data, row):
-    """The liquidation row and, for a transfer, its other half (source first)."""
-    mv = next((m for m in data["movements"] if m["row"] == row), None)
-    if not mv or not mv.get("kind"):
-        raise _err("Liquidação não encontrada", "not_found")
-    gone = [mv]
-    if mv["kind"] == "transferencia":
-        link = str(mv.get("link") or "")
-        other = link[2:].strip()
-        back = ("← " if link.startswith("→") else "→ ") + mv["account"]
-        pair = next((m for m in data["movements"] if m["row"] != row and m.get("kind") == "transferencia"
-                     and (m["year"], m["month"]) == (mv["year"], mv["month"]) and normalize(m["account"]) == normalize(other)
-                     and normalize(str(m.get("link") or "")) == normalize(back)
-                     and abs(m["reforco"] + mv["reforco"]) < 0.005), None)
-        if pair:
-            gone.append(pair)
-        gone.sort(key=lambda m: m["reforco"])  # the source (negative) first
-    return gone
+def _clear_row(doc, row: int) -> None:
+    for c in range(1, 10):
+        doc.set_value(MOVES, cell_ref(row, c), None)
 
 
-def add_liquidation(path, *, year: int, month: int, account: str, amount: float, kind: str,
-                    target: str | None = None, link: str | None = None, note: str | None = None):
-    """Take `amount` out of an account, as its own row of 'Movimentos contas' (see LIQ_KINDS)."""
+def write_movements(doc, ctx, items: list[dict]) -> list[int]:
+    """Reforços from the main account inside an edit, each in a row of its own (the migration script)."""
+    data, taken = _need(ctx), set()
+    return [r for it in items for r in _write_rows(
+        doc, ctx, [(_account(data, it["account"]), round(it["reforco"], 2), None, None, None)],
+        year=it["year"], month=it["month"], note=it.get("note"), taken=taken)]
+
+
+def _ensure_month(ctx, year: int, month: int) -> None:
+    """A year still to come is created by its first movement (ADR-0010); a month that is not in the Sumário is refused,
+    or the amount would leave the account without reaching a total. The years before the file's first one are its
+    opening balances, also when the Sumário has a row for them."""
+    from .years import file_years
+    ops = _ops()
+    have = file_years(ctx.values)
+    if have and year < have[0]:
+        raise _err(f"O ficheiro não tem o ano {year}", "year_missing")
+    try:
+        ops._summary_row(ctx, year, month)
+    except ops.OpError as e:
+        if e.code != "file_damaged" or year not in have:
+            raise
+        raise _err("O ficheiro não tem totais desse mês, por isso o valor não ia contar. Escolhe outro mês") from None
+
+
+def _same(entry: dict, expected: dict) -> bool:
+    def end(e):
+        return (e["kind"], normalize(e.get("name") or "")) if e else None
+    return (all(entry[k] == expected[k] for k in ("type", "year", "month")) and abs(entry["amount"] - expected["amount"]) < 0.005
+            and all((entry[k] or None) == (expected.get(k) or None) for k in ("note", "income"))
+            and end(entry["source"]) == end(expected.get("source")) and end(entry["target"]) == end(expected["target"]))
+
+
+def _take(doc, data, row: int, expected: dict) -> tuple[dict, dict, list[int]]:
+    """(the entry, the row's movement, the rows it leaves free) for the entry the screen showed. The other entry of a shared
+    row stays where it is: only this one's cell is cleared."""
+    entry = next((e for e in entries(data) if e["row"] == row and e["type"] == expected["type"]), None)
+    if not entry or not _same(entry, expected):
+        raise _err(_ops().CONFLICT_TEXT, "conflict")
+    mv = next(m for m in data["movements"] if m["row"] == row)
+    if mv["kind"] is None and round(mv["reforco"], 2) and round(mv["rendimento"], 2):
+        doc.set_value(MOVES, cell_ref(row, 5 if entry["type"] == "movimento" else 6), None)
+        return entry, mv, []
+    other = _pairs(data["movements"]).get(row)
+    return entry, mv, [row] + ([other["row"]] if other else [])
+
+
+def add_entry(path, *, type: str, year: int, month: int, amount: float, target: dict, source: dict | None = None,
+              note: str | None = None, income: str | None = None, until_month: int | None = None):
+    """A movement between two accounts, or an income of one, in rows of its own. `until_month` repeats it in each
+    month up to that one, of the same year, in the same commit. `income`: the income already recorded that this
+    money is, so it does not count twice (account → main account)."""
+    last = until_month or month
+
     def edit(doc, ctx):
+        if last < month:
+            raise _err("O último mês tem de ser depois do primeiro")
+        if income and last > month:
+            raise _err("Uma receita já registada só corresponde a um movimento")
         data = _need(ctx)
-        rows = _liq_rows(data, account=account, amount=amount, kind=kind, target=target, link=link)
-        return {"rows": _write_liq(doc, ctx, rows, year=year, month=month, kind=kind, note=note)}
+        rows = _rows_of(data, type=type, amount=amount, source=source, target=target, income=income)
+        for m in range(month, last + 1):
+            _ensure_month(ctx, year, m)
+        taken: set[int] = set()
+        return {"rows": [r for m in range(month, last + 1)
+                         for r in _write_rows(doc, ctx, rows, year=year, month=m, note=note, taken=taken)]}
     return _ops()._commit(path, edit)
 
 
-def update_liquidation(path, *, row: int, year: int, month: int, account: str, amount: float, kind: str,
-                       target: str | None = None, link: str | None = None, note: str | None = None):
-    """Rewrite a liquidation (any field, the destination included) in the rows it already has."""
+def update_entry(path, *, row: int, expected: dict, type: str, year: int, month: int, amount: float, target: dict,
+                 source: dict | None = None, note: str | None = None, income: str | None = None):
+    """Rewrite an entry (any field, both ends included) in the rows it already has."""
     def edit(doc, ctx):
         data = _need(ctx)
-        old = _liq_group(data, row)
-        rows = _liq_rows(data, account=account, amount=amount, kind=kind, target=target, link=link)
-        return {"rows": _write_liq(doc, ctx, rows, year=year, month=month, kind=kind, note=note, reuse=[m["row"] for m in old])}
+        entry, mv, reuse = _take(doc, data, row, expected)
+        if not entry["editable"]:
+            raise _err(HAND_MADE_TEXT, "cell_not_editable")
+        rows = _rows_of(data, type=type, amount=amount, source=source, target=target, income=income,
+                        link=mv["link"] if mv["kind"] == "levantamento" else None)
+        if (year, month) != (mv["year"], mv["month"]):
+            _ensure_month(ctx, year, month)
+        return {"rows": _write_rows(doc, ctx, rows, year=year, month=month, note=entry["note"] if entry["fixed_note"] else note,
+                                    taken=set(), reuse=reuse)}
     return _ops()._commit(path, edit)
 
 
-def delete_liquidation(path, *, row: int):
-    """Remove a liquidation row (and the other half of a transfer)."""
+def delete_entry(path, *, row: int, expected: dict):
+    """Remove an entry (a transfer with its two halves)."""
     def edit(doc, ctx):
-        gone = _liq_group(_need(ctx), row)
-        for m in gone:
-            for c in range(1, 10):
-                doc.set_value(MOVES, cell_ref(m["row"], c), None)
-        return {"rows": [m["row"] for m in gone]}
+        _, _, rows = _take(doc, _need(ctx), row, expected)
+        for r in rows:
+            _clear_row(doc, r)
+        return {"rows": rows or [row]}
     return _ops()._commit(path, edit)

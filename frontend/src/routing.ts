@@ -39,7 +39,7 @@ export const TITLES: Record<Page, [string, string]> = {
   dashboard: ['Visão geral', 'Onde está o dinheiro, como evoluiu e o ano em números.'],
   despesas: ['Despesas', 'As despesas do agregado, categoria a categoria.'],
   receitas: ['Receitas', 'Vencimentos e outras receitas de cada mês.'],
-  contas: ['Contas', 'Saldos, reforços e rendimentos de cada conta.'],
+  contas: ['Contas', 'Saldos, movimentos e rendimentos de cada conta.'],
   planear: ['Planear', 'Objetivos, simulações e quanto tempo dura o teu dinheiro.'],
   definicoes: ['Definições', 'Categorias, contas, pessoas, projeção e aparência.'],
   extrato: ['Importar extrato', 'Lê o PDF do banco, compara-o com a folha e lança o que falta.'],

@@ -101,7 +101,7 @@ Consulta o especialista quando a tarefa entra na área dele. Não chames a equip
 Se encontrares um conflito entre o código e os documentos de design, assinala-o; não o resolvas em silêncio.
 
 ## Roadmap e decisões
-- Decisões de arquitetura versionadas: [docs/adr/](docs/adr/README.md) (ADR-0001..0010). Uma decisão nova ou alterada entra lá.
+- Decisões de arquitetura versionadas: [docs/adr/](docs/adr/README.md) (ADR-0001..0012). Uma decisão nova ou alterada entra lá.
 - O plano de trabalho (fases, P0–P3, pacotes FE/DW, progresso, decisões do dono) vive fora do repositório, em `~/.claude/plans/pasted-content-id-2945-i-want-toasty-lemur.md`, com uma cópia `.pt.md` que tem de se manter sincronizada. Os IDs P0-x, FE-x e DW-x que aparecem nos commits e nos comentários vêm daí.
 - Não faças commit, push nem PR sem pedido explícito. O `main` está no remoto público `minecode/nest_egg` (`origin`), com o quadro do plano no GitHub (Project «Pé-de-meia — plano»).
 

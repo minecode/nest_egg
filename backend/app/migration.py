@@ -817,7 +817,7 @@ def migrate(path: Path, *, savings: str, investments: str, make_backup: bool = T
         if has_accounts:
             movements = len(acc.write_movements(doc, ctx, [
                 {"year": t["year"], "month": t["month"], "account": _savings_target(ctx, savings),
-                 "reforco": t["amount"], "note": srule.NOTE} for t in kept], separate=True)) if kept else 0
+                 "reforco": t["amount"], "note": srule.NOTE} for t in kept])) if kept else 0
         else:
             movements = _create_accounts(doc, ctx, savings=savings, investments=investments, transfers=kept)
         live = srule.drop_live(doc, ctx)

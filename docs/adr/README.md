@@ -15,5 +15,6 @@ Registo versionado das decisões que limitam o desenho do Pé-de-meia. O plano c
 | [0009](0009-so-vencimento-liquido.md) | Só vencimento líquido: saem o IRS, os vencimentos brutos e as tabelas de retenção; um livro com bruto continua a abrir e só se lê o líquido | Aceite 2026-12-20 |
 | [0010](0010-anos-e-livro-em-branco-pelo-motor.md) | O motor cria os anos quando são precisos (até ao ano atual + um horizonte do livro, por omissão 10) e gera o livro em branco; o openpyxl só escreve ficheiros novos | Aceite 2026-12-23 |
 | [0011](0011-telemoveis.md) | A app funciona nos telemóveis: o modo depende do browser e não da largura; iOS em modo limitado; cópia de recuperação local em todo o modo limitado (2026-12-28); Android em modo de pasta depois de verificado | Aceite 2026-12-24 |
+| [0012](0012-movimentos-entre-contas.md) | Um movimento entre contas tem origem e destino e fica em linhas próprias, nunca somado aos do mesmo mês; o rendimento fica à parte; o formato do livro não muda | Aceite 2026-12-28 |
 
 Nova decisão: copia o formato de uma existente (Contexto · Decisão · Consequências), numera a seguir e acrescenta-a a esta tabela. Uma decisão substituída não se apaga: marca-se «Substituída por NNNN».

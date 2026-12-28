@@ -1,16 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, fmt, MONTH_SHORT, SERIES, type Accounts, type Bucket } from './api'
 import { qk } from './queryKeys'
 import { Donut } from './charts'
 import { ColorPick } from './colors'
 import { useColor } from './colorsContext'
-import { AccountMoves } from './AccountMoves'
-import { AccountsEvolution, Liquidations } from './AccountsExtra'
+import { AccountEntries } from './AccountEntries'
+import { yearMonth, type EntryFilter } from './entriesData'
+import { AccountMonths } from './AccountMonths'
+import { AccountsEvolution } from './AccountsExtra'
 import { useConfirm } from './primitives/confirmContext'
 import { ErrorText, Field } from './ui'
 import { MainOpeningDialog } from './MainAccount'
 import { MAIN } from './mainAccountText'
+import { PHONE, useMedia } from './useMedia'
 
 function parse(text: string): number | null {
   const t = text.trim()
@@ -23,13 +26,24 @@ export function AccountsPage({ ws, year, onDone }: { ws: string; year: number; o
   const q = useQuery({ queryKey: qk.accounts(ws), queryFn: () => api.accounts(ws) })
   if (q.isLoading) return <div className="empty">A carregar…</div>
   if (q.error) return <div className="notice">{String((q.error as Error).message)}</div>
-  const acc = q.data as Accounts
+  return <AccountsBody acc={q.data as Accounts} ws={ws} year={year} onDone={onDone} />
+}
+
+function AccountsBody({ acc, ws, year, onDone }: { acc: Accounts; ws: string; year: number; onDone: (msg: string) => void }) {
+  const phone = useMedia(PHONE)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const [thisYear, thisMonth] = yearMonth(acc.today)
+  // a phone starts in this month: the whole year is a long way down
+  const [filter, setFilter] = useState<EntryFilter>({ month: phone && year === thisYear ? thisMonth : null, account: null })
+  const pick = (f: EntryFilter) => { setFilter(f); heading.current?.focus() }
+  const entries = <AccountEntries key="entries" acc={acc} ws={ws} year={year} filter={filter} onFilter={setFilter} heading={heading} onDone={onDone} />
+  const months = <AccountMonths key="months" acc={acc} year={year} onPick={pick} />
   return (
     <div className="grid">
       <Balances acc={acc} ws={ws} onDone={onDone} />
       <AccountsEvolution acc={acc} year={year} />
-      <Liquidations acc={acc} ws={ws} year={year} onDone={onDone} />
-      <AccountMoves acc={acc} ws={ws} year={year} onDone={onDone} />
+      {/* the totals lead to the list; on a phone the list comes first, because adding a movement is what one does there */}
+      {phone ? [entries, months] : [months, entries]}
     </div>
   )
 }
@@ -174,10 +188,10 @@ function Balances({ acc, ws, onDone }: { acc: Accounts; ws: string; onDone: (msg
     const pts = acc.balances[a.name] ?? []
     const now = at(pts)
     const mv = acc.movements.filter((m) => m.account === a.name && (m.year < ty || (m.year === ty && m.month <= tm)))
-    const sum = (f: 'reforco' | 'rendimento', y?: number) => mv.filter((m) => !m.kind && (y == null || m.year === y)).reduce((s, m) => s + m[f], 0)
-    const ref = sum('reforco'), ren = sum('rendimento')
-    const liq = mv.filter((m) => m.kind).reduce((s, m) => s + m.reforco + m.rendimento, 0)
-    return { a, color: color('accounts', a.name, SERIES[i % SERIES.length]), saldo: now?.saldo ?? a.initial, ref, ren, liq, renYear: sum('rendimento', ty), refYear: sum('reforco', ty) }
+    // money that moved (a row with a kind has it in one of the two columns), and what the account earned
+    const moved = (sign: 1 | -1, y?: number) => mv.filter((m) => y == null || m.year === y).map((m) => m.reforco + (m.kind ? m.rendimento : 0)).filter((v) => v * sign > 0).reduce((s, v) => s + v, 0)
+    const earned = (y?: number) => mv.filter((m) => !m.kind && (y == null || m.year === y)).reduce((s, m) => s + m.rendimento, 0)
+    return { a, color: color('accounts', a.name, SERIES[i % SERIES.length]), saldo: now?.saldo ?? a.initial, into: moved(1), out: moved(-1), ren: earned(), renYear: earned(ty), intoYear: moved(1, ty) }
   })
   const types = acc.types.map((t, i) => ({
     key: t.name, label: `${t.name} → ${t.bucket}`, color: color('types', t.name, SERIES[i % SERIES.length]),
@@ -189,8 +203,8 @@ function Balances({ acc, ws, onDone }: { acc: Accounts; ws: string; onDone: (msg
       <section className="card span-8">
         <h2>Quanto tenho em cada conta</h2>
         <p className="hint">
-          Saldo em {MONTH_SHORT[tm - 1]} {ty}: saldo inicial + reforços + rendimentos − liquidações até hoje. Total em todas as contas: <b>{fmt.eur(total)}</b>.
-          Para mudar valores, usa «Movimentos», mais abaixo.
+          Saldo em {MONTH_SHORT[tm - 1]} {ty}: saldo inicial + entradas − saídas + rendimentos até hoje. Total em todas as contas: <b>{fmt.eur(total)}</b>.
+          Para passar dinheiro entre contas ou registar um rendimento, usa «Movimentos», mais abaixo.
         </p>
         <div className="acc-cards">
           <div className="acc-card">
@@ -211,12 +225,12 @@ function Balances({ acc, ws, onDone }: { acc: Accounts; ws: string; onDone: (msg
               <span className="hint">{c.a.type} → {c.a.bucket}</span>
               <dl>
                 <dt>Saldo inicial</dt><dd>{fmt.eur(c.a.initial)}</dd>
-                <dt>Reforços (total)</dt><dd>{fmt.eur(c.ref)}</dd>
+                <dt>Entradas (total)</dt><dd>{fmt.eur(c.into)}</dd>
+                {c.out ? <><dt>Saídas (total)</dt><dd>{fmt.eur(c.out)}</dd></> : null}
                 <dt>Rendimentos (total)</dt><dd>{fmt.eur(c.ren)}</dd>
-                {c.liq ? <><dt>Liquidações / transf.</dt><dd>{fmt.eur(c.liq)}</dd></> : null}
-                <dt>Reforços {ty}</dt><dd>{fmt.eur(c.refYear)}</dd>
+                <dt>Entradas {ty}</dt><dd>{fmt.eur(c.intoYear)}</dd>
                 <dt>Rendimentos {ty}</dt><dd>{fmt.eur(c.renYear)}</dd>
-                {c.a.initial + c.ref + c.liq > 0 && <><dt>Rendimento / investido</dt><dd>{fmt.pct(c.ren / (c.a.initial + c.ref + c.liq))}</dd></>}
+                {c.a.initial + c.into + c.out > 0 && <><dt>Rendimento / investido</dt><dd>{fmt.pct(c.ren / (c.a.initial + c.into + c.out))}</dd></>}
               </dl>
             </div>
           ))}

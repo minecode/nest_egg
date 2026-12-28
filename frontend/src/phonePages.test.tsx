@@ -2,8 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AccountMoves } from './AccountMoves'
-import { api, fmt, type Accounts, type Meta, type StatementResult, type StatementTx, type WriteResult } from './api'
+import { AccountMonths } from './AccountMonths'
+import { api, fmt, type Accounts, type Meta, type StatementResult, type StatementTx } from './api'
 import { ChartFrame } from './ChartFrame'
 import { PagedList } from './DashGrid'
 import { Choice } from './primitives/Choice'
@@ -77,75 +77,29 @@ describe('the table of a chart on a phone (§6.2)', () => {
   })
 })
 
-describe('Contas › Movimentos (§7.5, D6)', () => {
-  const point = (year: number, month: number, saldo: number, reforco = 0) => ({ year, month, reforco, rendimento: 0, liquidacao: 0, saldo })
-  const months = (year: number, saldo: number) => Array.from({ length: 12 }, (_, i) => point(year, i + 1, saldo))
-  const acc: Accounts = {
+describe('Contas › Mês a mês (§7.5, D6): only to read', () => {
+  const point = (year: number, month: number, saldo: number, entradas = 0) => ({ year, month, reforco: entradas, rendimento: 0, liquidacao: 0, entradas, saidas: 0, saldo })
+  const acc = {
     types: [{ row: 2, name: 'Depósito', bucket: 'Poupança' }], buckets: ['Investimento', 'Poupança', 'Outras contas'],
     accounts: [{ row: 2, name: 'Cofre', type: 'Depósito', bucket: 'Poupança', initial: 0, active: true, note: null }],
-    movements: [], balances: { Cofre: [...months(2025, 100), ...months(2026, 200)] },
-    main: [...months(2025, 10), ...months(2026, 20)].map((p) => ({ ...p, is_future: false })), today: '2026-03-20',
+    movements: [], entries: [], balances: { Cofre: Array.from({ length: 12 }, (_, i) => point(2026, i + 1, 200 + i, i === 2 ? 50 : 0)) },
+    main: Array.from({ length: 12 }, (_, i) => ({ year: 2026, month: i + 1, saldo: 20, is_future: i > 2 })), today: '2026-03-20',
   } as unknown as Accounts
 
-  function setup(year = 2026) {
-    const save = vi.spyOn(api, 'setMovements').mockResolvedValue({ recalculated: 0 } as WriteResult & { rows: number[] })
-    const onDone = vi.fn()
-    const qc = client()
-    const ui = (y: number) => <QueryClientProvider client={qc}><AccountMoves acc={acc} ws="w1" year={y} onDone={onDone} /></QueryClientProvider>
-    const view = render(ui(year))
-    return { save, onDone, year: (y: number) => view.rerender(ui(y)) }
-  }
-  const field = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name })
-
-  it('one month at a time, this month first; what was typed in another month is still there and is saved with it', async () => {
-    const { save, onDone } = setup()
+  it('one month at a time, this month first; its button shows the movements of that month', async () => {
+    const onPick = vi.fn()
     const user = userEvent.setup()
+    render(<AccountMonths acc={acc} year={2026} onPick={onPick} />)
     expect(screen.queryByRole('table')).toBeNull()
-    expect(screen.queryByRole('group', { name: 'Alterações por guardar' })).toBeNull()
-    await user.type(field('Reforço em Cofre, março'), '50')
+    expect(screen.queryByRole('textbox')).toBeNull()
+    const row = () => within(screen.getByRole('region', { name: 'Poupança' })).getByRole('listitem').textContent
+    expect(row()).toContain(fmt.eur(202))
+    expect(row()).toContain(`Entradas${fmt.eurSigned(50)}`)
     await user.click(screen.getByRole('button', { name: 'Mês seguinte' }))
-    expect(field('Reforço em Cofre, abril').value).toBe('')
-    await user.type(field('Rendimento em Cofre, abril'), '2,5')
-    // no minus key on the iPhone's decimal keyboard: the sign has its button
-    await user.click(screen.getByRole('button', { name: 'Trocar o sinal: Rendimento em Cofre, abril' }))
-    expect(field('Rendimento em Cofre, abril').value).toBe('-2,5')
-    expect(screen.getByRole('status').textContent).toBe('2 alterações por guardar')
-    await user.click(screen.getByRole('button', { name: 'Mês anterior' }))
-    expect(field('Reforço em Cofre, março').value).toBe('50')
-
-    await user.click(screen.getByRole('button', { name: 'Guardar' }))
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith('2 alterações guardadas'))
-    expect(save).toHaveBeenCalledTimes(1)
-    expect(save).toHaveBeenCalledWith('w1', [
-      { year: 2026, month: 3, account: 'Cofre', reforco: 50 }, { year: 2026, month: 4, account: 'Cofre', rendimento: -2.5 },
-    ])
-    expect(screen.queryByRole('group', { name: 'Alterações por guardar' })).toBeNull()
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Movimentos de 2026' }))
-  })
-
-  // Regression: the edits kept only the month, so changing the year in the header before «Guardar» wrote them in the
-  // year on screen (on any window, not only on a phone).
-  it.each([['a phone', true], ['a wide window', false]])('on %s, a value is saved in the year where it was typed, also after the year changes', async (_, phone) => {
-    media.set(PHONE, phone)
-    const { save, year } = setup()
-    const user = userEvent.setup()
-    await user.type(field('Reforço em Cofre, março'), '50')
-    year(2025)
-    await screen.findByRole('heading', { name: 'Movimentos de 2025' })
-    await user.click(screen.getByRole('button', { name: 'Guardar' }))
-    await waitFor(() => expect(save).toHaveBeenCalledWith('w1', [{ year: 2026, month: 3, account: 'Cofre', reforco: 50 }]))
-  })
-
-  it('«Descartar» puts the saved values back and writes nothing; a value that is not a number cannot be saved', async () => {
-    const { save } = setup()
-    const user = userEvent.setup()
-    await user.type(field('Reforço em Cofre, março'), 'abc')
-    expect(field('Reforço em Cofre, março').getAttribute('aria-invalid')).toBe('true')
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Guardar' }).disabled).toBe(true)
-    expect(screen.getByText('Há valores que não são números. Corrige os campos assinalados.')).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: 'Descartar' }))
-    expect(field('Reforço em Cofre, março').value).toBe('')
-    expect(save).not.toHaveBeenCalled()
+    expect(row()).toContain(fmt.eur(203))
+    expect(row()).not.toContain('Entradas') // nothing moved
+    await user.click(screen.getByRole('button', { name: 'Ver movimentos de abril' }))
+    expect(onPick).toHaveBeenCalledWith({ month: 4, account: null })
   })
 })
 

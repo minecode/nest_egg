@@ -83,7 +83,7 @@ def test_a_small_reforco_reaches_a_high_savings_balance(tmp_path):
     path = tmp_path / "data.xlsx"
     with today_is(TODAY):
         _create(path, 0, accounts=[{"name": "Poupança", "type": "Conta poupança", "balance": 250000}])
-        accounts.set_movement(path, year=2026, month=12, account="Poupança", reforco=0.1)
+        accounts.add_entry(path, type="movimento", year=2026, month=12, amount=0.1, source=accounts.MAIN, target=accounts.account_end("Poupança"))
         december = sumario(path)[-1]
     assert december["Poupança"] == pytest.approx(250000.1, abs=1e-6, rel=0)
     assert december["Disponível"] == pytest.approx(-0.1, abs=1e-6, rel=0)

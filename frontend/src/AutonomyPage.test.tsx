@@ -38,8 +38,8 @@ function an(n = 12): Analytics {
   return { today: TODAY, people: [], other_categories: [], categories: [{ key: 'regular|Casa', section: 'regular', group: null, category: 'Casa' }], months }
 }
 /** no account at all (the user deleted them all): the Sumário's totals */
-const off: Accounts = { types: [], accounts: [], movements: [], buckets: [], balances: {}, main: [], main_opening: null, today: TODAY }
-const pt = (saldo: number) => [{ year: 2026, month: 12, reforco: 0, rendimento: 0, liquidacao: 0, saldo }]
+const off: Accounts = { types: [], accounts: [], movements: [], entries: [], buckets: [], balances: {}, main: [], main_opening: null, today: TODAY }
+const pt = (saldo: number) => [{ year: 2026, month: 12, reforco: 0, rendimento: 0, liquidacao: 0, entradas: 0, saidas: 0, saldo }]
 const on = {
   ...off,
   accounts: [
