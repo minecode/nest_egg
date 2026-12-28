@@ -73,8 +73,11 @@
   /* outside a Field, as inside one (components.css): the older rules are under 13 px */
   .setup-fieldset > .field-label { color: var(--color-text); font-size: var(--text-sm-size); font-weight: 600; }
   .setup .field-hint { color: var(--color-text-muted); font-size: var(--text-xs-size); }
-  .setup-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
-  .setup-list__item { display: grid; gap: var(--space-2); }
+  /* the lists' stacks are flex columns, not grids: the step's card and column are grids already, and WebKit lays the
+     content of nested grids out again at every level (eight of them blocked Safari for seconds, #338) */
+  .setup-list, .setup-list__item, .setup-editor, .setup-group-slot, .setup-group, .setup-cats, .setup-cat-slot { display: flex; flex-direction: column; }
+  .setup-list { list-style: none; margin: 0; padding: 0; gap: var(--space-2); }
+  .setup-list__item { gap: var(--space-2); }
   .setup-hint-line { display: block; }
   .setup-hint-line + .setup-hint-line { margin-block-start: var(--space-1); }
   .setup-row { display: flex; align-items: flex-start; gap: var(--space-2); }
@@ -122,16 +125,16 @@
   @media (forced-colors: active) { .setup-undo, .setup-group, .setup-steps__bar { border: 1px solid CanvasText; } }
 
   /* ── the category editor (§5) ── */
-  .setup-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .setup-editor { gap: var(--space-4); }
   .setup-count { font-size: var(--text-sm-size); font-weight: 700; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
   .setup-count:focus { outline: none; }
-  .setup-group-slot { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .setup-group-slot { gap: var(--space-2); }
   .setup-group {
-    display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); padding: var(--space-4); border-radius: var(--radius-control);
+    gap: var(--space-1); padding: var(--space-4); border-radius: var(--radius-control);
     border: 1px solid var(--color-border); background: var(--color-surface);
   }
-  .setup-cats { list-style: none; margin: 0; padding: 0 0 0 var(--space-6); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
-  .setup-cat-slot { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .setup-cats { list-style: none; margin: 0; padding: 0 0 0 var(--space-6); gap: var(--space-1); }
+  .setup-cat-slot { gap: var(--space-1); }
   .setup-row--group .setup-name--group { font-weight: 700; }
   .setup-row__meta { flex: none; align-self: center; color: var(--color-text-muted); font-size: var(--text-xs-size); white-space: nowrap; }
   /* a list, not a form: no border until hover or focus */

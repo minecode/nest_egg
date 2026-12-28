@@ -2064,6 +2064,58 @@ test('the setup in limited mode: the file is made in this window and the downloa
   await expect(page.getByRole('heading', { level: 1, name: /Visão geral/ })).toBeVisible()
 })
 
+test('limited mode (no folder access), the setup answers at once in every step, with a long list of categories too (MOB-12, #338)', async ({ page, browserName }) => {
+  await page.goto(browserName === 'chromium' ? '/?storage=limited' : '/')
+  await page.getByRole('button', { name: 'Continuar em modo limitado' }).click({ timeout: BOOT_MS })
+  // the longest time the page was blocked: a timer that should fire every 50 ms
+  await page.evaluate(() => {
+    let last = performance.now()
+    Object.assign(window, { __blocked: 0 })
+    setInterval(() => { const now = performance.now(); (window as any).__blocked = Math.max((window as any).__blocked, now - last); last = now }, 50)
+  })
+  const answers = async (what: string) => {
+    // grids directly inside grids, the most in a row: WebKit lays the content out again at every level. Counted in every
+    // browser, because CI only has Chromium, which does not mind them
+    const nested = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.setup *')].map((el) => {
+      let n = 0
+      for (let e: Element | null = el; e && getComputedStyle(e).display.endsWith('grid'); e = e.parentElement) n++
+      return n
+    })))
+    expect(nested, `${what}: grids in a row`).toBeLessThanOrEqual(4)
+    await page.waitForTimeout(100)
+    expect(await page.evaluate(() => (window as any).__blocked), `${what}: ms blocked`).toBeLessThan(3000)
+  }
+  const next = (name: string) => page.getByRole('button', { name, exact: true }).click()
+
+  await next('Começar do zero')
+  await page.getByRole('textbox', { name: /^Nome da casa/ }).fill('Casa Teste')
+  await page.getByRole('textbox', { name: 'Nome da pessoa 1' }).fill('Ana')
+  await answers('step 1')
+  await next('Continuar')
+  await answers('step 2')
+  await next('Continuar')
+  await expect(SETUP_STEP(page, 'As despesas da casa')).toBeVisible()
+  await answers('step 3')
+  const home = page.getByRole('region', { name: 'Grupo Casa' })
+  for (let i = 1; i <= 15; i++) {
+    await home.getByRole('button', { name: 'Adicionar categoria' }).click()
+    await home.getByRole('textbox', { name: 'Categoria em Casa' }).last().fill(`Categoria ${i}`)
+  }
+  await answers('step 3, a long list')
+  await next('Continuar')
+  await expect(SETUP_STEP(page, 'Vencimentos')).toBeVisible()
+  await answers('step 4')
+  await next('Continuar sem vencimentos')
+  for (let i = 1; i <= 4; i++) {
+    await next('Adicionar conta')
+    await page.getByRole('textbox', { name: 'Nome da conta' }).last().fill(`Conta ${i}`)
+  }
+  await answers('step 5, with accounts')
+  await next('Continuar')
+  await expect(SETUP_STEP(page, 'Confirma antes de criar')).toBeVisible()
+  await answers('step 6')
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true, contextOptions: { reducedMotion: 'reduce' } })
 
