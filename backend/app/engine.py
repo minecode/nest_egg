@@ -315,11 +315,14 @@ class Workbook:
 
     # ------------------------------------------------------------ renames that settings follow
 
-    def rename_category(self, old: str, new: str, section: str = "regular", year: int | None = None) -> dict:
+    def rename_category(self, old: str, new: str, section: str = "regular", year: int | None = None,
+                        kind: str | None = None, group: str | None = None) -> dict:
         with self.transaction() as tx:  # category + its colour + rules: one save
-            result = ops.rename_category(self.path, old=old, new=new, section=section, year=year)
-            self._rename_color(("temporary",) if section == "temporaria" else ("groups", "categories"), old, new.strip())
-            rules = self.settings().get("import_rules", {})
+            result = ops.rename_category(self.path, old=old, new=new, section=section, year=year, kind=kind, group=group)
+            buckets = {"group": ("groups",), "category": ("categories",)}.get(kind, ("groups", "categories"))
+            joined = result.pop("joined", False)  # the name of a later year: that one's colour stays
+            self._rename_color(("temporary",) if section == "temporaria" else buckets, old, None if joined else new.strip())
+            rules = {} if kind == "group" else self.settings().get("import_rules", {})
             hit = [r for r in rules.values() if r.get("category") == old and r.get("section", "regular") == section]
             for r in hit:
                 r["category"] = new.strip()

@@ -1177,56 +1177,125 @@ def _despesas_tabs(names) -> list[str]:
     return sorted(t for t in names if re.fullmatch(r"Despesas \d{2}", t))
 
 
-def _layout(ctx: Context) -> dict:
-    """Rows of the regular section, classified with the template + the latest year tab."""
-    tabs = _despesas_tabs(ctx.values.keys())
-    if TEMPLATE not in ctx.values or not tabs:
-        raise OpError("A folha não tem 'Template despesas' e separadores 'Despesas AA' — não é possível gerir categorias", "file_damaged")
-    ref = tabs[-1]
-    n = ctx.max_row(ref)
-    total = next((r for r in range(2, n + 1) if normalize(ctx.label(ref, r)) == "total"), None)
-    if total is None:
-        raise OpError(f"'{ref}' não tem linha 'Total'", "file_damaged")
-    rows = []
-    for r in range(2, total):
-        label = ctx.label(TEMPLATE, r).strip() or ctx.label(ref, r).strip()
-        if not label:
-            rows.append({"row": r, "kind": "blank", "label": ""})
+_TEMPLATE_REF = re.compile(r"='?%s'?!\$?A\$?(\d+)" % re.escape(TEMPLATE))
+
+
+@dataclass
+class _Tab:
+    """The regular section of one 'Despesas YY' tab, as it is in that tab. Years made by the app all have the same rows;
+    a workbook that came from elsewhere can have other categories, or another order, in each year (#183), so a category
+    is always found by its name in each tab, never by the row it has in another one."""
+    name: str
+    total: int
+    rows: list[dict]  # {row, kind: 'group' | 'category', label, group, numbers: any amount, template: its row in TEMPLATE or None}
+
+    @property
+    def year(self) -> int:
+        return 2000 + int(self.name[-2:])
+
+    def find(self, label: str | None, *kinds: str) -> dict | None:
+        key = normalize(label or "")
+        return next((r for r in self.rows if key and normalize(r["label"]) == key and (not kinds or r["kind"] in kinds)), None)
+
+
+def _layouts(ctx: Context) -> list[_Tab]:
+    """The tabs whose regular section can be read, oldest first; the last one is the latest year's."""
+    out = []
+    for name in _despesas_tabs(ctx.values.keys()):
+        total = next((r for r in range(2, ctx.max_row(name) + 1) if normalize(ctx.label(name, r)) == "total"), None)
+        if total is None:
             continue
-        has_numbers = any(isinstance(ctx.cell(ref, r, c), (int, float)) and not isinstance(ctx.cell(ref, r, c), bool)
-                          for c in range(2, 14))
-        rows.append({"row": r, "kind": "category" if has_numbers else "group", "label": label})
-    return {"tabs": tabs, "total": total, "rows": rows}
-
-
-def list_categories(values, formulas) -> dict:
-    ctx = Context(values, formulas)
-    out = {"groups": [], "temporary": {}, "managed": True}
-    try:
-        lay = _layout(ctx)
-    except OpError as exc:
-        out["managed"], out["reason"] = False, str(exc)
-        return out
-    group = None
-    for r in lay["rows"]:
-        if r["kind"] == "group":
-            group = {"name": r["label"], "row": r["row"], "categories": []}
-            out["groups"].append(group)
-        elif r["kind"] == "category":
-            if group is None:
-                group = {"name": "", "row": None, "categories": []}
-                out["groups"].append(group)
-            group["categories"].append({"name": r["label"], "row": r["row"]})
-    for tab in lay["tabs"]:
-        total = next(r for r in range(1, ctx.max_row(tab) + 1) if normalize(ctx.label(tab, r)) == "total")
-        names = [ctx.label(tab, r).strip() for r in range(total + 2, ctx.max_row(tab) + 1) if ctx.label(tab, r).strip()]
-        out["temporary"][2000 + int(tab[-2:])] = names
+        rows = []
+        for r in range(2, total):
+            m = _TEMPLATE_REF.fullmatch(str(ctx.cell(name, r, 1, formulas=True) or "")) if TEMPLATE in ctx.values else None
+            label = (ctx.label(name, r) or (ctx.label(TEMPLATE, int(m.group(1))) if m else "")).strip()
+            if not label:
+                continue
+            has_numbers = any(isinstance(ctx.cell(name, r, c), (int, float)) and not isinstance(ctx.cell(name, r, c), bool)
+                              for c in range(2, 14))
+            rows.append({"row": r, "label": label, "numbers": has_numbers, "template": int(m.group(1)) if m else None})
+        out.append(_Tab(name, total, rows))
+    if not out:
+        raise OpError("O ficheiro não tem separadores 'Despesas AA' com a linha 'Total'", "file_damaged")
+    # A row without a single amount is a group title, as in legacy_reader. The name alone proves nothing (a group can be
+    # called as a category of another year), but the template's row does: a year that takes its label from the same row as
+    # a category with amounts has that category, with its cells still empty.
+    used = {r["template"] for tab in out for r in tab.rows if r["numbers"] and r["template"]}
+    for tab in out:
+        group = None
+        for r in tab.rows:
+            r["kind"] = "category" if r["numbers"] or r["template"] in used else "group"
+            if r["kind"] == "group":
+                group = r["label"]
+            r["group"] = group
     return out
 
 
-def rename_category(path: Path, *, old: str, new: str, section: str = "regular", year: int | None = None) -> dict:
-    """Rename a regular category or a group (in the template → every year), or a temporary
-    category (in `year`, or in every year where it exists when year is None)."""
+def _same_item(tabs: list[_Tab], label: str, kind: str | None, group: str | None) -> list[tuple[_Tab, dict]]:
+    """The row of a category or of a group title in each tab that has it. Without `kind`, what the latest year with that name
+    has. `group` only tells apart two categories with the same name in one year: one that is in another group in another
+    year, alone there, is the same."""
+    named = [(tab, [r for r in tab.rows if normalize(r["label"]) == normalize(label)]) for tab in tabs]
+    kind = kind or next((rows[0]["kind"] for _, rows in reversed(named) if rows), None)
+    named = [(tab, [r for r in rows if r["kind"] == kind]) for tab, rows in named]
+    twice = group is not None and any(len(rows) > 1 for _, rows in named)
+    hits = {}
+    for tab, rows in named:
+        if group is not None:
+            rows = [r for r in rows if normalize(r["group"] or "") == normalize(group)] or ([] if twice else rows)
+        if rows:
+            hits[tab.name] = rows[0]
+    # a tab that takes its label from the same row of the template changes with it, whatever it looks like there
+    refs = {r["template"] for r in hits.values() if r["template"]}
+    for tab in tabs:
+        shared = next((r for r in tab.rows if r["template"] in refs), None)
+        if shared and tab.name not in hits:
+            hits[tab.name] = shared
+    return [(tab, hits[tab.name]) for tab in tabs if tab.name in hits]
+
+
+def _template_rows(ctx: Context, label: str) -> list[int]:
+    """The template's rows with that label (none without a template)."""
+    return [r for r in range(2, ctx.max_row(TEMPLATE) + 1) if normalize(ctx.label(TEMPLATE, r)) == normalize(label)]
+
+
+def list_categories(values, formulas) -> dict:
+    """The groups and categories of the latest year, in its order, then what only other years have. `years`: the years
+    that have the category in that group. `temporary`: each year's own."""
+    ctx = Context(values, formulas)
+    out = {"groups": [], "temporary": {}, "managed": True}
+    try:
+        tabs = _layouts(ctx)
+    except OpError as exc:
+        out["managed"], out["reason"] = False, str(exc)
+        return out
+    groups: dict[str, dict] = {}
+    seen: dict[tuple[str, str], dict] = {}
+    for tab in reversed(tabs):
+        for r in tab.rows:
+            name = r["group"] or ""
+            if normalize(name) not in groups:
+                groups[normalize(name)] = {"name": name, "categories": []}
+                out["groups"].append(groups[normalize(name)])
+            if r["kind"] != "category":
+                continue
+            key = (normalize(name), normalize(r["label"]))
+            if key not in seen:
+                seen[key] = {"name": r["label"], "years": []}
+                groups[normalize(name)]["categories"].append(seen[key])
+            if tab.year not in seen[key]["years"]:
+                seen[key]["years"].insert(0, tab.year)
+    for tab in tabs:
+        out["temporary"][tab.year] = [ctx.label(tab.name, r).strip() for r in range(tab.total + 2, ctx.max_row(tab.name) + 1)
+                                      if ctx.label(tab.name, r).strip()]
+    return out
+
+
+def rename_category(path: Path, *, old: str, new: str, section: str = "regular", year: int | None = None,
+                    kind: str | None = None, group: str | None = None) -> dict:
+    """Rename a regular category or a group (`kind`, and the category's `group`: see _same_item) in every year that has it
+    (through the template, where the tab's label comes from it), or a temporary category (in `year`, or in every year
+    where it exists when year is None). `joined`: a later year already has the new name, so its colour is the one to keep."""
     new = new.strip()
     if not new:
         raise OpError("O nome não pode ficar vazio")
@@ -1234,20 +1303,23 @@ def rename_category(path: Path, *, old: str, new: str, section: str = "regular",
     def edit(doc, ctx):
         changed = []
         if section == "regular":
-            lay = _layout(ctx)
-            labels = {normalize(r["label"]) for r in lay["rows"] if r["kind"] != "blank"}
-            if normalize(new) in labels and normalize(new) != normalize(old):
-                raise OpError(f"Já existe '{new}'")
-            row = next((r["row"] for r in lay["rows"] if r["kind"] != "blank" and normalize(r["label"]) == normalize(old)), None)
-            if row is None:
+            tabs = _layouts(ctx)
+            hits = _same_item(tabs, old, kind, group)
+            if not hits:
                 raise OpError(f"'{old}' não existe", "not_found")
-            doc.set_value(TEMPLATE, cell_ref(row, 1), new)
-            changed.append(f"{TEMPLATE}!A{row}")
-            for tab in lay["tabs"]:  # tabs with a literal label instead of the template reference
-                f = ctx.cell(tab, row, 1, formulas=True)
-                if not (isinstance(f, str) and f.startswith("=")):
-                    doc.set_value(tab, cell_ref(row, 1), new)
-                    changed.append(f"{tab}!A{row}")
+            for tab, _ in hits:
+                if normalize(new) != normalize(old) and tab.find(new):
+                    raise OpError(f"Já existe '{new}'")
+            for ref in dict.fromkeys([r["template"] for _, r in hits if r["template"]] or _template_rows(ctx, old)[:1]):
+                doc.set_value(TEMPLATE, cell_ref(ref, 1), new)
+                changed.append(f"{TEMPLATE}!A{ref}")
+            for tab, r in hits:  # tabs with a literal label instead of the template reference
+                if not r["template"]:
+                    doc.set_value(tab.name, cell_ref(r["row"], 1), new)
+                    changed.append(f"{tab.name}!A{r['row']}")
+            tab, row = hits[-1]
+            return {"changed": changed, "years": [tab.year for tab, _ in hits],
+                    "joined": any(t.year > tab.year and t.find(new, row["kind"]) for t in tabs)}
         else:
             tabs = [_tab(ctx, "Despesas", year)] if year else _despesas_tabs(ctx.values.keys())
             for tab in tabs:
@@ -1266,28 +1338,32 @@ def rename_category(path: Path, *, old: str, new: str, section: str = "regular",
     return _commit(path, edit)
 
 
-def _clone_category(name_for_template: str | None):
-    from .structure import clone_row  # noqa: F401  (used by callers)
-
-    def for_sheet(is_template: bool, label: str):
-        def cell(col, formula, raw):
-            if col == "A":
-                if is_template or not formula:
-                    return ("value", label)
-                return ("formula", formula)
-            if formula:
-                return ("value", 0) if formula_items(formula) is not None else ("formula", formula)
-            if re.search(r"<v>", raw) and 't="s"' not in raw and 't="inlineStr"' not in raw and 't="str"' not in raw:
-                return ("value", 0)
-            return None
-        return cell
-    return for_sheet
+def _label_cell(formula, label: str, template_row: int | None):
+    """The new row's label: from the template where the row it copies takes its own from there, else written in it."""
+    return ("formula", f"='{TEMPLATE}'!A{template_row}") if formula and template_row else ("value", label)
 
 
-def _header_cell(is_template: bool, label: str):
+MONTH_COLUMNS = "BCDEFGHIJKLM"
+
+
+def _clone_category(label: str, template_row: int | None):
     def cell(col, formula, raw):
         if col == "A":
-            return ("value", label) if is_template or not formula else ("formula", formula)
+            return _label_cell(formula, label, template_row)
+        if formula:
+            return ("value", 0) if formula_items(formula) is not None else ("formula", formula)
+        if re.search(r"<v>", raw) and 't="s"' not in raw and 't="inlineStr"' not in raw and 't="str"' not in raw:
+            return ("value", 0)
+        return None
+    return cell
+
+
+def _header_cell(label: str, template_row: int | None):
+    def cell(col, formula, raw):
+        if col == "A":
+            return _label_cell(formula, label, template_row)
+        if col in MONTH_COLUMNS:  # a title with an amount would read as a category
+            return None
         return ("formula", formula) if formula and formula_items(formula) is None else None
     return cell
 
@@ -1308,50 +1384,79 @@ def _grow_totals(doc: XlsxDoc, tabs: list[str], total_row: int, inserted_at: int
         doc.set_text(part, xml[: rm.start()] + row_xml + xml[rm.end():])
 
 
+def _place(tab: _Tab, name: str, group: str) -> tuple[int, int] | None:
+    """(row, rows to insert there) for a new category in a tab: after the last one of `group`, or with a new header (2 rows)
+    after the tab's last category when it does not have the group. None when the tab already has the category, or has none."""
+    cats = [r["row"] for r in tab.rows if r["kind"] == "category"]
+    if not cats or tab.find(name):
+        return None
+    g = tab.find(group, "group")
+    if g is None:
+        return cats[-1] + 1, 2
+    at = g["row"] + 1
+    while at in cats:
+        at += 1
+    return at, 1
+
+
 def add_category(path: Path, *, name: str, group: str | None = None, new_group: str | None = None) -> dict:
-    """Add a regular category at the end of `group` — or a new group (with this first category)
-    at the end of the regular section — in the template and every 'Despesas AA' tab."""
+    """Add a regular category at the end of `group`, or a new group (with this first category) at the end of the regular
+    section, in the template and in each 'Despesas YY' tab, at that tab's own place. A year that does not have `group`, or
+    already has the category, stays as it is (#183): `years` says where it went in."""
     from .structure import clone_row, insert_rows
 
-    name = name.strip()
+    name, wanted = name.strip(), (new_group or group or "").strip()
     if not name:
         raise OpError("Indica o nome da categoria")
 
     def edit(doc, ctx):
-        lay = _layout(ctx)
-        rows = lay["rows"]
-        labels = {normalize(r["label"]) for r in rows if r["kind"] != "blank"}
-        if normalize(name) in labels:
+        tabs = _layouts(ctx)
+        latest = tabs[-1]
+        have = latest.find(name)
+        if have and (have["kind"] == "group" or normalize(have["group"] or "") != normalize(wanted)):
+            raise OpError(f"Já existe '{name}'")  # in that same group it can still be missing in an older year
+        if new_group and (latest.find(wanted) or any(t.find(wanted, "category") for t in tabs)):
+            raise OpError(f"Já existe '{wanted}'")
+        if not new_group and not any(t.find(wanted, "group") for t in tabs):
+            raise OpError(f"Grupo '{group}' não existe", "not_found")
+        if not any(r["kind"] == "category" for r in latest.rows) and (new_group or latest.find(wanted)):
+            raise OpError("Não há nenhuma categoria para servir de modelo")  # a year without amounts would be left out
+        places = {t.name: (t, *p) for t in tabs if (new_group or t.find(wanted, "group")) and (p := _place(t, name, wanted))}
+        if not places:
             raise OpError(f"Já existe '{name}'")
-        cats = [r for r in rows if r["kind"] == "category"]
-        headers = [r for r in rows if r["kind"] == "group"]
-        if not cats:
-            raise OpError("Não há nenhuma categoria para servir de modelo")
-        sheets = [TEMPLATE] + lay["tabs"]
-        last_cat = cats[-1]["row"]
-        if new_group:
-            if normalize(new_group) in labels:
-                raise OpError(f"Já existe '{new_group}'")
-            if not headers:
-                raise OpError("A folha não tem grupos", "file_damaged")
-            at, n = last_cat + 1, 2
-        else:
-            g = next((h for h in headers if normalize(h["label"]) == normalize(group or "")), None)
-            if g is None:
-                raise OpError(f"Grupo '{group}' não existe", "not_found")
-            nxt = next((r["row"] for r in rows if r["row"] > g["row"] and r["kind"] != "category"), lay["total"])
-            at, n = nxt, 1
-        insert_rows(doc, sheets, at, n)
-        src_cat = next(c["row"] for c in reversed(cats) if c["row"] < at) if any(c["row"] < at for c in cats) else cats[0]["row"] + n
-        cat_row = at + (1 if new_group else 0)
-        for sheet in sheets:
-            is_t = sheet == TEMPLATE
-            if new_group:
-                src_h = headers[-1]["row"] if headers[-1]["row"] < at else headers[-1]["row"] + n
-                clone_row(doc, sheet, src_h, at, _header_cell(is_t, new_group.strip()))
-            clone_row(doc, sheet, src_cat, cat_row, _clone_category(None)(is_t, name))
-        _grow_totals(doc, lay["tabs"], lay["total"], at, n)
-        return {"row": cat_row, "inserted": n, "sheets": len(sheets)}
+
+        # the template: next to the row that the latest of those years has before the new one
+        t_at = t_n = None
+        src_t = {}
+        for tab, at, n in reversed(places.values()) if TEMPLATE in ctx.values else ():
+            before = next(r for r in tab.rows if r["row"] == at - 1)
+            row = before["template"] or next(iter(_template_rows(ctx, before["label"])), None)
+            if row:
+                t_at, t_n = row + 1, n
+                src_t = {k: next((r["template"] for r in reversed(tab.rows) if r["kind"] == k and r["template"] and r["template"] <= row), row)
+                         for k in ("category", "group")}
+                break
+        t_cat = t_at + t_n - 1 if t_at else None
+        t_group = t_at if t_n == 2 else None
+
+        sheets = {name_: (at, n) for name_, (_, at, n) in places.items()} | ({TEMPLATE: (t_at, t_n)} if t_at else {})
+        for spot in dict.fromkeys(sheets.values()):
+            insert_rows(doc, [k for k, v in sheets.items() if v == spot], *spot)
+        if t_at:
+            if t_group:
+                clone_row(doc, TEMPLATE, src_t["group"], t_group, _header_cell(wanted, None))
+            clone_row(doc, TEMPLATE, src_t["category"], t_cat, _clone_category(name, None))
+        for tab, at, n in places.values():
+            def source(kind):  # the closest row of that kind above, else the first one below (moved by the insertion)
+                have = [r["row"] for r in tab.rows if r["kind"] == kind]
+                return next((x for x in reversed(have) if x < at), None) or (have[0] + n if have else None)
+            if n == 2:
+                clone_row(doc, tab.name, source("group") or source("category"), at, _header_cell(wanted, t_group))
+            clone_row(doc, tab.name, source("category"), at + n - 1, _clone_category(name, t_cat))
+            for col in MONTH_COLUMNS:  # it starts at 0 whatever the copied row has: without amounts it would read as a title
+                doc.set_value(tab.name, f"{col}{at + n - 1}", 0)
+            _grow_totals(doc, [tab.name], tab.total, at, n)
+        return {"years": [t.year for t, _, _ in places.values()], "sheets": len(sheets)}
     return _commit_structural(path, edit)
 
 

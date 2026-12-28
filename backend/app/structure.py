@@ -1,8 +1,8 @@
 """Structural edits on the xlsx: insert rows in several sheets at once, like Excel/Sheets do.
 
-Used to add expense categories / groups: the row is inserted at the same position in
-'Template despesas' and every 'Despesas YY' tab (they share the layout and the year tabs
-reference the template's labels row by row). Everything that points at rows below moves:
+Used to add expense categories / groups: the row is inserted in 'Template despesas' and in the
+'Despesas YY' tabs, at the same position in the sheets of one call (tabs with other rows take
+a call of their own, #183). Everything that points at rows below moves:
   * cells and rows of the shifted sheets,
   * every formula in the workbook that references a shifted sheet (ranges grow when the new
     row falls inside them, e.g. the Total =SUM(B3:B29) becomes =SUM(B3:B30)),

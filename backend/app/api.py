@@ -560,7 +560,9 @@ class CategoryRename(BaseModel):
     old: str
     new: str
     section: Literal["regular", "temporaria"] = "regular"
-    year: int | None = None
+    year: int | None = None                             # temporaria
+    kind: Literal["group", "category"] | None = None    # regular: which of the two has that name
+    group: str | None = None                            # regular: the category's group
 
 
 @router.post("/api/w/{ws_id}/categories/rename")

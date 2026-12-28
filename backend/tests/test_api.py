@@ -154,6 +154,22 @@ def _ws(client, name="T"):
         return client.post("/api/workspaces", data={"name": name}, files={"file": ("data.xlsx", fh)}).json()["id"]
 
 
+def test_categories_say_their_years_and_a_rename_says_what_it_is(client):
+    """#183: the list and both writes answer the years, and a rename can say if it is a group or a category."""
+    wid = _ws(client)
+    years = [2025, 2026, 2027]
+    first = client.get(f"/api/w/{wid}/categories").json()["groups"][0]
+    assert first["categories"][0]["years"] == years
+    r = client.post(f"/api/w/{wid}/categories", json={"name": "Creche", "group": first["name"]})
+    assert r.status_code == 200 and r.json()["years"] == years
+    body = {"old": "Creche", "new": "Escola", "group": first["name"]}
+    assert client.post(f"/api/w/{wid}/categories/rename", json=body | {"kind": "other"}).status_code == 422
+    r = client.post(f"/api/w/{wid}/categories/rename", json=body | {"kind": "group"})
+    assert r.json()["code"] == "not_found", r.text
+    r = client.post(f"/api/w/{wid}/categories/rename", json=body | {"kind": "category"})
+    assert r.status_code == 200 and r.json()["years"] == years
+
+
 def test_new_extraordinary_category_shows_without_amounts(client):
     """#200: an extraordinary category just created (empty month cells) is in the expenses of its year,
     in the current year and in another one, and can take an expense."""
