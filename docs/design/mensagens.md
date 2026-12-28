@@ -13,6 +13,13 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 ---
 
 
+> **Textos da revisão do extrato com contas e vencimentos (2026-12-28, #335)**, a confirmar pelo dono:
+> - **Efeito**, por baixo da escolha: «Da conta principal para «{conta}». Não conta como despesa.» · «De «{conta}» para a conta principal. Não conta como receita.» · «O vencimento de {pessoa} em {mês} passa de {valor} para {valor} e fica como recebido.» · «… fica com {valor} e como recebido.» · «… fica como recebido.», e, quando os há, «Inclui {valor} de outros valores do recibo, que não mudam.»
+> - **Pistas:** «Parece uma transferência. Se o dinheiro foi para outra conta tua, escolhe essa conta.» · «Parece dinheiro que voltou de uma poupança. Se foi, escolhe a conta de onde veio.» · «Parece um vencimento. Se for, escolhe de quem é.» · «Parece um vencimento. Confirma se é o deste mês antes de o adicionares.»
+> - **Correspondência provável:** [Não é este movimento] desbloqueia a linha, para a registar.
+> - **Repetido** (`validation`): «Há mais do que um movimento para o mesmo vencimento. Deixa só um.»; em cada linha, «Escolheste outro movimento para este vencimento. Deixa só um.»
+> - **Aviso ao guardar:** «{n} movimentos entre contas do extrato adicionados.» · «{n} vencimentos ficaram como recebidos.»
+
 > **Decisões do dono do produto (2026-12-28, movimentos entre contas, #334)**: prevalecem sobre as linhas de `Accounts.tsx`, `AccountsExtra.tsx` e `accounts.py` das tabelas abaixo:
 > - **Avisos:** «Movimento de {valor} adicionado em {mês}» · «Movimento de {valor} adicionado em cada mês, de {mês} a {mês}» · «… alterado em {mês}» · «Movimento apagado», e o mesmo com «Rendimento».
 > - **Efeito**, por baixo de «De» e «Para»: «O Disponível desce e «{conta}» sobe.» · ««{conta}» desce e o Disponível sobe.» · ««{conta}» desce e «{conta}» sobe. O Disponível não muda.» · «Gastaste ou levantaste este dinheiro diretamente. «{conta}» desce e o Disponível não muda.» · ««{conta}» desce. O Disponível não volta a subir, porque o dinheiro já está nas receitas.»

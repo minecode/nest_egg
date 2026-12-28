@@ -1,6 +1,6 @@
 # ADR-0012 — Movimentos entre contas: um por linha, com origem e destino
 
-**Estado:** Aceite (2026-12-28). Decisão do dono, registada na issue #334. Conclui a parte da DW-10 (#124) «uma só maneira de tirar dinheiro de uma conta». A ligação ao extrato é a issue #335.
+**Estado:** Aceite (2026-12-28). Decisão do dono, registada na issue #334. Conclui a parte da DW-10 (#124) «uma só maneira de tirar dinheiro de uma conta». A ligação ao extrato é a issue #335 (ver «Extrato», abaixo).
 
 ## Contexto
 A folha «Movimentos contas» guardava duas coisas de forma diferente:
@@ -22,6 +22,12 @@ Um reforço vinha sempre da conta principal, não tinha nota, e dois reforços n
 5. **Repetir** (`until_month`) escreve uma linha em cada mês, dentro do mesmo ano, num só commit: um save, uma cópia de segurança e um Desfazer.
 6. **Um ano ainda por vir** é criado pelo primeiro movimento (ADR-0010). Um ano que o ficheiro não pode ter, ou um mês sem linha no Sumário, é recusado: antes, o valor saía da conta e não chegava a nenhum total.
 7. **Saem da API** `movements/batch` e `liquidations`. O motor e a interface são publicados juntos, por isso não é preciso manter as rotas antigas.
+
+## Extrato (#335, 2026-12-28)
+- O extrato é sempre da conta principal. Um débito pode ir para uma conta e um crédito pode vir de uma: cada um é uma linha de «Movimentos contas», com a nota «dd/mm descrição», no mesmo commit das despesas e das receitas (`accounts.add_main_moves`).
+- **O dia na nota é o que identifica o movimento** na leitura seguinte (`statement._move_score`). Sem dia, a correspondência é só uma sugestão (confiança baixa); guardá-la em «Editar» acrescenta o dia.
+- Um movimento ligado a uma receita («Já o registei como receita») fica de fora: o crédito é essa receita.
+- Um crédito também pode ser o vencimento de uma pessoa (`set_salary`: o total do mês passa a ser o do crédito, e fica como recebido). Um vencimento por receber que seja detetado vem escolhido, mas só é gravado com o resto: **ler um extrato nunca escreve**. O ficheiro não guarda o dia em que um vencimento foi recebido; por isso, um crédito dos primeiros 7 dias do mês que também sirva para o mês anterior vem preenchido mas não selecionado, para nunca marcar dois vencimentos com o mesmo dinheiro.
 
 ## Consequências
 - A grelha de 12 meses passa a mostrar só totais. Escrever muitos valores seguidos fica mais lento; «Repetir nos meses seguintes» compensa o caso mais comum.

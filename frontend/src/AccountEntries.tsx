@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
+import { Ends } from './AccountEnds'
 import {
   accountEnd, effectOf, endKey, endName, endOf, entryKey, entryMonths, isFuture, MAIN_END, monthsText, OUTSIDE, shownOf, yearMonth,
   type EntryFilter,
@@ -111,7 +112,7 @@ export function AccountEntries({ acc, ws, year, filter, onFilter, heading, onDon
             {m.items.map((e) => (
               <li key={entryKey(e)} className="phone-list__row">
                 <div className="phone-list__line">
-                  <span className="phone-list__name">{e.source ? <Ends entry={e} /> : endName(e.target)}</span>
+                  <span className="phone-list__name">{e.source ? <Ends source={e.source} target={e.target} /> : endName(e.target)}</span>
                   <b className="phone-list__value">{entryAmount(e)}</b>
                 </div>
                 {(!e.source || noteOf(e)) && <div className="phone-list__line phone-list__line--sub"><span>{[!e.source && 'Rendimento', noteOf(e)].filter(Boolean).join(' · ')}</span></div>}
@@ -148,10 +149,6 @@ export function AccountEntries({ acc, ws, year, filter, onFilter, heading, onDon
     </section>
   )
 }
-
-const Ends = ({ entry: e }: { entry: AccountEntry }) => (
-  <>{endName(e.source!)} <span aria-hidden>→</span><span className="sr-only">para</span> {endName(e.target)}</>
-)
 
 /** A new movement or income, or an existing one with every field to change. */
 function EntryDialog({ acc, ws, year, filter, type, entry, onClose, onDone, onConflict }: {

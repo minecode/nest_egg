@@ -5,6 +5,9 @@ const tx = (id: number, day: string, description: string, amount: number, status
   merchant: description.toLowerCase(), ...extra,
 })
 const item = (category: string, amount: number, extra: object = {}) => ({ year: 2026, month: 11, section: 'regular', category, index: 0, amount, ...extra })
+/** A movement between accounts, as Contas lists it. */
+const entry = { type: 'movimento', year: 2026, month: 11, amount: 150, source: { kind: 'main', name: null }, target: { kind: 'account', name: 'Poupanças' },
+  note: '14/11 poupança de exemplo', income: null, row: 2, editable: true, fixed_note: false }
 
 const transactions = [
   tx(1, '02', 'COMPRA 1234 SUPERMERCADO DE EXEMPLO COM UM NOME COMPRIDO', -45.3, 'em_falta', { suggestion: { category: 'Supermercados', section: 'regular', source: 'histórico' } }),
@@ -15,16 +18,22 @@ const transactions = [
   tx(6, '13', 'LOJA DE EXEMPLO', -50, 'dividida', { matches: [item('Supermercados', 20), item('Farmácia', 30)] }),
   tx(7, '20', 'TRANSFERENCIA DE EXEMPLO', 125, 'receita', { note_suggestion: 'transferência de exemplo' }),
   tx(8, '21', 'VENDA DE EXEMPLO', 80, 'devolucao_registada', { match: item('Supermercados', -80), income_move: { income_category: null, note: 'venda de exemplo' } }),
+  tx(9, '14', 'TRANSFERENCIA PROGRAMADA DE EXEMPLO', -150, 'registada', { confidence: 'alta', match: { year: 2026, month: 11, kind: 'conta', amount: 150, note: entry.note, entry } }),
+  tx(10, '25', 'ORDENADO DE EXEMPLO', 2612.4, 'receita', { note_suggestion: 'ordenado de exemplo', salary_suggestion: { year: 2026, month: 11, person_index: 0, sure: true } }),
 ]
 
 export const STATEMENT_SAMPLE = {
   month_end: [{ year: 2026, month: 11, date: '2026-11-28', balance: 3383.21 }],
   period: ['2026-10-31', '2026-11-28'], warnings: [],
-  counts: { em_falta: 3, registada: 1, valor_diferente: 1, dividida: 1, receita: 1, devolucao_registada: 1 },
+  counts: { em_falta: 3, registada: 2, valor_diferente: 1, dividida: 1, receita: 2, devolucao_registada: 1 },
   transactions, assigned_period: { year: 2026, month: 11 },
   excluded: [
     { date: '2026-10-31', description: 'COMPRA DO MES ANTERIOR DE EXEMPLO', amount: -18.9, reason: 'outside_period' },
     { date: null, date_text: '31.11', description: 'MOVIMENTO COM DATA IMPOSSIVEL', amount: -3, reason: 'invalid_date' },
+  ],
+  accounts: ['Investimentos', 'Poupanças'], people: { 2026: ['Ana', 'Bruno'] },
+  salaries: [
+    { year: 2026, month: 11, person_index: 0, amount: 2500, extras: 500, received: false }, { year: 2026, month: 11, person_index: 1, amount: 1800, extras: 0, received: true },
   ],
   unmatched_items: [item('Viagens', 240, { note: 'reserva de exemplo' })],
   categories: {

@@ -663,6 +663,47 @@ def test_statement_apply_expenses_incomes_and_descriptions_is_one_save(client, t
     assert client.post(f"/api/w/{wid}/statement/apply", json={}).status_code == 400  # nothing chosen: nothing written
 
 
+def test_statement_moves_and_salaries(client, tmp_path):
+    """#335: a movement of the statement can be money moved to or from an account, or somebody's salary. It is saved
+    with the rest, shows in Contas and is recognised in the next reading."""
+    pytest.importorskip("fpdf")
+    from tests.test_statement import PT_HEADER, _pdf
+
+    wid = _ws(client, "Contas")
+    rows = [["02-12-2026", "02-12-2026", "TRF MENSAL", "871,37", "", ""], ["03-12-2026", "03-12-2026", "LIQ PARCIAL", "", "652,11", ""],
+            ["04-12-2026", "04-12-2026", "ORDENADO", "", "1.934,56", ""]]
+    form = {"data": {"year": "2026", "month": "12"}, "files": {"file": ("e.pdf", _pdf(rows, PT_HEADER), "application/pdf")}}
+    first = client.post(f"/api/w/{wid}/statement", **form).json()
+    assert sorted(first["accounts"]) == ["Investimentos", "Poupanças"] and first["people"]["2026"] == ["Ana", "Bruno"]
+    assert [t["status"] for t in first["transactions"]] == ["em_falta", "receita", "receita"]
+
+    before, n, have = _totals(client, wid), _backups(tmp_path, wid), _entries(client, wid)
+    line = lambda t: {k: t[k] for k in ("date", "description", "amount", "year", "month")}  # noqa: E731
+    out, back, pay = first["transactions"]
+    r = client.post(f"/api/w/{wid}/statement/apply", json={
+        "moves": [line(out) | {"account": "Poupanças"}, line(back) | {"account": "Investimentos", "note": "Venda de um fundo"}],
+        "salaries": [{"year": 2026, "month": 12, "person_index": 1, "amount": pay["amount"]}]})
+    assert r.status_code == 200, r.text
+    assert (r.json()["moves_added"], r.json()["salaries_updated"]) == (2, 1)
+    assert _backups(tmp_path, wid) == n + 1
+    new = [e for e in _entries(client, wid) if e not in have]
+    assert {(e["amount"], e["source"]["kind"], e["target"]["kind"], e["note"]) for e in new} == {
+        (871.37, "main", "account", "02/12 TRF MENSAL"), (652.11, "account", "main", "03/12 Venda de um fundo")}
+
+    again = client.post(f"/api/w/{wid}/statement", **form).json()["transactions"]
+    assert [t["status"] for t in again] == ["registada", "registada", "receita_registada"]
+    entry = again[0]["match"]["entry"]
+    assert entry in new  # the one the Contas page shows, ready for its own route
+    assert _move(client, wid, 871.37, target="Investimentos", month=12, row=entry["row"], expected=entry, note=entry["note"]).status_code == 200
+    assert client.post(f"/api/w/{wid}/undo").status_code == 200
+    assert client.post(f"/api/w/{wid}/undo").status_code == 200
+    assert _totals(client, wid) == before
+
+    for bad in ({"moves": [line(out) | {"account": "Poupanças", "month": 13}]}, {"moves": [line(out)]},
+                {"salaries": [{"year": 2026, "month": 12, "person_index": 0, "amount": -5}]}):
+        assert client.post(f"/api/w/{wid}/statement/apply", json=bad).status_code == 422
+
+
 def test_statement_debit_without_a_category_can_be_categorised_later(client):
     """#327: it goes to the extraordinary category «Sem categoria» of its year, teaches no rule and suggests
     nothing; the next reading of the statement knows it is there; moving it to a category is a normal edit."""

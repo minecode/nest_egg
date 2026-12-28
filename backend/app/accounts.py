@@ -564,6 +564,21 @@ def add_entry(path, *, type: str, year: int, month: int, amount: float, target: 
     return _ops()._commit(path, edit)
 
 
+def add_main_moves(path, items: list[dict]):
+    """Movements between the main account and another one, each in a row and a month of its own, in one commit (a bank
+    statement). `amount` as the bank shows it: below 0 the money went to `account`, above 0 it came from there."""
+    def edit(doc, ctx):
+        data, taken, out = _need(ctx), set(), []
+        for it in items:
+            there = account_end(it["account"])
+            source, target = (MAIN, there) if it["amount"] < 0 else (there, MAIN)
+            rows = _rows_of(data, type="movimento", amount=abs(it["amount"]), source=source, target=target)
+            _ensure_month(ctx, it["year"], it["month"])
+            out += _write_rows(doc, ctx, rows, year=it["year"], month=it["month"], note=it.get("note"), taken=taken)
+        return {"rows": out}
+    return _ops()._commit(path, edit)
+
+
 def update_entry(path, *, row: int, expected: dict, type: str, year: int, month: int, amount: float, target: dict,
                  source: dict | None = None, note: str | None = None, income: str | None = None):
     """Rewrite an entry (any field, both ends included) in the rows it already has."""

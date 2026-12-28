@@ -18,7 +18,11 @@
 > - **Rendimento** mantém-se à parte: não tem «De», porque o dinheiro não vem de outra conta.
 > - **Textos propostos na #334**, a confirmar pelo dono: o sinal de um rendimento escolhe-se com **«Ganhou valor»** / **«Perdeu valor»**; **entradas** e **saídas** são os totais dos movimentos de uma conta num mês ou num ano. Só em totais e gráficos, nunca como nome de uma ação.
 > - **«Repetir nos meses seguintes»**: grava o mesmo movimento ou rendimento em cada mês, até ao escolhido.
-> - «Reforço» continua fora da página Contas: na importação do extrato e nas projeções.
+> - «Reforço» continua fora da página Contas, só nas projeções. Na importação do extrato passa a ser também um **movimento** (#335).
+
+> **Decisões do dono do produto (2026-12-28, extrato com contas e vencimentos, #335)**:
+> - Na revisão do extrato, um movimento pode ser de outra conta: **«Passou para a conta»** (débito) ou **«Veio da conta»** (crédito). Nos totais diz-se **«movimento entre contas»**.
+> - Um crédito pode ser o **«Vencimento de {pessoa}»**: o vencimento do mês passa a ter esse valor e fica **como recebido**. Quando a app o reconhece sozinha, diz «Vencimento detetado no extrato».
 
 > **Decisões do dono do produto (2026-12-28, revisão do extrato, #327)**: prevalecem sobre as propostas abaixo (§6):
 > - **Débito / crédito:** na revisão de um extrato os movimentos organizam-se por **«Débitos»** e **«Créditos»**, os nomes que o banco usa. Fora do extrato continua «despesa» / «receita».

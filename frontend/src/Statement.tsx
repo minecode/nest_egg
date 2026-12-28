@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import { api, fmt, MONTH_SHORT, type StatementExcluded, type StatementPeriod, type StatementResult, type StatementTx } from './api'
 import { qk } from './queryKeys'
 import { StatementMonthEnd } from './Reconciliation'
-import { ddmm, initialChoices, plural, shortDate, type Choice, type Choices, type Placed } from './statementData'
+import { ddmm, freed, initialChoices, plural, shortDate, type Choice, type Choices, type Placed } from './statementData'
 import { StatementReview } from './StatementReview'
 import { ErrorText, Field } from './ui'
 import { PHONE, useMedia } from './useMedia'
@@ -20,6 +20,8 @@ type ReadVars = {
   session: number
   /** what the user recorded from this list: in the save just made (`now`) and since it was read */
   now?: Placed; placed?: Placed
+  /** the probable matches the user said are another movement: they stay open */
+  free?: number[]
 }
 
 const MONTH_LONG = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
@@ -127,6 +129,7 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
   const excludedRef = useRef<HTMLDetailsElement>(null)
   const focusPeriod = useRef(false)
   const [placed, setPlaced] = useState<Placed>({})
+  const [free, setFree] = useState<number[]>([])  // the ones whose probable match the user refused
   const reads = useRef(0)
   const session = useRef(0)  // the statement on screen: a save that ends after «Mudar período» does not read the old one again
 
@@ -155,12 +158,13 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
   const read = useMutation({
     mutationFn: (v: ReadVars) => api.readStatement(ws, v.file, v.period, v.password),
     onMutate: (v) => { if (!v.again) setRes(null) },
-    onSuccess: (r, v) => {
+    onSuccess: (answer, v) => {
       if (v.n !== reads.current) return
+      const r = freed(answer, v.free ?? [])
       setChoices((old) => initialChoices(r, v.again ? old : {}, v.now))
       setPlaced(v.placed ?? {})
       setRes(r)
-      if (!v.again) setDirty(false)
+      if (!v.again) { setDirty(false); setFree([]) }
       setLocked(true)
     },
     // a list that was not compared again would offer what was just added: better none
@@ -168,7 +172,16 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
   })
   const reread = (now: Placed = {}) => {
     const v = read.variables
-    if (v?.session === session.current) read.mutate({ ...v, again: true, n: ++reads.current, now, placed: { ...v.placed, ...now } })
+    if (v?.session === session.current) read.mutate({ ...v, again: true, n: ++reads.current, now, placed: { ...v.placed, ...now }, free: free.filter((i) => !now[i] && !v.placed?.[i]) })
+  }
+  /** «Não é este movimento»: the probable match of a movement goes away, and it can be recorded. */
+  const release = (i: number) => {
+    if (!res) return
+    const next = freed(res, [i])
+    setDirty(true)
+    setFree((f) => [...f, i])
+    setRes(next)
+    setChoices((c) => initialChoices(next, c))
   }
 
   const onRead = (e: FormEvent) => {
@@ -318,7 +331,7 @@ export function StatementImport({ ws, onDone }: { ws: string; onDone: (msg: stri
               {changeButton}
             </div>
           ) : (
-            <StatementReview ws={ws} res={res} choices={choices} placed={placed} onChoose={choose} incomeCats={incomeCats} busy={read.isPending}
+            <StatementReview ws={ws} res={res} choices={choices} placed={placed} onChoose={choose} onFree={release} incomeCats={incomeCats} busy={read.isPending}
               excluded={res.excluded.length ? excludedText(res, 'toast') : ''} onDone={onDone} onSaved={reread} />
           )}
           {res.excluded.length > 0 && <Excluded res={res} id={ids.excluded} detailsRef={excludedRef} changeButton={changeButton} />}
