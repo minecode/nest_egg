@@ -59,6 +59,12 @@ test('a chart: tapping it shows the values, tapping outside hides them; its tabl
   expect(await problems(page)).toEqual([])
 })
 
+/** The message of what was just saved, over the bottom of the page for some seconds: closed, it covers no button. */
+async function closeToast(page: Page) {
+  await page.locator('.ui-toast').getByRole('button', { name: 'Fechar' }).tap()
+  await expect(page.locator('.ui-toast')).toHaveCount(0)
+}
+
 test('Contas: a movement repeated over the months is one save, shown in the list and in the totals', async ({ page, workspace }) => {
   await page.setViewportSize({ width: 320, height: 760 })
   await open(page, workspace.id, 'contas')
@@ -75,6 +81,7 @@ test('Contas: a movement repeated over the months is one save, shown in the list
   expect(await problems(page)).toEqual([])
   await dialog.getByRole('button', { name: 'Adicionar' }).tap()
   await expect(dialog).toBeHidden()
+  await closeToast(page)
 
   await page.getByRole('combobox', { name: 'Mês', exact: true }).selectOption('novembro')
   const row = page.getByRole('region', { name: `Novembro de ${year}` }).getByRole('listitem').filter({ hasText: 'Plano novo' })
@@ -98,6 +105,7 @@ test('Contas: a movement repeated over the months is one save, shown in the list
   await edit.getByLabel('Valor em euros').fill('20')
   await edit.getByRole('button', { name: 'Guardar' }).tap()
   await expect(row).toContainText('20,00')
+  await closeToast(page)
   await row.getByRole('button', { name: /^Apagar/ }).tap()
   await page.getByRole('button', { name: 'Apagar movimento' }).tap()
   await expect(row).toHaveCount(0)
