@@ -15,7 +15,7 @@ O motor vive em `app/` e vai correr em Pyodide num Web Worker (ADR-002/003). O `
 - Não há linter nem formatter configurados. Segue o estilo dos ficheiros vizinhos.
 
 ## Camadas
-`api.py` (handlers + modelos pydantic) → `engine.Workbook` (serviço; ações com vários passos) → `workbook_ops` e os módulos de domínio (`accounts`, `projection`, `savings_rule`, `statement`, `reconciliation`, `people`, `structure`…) → `xlsx_reader` / `xlsx_writer` / `formula` + `workbook_calc` / `storage`.
+`api.py` (handlers + modelos pydantic) → `engine.Workbook` (serviço; ações com vários passos) → `workbook_ops` e os módulos de domínio (`accounts`, `main_account`, `projection`, `savings_rule`, `statement`, `reconciliation`, `people`, `structure`…) → `xlsx_reader` / `xlsx_writer` / `formula` + `workbook_calc` / `storage`.
 
 - `router.py` despacha as rotas no worker. `worker_api.handle()` é a entrada do worker: recebe e devolve JSON, e os ficheiros passam como bytes.
 - O `main.py` regista sozinho todas as rotas JSON a partir de `router.routes`. Só os uploads e os downloads precisam de um wrapper manual.

@@ -20,6 +20,7 @@ from . import reconciliation as rec
 from . import savings_rule as srule
 from . import statement as stmt
 from . import app_settings
+from . import main_account
 from . import workbook_ops as ops
 from . import years as yrs
 from .config import load_settings
@@ -611,15 +612,26 @@ def accounts(ws_id: str):
     from .workbook_cache import workbook_grids
 
     r = repo(ws_id)
-    values, _ = workbook_grids(store().file(ws_id))
+    values, formulas = workbook_grids(store().file(ws_id))
     data = acc.read_accounts(values)
     sheet = r.summary_sheet()
     rows = timeline(sheet, r.today)["rows"] if sheet else []
     months = [(x["year"], x["month"]) for x in rows]
     data["balances"] = acc.balances(data, months)
     data["main"] = [{"year": x["year"], "month": x["month"], "saldo": x["available"], "is_future": x["is_future"]} for x in rows]
+    data["main_opening"] = main_account.read(ops.Context(values, formulas), r, data["movements"])
     data["today"] = r.today.isoformat()
     return data
+
+
+class MainOpeningIn(BaseModel):
+    value: float | None  # None: 0; without it, 422
+
+
+@router.put("/api/w/{ws_id}/accounts/main")
+def set_main_opening(ws_id: str, body: MainOpeningIn):
+    """The balance the main account started with (Configurações A2; #311)."""
+    return _done(ws_id, main_account.set_opening(store().file(ws_id), value=body.value))
 
 
 class TypeIn(BaseModel):

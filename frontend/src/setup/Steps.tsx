@@ -191,7 +191,7 @@ export function StepAccounts({ ctl }: { ctl: SetupCtl }) {
       <Field label={`Saldo da conta principal no início de ${start}`} error={ctl.error('opening')}
         hint={<>
           <span className="setup-hint-line">A conta onde recebes o vencimento e de onde pagas o dia a dia. Se forem várias, soma os saldos.</span>
-          <span className="setup-hint-line">Escreve o saldo antes do vencimento e das despesas desse mês. Se deixares vazio, fica 0,00 €. Não podes mudar este valor depois na app.</span>
+          <span className="setup-hint-line">Escreve o saldo antes do vencimento e das despesas desse mês. Se deixares vazio, fica 0,00 €. Podes mudar este valor depois na app.</span>
         </>}>
         <NumberField id={fieldId('opening')} value={a.opening} invalidText={a.openingText} suffix="€"
           onValueChange={(v, st) => ctl.update((s) => ({ ...s, opening: v, openingInvalid: st.invalid, openingText: st.text }), 'opening')}
@@ -309,7 +309,7 @@ export function StepReview({ ctl, onChange, busy }: { ctl: SetupCtl; onChange: (
           {/* the month: changing it in step 2 changes what these amounts mean */}
           Saldos no início de {monthYear(a.month, a.year)}
           <ul className="setup-summary__lines">
-            {/* always, even at 0: it cannot be changed in the app afterwards */}
+            {/* always, even at 0: every month's Disponível starts from it */}
             <li>Conta principal <span className="setup-num">{a.openingInvalid ? TO_FIX : fmt.eur(a.opening ?? 0)}</span></li>
             {accounts.map((x) => <li key={x.id}>«{tidy(x.name)}» ({x.type}) <span className="setup-num">{x.balanceInvalid ? TO_FIX : fmt.eur(x.balance ?? 0)}</span></li>)}
             {!accounts.length && <li>Sem outras contas. Podes acrescentar na app.</li>}

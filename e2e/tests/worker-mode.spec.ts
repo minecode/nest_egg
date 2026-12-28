@@ -1562,6 +1562,27 @@ test('the setup, keyboard only with reduced motion: an empty folder, six steps, 
   await expect(page.getByText(/^2\s568,10\s€$/).first()).toBeVisible()
   // no toast after the setup (Q5)
   await expect(page.getByRole('status').filter({ hasText: /pronta/ })).toHaveCount(0)
+
+  // the balance can be corrected later, in Contas (#311): one save and one copy in the folder, and Desfazer gives the
+  // file back as the setup made it
+  const created = await folder.readFile('data.xlsx')
+  await press(page.getByRole('navigation', { name: 'Páginas' }).getByRole('link', { name: 'Contas' }))
+  await press(page.getByRole('button', { name: 'Alterar saldo inicial' }))
+  const dialog = page.getByRole('dialog', { name: 'Saldo inicial da conta principal' })
+  const balance = dialog.getByRole('textbox', { name: /^Saldo no início de / })
+  await expect(balance).toBeFocused()
+  await expect(balance).toHaveValue(/^2\s468,10$/)
+  await axeCheck(page, 'the main account\'s opening balance')
+  await balance.fill('')
+  await page.keyboard.type('-50,5')
+  await page.keyboard.press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText(/^-50,50\s€$/).first()).toBeVisible()
+  await expect.poll(async () => (await xlsxIn(folder, 'backups')).length).toBe(1)
+  expect((await folder.readFile('data.xlsx')).equals(created)).toBe(false)
+  await press(page.getByRole('status').getByRole('button', { name: 'Desfazer' }))
+  await expect(page.getByText(/^2\s468,10\s€$/).first()).toBeVisible()
+  await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(created), { message: 'the file as the setup made it' }).toBe(true)
 })
 
 test('the setup with copies of a previous file: a warning before; a write that fails half way loses none; the copies end in backups/anteriores/ (P0-1, Q3)', async ({ page, folder, syntheticXlsx }) => {

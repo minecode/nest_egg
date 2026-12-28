@@ -273,8 +273,12 @@ export type Accounts = {
   types: AccountType[]; accounts: Account[]; movements: Movement[]; buckets: Bucket[]
   balances: Record<string, AccountPoint[]>
   main: { year: number; month: number; saldo: number | null; is_future: boolean }[]
+  main_opening: MainOpening | null
   today: string
 }
+/** The balance the main account started with, at the start of the first month with data (#311); null without a Sumário
+ *  to read it from. editable: false when the file works it out in a way the engine can't change safely. */
+export type MainOpening = { value: number; year: number; month: number; editable: boolean }
 
 // ---- requests go through the transport seam (src/transport): HTTP today, the engine worker in Phase 2.
 // Pages call these functions with plain values and File objects; they never build requests or URLs.
@@ -393,6 +397,8 @@ export const api = {
   addAccount: (ws: string, body: { name: string; type: string; initial: number; note?: string }) => send<WriteResult>('POST', `/api/w/${ws}/accounts`, body),
   updateAccount: (ws: string, body: { old: string; name?: string; type?: string; initial?: number; active?: boolean; note?: string }) =>
     send<WriteResult>('PUT', `/api/w/${ws}/accounts`, body),
+  /** null: 0,00 € */
+  setMainOpening: (ws: string, value: number | null) => send<WriteResult>('PUT', `/api/w/${ws}/accounts/main`, { value }),
   deleteAccount: (ws: string, name: string) => send<WriteResult>('POST', `/api/w/${ws}/accounts/delete`, { name }),
   setMovement: (ws: string, body: { year: number; month: number; account: string; reforco?: number; rendimento?: number; note?: string }) =>
     send<WriteResult>('POST', `/api/w/${ws}/accounts/movements`, body),
