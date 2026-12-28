@@ -17,13 +17,13 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 > - Pasta com outros ficheiros e sem ficheiro de dados: fica o texto que a app já mostra, «Podemos guardar aqui o ficheiro de dados. …», com **Escolher outra pasta** e «Usar esta pasta mesmo assim» (era «Podemos criar o ficheiro de dados aqui. …», com «Criar pasta nova»). Está na §3, em `folder_empty`.
 > - `write_failed` com o ficheiro bloqueado por outro programa: «Fecha o ficheiro no Excel e tenta outra vez.» (§3).
 
-> **Textos de uma receita que era outra coisa (2026-12-28, #348)**, a confirmar pelo dono:
+> **Textos de uma receita que era outra coisa (2026-12-28, #348)**, confirmados pelo dono:
 > - **Painel da receita:** «O que é», com «Receita», as contas («Veio da conta»; «Passou para a conta» num valor negativo) e «Vencimento de {pessoa}». Em «Editar», no extrato, são as mesmas escolhas, na lista das categorias.
 > - **Efeito**, por baixo da escolha: os textos da #335. Se o dinheiro ainda não chegou, «… fica com {valor} e por receber.»
 > - **Aviso ao guardar:** «A receita passou a ser um movimento com «{conta}».» · «A receita passou a ser o vencimento de {pessoa} em {mês}.»
-> - **Erros:** «Um movimento em Contas já diz que o dinheiro dele é esta receita. Altera ou apaga primeiro esse movimento» (`conflict`) · «O vencimento tem de ser maior do que 0» (`validation`).
+> - **Erros:** «Esta receita já está ligada a um movimento em Contas. Altera ou apaga primeiro esse movimento» (`conflict`) · «O vencimento tem de ser maior do que 0» (`validation`).
 
-> **Textos do extrato de qualquer conta (2026-12-28, #344)**, a confirmar pelo dono:
+> **Textos do extrato de qualquer conta (2026-12-28, #344)**, confirmados pelo dono:
 > - **Formulário:** «Conta do extrato» · «Escolhe a conta, o período e o PDF do extrato. …» · [Mudar conta ou período] · «Ao mudar a conta ou o período, voltamos a ler o PDF e as escolhas feitas na lista perdem-se.»
 > - **Por cima da lista:** «Se não escolheres outra conta, o dinheiro de cada movimento veio de fora das contas ou foi para fora delas. Muda só o saldo de «{conta}», e não conta como receita nem como despesa.»
 > - **Efeito**, por baixo da escolha: «Despesa paga por «{conta}». O saldo da conta principal não muda.» · «Rendimento de «{conta}». Não conta como receita.» · «De «{conta}» para «{outra}». Não conta como despesa.» · «Da conta principal para «{conta}». Não conta como receita.»
@@ -33,8 +33,8 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 > - **Contas, em «De»:** «Fora das contas», com «{conta} sobe com dinheiro que veio de fora. O Disponível não muda e não conta como receita.»
 > - **Erros** (`validation`): «Um vencimento só se regista num extrato da conta principal» · «Uma receita só se regista num extrato da conta principal» · «O dinheiro que entra de fora na conta principal regista-se em Receitas».
 
-> **Textos da revisão do extrato com contas e vencimentos (2026-12-28, #335)**, a confirmar pelo dono:
-> - **Efeito**, por baixo da escolha: «Da conta principal para «{conta}». Não conta como despesa.» · «De «{conta}» para a conta principal. Não conta como receita.» · «O vencimento de {pessoa} em {mês} passa de {valor} para {valor} e fica como recebido.» · «… fica com {valor} e como recebido.» · «… fica como recebido.», e, quando os há, «Inclui {valor} de outros valores do recibo, que não mudam.»
+> **Textos da revisão do extrato com contas e vencimentos (2026-12-28, #335)**, confirmados pelo dono:
+> - **Efeito**, por baixo da escolha: «Da conta principal para «{conta}». Não conta como despesa.» · «De «{conta}» para a conta principal. Não conta como receita.» · «O vencimento de {pessoa} em {mês} passa de {valor} para {valor} e fica como recebido.» · «… fica com {valor} e como recebido.» · «… fica como recebido.», e, quando os há, «Inclui outros valores do recibo ({valor}), que não mudam.»
 > - **Pistas:** «Parece uma transferência. Se o dinheiro foi para outra conta tua, escolhe essa conta.» · «Parece dinheiro que voltou de uma poupança. Se foi, escolhe a conta de onde veio.» · «Parece um vencimento. Se for, escolhe de quem é.» · «Parece um vencimento. Confirma se é o deste mês antes de o adicionares.»
 > - **Correspondência provável:** [Não é este movimento] desbloqueia a linha, para a registar.
 > - **Repetido** (`validation`): «Há mais do que um movimento para o mesmo vencimento. Deixa só um.»; em cada linha, «Escolheste outro movimento para este vencimento. Deixa só um.»

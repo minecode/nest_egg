@@ -863,7 +863,7 @@ describe('the review of a statement in one list (#327)', () => {
       expect(screen.getByText('O vencimento de Ana em mar 2026 fica como recebido.')).toBeTruthy()
       expect(screen.queryByText('Vencimento detetado no extrato')).toBeNull()  // the user chose it
       await user.selectOptions(to, 'Vencimento de Rui')
-      expect(rowOf('Ordenado Exemplo').textContent).toContain(`O vencimento de Rui em mar 2026 passa de ${fmt.eur(900)} para ${fmt.eur(1400)}. Inclui ${fmt.eur(100)} de outros valores do recibo, que não mudam.`)
+      expect(rowOf('Ordenado Exemplo').textContent).toContain(`O vencimento de Rui em mar 2026 passa de ${fmt.eur(900)} para ${fmt.eur(1400)}. Inclui outros valores do recibo (${fmt.eur(100)}), que não mudam.`)
       await user.selectOptions(select('Mês de Ordenado Exemplo'), 'fev')
       expect(rowOf('Ordenado Exemplo').textContent).toContain(`O vencimento de Rui em fev 2026 fica com ${fmt.eur(1400)} e como recebido.`)
     })
