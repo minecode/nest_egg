@@ -2,7 +2,7 @@ import { useId, type MouseEvent } from 'react'
 import { Logo } from '../Brand'
 import { BRAND } from '../branding'
 import { Popover, Tooltip } from '../primitives/Popover'
-import { PRIVACY } from '../storage/folderContext'
+import { privacySentence } from '../storage/folderContext'
 import { hasData, type FolderState, type FolderStore } from '../storage/folderStore'
 import { pendingView, STORAGE_HINT } from '../storage/indicator'
 import { StateIcon, StorageIndicator } from '../storage/StorageIndicator'
@@ -23,7 +23,7 @@ export function SetupBar({ state, store, household, people, busy }: {
       </span>
       <div className="topbar-end">
         {hasData(state)
-          ? <StorageIndicator state={state} store={store} privacy={PRIVACY} household={household || null} people={people}
+          ? <StorageIndicator state={state} store={store} privacy={privacySentence(state, store)} household={household || null} people={people}
             onDownload={() => store.download()} />
           : <PendingIndicator state={state} store={store} busy={busy} />}
       </div>
@@ -71,7 +71,7 @@ function PendingIndicator({ state, store, busy }: { state: FolderState; store: F
             <button type="button" onClick={choose} disabled={busy}>Escolher outra pasta</button>
           </div>
         )}
-        <p className="storage-muted storage-popover-section">{PRIVACY}</p>
+        <p className="storage-muted storage-popover-section">{privacySentence(state, store)}</p>
       </Popover>
       <span className="sr-only" id={hintId}>{STORAGE_HINT}</span>
     </div>

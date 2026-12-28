@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { NO_FORECAST } from './autonomy'
-import { Button, IconButton } from './primitives/Button'
+import { Button } from './primitives/Button'
+import { IconButton } from './primitives/IconButton'
 import { Skeleton } from './primitives/Feedback'
 import { Icon } from './primitives/Icon'
 import { pageRange, paginate, type Grouping } from './paging'

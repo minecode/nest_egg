@@ -2,7 +2,7 @@ import { Component, Suspense, use, useEffect, useId, useState, type ErrorInfo, t
 import { fmt, SERIES } from './api'
 import { CHART_ENTER_MS, loadRecharts, type ChartAnim, type ChartTable, type RechartsModule } from './chartKit'
 import { useMotionOK } from './motion'
-import { IconButton } from './primitives/Button'
+import { IconButton } from './primitives/IconButton'
 import { Icon } from './primitives/Icon'
 import { PHONE, useMedia } from './useMedia'
 

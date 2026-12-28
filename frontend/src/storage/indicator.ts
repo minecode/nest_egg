@@ -1,5 +1,5 @@
 /** What the storage indicator shows for a folder state (ligar-pasta.md §7). Pure: tested on its own. */
-import type { FolderState } from './folderStore'
+import { notDownloaded, type FolderState } from './folderStore'
 
 export type Tone = 'ok' | 'neutral' | 'warning' | 'error'
 export type IconName = 'folder' | 'folder-check' | 'folder-key' | 'folder-x' | 'sync' | 'alert' | 'file-edit' | 'windows' | 'download' | 'eye' | 'copy'
@@ -18,19 +18,20 @@ export type IndicatorView = {
 const two = (n: number) => String(n).padStart(2, '0')
 const hhmm = (d: Date) => `${two(d.getHours())}:${two(d.getMinutes())}`
 
-/** "Guardado agora mesmo" → "há 3 min" → "às 14:05" (after 1 h) → "ontem às 18:20" → "a 12/12 às 09:05". */
-export function savedLabel(at: number, now: number): string {
+/** "agora mesmo" → "há 3 min" → "às 14:05" (after 1 h) → "ontem às 18:20" → "a 12/12 às 09:05". */
+export function whenLabel(at: number, now: number): string {
   const min = Math.floor((now - at) / 60_000)
-  if (min < 1) return 'Guardado agora mesmo'
-  if (min < 60) return `Guardado há ${min} min`
+  if (min < 1) return 'agora mesmo'
+  if (min < 60) return `há ${min} min`
   const d = new Date(at), today = new Date(now)
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
-  if (d.toDateString() === today.toDateString()) return `Guardado às ${hhmm(d)}`
-  if (d.toDateString() === yesterday.toDateString()) return `Guardado ontem às ${hhmm(d)}`
-  return `Guardado a ${two(d.getDate())}/${two(d.getMonth() + 1)} às ${hhmm(d)}`
+  if (d.toDateString() === today.toDateString()) return `às ${hhmm(d)}`
+  if (d.toDateString() === yesterday.toDateString()) return `ontem às ${hhmm(d)}`
+  return `a ${two(d.getDate())}/${two(d.getMonth() + 1)} às ${hhmm(d)}`
 }
+export const savedLabel = (at: number, now: number) => `Guardado ${whenLabel(at, now)}`
 
-const alteracoes = (n: number) => `${n} ${n === 1 ? 'alteração' : 'alterações'}`
+export const alteracoes = (n: number) => `${n} ${n === 1 ? 'alteração' : 'alterações'}`
 
 /** A write that failed: why, when known, and that the change is still here (mensagens.md §3, write_failed). */
 const keptDetail = (reason: string) =>
@@ -63,18 +64,23 @@ export function indicatorView(s: FolderState, now: number): IndicatorView | null
       return { label: 'Só leitura', tone: 'warning', icon: 'eye', announce: 'polite', title: 'Só leitura', detail: 'Podes ver e descarregar tudo, mas não fazer alterações.' }
     case 'limited':
       if (s.demo) return { label: 'Nada é guardado', tone: 'neutral', icon: 'folder', announce: 'none', title: 'Estás a ver dados de exemplo.', detail: 'Nada é guardado.' }
+      // the browser could not keep a copy either (#294): what is not downloaded goes with this window
+      if (s.copy === 'failed' && notDownloaded(s)) {
+        const view = indicatorView({ ...s, copy: undefined }, now)!
+        return { ...view, icon: 'alert', detail: NO_COPY }
+      }
       // a new file from the setup, never downloaded (assistente.md §16 P7): until its first change
       if (s.dirty === 0 && s.fresh) {
         return {
           label: 'Modo limitado · ficheiro por descarregar', tone: s.leaving ? 'error' : 'warning', icon: 'download',
-          announce: s.leaving ? 'alert' : 'polite', title: 'Ficheiro por descarregar', detail: FRESH_DETAIL,
+          announce: s.leaving ? 'alert' : 'polite', title: 'Ficheiro por descarregar', detail: ONLY_HERE,
         }
       }
-      if (s.dirty === 0) return { label: 'Modo limitado · tudo descarregado', tone: 'neutral', icon: 'download', announce: 'polite', title: 'Modo limitado', detail: 'As alterações ficam só nesta janela até descarregares o ficheiro.' }
+      if (s.dirty === 0) return { label: 'Modo limitado · tudo descarregado', tone: 'neutral', icon: 'download', announce: 'polite', title: 'Modo limitado', detail: 'As próximas alterações ficam só neste navegador até descarregares o ficheiro.' }
       return {
         label: `Modo limitado · ${alteracoes(s.dirty)} por descarregar`, tone: s.leaving ? 'error' : 'warning', icon: 'download',
         announce: s.leaving ? 'alert' : 'polite', title: `Tens ${alteracoes(s.dirty)} por descarregar.`,
-        detail: 'Descarrega o ficheiro para não as perderes. Neste navegador não há cópias de segurança automáticas.',
+        detail: ONLY_HERE,
       }
     case 'no-folder':
       return { label: 'Sem pasta', tone: 'neutral', icon: 'folder', announce: 'polite', title: 'Sem pasta' }
@@ -88,8 +94,10 @@ export function indicatorView(s: FolderState, now: number): IndicatorView | null
 /** Another window took the folder while a change made here was not in it yet (QA-D12). */
 export const LOCKED_UNSAVED = 'As alterações que ainda não foram guardadas continuam aqui. Para as guardares, carrega em «Usar aqui».'
 
-/** The new file of limited mode exists only in this window (assistente.md §16 P7). */
-export const FRESH_DETAIL = 'O ficheiro novo só existe nesta janela. Descarrega-o para não o perderes.'
+/** Limited mode, not downloaded (#294): a copy stays in this browser between visits, and it may delete it. */
+export const ONLY_HERE = 'O que fizeste está só neste navegador, que o pode apagar sem avisar. Descarrega o ficheiro para não o perderes.'
+/** …and when that copy could not be made. */
+export const NO_COPY = 'Não conseguimos deixar uma cópia neste navegador. Descarrega o ficheiro antes de fechares esta janela, para não perderes nada.'
 
 /** The indicator while the setup runs, before the file exists (assistente.md §3.3, §16 P7): folder mode
  *  («Ficheiro por criar») and limited mode («Modo limitado · ficheiro por criar»), both neutral. */

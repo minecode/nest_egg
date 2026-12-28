@@ -2,7 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, type ReactNode, type Ref } f
 import { motionIsFull } from './motion'
 import { useMinute } from './useMinute'
 import { freshnessText } from './pageHeadText'
-import { Button, IconButton } from './primitives/Button'
+import { Button } from './primitives/Button'
+import { IconButton } from './primitives/IconButton'
 import { ADD_LABELS, ADD_SHORT, IN_PREPARATION, type Go, type Page } from './routing'
 import { NavLink } from './TopBar'
 

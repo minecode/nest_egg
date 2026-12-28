@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FRESH_DETAIL, indicatorView, pendingView, savedLabel } from './indicator'
+import { ONLY_HERE, indicatorView, pendingView, savedLabel } from './indicator'
 
 const at = new Date(2026, 11, 16, 14, 5).getTime()
 const min = 60_000
@@ -61,7 +61,7 @@ describe('the setup (P0-1, assistente.md §16 P7)', () => {
 
   it('a new file in limited mode is «por descarregar» until downloaded, even with no changes', () => {
     const lim = { name: 'data.xlsx', ws: 'w', status: 'limited' as const, demo: false, firstDirtyAt: at, leaving: false, dirty: 0, fresh: true }
-    expect(indicatorView(lim, at)).toMatchObject({ label: 'Modo limitado · ficheiro por descarregar', tone: 'warning', detail: FRESH_DETAIL })
+    expect(indicatorView(lim, at)).toMatchObject({ label: 'Modo limitado · ficheiro por descarregar', tone: 'warning', detail: ONLY_HERE })
     expect(indicatorView({ ...lim, leaving: true }, at)).toMatchObject({ tone: 'error' })
   })
 })

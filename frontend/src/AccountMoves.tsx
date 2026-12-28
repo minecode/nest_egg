@@ -8,7 +8,7 @@ import { api, fmt, MONTH_SHORT, SERIES, type Account, type Accounts, type Bucket
 import { useColor } from './colorsContext'
 import { monthName } from './expensesData'
 import { MONTHS_LONG } from './overviewData'
-import { IconButton } from './primitives/Button'
+import { IconButton } from './primitives/IconButton'
 import { qk } from './queryKeys'
 import { ErrorText } from './ui'
 import { PHONE, useMedia } from './useMedia'

@@ -422,7 +422,7 @@ Proponho acrescentar estes pontos ao `scripts/` da verificação manual que já 
 
 | Onde | Texto atual ou proposta | Pedido |
 |---|---|---|
-| Entrada [L0] no telemóvel (substitui o [T] de `ligar-pasta.md` §6) | «Neste navegador, o Pé-de-meia funciona em modo limitado… Para guardar diretamente na tua pasta, usa o Chrome ou o Edge num computador.» | Versão para o telemóvel: explicar que no telemóvel se trabalha sobre um ficheiro aberto e que no fim é preciso **descarregá-lo**, sem prometer nada sobre a pasta. Mantém a frase de privacidade exata |
+| Entrada [L0] no telemóvel (substitui o [T] de `ligar-pasta.md` §6) | «Neste navegador, o Pé-de-meia funciona em modo limitado… Para guardar diretamente na tua pasta, usa o Chrome ou o Edge num computador.» | Versão para o telemóvel: explicar que no telemóvel se trabalha sobre um ficheiro aberto e que no fim é preciso **descarregá-lo**, sem prometer nada sobre a pasta. **Feito (2026-12-28, #294):** textos em `mensagens.md` §5, com a frase de privacidade do modo limitado |
 | Contas › Movimentos | «Gravar» (botão de hoje; desvio ao glossário) | Passa a «Guardar» (`glossario.md`); contador «3 alterações por guardar»; título do seletor de mês |
 | «Despesas mensais» | «+ 0,00 € de despesas extraordinárias» | Forma curta para cartões estreitos (proposta: «+ 0,00 € extraordinárias») |
 | Todas as categorias, linha 2 | «−115,90 € face a 2025» | Confirmar a forma («face a», «em relação a», «que em 2025») |

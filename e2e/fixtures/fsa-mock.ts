@@ -141,6 +141,20 @@ function installFsaMock(initial: FsaConfig) {
     }
   }
 
+  /** Chrome swaps the file on `close()`: for a moment a reader finds no file under that name (NotFoundError), or the File
+   *  it already has is gone (NotReadableError). A test that reads right after a change can land there, so it looks
+   *  again; a file that is really missing still fails, a little later. */
+  async function pastSwap<T>(read: () => Promise<T>): Promise<T> {
+    for (let tries = 1; ; tries++) {
+      try {
+        return await read()
+      } catch (e) {
+        if (tries === 5 || !(e instanceof DOMException && ['NotReadableError', 'NotFoundError'].includes(e.name))) throw e
+        await new Promise((r) => setTimeout(r, 50))
+      }
+    }
+  }
+
   // ---- test helpers (called through page.evaluate)
   const api = {
     config,
@@ -155,18 +169,11 @@ function installFsaMock(initial: FsaConfig) {
       await w.write(b64ToBytes(b64))
       await w.close()
     },
-    async readFile(path: string): Promise<string> {
-      // the app may replace the file between getFile() and the read (a test polling right after a change): the browser
-      // then answers NotReadableError for the old File, and the new one is there to be read
-      for (let tries = 1; ; tries++) {
+    readFile(path: string): Promise<string> {
+      return pastSwap(async () => {
         const { handle } = await resolve(path)
-        try {
-          return bytesToB64(new Uint8Array(await (await (handle as FileSystemFileHandle).getFile()).arrayBuffer()))
-        } catch (e) {
-          if (tries === 5 || !(e instanceof DOMException && e.name === 'NotReadableError')) throw e
-          await new Promise((r) => setTimeout(r, 50))
-        }
-      }
+        return bytesToB64(new Uint8Array(await (await (handle as FileSystemFileHandle).getFile()).arrayBuffer()))
+      })
     },
     async exists(path: string): Promise<boolean> {
       try {
@@ -192,7 +199,7 @@ function installFsaMock(initial: FsaConfig) {
       for await (const [name, h] of (dir as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries()) {
         const p = path ? `${path}/${name}` : name
         if (h.kind === 'file') {
-          const f = await (h as FileSystemFileHandle).getFile()
+          const f = await pastSwap(() => (h as FileSystemFileHandle).getFile())
           out.push({ path: p, kind: 'file', size: f.size, lastModified: f.lastModified })
         } else out.push({ path: p, kind: 'directory' })
       }

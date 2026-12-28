@@ -3,18 +3,22 @@ import type { EngineClient, EngineLoad } from '../engine/client'
 import { lazyNamed } from '../lazyPage'
 import { loadPercent, preparingText } from '../preparing'
 import { Notice } from '../primitives/Feedback'
-import { UNDO_ID, UndoLine } from '../setup/parts'
 import { followFolder, hasAnswers, newSession, type SetupSession } from '../setup/session'
 import { previousCopiesBefore } from '../setup/text'
+import { UNDO_ID, UndoLine } from '../setup/UndoLine'
 import { Splash } from '../Splash'
 import { useToast } from '../toastContext'
 import { DEMO_UNAVAILABLE, hasData, notDownloaded, type FolderState, type FolderStore } from './folderStore'
-import { FolderContext, PRIVACY } from './folderContext'
+import { FolderContext, PRIVACY, PRIVACY_LIMITED } from './folderContext'
 import { hasUnsaved, indicatorView, onlyInWindow } from './indicator'
 
 // the setup (P0-1) is its own chunk, fetched while the entry screen that offers it is up
 const SETUP_MODULE = () => import('../setup/Setup')
 const Setup = lazyNamed(SETUP_MODULE, 'Setup')
+// so is what a window that is gone left behind (#294): most visits have nothing to recover
+const RECOVER_MODULE = () => import('./Recover')
+const Recover = lazyNamed(RECOVER_MODULE, 'Recover')
+const KeptCopies = lazyNamed(RECOVER_MODULE, 'KeptCopies')
 
 /** The setup's session and the one «Recomeçar» cleared (for its Desfazer), kept by the gate. */
 type SetupState = {
@@ -48,6 +52,22 @@ export function FolderGate({ store, engine, children }: { store: FolderStore; en
     const onVisible = () => { if (document.visibilityState === 'visible') void store.recheck() }
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [store])
+
+  // limited mode's copy (#294): the last chance to write one that failed (iOS says nothing else before it discards a
+  // page); back again, whether it is still this window's
+  useEffect(() => {
+    const onVisibility = () => (document.visibilityState === 'hidden' ? store.flushCopy() : store.restoreCopy(false))
+    const onPageHide = () => store.flushCopy()
+    const onPageShow = (e: PageTransitionEvent) => { if (e.persisted) store.restoreCopy(true) }
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('pagehide', onPageHide)
+    window.addEventListener('pageshow', onPageShow)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pagehide', onPageHide)
+      window.removeEventListener('pageshow', onPageShow)
+    }
   }, [store])
 
   // a change that is not in the folder yet: the indicator says so, and so does a toast that stays, with what to do
@@ -115,7 +135,7 @@ export function FolderGate({ store, engine, children }: { store: FolderStore; en
       </Suspense>
     )
   }
-  if (!hasData(state)) return <EntryScreen state={state} store={store} engine={engine} setup={setup} />
+  if (!hasData(state)) return <Suspense fallback={<Splash engine={engine} />}><EntryScreen state={state} store={store} engine={engine} setup={setup} /></Suspense>
   return <OpenFolder state={state} store={store}>{children}</OpenFolder>
 }
 
@@ -149,6 +169,10 @@ function EntryScreen({ state, store, engine, setup }: { state: FolderState; stor
   useEffect(() => { heading.current?.focus() }, [state.status])  // each screen announces itself
   const offersSetup = state.status === 'empty' || state.status === 'limited-pick'
   useEffect(() => { if (offersSetup) SETUP_MODULE().catch(() => { /* fetched again on use */ }) }, [offersSetup])
+
+  // L1's list stays after its last copy is deleted: it has yet to say so
+  const [hadCopies, setHadCopies] = useState(false)
+  if (state.status === 'limited-pick' && state.copies && !hadCopies) setHadCopies(true)
 
   const progress = loadPercent(load)
   const preparing = progress != null ? preparingText(progress) : null
@@ -225,11 +249,17 @@ function EntryScreen({ state, store, engine, setup }: { state: FolderState; stor
         </>
       )
       break
+    case 'recover':
+      body = <Recover state={state} store={store} engineFailed={failed} headingRef={heading} />
+      break
     case 'unsupported':
       body = (
         <>
           <h1 ref={heading} tabIndex={-1}>Modo limitado</h1>
-          <p>Neste navegador, o Pé-de-meia funciona em modo limitado. Podes abrir o teu ficheiro e fazer alterações, mas no fim tens de o <b>descarregar</b> para não as perderes. As cópias de segurança automáticas não funcionam. Para guardar diretamente na tua pasta, usa o Chrome ou o Edge num computador.</p>
+          <p>Neste navegador, abres ou crias um ficheiro de dados e, no fim, <b>descarregas</b> esse ficheiro. Só conta o que descarregares.</p>
+          <p>Entre visitas, pode ficar uma cópia neste navegador, que a pode apagar sem avisar. Não há cópias de segurança automáticas.</p>
+          <p>{PRIVACY_LIMITED}</p>
+          <p className="entry-desktop">Para guardar diretamente na tua pasta, usa o Chrome ou o Edge num computador.</p>
           <div className="entry-actions">
             <button type="button" className="primary" onClick={() => store.continueLimited()}>Continuar em modo limitado</button>
             <button type="button" className="link" onClick={() => void store.openDemo()} disabled={failed}>Ver os dados de exemplo</button>
@@ -241,7 +271,8 @@ function EntryScreen({ state, store, engine, setup }: { state: FolderState; stor
       body = (
         <>
           <h1 ref={heading} tabIndex={-1}>Abrir o ficheiro de dados</h1>
-          <p>O ficheiro abre só nesta janela. Quando acabares, descarrega-o para guardar as alterações.</p>
+          {hadCopies && <Suspense fallback={null}><KeptCopies copies={state.copies ?? []} store={store} headingRef={heading} /></Suspense>}
+          <p>O ficheiro abre só neste navegador. Quando acabares, descarrega-o para guardares as alterações.</p>
           {state.error && <p className="entry-problem" role="alert">{state.error}</p>}
           <div className="entry-actions">
             <FilePickButton className="primary" label="Abrir ficheiro de dados" onFile={(f) => { setup.setCleared(null); void store.openFile(f) }} disabled={failed} />

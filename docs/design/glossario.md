@@ -51,13 +51,14 @@
 
 ## 1. Pasta, ficheiro e cópias (modelo ADR-001)
 
-Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o ficheiro de dados e as cópias de segurança. O Pé-de-meia não guarda cópia nenhuma.
+Um agregado familiar = **uma pasta** no computador do utilizador. Dentro dela: o ficheiro de dados e as cópias de segurança. Os servidores do Pé-de-meia não têm cópia nenhuma. No modo limitado, sem pasta, a app deixa uma cópia neste navegador (2026-12-28, #294).
 
 | Conceito | Usar na UI | Evitar | Definição simples | Ajuda |
 |---|---|---|---|---|
 | Conjunto de dados de um agregado (antes "workspace") | **pasta** (mostrar o nome do agregado: "Casa Silva") | workspace, espaço de trabalho, projeto, conta, base de dados | A pasta do teu computador onde estão os dados de uma casa. | Dica, no seletor |
 | `data.xlsx` | **ficheiro de dados** | data.xlsx (no texto por omissão), livro, folha, folha de cálculo, xlsx, template, fonte de dados | O ficheiro onde ficam todos os teus números. Podes abri-lo no Excel para os consultar. | Dica |
 | `backups/` e cada ficheiro lá dentro | **cópias de segurança** / **uma cópia** | backups, snapshots, versões, .trash | Cópias automáticas do ficheiro de dados, feitas antes de cada alteração, na mesma pasta. | Glossário (dizer que ficam no mesmo disco) |
+| A cópia que o modo limitado deixa no navegador (2026-12-28, #294) | **uma cópia neste navegador** | cópia de segurança, cópia de recuperação, backup, rascunho, guardado, cache, sessão | O teu ficheiro de dados, como estava na última alteração, para continuares na visita seguinte. O navegador pode apagá-la sem avisar: o que conta é o ficheiro que descarregas. | — |
 | `backups/anteriores/` e as cópias lá dentro (2026-12-24) | **cópias de um ficheiro anterior** / **cópias de segurança de um ficheiro anterior**; a pasta: **uma pasta chamada «anteriores», dentro da pasta das cópias de segurança** | backups, arquivo, cópias antigas, histórico | Cópias de segurança de um ficheiro que esteve nesta pasta antes. Ficam guardadas à parte e não aparecem nas cópias do ficheiro atual. | — |
 | Escolher a pasta (`showDirectoryPicker`) | **Escolher pasta** / **Criar pasta nova** | ligar, montar, importar workspace, upload | — | — |
 | Retirar a pasta da app | **Esquecer esta pasta** | Apagar workspace, remover, eliminar | A app deixa de a mostrar. Os ficheiros ficam onde estão. | Dica obrigatória: "Não apaga nada do teu computador." |

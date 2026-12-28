@@ -474,7 +474,7 @@ function Done({ state, store, session, onFinish }: { state: FolderState; store: 
           <section className="ui-card setup-card setup-done" aria-labelledby="setup-h1">
             <span className="setup-done__icon" aria-hidden><Icon name="download" size={24} /></span>
             <h1 id="setup-h1" ref={h1} tabIndex={-1}>O ficheiro de dados está criado</h1>
-            <p>Por agora, só existe nesta janela. Descarrega-o e guarda-o numa pasta tua para não o perderes.</p>
+            <p>Por agora, só existe {state.copy === 'failed' ? 'nesta janela' : 'neste navegador, que o pode apagar sem avisar'}. Descarrega-o e guarda-o numa pasta tua para não o perderes.</p>
             {downloaded && (
               <Notice tone="info">
                 Ficheiro descarregado. Da próxima vez, escolhe «Abrir ficheiro de dados» e abre este ficheiro. Se o navegador lhe juntar «(1)» ao nome, é este o mais recente.

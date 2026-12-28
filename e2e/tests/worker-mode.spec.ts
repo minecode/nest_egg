@@ -1110,6 +1110,104 @@ test('limited mode (no folder access, as in Firefox and Safari): open a file, ch
   expect(askedAgain).toBe(false)
 })
 
+/** Limited mode with the synthetic workbook open on Despesas. */
+async function openLimited(page: Page, browserName: string, xlsx: Buffer, name = 'data.xlsx') {
+  await page.goto(browserName === 'chromium' ? '/?storage=limited#despesas' : '/#despesas')
+  await page.getByRole('button', { name: 'Continuar em modo limitado' }).click({ timeout: BOOT_MS })
+  await page.getByLabel('Abrir ficheiro de dados').setInputFiles({ name, mimeType: XLSX_TYPE, buffer: xlsx })
+  await expect(limitedPill(page)).toHaveAccessibleName(/tudo descarregado$/, { timeout: BOOT_MS })
+}
+const limitedPill = (page: Page) => page.getByRole('banner').getByRole('button', { name: /: Modo limitado · / })
+/** What the recovery copies in the browser's storage say, without their content. */
+const keptCopies = (page: Page) => page.evaluate(async () => {
+  const db = await new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open('pe-de-meia-recuperacao', 1); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) })
+  const all = await new Promise<{ name: string; changes: number; downloadedAt: number | null }[]>((ok) => { const r = db.transaction('copies').objectStore('copies').getAll(); r.onsuccess = () => ok(r.result) })
+  db.close()
+  return all.map((c) => ({ name: c.name, changes: c.changes, downloaded: c.downloadedAt != null }))
+})
+
+test('limited mode (no folder access), the recovery copy: change, reload, go on, close without warning, download from the copy (#294)', async ({ page, context, syntheticXlsx, browserName }, testInfo) => {
+  await openLimited(page, browserName, syntheticXlsx)
+  const category = await addExpense(page)
+  await expect(limitedPill(page)).toHaveAccessibleName(/ 1 alteração por descarregar$/)
+  page.on('dialog', (d) => void d.accept()) // «Sair do site?»
+  await page.reload()
+
+  const h1 = (p: Page, name: string) => p.getByRole('heading', { level: 1, name })
+  await expect(h1(page, 'Tens 1 alteração por descarregar')).toBeVisible({ timeout: BOOT_MS })
+  await expect(h1(page, 'Tens 1 alteração por descarregar')).toBeFocused()
+  await expect(page.getByText('«data» · última alteração agora mesmo')).toBeVisible()
+  await page.getByRole('button', { name: 'Continuar com este ficheiro' }).click()
+  await expect(limitedPill(page)).toHaveAccessibleName(/ 1 alteração por descarregar$/, { timeout: BOOT_MS })
+  // the screen said so: what was done before cannot be undone any more, and trying changes nothing
+  await page.locator('[data-slot="undo"]').click()
+  await expect(page.getByText('Não há alterações para desfazer').first()).toBeVisible()
+  await expect(limitedPill(page)).toHaveAccessibleName(/ 1 alteração por descarregar$/)
+  await addExpense(page)
+  await expect(limitedPill(page)).toHaveAccessibleName(/ 2 alterações por descarregar$/)
+
+  // the window goes without any question, as when an iPhone discards it; the next one downloads the copy at once
+  const next = await context.newPage()
+  await page.close()
+  await next.goto(browserName === 'chromium' ? '/?storage=limited' : '/')
+  await expect(h1(next, 'Tens 2 alterações por descarregar')).toBeVisible({ timeout: BOOT_MS })
+  const download = next.waitForEvent('download')
+  await next.getByRole('button', { name: 'Descarregar ficheiro' }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('data.xlsx')
+  const saved = testInfo.outputPath('data.xlsx')
+  await file.saveAs(saved)
+  const original = testInfo.outputPath('original.xlsx')
+  await writeFile(original, syntheticXlsx)
+  expect(expenseTotal(saved, 3, category)).toBeCloseTo(expenseTotal(original, 3, category) + 2 * 12.34, 2)
+  await expect(h1(next, 'Confirma que o ficheiro ficou guardado')).toBeVisible()
+
+  // nobody confirmed it: the next visit asks nothing first, but the copy is still there to download
+  await next.reload()
+  await next.getByRole('button', { name: 'Continuar em modo limitado' }).click({ timeout: BOOT_MS })
+  await expect(next.getByText('Descarregaste «data» agora mesmo. Não encontras o ficheiro?')).toBeVisible()
+  // opening the downloaded file proves that it was saved: the copy goes
+  await next.getByLabel('Abrir ficheiro de dados').setInputFiles(saved)
+  await expect(limitedPill(next)).toHaveAccessibleName(/tudo descarregado$/, { timeout: BOOT_MS })
+  await expect.poll(() => keptCopies(next)).toEqual([])
+})
+
+test('limited mode (no folder access), the recovery copy with two windows: each keeps its own, an open one is not offered, deleting asks first (#294)', async ({ page, context, syntheticXlsx, browserName }) => {
+  await openLimited(page, browserName, syntheticXlsx, 'casa.xlsx')
+  await addExpense(page)
+  await expect.poll(() => keptCopies(page)).toEqual([{ name: 'casa', changes: 1, downloaded: false }])
+  // back from the browser's page cache, which lets go of the locks: the window goes on under a new id, with one copy
+  const lockNames = () => page.evaluate(async () => (await navigator.locks.query()).held!.map((l) => l.name!).filter((n) => n.includes(':recuperacao:')))
+  const before = await lockNames()
+  expect(before).toHaveLength(1)
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+  await expect.poll(async () => { const now = await lockNames(); return now.length === 1 && now[0] !== before[0] }).toBe(true)
+  await expect.poll(() => keptCopies(page)).toEqual([{ name: 'casa', changes: 1, downloaded: false }])
+
+  // the first window is still open: the second starts as usual, and keeps a copy of its own
+  const second = await context.newPage()
+  await openLimited(second, browserName, syntheticXlsx, 'outra.xlsx')
+  await addExpense(second)
+  await expect.poll(async () => (await keptCopies(second)).map((c) => c.name).sort()).toEqual(['casa', 'outra'])
+  await second.close()
+
+  const third = await context.newPage()
+  await third.goto(browserName === 'chromium' ? '/?storage=limited' : '/')
+  await expect(third.getByText(/^«outra» · /)).toBeVisible({ timeout: BOOT_MS })
+  await expect(third.getByText(/^Há mais/)).toHaveCount(0)
+  await third.getByRole('button', { name: 'Apagar esta alteração' }).click()
+  const ask = third.getByRole('alertdialog', { name: 'Apagar esta alteração?' })
+  await ask.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(ask).toHaveCount(0)
+  await expect(third.getByText(/^«outra» · /)).toBeVisible()
+  await third.getByRole('button', { name: 'Apagar esta alteração' }).click()
+  await ask.getByRole('button', { name: 'Apagar esta alteração' }).click()
+  await expect(third.getByRole('heading', { level: 1, name: 'Abrir o ficheiro de dados' })).toBeVisible()
+  expect(await keptCopies(third)).toEqual([{ name: 'casa', changes: 1, downloaded: false }])
+  // and the window that was open all the time lost nothing
+  await expect(limitedPill(page)).toHaveAccessibleName(/ 1 alteração por descarregar$/)
+})
+
 test('two windows on one folder: the second reads but cannot save, «Usar aqui» moves the lock, no double write (#76)', async ({ page, context, folder, syntheticXlsx }, testInfo) => {
   // two pages of one browser context share OPFS, IndexedDB (the saved folder) and Web Locks, like two Chrome windows
   await openFolder(page, folder, syntheticXlsx, '#despesas')
@@ -1968,6 +2066,56 @@ test('the setup in limited mode: the file is made in this window and the downloa
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true, contextOptions: { reducedMotion: 'reduce' } })
+
+  test('a new file never downloaded survives a reload; the resume screens fit at 320 px, in both themes, with 44 px targets (#294)', async ({ page, axeCheck }, testInfo) => {
+    const fits = async (what: string) => {
+      for (const theme of ['light', 'dark'] as const) {
+        // as themePref.ts does; the entry screens read the preference only when the page loads
+        await page.evaluate((t) => { document.documentElement.dataset.theme = t }, theme)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), what).toBeLessThanOrEqual(320)
+        const cut = await page.locator('.entry-card :is(h1, p, .ui-notice__body):visible').evaluateAll((els) => els
+          .filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent))
+        expect(cut, `${what}: text wider than its box runs under what is beside it`).toEqual([])
+        const small = await page.locator('.entry-card button:visible').evaluateAll((els) => els
+          .map((el) => ({ name: el.textContent, r: el.getBoundingClientRect() })).filter(({ r }) => r.height < 44 || r.width < 44 || r.right > 320).map((x) => x.name))
+        expect(small, what).toEqual([])
+        await axeCheck(page, `${what} (${theme})`)
+        await page.screenshot({ path: testInfo.outputPath(`${what}-${theme}.png`), fullPage: true })
+      }
+    }
+    await page.goto('/?storage=limited')
+    await expect(page.getByRole('heading', { level: 1, name: 'Modo limitado' })).toBeVisible({ timeout: BOOT_MS })
+    await expect(page.getByText(/usa o Chrome ou o Edge num computador/)).toBeHidden()
+    await fits('limited')
+    await page.getByRole('button', { name: 'Continuar em modo limitado' }).tap()
+    await page.getByRole('button', { name: 'Começar do zero' }).tap()
+    await minimalAnswers(page, 'Casa Pequena')
+    await page.getByRole('button', { name: 'Criar ficheiro de dados' }).tap()
+    await expect(SETUP_STEP(page, 'O ficheiro de dados está criado')).toBeVisible({ timeout: BOOT_MS })
+    page.on('dialog', (d) => void d.accept())
+    await page.reload()
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Tens um ficheiro novo por descarregar' })).toBeVisible({ timeout: BOOT_MS })
+    await expect(page.getByText('«Casa Pequena» · criado agora mesmo')).toBeVisible()
+    await fits('new-file')
+    await page.getByRole('button', { name: 'Abrir outro ficheiro' }).tap()
+    await expect(page.getByText('Tens um ficheiro por descarregar: «Casa Pequena».')).toBeVisible()
+    await fits('pick-waiting')
+    await page.getByRole('button', { name: 'Voltar a este ficheiro' }).tap()
+    await page.getByRole('button', { name: 'Descarregar ficheiro' }).tap()
+    await expect(page.getByRole('heading', { level: 1, name: 'Confirma que o ficheiro ficou guardado' })).toBeVisible()
+    await fits('downloaded')
+    await page.getByRole('button', { name: 'Abrir outro ficheiro' }).tap()
+    await expect(page.getByText(/^Descarregaste «Casa Pequena»/)).toBeVisible()
+    await fits('pick-downloaded')
+    await page.reload()
+    await page.getByRole('button', { name: 'Continuar em modo limitado' }).tap()
+    await page.getByRole('button', { name: 'Apagar a cópia' }).tap()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Apagar a cópia' }).tap()
+    await expect(page.getByText(/^Descarregaste/)).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 1, name: 'Abrir o ficheiro de dados' })).toBeFocused()
+    expect(await keptCopies(page)).toEqual([])
+  })
 
   test('the setup on a phone (320 px, touch): every step fits the screen, the row menu does it all, and no answer is kept in the browser (P0-1, ADR-0011)', async ({ page }) => {
     /** nothing sticks out sideways (the page would scroll, or widen, on a phone) */

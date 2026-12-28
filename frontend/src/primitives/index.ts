@@ -1,7 +1,8 @@
 // UI primitives of the redesign (M2, fundacao-frontend.md §4). Styles: src/styles/components.css
 // (@layer components). Gallery: /__galeria in dev (src/gallery/).
 export { Badge, EmptyState, Notice, Skeleton, type Tone } from './Feedback'
-export { Button, IconButton, type ButtonSize, type ButtonVariant } from './Button'
+export { Button, type ButtonSize, type ButtonVariant } from './Button'
+export { IconButton } from './IconButton'
 export { Card, CardHeader } from './Card'
 export { Choice } from './Choice'
 export { ConfirmProvider } from './Confirm'
