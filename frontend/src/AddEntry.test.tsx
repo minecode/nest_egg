@@ -96,6 +96,68 @@ describe('AddEntryDialog with a file that starts after today (#195)', () => {
   })
 })
 
+// in January, «dezembro» is the month that just went by, not the one eleven months ahead
+describe('AddEntryDialog at the start of a year (#120)', () => {
+  const january = () => meta('2027-01-02', [2025, 2026, 2027, 2028])
+  const pick = (el: HTMLSelectElement, value: number) => fireEvent.change(el, { target: { value: String(value) } })
+  const note = () => screen.getByRole('status').textContent
+  beforeEach(() => { vi.spyOn(api, 'expenses').mockResolvedValue({ year: 2026, tab: 'Despesas 26', rows: [{ section: 'regular', group: 'Casa', category: 'Super', total: 0, months: {} }] } as never) })
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('«dezembro» goes to December of last year, says it, and that is what is saved', async () => {
+    const add = vi.spyOn(api, 'addExpense').mockResolvedValue({ recalculated: 1, backup: 'b', cell: 'B3' })
+    renderDialog(january())
+    expect(note()).toBe('')
+    pick(monthSelect(), 12)
+    expect(yearSelect().value).toBe('2026')
+    expect(note()).toBe('Fica em dezembro de 2026. Se queres dezembro de 2027, muda o ano.')
+    await screen.findByRole('option', { name: 'Super' })
+    fireEvent.change(screen.getByLabelText(/^Valor/), { target: { value: '12,5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar despesa' }))
+    await vi.waitFor(() => expect(add).toHaveBeenCalled())
+    expect(add.mock.calls[0][1]).toMatchObject({ year: 2026, month: 12, amount: 12.5 })
+  })
+
+  it('another month goes back to this year', () => {
+    renderDialog(january())
+    pick(monthSelect(), 11)
+    expect(yearSelect().value).toBe('2026')
+    pick(monthSelect(), 2)
+    expect(yearSelect().value).toBe('2027')
+    expect(note()).toBe('')
+  })
+
+  it('a year chosen by the person stays, whatever the month', () => {
+    renderDialog(january())
+    pick(monthSelect(), 12)
+    pick(yearSelect(), 2027)
+    expect([yearSelect().value, monthSelect().value, note()]).toEqual(['2027', '12', ''])
+    pick(monthSelect(), 1)
+    pick(monthSelect(), 10)
+    expect([yearSelect().value, note()]).toEqual(['2027', ''])
+  })
+
+  it('a payslip opened to edit keeps its year', () => {
+    vi.spyOn(api, 'income').mockReturnValue(new Promise(() => {}))
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AddEntryDialog ws="w1" meta={january()} kinds={['salario']} initialKind="salario" initialYear={2027} initialMonth={12} initialPerson={0} onClose={() => {}} onDone={() => {}} />
+      </QueryClientProvider>,
+    )
+    expect([yearSelect().value, monthSelect().value, note()]).toEqual(['2027', '12', ''])
+  })
+
+  it('a form open across midnight stays in the month it was opened in', () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const tree = (m: Meta) => <QueryClientProvider client={qc}><AddEntryDialog ws="w1" meta={m} kinds={['despesa']} onClose={() => {}} onDone={() => {}} /></QueryClientProvider>
+    const { rerender } = render(tree(meta('2026-12-31', [2025, 2026, 2027])))
+    rerender(tree(january()))
+    expect([yearSelect().value, monthSelect().value, note()]).toEqual(['2026', '12', ''])
+    pick(monthSelect(), 3)
+    expect([yearSelect().value, note()]).toEqual(['2026', ''])
+  })
+})
+
 describe('AddEntryDialog: the optional date (#189)', () => {
   afterEach(() => { vi.restoreAllMocks() })
 

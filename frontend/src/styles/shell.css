@@ -362,6 +362,7 @@
   }
   .page-sections__body { min-inline-size: 0; }
   .add-entry-statement { margin: var(--space-2) 0 0; font-size: var(--text-sm-size); }
+  .add-entry-year { margin: var(--space-2) 0 0; font-size: var(--text-sm-size); }
   .add-entry-statement a { display: inline-flex; align-items: center; min-block-size: var(--size-target-min); }
   /* «Adicionar» with kinds (Visão geral, #193): anchored at the top, one height for every kind (capped by the
      window), the form's button pinned to the bottom; the kind selector and the button never move */

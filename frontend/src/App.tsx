@@ -23,6 +23,7 @@ import { useTheme } from './themePref'
 import { BottomNav, MAIN_ID, NavLink, SkipLink, TopBar } from './TopBar'
 import { PHONE, useMedia } from './useMedia'
 import { useUndo } from './useUndo'
+import { useNewDay } from './newDay'
 import { useWorkspace } from './useWorkspace'
 
 // the dialogs are their own chunks too (FE-3), prefetched with the pages
@@ -38,6 +39,7 @@ export default function App() {
   const qc = useQueryClient()
   const [theme, setTheme] = useTheme()
   const { workspaces, ws, setWs, meta, year, setYear } = useWorkspace()
+  useNewDay(ws)
   const [add] = useState(addParam)
   const { route, focus, focusAt, go, pending, headingSeq } = useRoute(add)
   const { page, sub } = route
