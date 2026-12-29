@@ -5,6 +5,7 @@ import { freshnessText } from './pageHeadText'
 import { Button } from './primitives/Button'
 import { IconButton } from './primitives/IconButton'
 import { ADD_LABELS, ADD_SHORT, IN_PREPARATION, type Go, type Page } from './routing'
+import { spaces } from './styles/tokens'
 import { NavLink } from './TopBar'
 
 function Freshness({ today, readAt, openedAt, limited, demo, lastExpense }: NonNullable<PageHeadProps['fresh']>) {
@@ -90,8 +91,10 @@ function useSectionScroll(sub: string) {
     const cur = el.querySelector<HTMLElement>('[aria-current="page"]')
     if (!cur) return
     // only the list scrolls, never the page (scrollIntoView would move the window too)
-    const left = cur.offsetLeft - el.offsetLeft
-    const right = left + cur.offsetWidth
+    // with room for the edge that fades (phone.css), or its name would sit under it; past the ends the browser stops
+    const fade = parseFloat(spaces['space-6'])
+    const left = Math.max(0, cur.offsetLeft - el.offsetLeft - fade)
+    const right = Math.min(el.scrollWidth, cur.offsetLeft - el.offsetLeft + cur.offsetWidth + fade)
     const to = left < el.scrollLeft ? left : right > el.scrollLeft + el.clientWidth ? right - el.clientWidth : null
     if (to != null) el.scrollTo?.({ left: to, behavior: motionIsFull() ? 'smooth' : 'auto' })
   }, [sub])

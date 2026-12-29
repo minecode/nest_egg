@@ -59,6 +59,7 @@ export async function settled(page: Page) {
  * - the document, or a box in it, scrolls sideways (the list of sections may, and what `scrolls` names);
  * - something runs past the window;
  * - a target smaller than `target` on either side (a link inside a sentence is exempt);
+ * - a text that runs out of its own link or button, over what is next to it (#359);
  * - text under 12 px; on touch, a field under 16 px (Safari zooms in when it gets the focus);
  * - a chart without a height.
  */
@@ -81,6 +82,26 @@ export const layoutProblems = (root: Locator, { target, scrolls = '' }: { target
     while (getComputedStyle(block).display === 'inline') block = block.parentElement!
     return !/flex|grid/.test(getComputedStyle(block).display) && block.textContent!.trim().length > e.textContent!.trim().length
   }
+  /** How far the words of a link or button run out of it. A box in it that clips (an ellipsis) cuts them on purpose. */
+  const textOut = (e: Element) => {
+    const box = e.getBoundingClientRect()
+    const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT)
+    let out = 0
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!n.textContent!.trim() || !shown(n.parentElement!)) continue
+      let clips = false
+      for (let x = n.parentElement!; !clips; x = x.parentElement!) {
+        clips = getComputedStyle(x).overflowX !== 'visible'
+        if (x === e) break
+      }
+      if (clips) continue
+      const range = document.createRange()
+      range.selectNodeContents(n)
+      const t = range.getBoundingClientRect()
+      out = Math.max(out, box.left - t.left, t.right - box.right)
+    }
+    return Math.round(out)
+  }
   const mayScroll = ['.subnav', o.scrolls].filter(Boolean).join(', ')
 
   if (document.scrollingElement!.scrollWidth > vw) out.push(`the page scrolls sideways: ${document.scrollingElement!.scrollWidth} > ${vw}`)
@@ -97,6 +118,7 @@ export const layoutProblems = (root: Locator, { target, scrolls = '' }: { target
     if (!shown(e)) continue
     const field = e.matches('select, textarea, input:not([type=checkbox], [type=radio], [type=color], [type=range], [type=file])')
     if (field && o.target > 24 && parseFloat(getComputedStyle(e).fontSize) < 16) out.push(`field text ${getComputedStyle(e).fontSize}: ${label(e)}`)
+    if (e.matches('button, a') && textOut(e) > 1) out.push(`text runs ${textOut(e)} px out of ${label(e)}`)
     if (inSentence(e)) continue
     // the label of a checkbox, a radio, a colour or a file is part of its target
     const t = e.matches('[type=checkbox], [type=radio], [type=color], [type=file]') ? e.closest('label') ?? e : e

@@ -242,6 +242,10 @@ test.describe('touch', () => {
       .toEqual(['scrolls sideways (200 > 100): div. «x»'])
     expect(await found({ tag: 'button', css: 'min-width:0;min-height:0;width:30px;height:44px;padding:0', text: 'x' })).toEqual(['target 30×44: button. «x»'])
     expect(await found({ tag: 'a', css: 'display:inline-block;width:80px;height:20px', text: 'Sozinha' })).toEqual(['target 80×20: a. «Sozinha»'])
+    // the text of a link that shrank runs over the next one (#359); cut by an ellipsis, it does not
+    const narrow = 'display:inline-block;width:60px;height:44px;white-space:nowrap'
+    expect(await found({ tag: 'a', css: narrow, text: 'Contas e poupança' })).toEqual([expect.stringMatching(/^text runs \d+ px out of a\. «Contas e poupança»$/)])
+    expect(await found({ tag: 'a', css: `${narrow};overflow:hidden;text-overflow:ellipsis`, text: 'Contas e poupança' })).toEqual([])
     expect(await found({ tag: 'p', css: 'font-size:11px', text: 'Letra pequena' })).toEqual(['text 11px: p. «Letra pequena»'])
     expect(await found({ tag: 'input', css: `font-size:14px;${big}`, label: 'Campo' })).toEqual(['field text 14px: input. «Campo»'])
     await put({ tag: 'div', css: 'position:fixed;inset:0 0 auto 0;height:900px' })

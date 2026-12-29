@@ -317,8 +317,9 @@
   /* ── sections: links with an underline bar on the current one (shape + weight, not colour alone). In the
      page header; in Definições, a list on the left of the content ── */
   .subnav { display: flex; gap: var(--space-1); min-inline-size: 0; scrollbar-width: none; }
+  /* flex: none: the minimum width of the target would let a link shrink below its name (#359); the list slides instead */
   .subnav-item {
-    display: inline-flex; align-items: center; min-block-size: var(--size-nav-item); min-inline-size: var(--size-nav-item);
+    flex: none; display: inline-flex; align-items: center; min-block-size: var(--size-nav-item); min-inline-size: var(--size-nav-item);
     padding: 0 var(--space-2); white-space: nowrap; text-decoration: none;
     color: var(--color-text-muted); font-size: var(--text-sm-size); font-weight: 700;
     border-radius: var(--radius-control) var(--radius-control) 0 0;
