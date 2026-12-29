@@ -14,7 +14,7 @@ from app.sources import XlsxSource
 from app.workbook_cache import forget, workbook_grids
 from app.xlsx_writer import FileProblem, XlsxDoc
 
-from tests.fixture_workbook import lose_bytes_on_save, shared_path, spoil
+from tests.fixture_workbook import build_old, lose_bytes_on_save, shared_path, spoil
 
 
 @pytest.fixture
@@ -209,6 +209,74 @@ def test_a_copy_damaged_inside_is_refused_and_file_kept(book, step):
         getattr(ops, step)(book)
     assert err.value.code == "file_damaged"
     assert (book.read_bytes(), sorted(p.name for p in book.parent.rglob("*.xlsx"))) == (before, names)
+
+
+def _three_texts(book) -> tuple:
+    """Saves «A», «B» and «C» and returns (the event before them, the copies oldest first)."""
+    original = event(book)
+    for text in "ABC":
+        ops.set_event(book, year=2026, month=12, text=text)
+    return original, storage.list_backups(book)
+
+
+def test_undo_passes_a_damaged_copy_and_says_so(book):
+    """#362 (owner, 2026-12-29): it stopped there, and the whole copies before it could not be reached from the app."""
+    original, [before_a, before_b, before_c] = _three_texts(book)
+    spoil(before_c, "xl/worksheets/sheet1.xml")
+    cut = before_c.read_bytes()
+    assert ops.undo(book) == {"restored": before_b.name, "skipped": 1}
+    assert event(book) == "A"
+    # the damaged one is not deleted, and the one restored stays under it: it marks what is no step back any more
+    assert storage.list_backups(book) == [before_a, before_b, before_c] and before_c.read_bytes() == cut
+    assert ops.redo(book)["skipped"] == 0 and event(book) == "C"  # nothing is lost: Refazer brings back where it was
+    assert ops.undo(book)["skipped"] == 0 and event(book) == "A"  # now there is a whole copy of it
+    assert ops.undo(book)["skipped"] == 0 and event(book) == original
+    with pytest.raises(ops.OpError) as err:
+        ops.undo(book)
+    assert err.value.code == "nothing_to_undo" and before_c.read_bytes() == cut
+
+
+def test_the_notice_is_only_for_the_undo_that_passes_the_damaged_copy(book):
+    original, [_, _, before_c] = _three_texts(book)
+    before_c.write_bytes(b"PK\x03\x04 cut short")
+    assert ops.undo(book)["skipped"] == 1
+    assert ops.undo(book)["skipped"] == 0 and event(book) == original
+    ops.set_event(book, year=2026, month=12, text="D")
+    assert ops.undo(book)["skipped"] == 0 and event(book) == original
+    with pytest.raises(ops.OpError) as err:
+        ops.undo(book)
+    assert err.value.code == "nothing_to_undo"
+
+
+def test_redo_passes_a_damaged_copy_too(book):
+    _three_texts(book)
+    for _ in range(3):
+        ops.undo(book)
+    after_a = storage.list_redo(book)[-1]
+    after_a.write_bytes(b"PK\x03\x04 cut short")
+    assert ops.redo(book)["skipped"] == 1 and event(book) == "B" and after_a.exists()
+
+
+def test_a_copy_in_another_format_is_refused_not_passed(book):
+    """It is whole, so going past it would hide it: the person is told instead (ADR-0007), with a whole one below."""
+    _, copies = _three_texts(book)
+    build_old(copies[-1])
+    before = _state(book)
+    with pytest.raises(ops.OpError) as err:
+        ops.undo(book)
+    assert err.value.code == "file_old_format" and _state(book) == before
+
+
+def test_no_whole_copy_left_is_refused_and_a_copy_like_the_file_is_kept(book):
+    _three_texts(book)
+    for copy in storage.list_backups(book):
+        copy.write_bytes(b"PK\x03\x04 cut short")
+    twin = _left_behind(storage.backups_dir(book), book, book.read_bytes())
+    before = _state(book)
+    newest_damaged = storage.list_backups(book)[-2]
+    with pytest.raises(ops.OpError, match=f"{newest_damaged.name} está danificada") as err:  # not the good one
+        ops.undo(book)
+    assert err.value.code == "file_damaged" and _state(book) == before and twin.exists()
 
 
 def test_damaged_backup_is_refused_and_file_kept(book):

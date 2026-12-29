@@ -13,10 +13,10 @@ The multi-workspace registry (workspaces.py) stays a development-harness feature
 
 from __future__ import annotations
 
-import zipfile
 from datetime import datetime
 from pathlib import Path
 
+from .storage import is_intact
 from .workspaces import WorkspaceError, validate_template
 
 FOLDER_ID = "pasta"
@@ -24,12 +24,20 @@ DATA_FILE = "data.xlsx"
 
 
 class FolderError(Exception):
-    """boot() could not open the folder. code is from docs/design/mensagens.md §3."""
+    """boot() could not open the folder. code and reason are from docs/design/mensagens.md §3."""
 
-    def __init__(self, code: str, detail: str):
+    def __init__(self, code: str, detail: str, reason: str | None = None):
         super().__init__(detail)
         self.code = code
         self.detail = detail
+        self.reason = reason
+
+
+def is_damaged(path: Path) -> bool:
+    """An .xlsx (or any other zip file) that does not read back whole: cut short, or with a part that does not match
+    its checksum. False for a file that never was one: what the person is told is not the same."""
+    with open(path, "rb") as f:
+        return f.read(4) == b"PK\x03\x04" and not is_intact(path)
 
 
 class FolderStore:
@@ -42,24 +50,21 @@ class FolderStore:
         return self.folder / DATA_FILE
 
     def check(self) -> None:
-        """Raise FolderError unless the folder holds a readable xlsx of the current format. Cheap:
-        the zip directory and the '_app' sheet only, so boot stays fast; a file that is an xlsx but
-        not the template fails later on its first read, like any damaged workbook."""
+        """Raise FolderError unless the folder holds an xlsx of the current format that reads back whole (#362): with
+        only one damaged part it would open, fail on the page that reads that part, and refuse every save. Every part
+        is read but only the '_app' sheet is parsed, so boot stays fast; a file that is an xlsx but
+        not the template fails later on its first read."""
         if not self.path.is_file():
             raise FolderError("folder_empty", "A pasta não tem um ficheiro de dados")
-        try:
-            with zipfile.ZipFile(self.path) as z:
-                ok = "xl/workbook.xml" in z.namelist()
-        except (zipfile.BadZipFile, OSError):
-            ok = False
-        if not ok:
-            raise FolderError("file_invalid", "O ficheiro de dados da pasta não é um .xlsx válido")
+        not_xlsx = FolderError("file_invalid", "O ficheiro de dados da pasta não é um .xlsx válido", reason="not_xlsx")
+        if not is_intact(self.path):
+            raise FolderError("file_invalid", "O ficheiro de dados da pasta está danificado", reason="damaged") if is_damaged(self.path) else not_xlsx
         from . import workbook_format
 
         try:
             kind = workbook_format.file_status(self.path)  # ADR-0007: one format, never converted here
         except Exception:  # noqa: BLE001 - an xlsx the reader cannot parse is not a workbook we can open
-            raise FolderError("file_invalid", "O ficheiro de dados da pasta não é um .xlsx válido") from None
+            raise not_xlsx from None
         if kind != workbook_format.CURRENT:
             raise FolderError(workbook_format.CODES[kind], workbook_format.TEXTS[kind])
 

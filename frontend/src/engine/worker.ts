@@ -94,6 +94,7 @@ os.environ["SEED_XLSX"] = ""          # the dev harness seeds from data/data.xls
 os.environ["WORKSPACES_DIR"] = "/"    # only used by the stub below
 from pathlib import Path
 from app import worker_api, storage
+from app.folder import is_damaged
 from app.workspaces import WorkspaceError, validate_template
 
 def _pdm_boot(folder, name):
@@ -138,7 +139,7 @@ def _pdm_validate(path):
         validate_template(Path(path))
         return None
     except WorkspaceError as exc:
-        return {"code": exc.code, "detail": str(exc)}
+        return {"code": exc.code, "detail": str(exc), "damaged": is_damaged(Path(path))}
 `
 
 const engineReady: Promise<Pyodide> = load().catch((e: unknown) => {
@@ -195,11 +196,16 @@ const FORMAT_CODES = ['file_old_format', 'file_newer_format'] as const
 const formatCode = (code: unknown): (typeof FORMAT_CODES)[number] | null =>
   FORMAT_CODES.find((c) => c === code) ?? null
 
+const NOT_DATA_TEXT = 'Este ficheiro não é um ficheiro de dados do Pé-de-meia nem do Excel.'
+const DAMAGED_TEXT = 'Este ficheiro está danificado e não o conseguimos abrir. Não o alterámos. Se tiveres outra cópia dele, abre essa.'
+const notOpened = (reason?: string, params?: CopyOffer) =>
+  fail(400, 'file_invalid', reason === 'damaged' ? DAMAGED_TEXT : NOT_DATA_TEXT, { ...params, ...(reason ? { reason } : {}) })
+
 function bootEngine(py: Pyodide, name: string): Omit<WorkerResponseMessage, 'id'> {
   return bootAnswer(pyCall(py, '_pdm_boot', ENGINE_DIR, name) as EngineBoot, name)
 }
 
-type EngineBoot = { ws_id?: string; name?: string; code?: string; detail?: string; params?: CopyOffer } | null
+type EngineBoot = { ws_id?: string; name?: string; code?: string; detail?: string; reason?: string; params?: CopyOffer } | null
 function bootAnswer(r: EngineBoot, name: string): Omit<WorkerResponseMessage, 'id'> {
   if (!r?.ws_id) {
     served = null
@@ -207,7 +213,7 @@ function bootAnswer(r: EngineBoot, name: string): Omit<WorkerResponseMessage, 'i
     if (format) return fail(400, format, r?.detail ?? '')
     return r?.code === 'folder_empty'
       ? fail(409, 'folder_empty', r.detail ?? '', { other_files: false })
-      : fail(400, 'file_invalid', 'Este ficheiro não é um ficheiro de dados do Pé-de-meia nem do Excel.', r?.params)
+      : notOpened(r?.reason, r?.params)
   }
   return json(200, { ws_id: r.ws_id, name: r.name ?? name } satisfies BootResult)
 }
@@ -226,7 +232,7 @@ function offerFor(res: Omit<WorkerResponseMessage, 'id'>, stamp: DiskStamp): Omi
 /** copyIn, with an empty data.xlsx (a creation cut short) taken for what it is: no data file, so the setup can
  *  start again. Only when the engine finds no copies of its own next to it: with copies it may be a real file
  *  that was damaged, and the app says it cannot read it (P0-1). */
-async function readFolder(py: Pyodide, handle: FileSystemDirectoryHandle, opts?: { previous?: boolean }) {
+async function readFolder(py: Pyodide, handle: FileSystemDirectoryHandle, opts?: Parameters<typeof copyIn>[3]) {
   const contents = await copyIn(handle, py.FS, ENGINE_DIR, opts)
   if (!contents.empty || backupCount(py, '_pdm_previous') > 0) return contents
   py.FS.unlink(`${ENGINE_DIR}/${DATA_FILE}`)
@@ -269,11 +275,11 @@ async function boot(py: Pyodide, source: BootSource): Promise<Omit<WorkerRespons
   if (source.seed) {
     if (contents.hasData) return fail(409, 'conflict', CONFLICT_TEXT)
     writeMem(py, '/tmp/seed.xlsx', source.seed.bytes)
-    const problem = pyCall(py, '_pdm_validate', '/tmp/seed.xlsx') as { code?: string; detail?: string } | null
+    const problem = pyCall(py, '_pdm_validate', '/tmp/seed.xlsx') as { code?: string; detail?: string; damaged?: boolean } | null
     py.FS.unlink('/tmp/seed.xlsx')
     const format = formatCode(problem?.code)
     if (format) return fail(400, format, problem?.detail ?? '')
-    if (problem) return fail(400, 'file_invalid', 'Este ficheiro não é um ficheiro de dados do Pé-de-meia nem do Excel.', { reason: 'not_template' })
+    if (problem) return notOpened(problem.damaged ? 'damaged' : 'not_template')
     writeMem(py, `${ENGINE_DIR}/${DATA_FILE}`, source.seed.bytes)
     try {
       if (await appeared(handle, atStart)) return fail(409, 'conflict', CONFLICT_TEXT)
@@ -343,7 +349,7 @@ async function create(py: Pyodide, target: CreateTarget, answers: SetupBody): Pr
     // a data file: refused before touching what this worker serves (it may be this very folder, just created)
     if (atStart?.size) return fail(409, 'conflict', CONFLICT_TEXT)
     served = null
-    contents = await readFolder(py, handle, { previous: true })
+    contents = await readFolder(py, handle, { aside: 'anteriores' })
   } catch (e) {
     return failed(e)
   }
@@ -374,7 +380,7 @@ async function openCopy(py: Pyodide, { handle, name, copy, stamp }: CopyTarget):
   }
   try {
     await check()
-    const contents = await copyIn(handle, py.FS, ENGINE_DIR)
+    const contents = await copyIn(handle, py.FS, ENGINE_DIR, { aside: 'danificados' })
     if (!sameStamp(contents.stamp, stamp)) throw new OutsideChange()
     const before = snapshot(py.FS, ENGINE_DIR)
     const r = pyCall(py, '_pdm_open_copy', ENGINE_DIR, copy, name) as EngineBoot

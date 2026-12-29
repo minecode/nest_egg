@@ -2,11 +2,12 @@
 The damaged file is kept in backups/danificados/ and nothing goes back to it."""
 import json
 import shutil
+import zipfile
 
 import pytest
 
 from app import storage, worker_api, workbook_ops
-from tests.fixture_workbook import build_old, shared_path
+from tests.fixture_workbook import build_old, shared_path, spoil
 
 BAD = b"PK\x03\x04 cut short"
 
@@ -130,7 +131,7 @@ def _damage(copy):
 
 
 def test_a_damaged_newest_copy_is_skipped_and_does_not_stop_desfazer(folder):
-    """It stays where it was, also in danificados/, and is no copy of the file any more: not counted, not gone back to."""
+    """It stays where it was. It was made after the copy that is open, so no change is undone with it: «skipped» is 0."""
     path = folder / "data.xlsx"
     oldest, middle, newest = _copies(folder)
     _damage(newest)
@@ -139,25 +140,63 @@ def test_a_damaged_newest_copy_is_skipped_and_does_not_stop_desfazer(folder):
     assert (offer["copies"], offer["copy"]["name"], offer["copy"]["skipped"]) == (3, middle.name, 1)
 
     assert "ws_id" in worker_api.open_copy(str(folder), middle.name, "Casa")
-    assert path.read_bytes() == opened and newest.read_bytes() == cut
-    assert _copies(folder) == [oldest, middle]
-    assert sorted(p.read_bytes() for p in _damaged(folder)) == sorted([BAD, cut])  # both kept
+    assert path.read_bytes() == opened and _copies(folder) == [oldest, middle, newest]
+    assert [p.read_bytes() for p in _damaged(folder)] == [BAD]
     assert "ws_id" in worker_api.boot(str(folder), "Casa")  # another visit
     _add(4.25)
-    assert _undo()["status"] == 200 and path.read_bytes() == opened
-    assert _undo()["status"] == 200 and path.read_bytes() == before
-    assert _undo()["status"] == 400
+    for expected in (opened, before):
+        out = _undo()
+        assert out["status"] == 200 and json.loads(out["body"])["skipped"] == 0
+        assert path.read_bytes() == expected
+    out = _undo()
+    assert out["status"] == 400 and json.loads(out["body"])["code"] == "nothing_to_undo"
     assert newest.read_bytes() == cut
 
 
-def test_a_copy_that_another_program_repairs_is_a_copy_again(folder):
+def test_the_copy_before_the_one_opened_is_damaged_too(folder):
+    """Desfazer goes to the next whole one, and says that it passed one (#362)."""
+    path = folder / "data.xlsx"
     oldest, middle, newest = _copies(folder)
-    whole = newest.read_bytes()
-    _damage(newest)
-    worker_api.open_copy(str(folder), middle.name, "Casa")
-    assert _copies(folder) == [oldest, middle]
-    newest.write_bytes(whole)  # a cloud folder that finishes bringing it down
-    assert _copies(folder) == [oldest, middle, newest] and newest.read_bytes() == whole
+    _damage(middle)
+    before = oldest.read_bytes()
+    worker_api.open_copy(str(folder), _offer(folder)["copy"]["name"], "Casa")
+    out = _undo()
+    assert out["status"] == 200 and json.loads(out["body"]) == {"restored": oldest.name, "skipped": 1}
+    assert path.read_bytes() == before and middle in _copies(folder)
+
+
+@pytest.mark.parametrize("other", ["old format", "not a workbook"])
+def test_a_newer_copy_that_is_whole_but_not_ours_does_not_stop_desfazer(folder, other):
+    """It was passed to open the one before it, so the first Desfazer goes to the copy before that one."""
+    path = folder / "data.xlsx"
+    oldest, middle, newest = _copies(folder)
+    if other == "old format":
+        build_old(newest)
+    else:
+        with zipfile.ZipFile(newest, "w") as z:
+            z.writestr("notas.txt", "x")
+    opened, before = middle.read_bytes(), oldest.read_bytes()
+    assert "ws_id" in worker_api.open_copy(str(folder), middle.name, "Casa")
+    _add(4.25)
+    for expected in (opened, before):
+        assert _undo()["status"] == 200 and path.read_bytes() == expected
+    out = _undo()
+    assert out["status"] == 400 and json.loads(out["body"])["code"] == "nothing_to_undo"
+    assert newest.exists()
+
+
+@pytest.mark.parametrize("part", ["xl/worksheets/sheet3.xml", "xl/charts/chart1.xml"])
+def test_a_data_file_with_one_damaged_part_is_not_opened_and_a_copy_is_offered(folder, part):
+    """#362: it would open, fail on the page that reads that part, and refuse every save."""
+    path, newest = folder / "data.xlsx", _copies(folder)[-1]
+    shutil.copy2(newest, path)
+    assert "ws_id" in worker_api.boot(str(folder), "Casa")
+    spoil(path, part)
+    bad = path.read_bytes()
+    out = worker_api.boot(str(folder), "Casa")
+    assert (out["code"], out["reason"], out["params"]["copy"]["name"]) == ("file_invalid", "damaged", newest.name)
+    assert "ws_id" in worker_api.open_copy(str(folder), newest.name, "Casa")
+    assert path.read_bytes() == newest.read_bytes() and [p.read_bytes() for p in _damaged(folder)] == [bad]
 
 
 def test_a_copy_with_one_damaged_part_or_in_another_format_is_never_put_in_place(folder):
@@ -215,14 +254,14 @@ def test_another_copy_than_the_one_on_screen_is_not_opened(folder):
 
 
 def test_a_failure_at_any_step_leaves_the_file_and_the_copies_as_they_were(folder, monkeypatch, capsys):
-    """Every write goes through storage.atomic_copy: the damaged file, the newer copy that does not open, the file."""
+    """Every write goes through storage.atomic_copy: the damaged file, then the copy in its place."""
     _damage(_copies(folder)[-1])
     offer = _offer(folder)
     name = offer["copy"]["name"]
     def own():
         return {k: v for k, v in _all(folder).items() if "danificados" not in k}
     before, real = own(), storage.atomic_copy
-    for step in (1, 2, 3):
+    for step in (1, 2):
         calls = []
         def failing(src, dst):
             calls.append(dst)
@@ -237,7 +276,7 @@ def test_a_failure_at_any_step_leaves_the_file_and_the_copies_as_they_were(folde
         assert _offer(folder) == offer, step  # the screen says the same as before the try
         assert "Farm" not in capsys.readouterr().err
     monkeypatch.setattr(storage, "atomic_copy", real)
-    # the last try had kept both: trying again adds nothing to them
+    # the last try had kept the damaged file: trying again adds nothing
     kept = [p.name for p in _damaged(folder)]
-    assert len(kept) == 2 and "ws_id" in worker_api.open_copy(str(folder), name, "Casa")
+    assert len(kept) == 1 and "ws_id" in worker_api.open_copy(str(folder), name, "Casa")
     assert [p.name for p in _damaged(folder)] == kept

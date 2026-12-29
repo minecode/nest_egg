@@ -15,10 +15,10 @@
 import type { Unsaved } from './protocol'
 
 export const DATA_FILE = 'data.xlsx'
-const PREVIOUS_DIR = 'backups/anteriores'
-/** backups/anteriores/ is only in memory while a new file is created (copyIn with `previous`): its files are
- *  never read or written otherwise. backups/danificados/ always is: the engine tells by it which copies do not open. */
-const BACKUP_DIRS = ['backups', 'backups/redo', 'backups/danificados', PREVIOUS_DIR]
+/** Files set aside for the person, which Desfazer never reaches. Each folder is only in memory for the one action that
+ *  adds to it (copyIn with `aside`): its files are never read or written otherwise. */
+type Aside = 'anteriores' | 'danificados'
+const BACKUP_DIRS = ['backups', 'backups/redo', 'backups/anteriores', 'backups/danificados']
 
 /** The subset of Emscripten's FS the sync uses (pyodide.FS). */
 export type MemFS = {
@@ -181,10 +181,10 @@ async function entries(dir: FileSystemDirectoryHandle): Promise<[string, FileSys
  *  while the rest is copied is a different stamp (QA-D10). */
 export type FolderContents = { hasData: boolean; otherFiles: boolean; stamp: DiskStamp; empty?: true }
 
-/** Copies the app's files from the folder into memory under `root` (emptied first). `previous`: also the copies
- *  of a previous file (backups/anteriores/), so that the engine, when it sets this folder's copies aside, sees
- *  the names already taken and never writes over one of them (P0-1). */
-export async function copyIn(handle: FileSystemDirectoryHandle, fs: MemFS, root: string, opts: { previous?: boolean } = {}): Promise<FolderContents> {
+/** Copies the app's files from the folder into memory under `root` (emptied first). `aside`: also the files that are
+ *  already in that folder of backups/, so that the engine, when it sets more aside, sees the names already taken and
+ *  never writes over one of them (P0-1, #322). */
+export async function copyIn(handle: FileSystemDirectoryHandle, fs: MemFS, root: string, opts: { aside?: Aside } = {}): Promise<FolderContents> {
   clear(fs, root)
   fs.mkdirTree(root)
   let hasData = false, otherFiles = false, empty = false
@@ -198,7 +198,7 @@ export async function copyIn(handle: FileSystemDirectoryHandle, fs: MemFS, root:
       stamp = { size: file.size, lastModified: file.lastModified }
       empty = !bytes.length
     } else if (name === 'backups' && h.kind === 'directory') {
-      await copyDir(h as FileSystemDirectoryHandle, fs, `${root}/backups`, !!opts.previous)
+      await copyDir(h as FileSystemDirectoryHandle, fs, `${root}/backups`, opts.aside)
     } else if (!name.startsWith('.')) {
       otherFiles = true  // the user's own files: noted for ligar-pasta §3c, never read
     }
@@ -211,14 +211,14 @@ function emptyUnlessDenied(e: unknown): Uint8Array {
   return new Uint8Array()
 }
 
-async function copyDir(dir: FileSystemDirectoryHandle, fs: MemFS, to: string, previous = false): Promise<void> {
+async function copyDir(dir: FileSystemDirectoryHandle, fs: MemFS, to: string, aside?: Aside): Promise<void> {
   fs.mkdirTree(to)
   for (const [name, h] of await entries(dir)) {
     if (h.kind === 'file' && managed(name)) {
       const read = async () => new Uint8Array(await (await (h as FileSystemFileHandle).getFile()).arrayBuffer())
-      // a damaged file that cannot even be read must not stop the folder from opening: empty here, its name stays taken
+      // a damaged file that cannot even be read must not stop a copy from being opened: empty here, its name stays taken
       fs.writeFile(`${to}/${name}`, to.endsWith('/danificados') ? await read().catch(emptyUnlessDenied) : await read())
-    } else if (h.kind === 'directory' && to.endsWith('/backups') && (name === 'redo' || name === 'danificados' || (name === 'anteriores' && previous))) {
+    } else if (h.kind === 'directory' && to.endsWith('/backups') && (name === 'redo' || name === aside)) {
       await copyDir(h as FileSystemDirectoryHandle, fs, `${to}/${name}`)
     }
   }

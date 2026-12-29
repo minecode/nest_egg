@@ -350,6 +350,8 @@ export type EmergencyFund = { target: FundTarget; source: FundSource }
 /** `missing`: the fund's account is no longer a savings or investment account (deleted): ask for another source. */
 export type EmergencyFundState = { fund: EmergencyFund | null; missing: boolean }
 
+/** `skipped`: how many damaged copies Desfazer passed (#362); then more than one change may be undone */
+export type UndoResult = { restored: string; skipped: number }
 export type WriteResult = { recalculated: number; backup: string; date_cleared?: boolean; warnings?: string[]; [k: string]: unknown }
 
 export const api = {
@@ -427,7 +429,7 @@ export const api = {
   reconciliation: (ws: string, opts?: RequestOptions) => get<Reconciliation>(`/api/w/${ws}/reconciliation`, opts),
   setRealBalances: (ws: string, items: { year: number; month: number; account: string; real: number | null; note?: string }[]) =>
     send<WriteResult>('POST', `/api/w/${ws}/reconciliation`, { items }),
-  undo: (ws: string) => send<{ restored: string }>('POST', `/api/w/${ws}/undo`),
+  undo: (ws: string) => send<UndoResult>('POST', `/api/w/${ws}/undo`),
 
   /** An income already recorded that is the money of a movement with `account`, or the salary of a person (#348). */
   convertOtherIncome: (ws: string, body: { year: number; month: number; index: number; expected: number; account?: string; person_index?: number; amount?: number; note?: string; to_year?: number; to_month?: number; date?: string | null }) =>

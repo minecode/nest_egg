@@ -8,7 +8,8 @@
 > **Decisões do dono (2026-12-28): abrir a cópia mais recente** (#322). Fecham a pergunta 2 da §10 e completam o 3d.
 > - O ficheiro que não se consegue ler vai para `backups/danificados/`, com a data no nome, e a app nunca o apaga.
 > - A cópia que se abre continua em `backups/`. O primeiro «Desfazer» depois disso volta à cópia anterior a essa, nunca ao ficheiro danificado.
-> - Na prática: se as cópias mais recentes também não abrirem, abre-se a seguinte. As que não abrem ficam onde estão e também em `backups/danificados/`, e deixam de contar como cópias, porque o «Desfazer» parava nelas. A app não apaga nada. Com uma alteração que só existe nesta janela (4.4), a ação não aparece: a cópia ocupava o lugar dela.
+> - Na prática: se as cópias mais recentes também não abrirem, abre-se a seguinte, e o «Desfazer» salta as que não abrem (#362). Ficam onde estão: a app não apaga nada. Com uma alteração que só existe nesta janela (4.4), a ação não aparece: a cópia ocupava o lugar dela.
+> - **2026-12-29 (#362):** um ficheiro com uma só parte danificada (por exemplo, uma folha) também conta como ficheiro que não se consegue ler. Antes abria, falhavam páginas e nada se conseguia guardar.
 
 > **Decisão do dono (2026-12-28): um só ecrã de carregamento** (#351). Prevalece sobre o resto deste documento. Do primeiro instante até à app há sempre o mesmo ecrã: o logótipo, uma barra e «A preparar a app… {n}%», no mesmo sítio e sem voltar atrás. Sai o cartão «A abrir «{pasta}»», também quando se muda de pasta. Os cartões ficam só para quando a app precisa de uma resposta.
 

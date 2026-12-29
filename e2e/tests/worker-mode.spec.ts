@@ -1012,7 +1012,7 @@ async function damagedFolder(page: Page, folder: MockFolder, xlsx: Buffer, n: nu
   await folder.writeFile('data.xlsx', damaged)
 }
 
-test('a file that cannot be read: the newest copy that opens takes its place, the damaged files are kept, and Desfazer goes to the copy before (#322)', async ({ page, folder, syntheticXlsx, axeCheck }) => {
+test('a file that cannot be read: the newest copy that opens takes its place, the damaged file is kept, and Desfazer goes to the copy before (#322)', async ({ page, folder, syntheticXlsx, axeCheck }) => {
   const damaged = Buffer.from('not a workbook')
   await damagedFolder(page, folder, syntheticXlsx, 3, damaged)
   const copies = await xlsxIn(folder, 'backups')
@@ -1036,9 +1036,9 @@ test('a file that cannot be read: the newest copy that opens takes its place, th
   await expect(page.getByRole('status').filter({ hasText: /Abrimos a cópia de segurança de (hoje|ontem) às/ })).toBeVisible()
   const disk = () => folder.readFile('data.xlsx')
   expect((await disk()).equals(middle), 'the file has the data of the copy').toBe(true)
-  const kept = await Promise.all((await xlsxIn(folder, 'backups/danificados')).map((p) => folder.readFile(p)))
-  expect(kept.map((b) => b.length).sort((a, b) => a - b)).toEqual([damaged.length, cut.length])
-  expect(kept.some((b) => b.equals(damaged)) && kept.some((b) => b.equals(cut)), 'both damaged files are still in the folder').toBe(true)
+  const kept = await xlsxIn(folder, 'backups/danificados')
+  expect(kept).toHaveLength(1)
+  expect((await folder.readFile(kept[0])).equals(damaged), 'the damaged file is still in the folder').toBe(true)
   expect(await xlsxIn(folder, 'backups'), 'every copy stays where it was').toEqual(copies)
   expect((await folder.readFile(copies[2])).equals(cut)).toBe(true)
 
@@ -1048,11 +1048,68 @@ test('a file that cannot be read: the newest copy that opens takes its place, th
   await expect(undo).not.toHaveAttribute('aria-disabled', 'true', { timeout: BOOT_MS })
   await undo.click()
   await expect.poll(async () => (await disk()).equals(oldest), { message: 'the copy before the one that was opened' }).toBe(true)
-  await expect(undo).toHaveAttribute('aria-disabled', 'true')
-  expect(await xlsxIn(folder, 'backups/danificados')).toHaveLength(2)
+  await expect(page.getByRole('status').filter({ hasText: 'Última alteração desfeita.' }), 'one step: the damaged copy was newer').toBeVisible()
+  expect((await folder.readFile(copies[2])).equals(cut), 'and it is still there').toBe(true)
   await addExpense(page) // and saving works from there
   await expect.poll(async () => (await disk()).equals(oldest)).toBe(false)
 })
+
+/** One part of a workbook with bytes changed in the middle, as a disk or a sync program can: the list of parts stays
+ *  whole, so it still looks like an .xlsx (fixture_workbook.spoil). */
+function spoiled(xlsx: Buffer, part: string): Buffer {
+  const out = Buffer.from(xlsx)
+  let at = out.indexOf('PK\x01\x02', 0, 'latin1') // the central directory
+  while (out.toString('latin1', at + 46, at + 46 + out.readUInt16LE(at + 28)) !== part) {
+    at = out.indexOf('PK\x01\x02', at + 46, 'latin1')
+    if (at < 0) throw new Error(`no ${part}`)
+  }
+  const local = out.readUInt32LE(at + 42)
+  const start = local + 30 + out.readUInt16LE(local + 26) + out.readUInt16LE(local + 28) + (out.readUInt32LE(at + 20) >> 1)
+  for (let i = start; i < start + 8; i++) out[i] ^= 0xff
+  return out
+}
+
+test('a file with one damaged sheet does not open: the newest copy is offered; and Desfazer passes a damaged copy, and says so (#362)', async ({ page, folder, syntheticXlsx, axeCheck }) => {
+  const sheet = 'xl/worksheets/sheet3.xml'
+  await damagedFolder(page, folder, syntheticXlsx, 3, spoiled(syntheticXlsx, sheet))
+  const copies = await xlsxIn(folder, 'backups')
+  const [oldest, middle, newest] = await Promise.all(copies.map((p) => folder.readFile(p)))
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: UNREADABLE })).toBeVisible({ timeout: BOOT_MS })
+  await page.getByRole('button', OPEN_COPY).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  expect((await folder.readFile('data.xlsx')).equals(newest)).toBe(true)
+
+  await folder.writeFile(copies[1], spoiled(middle, sheet))
+  await page.reload()
+  const undo = page.locator('[data-slot="undo"]')
+  await expect(undo).not.toHaveAttribute('aria-disabled', 'true', { timeout: BOOT_MS })
+  await undo.click()
+  const notice = page.getByRole('alert').filter({ hasText: 'Uma cópia de segurança está danificada e voltámos à anterior. Podem ter sido desfeitas várias alterações.' })
+  await expect(notice).toBeVisible()
+  await expect.poll(async () => (await folder.readFile('data.xlsx')).equals(oldest)).toBe(true)
+  expect((await folder.readFile(copies[1])).equals(spoiled(middle, sheet)), 'the damaged copy is not deleted').toBe(true)
+  await axeCheck(page, 'undone past a damaged copy')
+})
+
+for (const [where, start] of [['in limited mode', '/?storage=limited#despesas'], ['for an empty folder', '/#despesas']] as const) {
+  test(`a damaged file chosen ${where}: it says that it is damaged, not that it is something else (#362)`, async ({ page, folder, syntheticXlsx }) => {
+    const DAMAGED = 'Este ficheiro está danificado e não o conseguimos abrir. Não o alterámos. Se tiveres outra cópia dele, abre essa.'
+    const choose = (buffer: Buffer) => page.getByLabel('Abrir ficheiro de dados').setInputFiles({ name: 'livro.xlsx', mimeType: XLSX_TYPE, buffer })
+    const problem = page.getByRole('alert')
+    await page.goto(start)
+    await page.getByRole('button', { name: where === 'in limited mode' ? 'Continuar em modo limitado' : 'Escolher pasta' }).click({ timeout: BOOT_MS })
+    await choose(spoiled(syntheticXlsx, 'xl/worksheets/sheet3.xml'))
+    await expect(problem).toHaveText(DAMAGED, { timeout: BOOT_MS })
+    await choose(Buffer.from('not a workbook'))
+    await expect(problem).toHaveText('Este ficheiro não é um ficheiro de dados do Pé-de-meia nem do Excel.')
+    await choose(syntheticXlsx.subarray(0, syntheticXlsx.length - 400))
+    await expect(problem).toHaveText(DAMAGED)
+    expect(await folder.exists('data.xlsx'), 'nothing is written').toBe(false)
+    await choose(syntheticXlsx)
+    await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  })
+}
 
 test('a copy that cannot take the place of the damaged file changes nothing: a write refused, a full disk, a file that is whole again or damaged in another way (#322)', async ({ page, folder, syntheticXlsx }) => {
   const damaged = Buffer.from('not a workbook')
