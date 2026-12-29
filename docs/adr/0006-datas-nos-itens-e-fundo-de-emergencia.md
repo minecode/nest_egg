@@ -20,6 +20,9 @@
 > 11. **A evolução dos 12 meses** divide o dinheiro de cada mês pela base de hoje (o Sumário já não guarda a previsão dos meses passados).
 > 12. **Na página Autonomia, o fundo de emergência (#182) fica no lugar do gráfico**; o designer mostra a disposição antes de implementar.
 > 13. **Só a despesa prevista; o mês habitual deixa de existir** (2026-12-18, #211). Sem previsão, a Autonomia, a vista de crise, o cartão Despesas mensais, a previsão do Disponível e o fundo de emergência mostram «Sem previsão» (sem outra estimativa). As categorias têm a sua previsão com a regra do Sumário (média dos 12 meses anteriores, zeros e extraordinárias incluídos). O intervalo da Autonomia continua a vir da variação do histórico. Substitui o «mês habitual como plano B» das decisões 5 e 8. Na #182, a meta em meses sem previsão fica «por calcular»; a forma guardada é a do bloco acima (`value` nos dois tipos; origens `available` / `savings` / `investments` / `account`), meses de 1 a 60.
+>
+> **Decisão do dono (2026-12-29, #366)**:
+> 14. **A despesa prevista não acaba com o ficheiro.** O ano novo só é escrito no primeiro registo e a app nunca diz que falta (ADR-0010). Por isso, quando já não há no ficheiro um mês por prever, usa-se a previsão do mês a seguir ao último do ficheiro, com a regra do Sumário: a média dos 12 meses anteriores, zeros e extraordinárias incluídos. Os meses antes da primeira despesa do ficheiro não contam, porque um livro começado em dezembro tem os outros meses do ano a 0. Continua «Sem previsão» quando não há despesas ou o ficheiro acabou antes do ano passado. Altera o «sem outra estimativa» da decisão 13 (`autonomy.ts` `afterTheFile`).
 
 ## Contexto
 - Uma despesa é um termo da fórmula da célula do mês: `=SUM(12,30+N("nota"))` (`workbook_ops._item`, `_write_items`, `parsing.formula_items`). Não tem identificador estável: é identificada por (folha, categoria, mês, índice) e protegida pelo `expected` (valor atual).

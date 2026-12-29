@@ -161,15 +161,18 @@ describe('Planear › Autonomia (#181)', () => {
     expect(rowsOf()[0]).toBe(sp(`Disponível2${NB}000,00${NB}€——`))
   })
 
-  it('31 December and 1 January: January\'s forecast on both days; without January in the file, «Sem previsão»', async () => {
-    for (const [today, forecast, expected] of [['2026-12-31', 800, '10,0 meses'], ['2027-01-01', 800, '10,0 meses'], ['2027-01-01', null, 'Sem previsão']] as const) {
-      const t = { ...tl(forecast), today }
+  it('31 December and 1 January: January\'s forecast on both days, also without January in the file (#366)', async () => {
+    // without it: the mean of the 12 months of 2026, 600 €
+    for (const [today, inFile, expected, pace] of [['2026-12-31', true, '10,0 meses', '800,00'], ['2027-01-01', true, '10,0 meses', '800,00'],
+      ['2026-12-31', false, '13,3 meses', '600,00'], ['2027-01-01', false, '13,3 meses', '600,00']] as const) {
+      const all = tl()
+      const t = { ...all, today, rows: all.rows.filter((r) => inFile || r.year < 2027) }
       vi.spyOn(api, 'timeline').mockResolvedValue(t)
       vi.spyOn(api, 'analytics').mockResolvedValue({ ...an(), today })
       const { unmount } = renderPage(<AutonomyPage ws="w1" meta={{ ...meta, today }} go={vi.fn()} />)
       const total = await screen.findByRole('region', { name: 'Se as receitas parassem hoje' })
       expect(await within(total).findByText(expected)).toBeTruthy()
-      if (forecast) expect(within(total).getByText(sp(`Ao ritmo de 800,00${NB}€ por mês (despesa prevista).`))).toBeTruthy()
+      expect(within(total).getByText(sp(`Ao ritmo de ${pace}${NB}€ por mês (despesa prevista).`))).toBeTruthy()
       unmount()
     }
   })
