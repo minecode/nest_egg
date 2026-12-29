@@ -40,6 +40,29 @@ describe('EngineClient: the folder\'s lock (QA-D12)', () => {
   })
 })
 
+describe('EngineClient: a copy for a file that cannot be read (#322)', () => {
+  it('an engine that dies meanwhile is not followed by one that opens the folder by itself, whatever was open before; once open, it is', async () => {
+    const s = workers()
+    const client = createEngineClient(s.create)
+    const handle = { name: 'Casa Teste' } as FileSystemDirectoryHandle
+    const target = { handle, name: 'Casa Teste', copy: 'data-1.xlsx', stamp: { size: 3, lastModified: 1 } }
+    const before = client.boot({ kind: 'folder', handle, name: 'Casa Teste' })
+    s.answer(0)
+    await before
+    const first = client.openCopy(target)
+    expect(s.made[0].posted.at(-1)).toEqual({ op: 'open_copy', target })
+    s.crash(0)
+    await expect(first).rejects.toMatchObject({ code: 'engine_crash' })
+    expect(s.made[1].posted).toEqual([])
+
+    const second = client.openCopy(target)
+    s.answer(1)
+    expect(await second).toMatchObject({ ws_id: 'pasta' })
+    s.crash(1)
+    expect(s.made[2].posted).toEqual([{ op: 'boot', source: { kind: 'folder', handle, name: 'Casa Teste' } }])
+  })
+})
+
 describe('EngineClient: a change that is not in the folder (QA-D15)', () => {
   const handle = { name: 'Casa Teste' } as FileSystemDirectoryHandle
   const folder = { kind: 'folder', handle, name: 'Casa Teste' } as const

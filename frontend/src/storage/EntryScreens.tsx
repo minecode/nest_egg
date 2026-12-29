@@ -9,6 +9,8 @@ import { Notice } from '../primitives/Feedback'
 import { newSession, type SetupSession } from '../setup/session'
 import { previousCopiesBefore } from '../setup/text'
 import { UNDO_ID, UndoLine } from '../setup/UndoLine'
+import { useMinute } from '../useMinute'
+import { offerText, problemText } from './copyText'
 import { PRIVACY, PRIVACY_LIMITED } from './folderContext'
 import { DEMO_UNAVAILABLE, type FolderState, type FolderStore } from './folderStore'
 
@@ -36,6 +38,7 @@ export function EntryScreen({ state, store, engine, setup }: { state: FolderStat
   const [hadCopies, setHadCopies] = useState(false)
   if (state.status === 'limited-pick' && state.copies && !hadCopies) setHadCopies(true)
 
+  const now = useMinute().getTime()  // a copy of «hoje» is of «ontem» after midnight
   const progress = loadPercent(load)
   const preparing = progress != null ? preparingText(progress) : null
   const failed = load.state === 'failed'
@@ -77,7 +80,8 @@ export function EntryScreen({ state, store, engine, setup }: { state: FolderStat
     case 'empty':
       body = <EmptyFolder state={state} store={store} headingRef={heading} setup={setup} />
       break
-    case 'unreadable':
+    case 'unreadable': {
+      const copy = state.offer?.copy  // it can take the place of the file (#322)
       body = (
         <>
           {state.format === 'old' ? <>
@@ -90,11 +94,14 @@ export function EntryScreen({ state, store, engine, setup }: { state: FolderStat
             <h1 ref={heading} tabIndex={-1}>Não conseguimos ler o ficheiro de dados desta pasta</h1>
             <p>O ficheiro pode estar danificado ou ter sido criado por outro programa. Não alterámos nada.</p>
             {state.unsaved && <p>As alterações que ainda não foram guardadas continuam aqui.</p>}
+            {state.offer && offerText(state.offer, now).map((text) => <p key={text}>{text}</p>)}
+            {state.problem && <p className="entry-problem" role="alert">{problemText(state.problem, !!copy)}</p>}
           </>}
           <div className="entry-actions">
             {state.format ? <button type="button" className="primary" onClick={() => void store.choose()}>Escolher outra pasta</button> : <>
+              {copy && <button type="button" className="primary" disabled={failed} onClick={() => void store.openCopy()}>Abrir a cópia mais recente</button>}
               {/* it may only be open or being written in another program: the same folder, once more (QA-D13) */}
-              <button type="button" className="primary" onClick={() => void store.reopen()}>Tentar outra vez</button>
+              <button type="button" className={copy ? undefined : 'primary'} onClick={() => void store.reopen()}>Tentar outra vez</button>
               {/* another folder would lose what is only here (QA-D15) */}
               {state.unsaved
                 ? <button type="button" onClick={() => store.downloadUnsaved()}>Descarregar ficheiro</button>
@@ -104,6 +111,7 @@ export function EntryScreen({ state, store, engine, setup }: { state: FolderStat
         </>
       )
       break
+    }
     case 'recover':
       body = <Recover state={state} store={store} engineFailed={failed} headingRef={heading} />
       break

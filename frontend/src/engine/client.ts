@@ -3,7 +3,7 @@
  *  (default: the FastAPI dev server through FetchTransport). */
 import { EngineError, WorkerTransport, type EngineResult, type RequestOptions } from '../transport'
 import { DATA_FILE } from './folderSync'
-import type { BootResult, BootSource, ControlMessage, CreateResult, CreateTarget, EngineEvent, SetupBody } from './protocol'
+import type { BootResult, BootSource, ControlMessage, CopyTarget, CreateResult, CreateTarget, EngineEvent, OpenCopyResult, SetupBody } from './protocol'
 
 export function isWorkerMode(search = typeof location === 'undefined' ? '' : location.search): boolean {
   const q = new URLSearchParams(search).get('engine')
@@ -43,6 +43,8 @@ export interface EngineClient {
   boot(source: BootSource, opts?: RequestOptions): Promise<BootResult>
   /** Create data.xlsx from the setup's answers and serve it (P0-1). In memory, `bytes` is the new file. */
   create(target: CreateTarget, answers: SetupBody): Promise<CreateResult & { bytes?: ArrayBuffer }>
+  /** Put a copy in the place of a data file that cannot be read, and serve the folder (#322). */
+  openCopy(target: CopyTarget): Promise<OpenCopyResult>
   control(c: ControlMessage): Promise<EngineResult>
   /** Whether this window has the folder's lock: without it the engine writes nothing to the folder (QA-D12). */
   setLock(held: boolean): void
@@ -116,6 +118,13 @@ export function createEngineClient(createWorker: () => Worker): EngineClient {
       }
       source = { kind: 'folder', handle: target.handle, name: target.name }
       return made
+    },
+    async openCopy(target) {
+      source = null  // a worker restarted meanwhile must not try the damaged file by itself
+      const r = await transport.control({ op: 'open_copy', target })
+      if (!r.body) throw new EngineError('unknown', 'Resposta vazia do motor')
+      source = { kind: 'folder', handle: target.handle, name: target.name }
+      return r.body as OpenCopyResult
     },
     control: (c) => transport.control(c),
     setLock(next) {

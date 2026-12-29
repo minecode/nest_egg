@@ -45,6 +45,8 @@ export type FakeDir = FileSystemDirectoryHandle & {
   failNext?: DOMException
   /** fail the write of this path (e.g. 'backups/data-3.xlsx') */
   failWrite?: { path: string; error: DOMException; /** what another window wrote there meanwhile */ written?: string }
+  /** fail every read of this path */
+  failRead?: { path: string; error: DOMException }
   /** like the real API: getFileHandle(name, { create: true }) creates the file, empty, right away */
   createOnOpen?: boolean
 }
@@ -70,7 +72,7 @@ export function fakeDirectory(name: string, initial: Record<string, string> = {}
         if (!store.has(n) && root.createOnOpen) store.set(n, new Uint8Array())
         return {
           kind: 'file', name: n,
-          async getFile() { const d = (store.get(n) as Uint8Array) ?? new Uint8Array(); return new File([d.slice()], n, { lastModified: d.length * 7 }) },
+          async getFile() { if (root.failRead?.path === `${prefix}${n}`) throw root.failRead.error; const d = (store.get(n) as Uint8Array) ?? new Uint8Array(); return new File([d.slice()], n, { lastModified: d.length * 7 }) },
           async createWritable() {
             self.check()
             let pending: Uint8Array | null = null

@@ -1,6 +1,7 @@
 /** Keeps the user's folder (File System Access) and the engine's in-memory copy (Emscripten FS) in step.
  *
- *  Only the app's own files are touched: data.xlsx, backups/*.xlsx, backups/redo/*.xlsx and, when a new file
+ *  Only the app's own files are touched: data.xlsx, backups/*.xlsx, backups/redo/*.xlsx,
+ *  backups/danificados/*.xlsx (files that do not open, #322) and, when a new file
  *  is created over the copies of a previous one, backups/anteriores/*.xlsx (P0-1). Names that
  *  start with '.' are the engine's temp files and never leave memory. Anything else in the folder is
  *  never read, written or deleted.
@@ -16,8 +17,8 @@ import type { Unsaved } from './protocol'
 export const DATA_FILE = 'data.xlsx'
 const PREVIOUS_DIR = 'backups/anteriores'
 /** backups/anteriores/ is only in memory while a new file is created (copyIn with `previous`): its files are
- *  never read or written otherwise. */
-const BACKUP_DIRS = ['backups', 'backups/redo', PREVIOUS_DIR]
+ *  never read or written otherwise. backups/danificados/ always is: the engine tells by it which copies do not open. */
+const BACKUP_DIRS = ['backups', 'backups/redo', 'backups/danificados', PREVIOUS_DIR]
 
 /** The subset of Emscripten's FS the sync uses (pyodide.FS). */
 export type MemFS = {
@@ -205,12 +206,19 @@ export async function copyIn(handle: FileSystemDirectoryHandle, fs: MemFS, root:
   return { hasData, otherFiles, stamp, ...(empty ? { empty: true as const } : {}) }
 }
 
+function emptyUnlessDenied(e: unknown): Uint8Array {
+  if (classify(e).reason === 'denied') throw e  // the whole folder lost its permission
+  return new Uint8Array()
+}
+
 async function copyDir(dir: FileSystemDirectoryHandle, fs: MemFS, to: string, previous = false): Promise<void> {
   fs.mkdirTree(to)
   for (const [name, h] of await entries(dir)) {
     if (h.kind === 'file' && managed(name)) {
-      fs.writeFile(`${to}/${name}`, new Uint8Array(await (await (h as FileSystemFileHandle).getFile()).arrayBuffer()))
-    } else if (h.kind === 'directory' && to.endsWith('/backups') && (name === 'redo' || (name === 'anteriores' && previous))) {
+      const read = async () => new Uint8Array(await (await (h as FileSystemFileHandle).getFile()).arrayBuffer())
+      // a damaged file that cannot even be read must not stop the folder from opening: empty here, its name stays taken
+      fs.writeFile(`${to}/${name}`, to.endsWith('/danificados') ? await read().catch(emptyUnlessDenied) : await read())
+    } else if (h.kind === 'directory' && to.endsWith('/backups') && (name === 'redo' || name === 'danificados' || (name === 'anteriores' && previous))) {
       await copyDir(h as FileSystemDirectoryHandle, fs, `${to}/${name}`)
     }
   }
@@ -230,7 +238,17 @@ export async function writeNewFile(handle: FileSystemDirectoryHandle, fs: MemFS,
   if (changes.write.includes(DATA_FILE)) await writeFresh(handle, fs, root, DATA_FILE)
 }
 
-/** One write of writeNewFile. Opening a file to write creates it, empty, before a byte is written: if the write
+/** Writes a copy that the engine put back in the place of a data file that cannot be read (#322): the files kept in
+ *  backups/danificados/ first, then data.xlsx. Nothing is deleted. A failure stops there, with data.xlsx and the copies
+ *  as they were. `check` throws to stop: it runs before data.xlsx is touched (opening it to write would create one that
+ *  is gone by now), and again with the content ready and the file not replaced yet. */
+export async function writePutBack(handle: FileSystemDirectoryHandle, fs: MemFS, root: string, changes: Changes, check: () => Promise<void>): Promise<void> {
+  for (const rel of changes.write) if (rel !== DATA_FILE) await writeFresh(handle, fs, root, rel)
+  await check()
+  await writeChanges(handle, fs, root, { write: [DATA_FILE], remove: [] }, { beforeCommit: check })
+}
+
+/** One write of writeNewFile, or of writePutBack. Opening a file to write creates it, empty, before a byte is written: if the write
  *  then fails (a full disk), a file that was not there before (or was empty) is removed again, so that a failed
  *  setup does not leave an empty data.xlsx or an empty copy. Only while it is still empty: another window may
  *  have written it meanwhile, and that one is never ours to remove. Best effort: with the access gone it stays,
