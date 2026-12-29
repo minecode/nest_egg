@@ -190,7 +190,9 @@ test.describe('with a mouse', () => {
     const dialog = page.getByRole('dialog', { name: 'Adicionar', exact: true })
     await expect(dialog.getByRole('button', { name: /^Trocar o sinal/ })).toHaveCount(0)
     const [amount, note] = [dialog.getByRole('textbox', { name: 'Valor (€)' }), dialog.getByRole('textbox', { name: /^Nota/ })]
-    expect((await amount.boundingBox())!.width).toBeCloseTo((await note.boundingBox())!.width, 0)
+    // offsetWidth: the dialog still grows while it opens, and two boxes measured one after the other would differ
+    const width = (field: typeof amount) => field.evaluate((e) => (e as HTMLElement).offsetWidth)
+    expect(await width(amount)).toBe(await width(note))
   })
 })
 
@@ -261,6 +263,25 @@ for (const width of [320, 390]) {
     expect(await problems(page), 'editing a movement between accounts').toEqual([])
   })
 }
+
+test('Definições: each section keeps the width of its name, and the current one is in view (MOB-14, #359)', async ({ page, workspace }) => {
+  for (const width of [320, 390, 600]) {
+    await page.setViewportSize({ width, height: 760 })
+    for (const [sub, name] of [['categorias', 'Categorias'], ['contas', 'Contas e poupança'], ['pessoas', 'Pessoas'], ['projecao', 'Projeção'], ['aparencia', 'Aparência']]) {
+      await open(page, workspace.id, `definicoes/${sub}`)
+      const list = page.getByRole('navigation', { name: 'Secções de Definições' })
+      await expect(list.getByRole('link', { name })).toHaveAttribute('aria-current', 'page')
+      // regression: the links shrank to the touch target and their names were drawn over each other
+      expect(await layoutProblems(list, { target: TOUCH }), `${width} px, ${name}`).toEqual([])
+      // the edge that fades because there is more on that side (24 px) is not «in view»
+      await expect.poll(() => list.evaluate((el) => {
+        const box = el.getBoundingClientRect(), cur = el.querySelector('[aria-current=page] .subnav-label')!.getBoundingClientRect()
+        const more = el.dataset.more ?? ''
+        return { start: cur.left >= box.left + (more.includes('start') ? 24 : 0) - 1, end: cur.right <= box.right - (more.includes('end') ? 24 : 0) + 1 }
+      }), `${width} px, ${name}: the current section`).toEqual({ start: true, end: true })
+    }
+  }
+})
 
 test('Definições: «Renomear» is there without a mouse, and the forms fit with a label on each field', async ({ page, workspace }) => {
   await page.setViewportSize({ width: 320, height: 760 })
