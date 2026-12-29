@@ -117,10 +117,23 @@ describe('AddEntryDialog: the optional date (#189)', () => {
     expect((screen.getByLabelText('Data (opcional)') as HTMLInputElement).max).toBe('2026-11-30')
     await screen.findByRole('option', { name: 'Super' })
     fireEvent.change(screen.getByLabelText('Data (opcional)'), { target: { value: '2026-11-07' } })
-    fireEvent.change(screen.getByLabelText(/Valor/), { target: { value: '12,5' } })
+    fireEvent.change(screen.getByLabelText(/^Valor/), { target: { value: '12,5' } })
     fireEvent.click(screen.getByRole('button', { name: 'Adicionar despesa' }))
     await vi.waitFor(() => expect(add).toHaveBeenCalled())
     expect(add.mock.calls[0][1]).toMatchObject({ year: 2026, month: 11, amount: 12.5, date: '2026-11-07', category: 'Super' })
+  })
+
+  it('expense: a refund typed without a minus key (#328)', async () => {
+    vi.spyOn(api, 'expenses').mockResolvedValue(detail as never)
+    const add = vi.spyOn(api, 'addExpense').mockResolvedValue({ recalculated: 1, backup: 'b', cell: 'B3' })
+    renderDialog(meta('2026-12-10', [2026]))
+    await screen.findByRole('option', { name: 'Super' })
+    fireEvent.click(screen.getByRole('button', { name: 'Trocar o sinal: Valor (€)' }))
+    expect((screen.getByRole('button', { name: 'Adicionar despesa' }) as HTMLButtonElement).disabled).toBe(true)  // only a sign
+    fireEvent.change(screen.getByLabelText(/^Valor/), { target: { value: '-20' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar despesa' }))
+    await vi.waitFor(() => expect(add).toHaveBeenCalled())
+    expect(add.mock.calls[0][1]).toMatchObject({ amount: -20 })
   })
 
   it('expense without a date: no date sent', async () => {
@@ -128,7 +141,7 @@ describe('AddEntryDialog: the optional date (#189)', () => {
     const add = vi.spyOn(api, 'addExpense').mockResolvedValue({ recalculated: 1, backup: 'b', cell: 'B3' })
     renderDialog(meta('2026-12-10', [2026]))
     await screen.findByRole('option', { name: 'Super' })
-    fireEvent.change(screen.getByLabelText(/Valor/), { target: { value: '3' } })
+    fireEvent.change(screen.getByLabelText(/^Valor/), { target: { value: '3' } })
     fireEvent.click(screen.getByRole('button', { name: 'Adicionar despesa' }))
     await vi.waitFor(() => expect(add).toHaveBeenCalled())
     expect(add.mock.calls[0][1].date).toBeUndefined()
@@ -147,7 +160,7 @@ describe('AddEntryDialog: the optional date (#189)', () => {
     expect(date.value).toBe('')
     expect([date.min, date.max]).toEqual(['2026-12-01', '2026-12-31'])
     fireEvent.change(date, { target: { value: '2026-12-03' } })
-    fireEvent.change(screen.getByLabelText(/Valor/), { target: { value: '40' } })
+    fireEvent.change(screen.getByLabelText(/^Valor/), { target: { value: '40' } })
     fireEvent.click(screen.getByRole('button', { name: 'Adicionar receita' }))
     await vi.waitFor(() => expect(add).toHaveBeenCalled())
     expect(add.mock.calls[0][1]).toMatchObject({ year: 2026, month: 12, amount: 40, date: '2026-12-03' })

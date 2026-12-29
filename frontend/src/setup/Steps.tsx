@@ -139,7 +139,7 @@ export function StepSalaries({ ctl }: { ctl: SetupCtl }) {
           const name = tidy(p.name) || `pessoa ${i + 1}`
           return (
             <Field key={p.id} label={`Vencimento líquido de ${name}`} error={ctl.error(key)}>
-              <NumberField id={fieldId(key)} value={p.net} invalidText={p.netText} suffix="€" aria-describedby={hintId}
+              <NumberField id={fieldId(key)} value={p.net} invalidText={p.netText} signButton={false} suffix="€" aria-describedby={hintId}
                 onValueChange={(v, st) => ctl.update((x) => ({ ...x, people: x.people.map((q) => (q.id === p.id ? { ...q, net: v, netInvalid: st.invalid, netText: st.text } : q)) }), key)}
                 onBlur={() => ctl.touch(key)} />
             </Field>

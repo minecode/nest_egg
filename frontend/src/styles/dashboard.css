@@ -530,6 +530,7 @@
   .rec-panel__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-4); }
   .rec-panel__form { display: flex; flex-direction: column; gap: var(--space-3); }
   .rec-panel__form label { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm-size); font-weight: 700; }
+  .rec-panel__field { display: flex; flex-direction: column; gap: var(--space-1); }
   .rec-panel__kind .dash-foot { margin-block: var(--space-2) 0; }
   .rec-panel__form .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
   .rec-panel__delete { margin-inline-end: auto; }

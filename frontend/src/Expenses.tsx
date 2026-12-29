@@ -21,6 +21,7 @@ import { Segmented } from './primitives/Segmented'
 import { SidePanel } from './primitives/SidePanel'
 import { qk } from './queryKeys'
 import { spaces } from './styles/tokens'
+import { AmountInput } from './primitives/AmountInput'
 import { ErrorText } from './ui'
 import { NARROW, PHONE, useMedia } from './useMedia'
 
@@ -399,7 +400,7 @@ function ItemEditor({ ws, d, sel, index, item, onCancel, onSaved }: {
   return (
     // noValidate: an untouched date may sit outside the new month's bounds; the engine decides (and says so)
     <form className="item-edit" noValidate onSubmit={(e) => { e.preventDefault(); m.mutate() }}>
-      <input inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Valor" autoFocus />
+      <AmountInput value={amount} onTextChange={setAmount} aria-label="Valor" autoFocus />
       <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nota" aria-label="Nota" />
       <ItemDateInput year={d.year} month={month} value={shownDate} onChange={setDate} label="Data (opcional)" />
       <select value={month} onChange={(e) => { setMonth(Number(e.target.value)); if (date && !inMonth(date, d.year, Number(e.target.value))) setDate(null) }} aria-label="Mês">
@@ -466,7 +467,7 @@ function QuickAdd({ ws, d, sel, onSaved, onCancel }: {
   })
   return (
     <form className="item-edit add" onSubmit={(e) => { e.preventDefault(); m.mutate() }}>
-      <input inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Valor (€)" aria-label="Valor" autoFocus />
+      <AmountInput value={amount} onTextChange={setAmount} placeholder="Valor (€)" aria-label="Valor" autoFocus />
       <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nota (opcional)" aria-label="Nota" />
       <ItemDateInput year={d.year} month={sel.month} value={date} onChange={setDate} label="Data (opcional)" />
       <button type="submit" className="primary" disabled={!num(amount) || m.isPending}>Adicionar</button>

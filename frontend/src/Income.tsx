@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { AlertTarget } from './incomplete'
 import { api, fmt, MONTH_SHORT, type IncomeHistory, type OtherIncomeItem } from './api'
 import { qk } from './queryKeys'
@@ -17,6 +17,7 @@ import { ItemDateInput } from './ItemDateInput'
 import { convertedText, destKey, destOf, fromAccountText, salaryText, type Dest } from './statementData'
 import { dateClearedNote, dayMonth, inMonth } from './itemDates'
 import { monthName } from './expensesData'
+import { AmountInput } from './primitives/AmountInput'
 
 const num = (s: string) => {
   const n = Number(s.replace(/\s|€/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'))
@@ -122,6 +123,7 @@ function OtherPanel({ ws, h, year, it, onDone, onClose }: {
   const qc = useQueryClient()
   const ask = useConfirm()
   const [amount, setAmount] = useState(String(it.amount).replace('.', ','))
+  const amountId = useId()
   const [category, setCategory] = useState(it.category ?? '')
   const [note, setNote] = useState(it.description ?? '')
   const [month, setMonth] = useState(it.month)
@@ -172,7 +174,10 @@ function OtherPanel({ ws, h, year, it, onDone, onClose }: {
       {formula && <p className="dash-foot">Este valor é uma conta ({it.expr.replace(/^=/, '')}). Ao guardar, fica só o resultado.</p>}
       {/* noValidate: an untouched date may sit outside the new month's bounds; the engine decides (and says so) */}
       <form className="rec-panel__form" noValidate onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
-        <label>Valor<input inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} data-autofocus /></label>
+        <div className="rec-panel__field">
+          <label htmlFor={amountId}>Valor</label>
+          <AmountInput id={amountId} value={amount} onTextChange={setAmount} data-autofocus />
+        </div>
         {(accounts.length > 0 || people.length > 0) && <div className="rec-panel__kind">
           <label>O que é
             <select value={dest ? destKey(dest) : ''} onChange={(e) => setDest(destOf(e.target.value))}>

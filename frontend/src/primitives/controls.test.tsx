@@ -8,6 +8,7 @@ import { mockMediaQueries } from '../test/mediaQuery'
 import { ThemeSwitch } from '../theme'
 import type { ThemePref } from '../themePref'
 import { MAX_COUNT_UPS } from '../useCountUp'
+import { AmountInput } from './AmountInput'
 import { Button } from './Button'
 import { IconButton } from './IconButton'
 import { Badge, EmptyState, Notice, Skeleton } from './Feedback'
@@ -103,6 +104,35 @@ describe('Field', () => {
   })
 })
 
+describe('AmountInput (#328)', () => {
+  function Controlled({ initial = '', ...rest }) {
+    const [text, setText] = useState(initial)
+    return <Field label="Saldo inicial" hint="Pode ser negativo."><AmountInput value={text} onTextChange={setText} {...rest} /></Field>
+  }
+
+  it('the label is the name of the field alone, with the hint as its description; the button says which field it is of', async () => {
+    render(<Controlled initial="12,5" />)
+    const input = screen.getByRole('textbox', { name: 'Saldo inicial' }) as HTMLInputElement
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)!.textContent).toBe('Pode ser negativo.')
+    await userEvent.click(screen.getByText('Saldo inicial'))
+    expect(document.activeElement).toBe(input)
+    await userEvent.click(screen.getByRole('button', { name: 'Trocar o sinal: Saldo inicial' }))
+    expect(input.value).toBe('-12,5')
+    expect(document.activeElement).toBe(input)
+    await userEvent.type(input, '0')
+    expect(input.value).toBe('-12,50')
+  })
+
+  it('outside a Field, its own aria-label names both; the button never sends the form', async () => {
+    const submit = vi.fn((e: React.FormEvent) => e.preventDefault())
+    const Form = () => { const [t, setT] = useState(''); return <form onSubmit={submit}><AmountInput aria-label="Valor" value={t} onTextChange={setT} /></form> }
+    render(<Form />)
+    await userEvent.click(screen.getByRole('button', { name: 'Trocar o sinal: Valor' }))
+    expect((screen.getByRole('textbox', { name: 'Valor' }) as HTMLInputElement).value).toBe('-')
+    expect(submit).not.toHaveBeenCalled()
+  })
+})
+
 describe('NumberField', () => {
   function Controlled({ initial = null as number | null, onValue = (() => {}) as (n: number | null, st?: NumberFieldState) => void, ...rest }) {
     const [v, setV] = useState<number | null>(initial)
@@ -150,6 +180,50 @@ describe('NumberField', () => {
     expect(onValue).toHaveBeenLastCalledWith(null, { invalid: false })
     await userEvent.type(input, '-3')
     expect(document.getElementById(input.getAttribute('aria-describedby')!)!.textContent).toBe('O valor não pode ser negativo.')
+  })
+
+  describe('the button for the sign (#328)', () => {
+    const sign = () => screen.getByRole('button', { name: 'Trocar o sinal: Valor (€)' })
+
+    it('changes the amount and leaves the focus in the field, to go on typing', async () => {
+      const onValue = vi.fn()
+      render(<Controlled initial={1234.5} onValue={onValue} />)
+      const input = screen.getByRole('textbox', { name: 'Valor (€)' }) as HTMLInputElement
+      await userEvent.click(sign())
+      expect(onValue).toHaveBeenLastCalledWith(-1234.5, { invalid: false })
+      expect(input.value).toMatch(/^-1\s234,50$/)
+      expect(document.activeElement).toBe(input)
+      await userEvent.click(sign())
+      expect(onValue).toHaveBeenLastCalledWith(1234.5, { invalid: false })
+    })
+
+    it('empty: the sign first and then the amount, with no error in between', async () => {
+      const onValue = vi.fn()
+      render(<Controlled initial={null} onValue={onValue} />)
+      const input = screen.getByRole('textbox', { name: 'Valor (€)' }) as HTMLInputElement
+      await userEvent.click(sign())
+      expect(input.value).toBe('-')
+      expect(input.getAttribute('aria-invalid')).toBeNull()
+      expect(onValue).toHaveBeenLastCalledWith(null, { invalid: true, text: '-' })  // nothing to save yet
+      await userEvent.keyboard('20')
+      expect(input.value).toBe('-20')
+      expect(onValue).toHaveBeenLastCalledWith(-20, { invalid: false })
+    })
+
+    it('a sign left alone is a mistake once the field loses the focus', async () => {
+      render(<Controlled initial={null} />)
+      await userEvent.click(sign())
+      await userEvent.tab()
+      expect(screen.getByRole('textbox', { name: 'Valor (€)' }).getAttribute('aria-invalid')).toBe('true')
+    })
+
+    it('is not there for an amount that cannot be negative, nor when the parent leaves it out', () => {
+      const { unmount } = render(<Controlled initial={5} allowNegative={false} />)
+      expect(screen.queryByRole('button')).toBeNull()
+      unmount()
+      render(<Controlled initial={5} signButton={false} />)
+      expect(screen.queryByRole('button')).toBeNull()
+    })
   })
 
   it('regression: invalid text tells the parent (null, invalid), never a stale valid prefix', async () => {

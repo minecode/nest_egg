@@ -6,6 +6,7 @@ import { defaultEntryPeriod, entryYearOptions, noYearText } from './period'
 import { ItemDateInput } from './ItemDateInput'
 import { inMonth } from './itemDates'
 import { StatementImport } from './Statement'
+import { AmountInput } from './primitives/AmountInput'
 import { ErrorText, Field, Modal, Segmented } from './ui'
 
 /** The statement import page (routing.ts) */
@@ -150,7 +151,7 @@ function ExpenseForm({ ws, year, month, onDone }: { ws: string; year: number; mo
       </Field>
       {category === '__new__' && <Field label="Nome da nova categoria"><input value={newCat} onChange={(e) => setNewCat(e.target.value)} required /></Field>}
       <div className="row-2">
-        <Field label="Valor (€)" hint="Negativo para reembolsos."><input inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" required autoFocus data-autofocus /></Field>
+        <Field label="Valor (€)" hint="Negativo para reembolsos."><AmountInput value={amount} onTextChange={setAmount} placeholder="0,00" required autoFocus data-autofocus /></Field>
         <Field label="Nota (opcional)" hint={<>Fica na folha como <code>+N("nota")</code>, sem mudar o total.</>}>
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="ex.: Pingo Doce" />
         </Field>
@@ -269,7 +270,7 @@ function OtherIncomeForm({ ws, year, month, onDone }: { ws: string; year: number
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); m.mutate() }}>
       <div className="row-3">
-        <Field label="Valor (€)" hint="Negativo para acertos."><input inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus data-autofocus /></Field>
+        <Field label="Valor (€)" hint="Negativo para acertos."><AmountInput value={amount} onTextChange={setAmount} required autoFocus data-autofocus /></Field>
         <Field label="Categoria">
           <input list="income-cats" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="ex.: Reembolsos" />
           <datalist id="income-cats">{(history.data?.categories ?? []).map((c) => <option key={c} value={c} />)}</datalist>

@@ -14,6 +14,7 @@ import { ErrorText, Field } from './ui'
 import { MainOpeningDialog } from './MainAccount'
 import { MAIN } from './mainAccountText'
 import { PHONE, useMedia } from './useMedia'
+import { AmountInput } from './primitives/AmountInput'
 
 function parse(text: string): number | null {
   const t = text.trim()
@@ -131,7 +132,7 @@ export function AccountsSettings({ ws, onDone }: { ws: string; onDone: (msg: str
                 {d.types.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
               </select>
             </Field>
-            <Field label="Saldo inicial"><input value={accForm.initial} onChange={(e) => setAccForm({ ...accForm, initial: e.target.value })} placeholder="Saldo inicial" inputMode="decimal" /></Field>
+            <Field label="Saldo inicial"><AmountInput value={accForm.initial} onTextChange={(initial) => setAccForm({ ...accForm, initial })} placeholder="Saldo inicial" /></Field>
             <Field label="Nota"><input value={accForm.note} onChange={(e) => setAccForm({ ...accForm, note: e.target.value })} placeholder="Nota" /></Field>
             <button type="submit" className="primary" disabled={!accForm.name.trim() || !accForm.type || run.isPending}>Guardar</button>
             <button type="button" onClick={() => setAccForm(null)}>Cancelar</button>

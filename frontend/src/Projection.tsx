@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, MONTH_SHORT, type Projection, type Timeline } from './api'
 import { qk } from './queryKeys'
+import { AmountInput } from './primitives/AmountInput'
 import { ErrorText, Field } from './ui'
 
 const HORIZONS = [2035, 2040, 2045, 2050, 2060, 2070]
@@ -75,10 +76,10 @@ export function ProjectionSettings({ ws, onDone }: { ws: string; onDone: (msg: s
           <Field label="Projetar até (ano)">
             <input type="number" min={2000} max={2100} value={f.until} placeholder={end ? `fim da folha (${end.year})` : ''} onChange={(e) => set('until', e.target.value)} />
           </Field>
-          <Field label="Receita: subida por ano (%)"><input inputMode="decimal" autoComplete="off" value={f.income_growth} onChange={(e) => set('income_growth', e.target.value)} /></Field>
-          <Field label="Despesa: subida por ano (%)"><input inputMode="decimal" autoComplete="off" value={f.expense_growth} onChange={(e) => set('expense_growth', e.target.value)} /></Field>
-          <Field label="Rendimento da poupança (%/ano)"><input inputMode="decimal" autoComplete="off" value={f.return_savings} onChange={(e) => set('return_savings', e.target.value)} /></Field>
-          <Field label="Rendimento do investimento (%/ano)"><input inputMode="decimal" autoComplete="off" value={f.return_investments} onChange={(e) => set('return_investments', e.target.value)} /></Field>
+          <Field label="Receita: subida por ano (%)"><AmountInput value={f.income_growth} onTextChange={(v) => set('income_growth', v)} /></Field>
+          <Field label="Despesa: subida por ano (%)"><AmountInput value={f.expense_growth} onTextChange={(v) => set('expense_growth', v)} /></Field>
+          <Field label="Rendimento da poupança (%/ano)"><AmountInput value={f.return_savings} onTextChange={(v) => set('return_savings', v)} /></Field>
+          <Field label="Rendimento do investimento (%/ano)"><AmountInput value={f.return_investments} onTextChange={(v) => set('return_investments', v)} /></Field>
         </div>
         <ErrorText error={save.error} />
         <div className="form-actions">

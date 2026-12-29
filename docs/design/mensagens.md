@@ -13,6 +13,8 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 ---
 
 
+> **Botão «±» dos valores (2026-12-28, #328)**, confirmado pelo dono: o nome para os leitores de ecrã é «Trocar o sinal: {campo}», com o nome do campo ao lado, por exemplo «Trocar o sinal: Valor». Só aparece no toque (telemovel.md §4.3).
+
 > **Decisão do dono do produto (2026-12-28, textos do modo pasta, #142)**:
 > - Pasta com outros ficheiros e sem ficheiro de dados: fica o texto que a app já mostra, «Podemos guardar aqui o ficheiro de dados. …», com **Escolher outra pasta** e «Usar esta pasta mesmo assim» (era «Podemos criar o ficheiro de dados aqui. …», com «Criar pasta nova»). Está na §3, em `folder_empty`.
 > - `write_failed` com o ficheiro bloqueado por outro programa: «Fecha o ficheiro no Excel e tenta outra vez.» (§3).

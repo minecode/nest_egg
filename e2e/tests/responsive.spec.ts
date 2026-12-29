@@ -93,6 +93,24 @@ const SURFACES: Surface[] = [
 
 /** Forms that open in the page itself. */
 const FORMS: Surface[] = [
+  { name: 'editing an expense', route: 'despesas/tabela', open: async (page) => {
+    await page.getByRole('list', { name: /^Categorias de / }).getByRole('button', { name: /^Supermercados/ }).click()
+    await dialog(page).getByRole('button', { name: 'Editar' }).first().click()
+    return dialog(page)
+  } },
+  { name: 'the other amounts of a payslip', route: 'receitas/vencimentos', open: async (page) => {
+    await page.getByRole('list', { name: /^Vencimentos de / }).getByRole('button').first().click()
+    await dialog(page).getByRole('button', { name: /^(Editar outros valores|Adicionar outro valor)$/ }).click()
+    return dialog(page)
+  } },
+  { name: 'the opening balance of the main account', route: 'definicoes/contas', open: async (page) => {
+    await page.getByRole('button', { name: 'Editar o saldo inicial da conta principal' }).click()
+    return dialog(page, 'Saldo inicial da conta principal')
+  } },
+  { name: 'the form of an account', route: 'definicoes/contas', open: async (page) => {
+    await page.getByRole('button', { name: '+ Conta' }).click()
+    return page.locator('body')
+  } },
   { name: 'the form of a goal', route: 'planear/objetivos', open: async (page) => {
     await page.getByRole('main').getByRole('button', { name: 'Adicionar objetivo' }).first().click()
     await expect(page.getByRole('button', { name: 'Guardar objetivo' })).toBeVisible()

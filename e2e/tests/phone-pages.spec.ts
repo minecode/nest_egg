@@ -138,6 +138,62 @@ test('Contas: a movement repeated over the months is one save, shown in the list
   await expect(row).toHaveCount(0)
 })
 
+test('a negative amount without a minus key: the «±» of the field, with the keyboard still open (#328)', async ({ page, workspace }) => {
+  await page.setViewportSize({ width: 320, height: 760 })
+  const total = async () => {
+    const { today } = await (await page.request.get(`${API_URL}/api/w/${workspace.id}/meta`)).json()
+    const { rows } = await (await page.request.get(`${API_URL}/api/w/${workspace.id}/expenses/${(today as string).slice(0, 4)}`)).json()
+    return rows.find((r: { category: string }) => r.category === 'Supermercados').total as number
+  }
+  const before = await total()
+  await open(page, workspace.id, 'despesas')
+  await page.getByRole('main').getByRole('button', { name: 'Adicionar despesa', exact: true }).tap()
+  const dialog = page.getByRole('dialog', { name: 'Adicionar', exact: true })
+  await dialog.getByRole('combobox', { name: 'Categoria' }).selectOption({ label: 'Supermercados' })
+  const amount = dialog.getByRole('textbox', { name: 'Valor (€)' })
+  const sign = dialog.getByRole('button', { name: 'Trocar o sinal: Valor (€)' })
+  // a refund, the sign first: the button puts the person in the field
+  await sign.tap()
+  await expect(amount).toBeFocused()
+  await page.keyboard.type('20')
+  await expect(amount).toHaveValue('-20')
+  // and after the amount: the field never loses the focus, so the keyboard does not close
+  await amount.evaluate((el) => el.addEventListener('blur', () => { el.dataset.left = 'yes' }))
+  await sign.tap()
+  await expect(amount).toHaveValue('20')
+  await sign.tap()
+  await expect(amount).toHaveValue('-20')
+  await expect(amount).not.toHaveAttribute('data-left')
+  await dialog.locator('.form-actions button[type=submit]').first().tap()
+  await expect(dialog).toBeHidden()
+  expect(await total() - before).toBeCloseTo(-20)
+
+  // the formatted field (NumberField): the balance of the main account
+  await open(page, workspace.id, 'definicoes/contas')
+  await page.getByRole('button', { name: 'Editar o saldo inicial da conta principal' }).tap()
+  const opening = page.getByRole('dialog', { name: 'Saldo inicial da conta principal' })
+  const balance = opening.getByRole('textbox', { name: /^Saldo no início de / })
+  const text = await balance.inputValue()
+  await opening.getByRole('button', { name: /^Trocar o sinal: Saldo no início de / }).tap()
+  await expect(balance).toHaveValue(`-${text}`)
+  await opening.getByRole('button', { name: 'Guardar' }).tap()
+  await expect(opening).toBeHidden()
+  await expect(page.getByRole('main').getByText(new RegExp(`Saldo no início de .*-${text}`))).toBeVisible()
+})
+
+test.describe('with a mouse', () => {
+  test.use({ hasTouch: false, isMobile: false })
+  test('there is no «±»: the keyboard has a minus key, and the field has its whole width (#328)', async ({ page, workspace }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await open(page, workspace.id, 'despesas')
+    await page.getByRole('main').getByRole('button', { name: 'Adicionar despesa', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Adicionar', exact: true })
+    await expect(dialog.getByRole('button', { name: /^Trocar o sinal/ })).toHaveCount(0)
+    const [amount, note] = [dialog.getByRole('textbox', { name: 'Valor (€)' }), dialog.getByRole('textbox', { name: /^Nota/ })]
+    expect((await amount.boundingBox())!.width).toBeCloseTo((await note.boundingBox())!.width, 0)
+  })
+})
+
 test('Importar extrato at 320 px: the statement of another account, with what each choice does', async ({ page, workspace }) => {
   await page.setViewportSize({ width: 320, height: 760 })
   const entry = { type: 'movimento', year: 2026, month: 11, amount: 92.6, source: { kind: 'account', name: 'Investimentos' }, target: { kind: 'outside', name: null }, note: '19/11 ordem', income: null, row: 5, editable: true, fixed_note: false }
