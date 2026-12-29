@@ -39,6 +39,11 @@ export type ControlMessage =
    *  file's bytes as `file` in memory mode; or an error {detail, code, params?}: validation / conflict (params
    *  {field, rule, …}), permission_lost / write_failed (folder), engine_crash. */
   | { op: 'create'; target: CreateTarget; answers: SetupBody }
+  /** «Abrir a cópia mais recente» (#322): the copy offered with file_invalid takes the place of data.xlsx, which is kept
+   *  in backups/danificados/, and the folder is served. Answer: OpenCopyResult (200). When data.xlsx is not the file of
+   *  that offer any more, nothing is replaced and the answer is boot's for what is there now: open, or its error. Any
+   *  other error left data.xlsx and the copies as they were: permission_lost, write_failed, locked_elsewhere. */
+  | { op: 'open_copy'; target: CopyTarget }
   /** Write to the folder whatever is still unsaved (after write_failed / permission_lost). Answer: {ok: true, backups},
    *  or external_change when data.xlsx was changed outside the app meanwhile (nothing is written). With no
    *  folder open here, this and every other message is refused: precondition, with params.closed. */
@@ -61,6 +66,15 @@ export type BootResult = {
   /** folder only: how many backups Desfazer can use (the engine's count, not every file in backups/) */
   backups?: number
 }
+
+/** The way back when data.xlsx cannot be read: the params of file_invalid, for a folder (ligar-pasta.md §3, 3d).
+ *  `copies`: how many the folder has; `copy`: the newest one that opens, with the local time it was made (before the
+ *  change it was made for) and how many newer ones do not open. `stamp`: of the data.xlsx that was read; without it
+ *  (a file in memory, a change not saved yet) there is nothing to offer. */
+export type CopyOffer = { copies: number; copy?: { name: string; at: string; skipped: number } | null; stamp?: DiskStamp }
+export type CopyTarget = { handle: FileSystemDirectoryHandle; name: string; copy: string; stamp: DiskStamp }
+/** Without `copy_opened`, data.xlsx opened by itself and nothing was replaced. */
+export type OpenCopyResult = BootResult & { copy_opened?: true }
 
 export type CreateResult = BootResult & {
   household: string

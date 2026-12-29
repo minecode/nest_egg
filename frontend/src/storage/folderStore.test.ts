@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { EngineClient } from '../engine/client'
-import type { BootSource, ControlMessage, CreateResult, CreateTarget, EngineEvent, SetupBody } from '../engine/protocol'
+import type { BootSource, ControlMessage, CopyTarget, CreateResult, CreateTarget, EngineEvent, OpenCopyResult, SetupBody } from '../engine/protocol'
 import { EngineError, type EngineResult } from '../transport'
 import { FolderStore, writeBlock, type FolderDeps, type Locks } from './folderStore'
 import { GatedTransport } from './gatedTransport'
@@ -35,6 +35,8 @@ function fakeEngine() {
       Promise.resolve({ ws_id: 'pasta', name: t.name, household: 'Casa Nova', previous_backups: t.kind === 'folder' ? 3 : 0, backups: 0, ...(t.kind === 'memory' ? { bytes: new ArrayBuffer(4) } : {}) }),
     bootAnswer: (s: BootSource): Promise<{ ws_id: string; name: string; backups?: number }> =>
       Promise.resolve({ ws_id: 'pasta', name: s.kind === 'folder' ? s.name : s.kind === 'file' ? s.name.replace('.xlsx', '') : 'Dados de exemplo', backups: 2 }),
+    copied: [] as CopyTarget[],
+    copyAnswer: (t: CopyTarget): Promise<OpenCopyResult> => Promise.resolve({ ws_id: 'pasta', name: t.name, backups: 1, copy_opened: true }),
     controlAnswer: (_c: ControlMessage): Promise<EngineResult> => Promise.resolve({ status: 200, body: { ok: true } }),
     emit: (e: EngineEvent) => listeners.forEach((l) => l(e)),
     client: null as unknown as EngineClient,
@@ -46,6 +48,7 @@ function fakeEngine() {
     onEvent: (fn) => { listeners.add(fn); return () => listeners.delete(fn) },
     boot: (s) => { engine.booted.push(s); return engine.bootAnswer(s) },
     create: (t, answers) => { engine.created.push({ target: t, answers }); return engine.createAnswer(t) },
+    openCopy: (t) => { engine.copied.push(t); return engine.copyAnswer(t) },
     control: (c) => { engine.controls.push(c); return engine.controlAnswer(c) },
     setLock: (held) => { engine.locks.push(held) },
     onCrash: (fn) => { onCrash.add(fn); return () => onCrash.delete(fn) },
@@ -983,6 +986,138 @@ describe('FolderStore: one writer per folder', () => {
       expect(unsure.a.store.getState().status).toBe('ready')
       expect(unsure.handles.open.map((f) => f.name)).toEqual(['Casa Teste'])
     })
+  })
+})
+
+describe('FolderStore: a copy for a file that cannot be read (#322)', () => {
+  const stamp = { size: 3, lastModified: 1 }
+  const copy = { name: 'data-20261212-090541-000001.xlsx', at: '2026-12-12T09:05:41', skipped: 0 }
+  const damaged = (params: object = { copies: 7, copy, stamp }) => new EngineError('file_invalid', 'x', { status: 400, params: params as Record<string, unknown> })
+  const OFFER = { status: 'unreadable', name: 'Casa Teste', offer: { copies: 7, copy, stamp } }
+
+  /** The folder on screen, with a damaged data file. */
+  async function broken(over: Partial<FolderDeps> = {}, params?: object) {
+    const t = setup(over)
+    t.engine.bootAnswer = () => Promise.reject(damaged(params))
+    await t.store.init()
+    await t.store.choose()
+    return t
+  }
+
+  it('opens the copy that was offered, over the file that was read, and says which one it is', async () => {
+    const { store, engine, deps, handles } = await broken()
+    expect(store.getState()).toEqual(OFFER)
+    vi.mocked(deps.onDataReplaced!).mockClear()
+    await store.openCopy()
+    expect(engine.copied).toEqual([{ handle: handles.value!.handle, name: 'Casa Teste', copy: copy.name, stamp }])
+    expect(store.getState()).toMatchObject({ status: 'ready', ws: 'pasta', backups: 1, save: { state: 'saved' } })
+    expect(deps.onDataReplaced).toHaveBeenCalledTimes(1)
+    expect(deps.onOpened).toHaveBeenCalledExactlyOnceWith('Casa Teste', copy.at)
+  })
+
+  it('the file opened by itself after all: the folder is open, and no copy is mentioned', async () => {
+    const { store, engine, deps } = await broken()
+    engine.copyAnswer = async (t) => ({ ws_id: 'pasta', name: t.name, backups: 7 })
+    await store.openCopy()
+    expect(store.getState()).toMatchObject({ status: 'ready', backups: 7 })
+    expect(deps.onOpened).toHaveBeenCalledExactlyOnceWith('Casa Teste', undefined)
+  })
+
+  it.each([
+    ['no copies', { copies: 0, copy: null, stamp }, {}],
+    ['a file of which nothing is known', { copies: 7, copy }, {}],
+    ['copies that do not open', { copies: 7, copy: null, stamp }, { offer: { copies: 7, copy: null, stamp } }],
+  ])('%s: there is nothing to open', async (_what, params, extra) => {
+    const { store, engine } = await broken({}, params)
+    expect(store.getState()).toEqual({ status: 'unreadable', name: 'Casa Teste', ...extra })
+    await store.openCopy()
+    expect(engine.copied).toEqual([])
+  })
+
+  it('never offered with a change that is only in this window: the copy would take its place (QA-D15)', async () => {
+    const { store, engine } = setup()
+    engine.unsaved = new ArrayBuffer(4)
+    engine.bootAnswer = () => Promise.reject(damaged())
+    await store.init()
+    await store.choose()
+    expect(store.getState()).toEqual({ status: 'unreadable', name: 'Casa Teste', unsaved: true })
+    await store.openCopy()
+    expect(engine.copied).toEqual([])
+  })
+
+  it('two clicks open it once', async () => {
+    const { store, engine } = await broken()
+    await Promise.all([store.openCopy(), store.openCopy()])
+    expect(engine.copied).toHaveLength(1)
+    expect(store.getState().status).toBe('ready')
+  })
+
+  it.each([
+    ['busy', new EngineError('write_failed', 'x', { params: { reason: 'busy' } })],
+    ['disk_full', new EngineError('write_failed', 'x', { params: { reason: 'disk_full' } })],
+    ['failed', new EngineError('write_failed', 'x', { params: { reason: 'io' } })],
+    ['locked', new EngineError('locked_elsewhere', 'x')],
+    ['failed', new EngineError('engine_crash', 'x')],
+    ['failed', new Error('x')],
+  ])('it did not work (%s): the same offer, with why, and it can be tried again', async (problem, error) => {
+    const { store, engine } = await broken()
+    const works = engine.copyAnswer
+    engine.copyAnswer = () => Promise.reject(error)
+    await store.openCopy()
+    expect(store.getState()).toEqual({ ...OFFER, problem })
+    engine.copyAnswer = works
+    await store.openCopy()
+    expect(store.getState().status).toBe('ready')
+  })
+
+  it('the folder changed since the screen appeared: what there is now, with the new copy when there is one', async () => {
+    const other = { ...copy, name: 'data-2.xlsx', at: '2026-12-11T10:00:00' }
+    const cases: [EngineError, object][] = [
+      [damaged({ copies: 6, copy: other, stamp }), { ...OFFER, offer: { copies: 6, copy: other, stamp }, problem: 'changed' }],
+      [damaged({ copies: 0, copy: null, stamp }), { status: 'unreadable', name: 'Casa Teste', problem: 'changed' }],
+      [new EngineError('folder_empty', 'x', { params: { other_files: false, backups: 7 } }), { status: 'empty', name: 'Casa Teste', otherFiles: false, backups: 7 }],
+      [new EngineError('file_old_format', 'x'), { status: 'unreadable', name: 'Casa Teste', format: 'old' }],
+      [new EngineError('permission_lost', 'x'), { status: 'needs-permission', name: 'Casa Teste' }],
+    ]
+    for (const [error, state] of cases) {
+      const { store, engine } = await broken()
+      engine.copyAnswer = () => Promise.reject(error)
+      await store.openCopy()
+      expect(store.getState()).toEqual(state)
+    }
+  })
+
+  it('asks for the access when it is missing, and without it writes nothing', async () => {
+    const handle = fakeHandle('Casa Teste')
+    const { store, engine } = await broken({ pickDirectory: async () => handle })
+    vi.mocked((handle as unknown as { requestPermission(): Promise<string> }).requestPermission).mockResolvedValueOnce('denied')
+    await store.openCopy()
+    expect(store.getState()).toEqual({ status: 'needs-permission', name: 'Casa Teste' })
+    expect(engine.copied).toEqual([])
+  })
+
+  it('only in the window with the lock of the folder, which it keeps afterwards; a try that fails lets it go', async () => {
+    const locks = fakeLocks()
+    const { store, engine } = await broken({ locks })
+    const key = 'pe-de-meia:pasta:id-1'
+    expect(locks.held()).not.toContain(key)  // nothing is open here: another window may have the folder
+    let release = () => {}
+    const other = locks.window().request(key, () => new Promise<void>((r) => { release = r }))
+    await store.openCopy()
+    expect(store.getState()).toEqual({ ...OFFER, problem: 'locked' })
+    expect(engine.copied).toEqual([])
+    release()
+    await other
+
+    const works = engine.copyAnswer
+    engine.copyAnswer = () => Promise.reject(new EngineError('write_failed', 'x', { params: { reason: 'io' } }))
+    await store.openCopy()
+    await tick()
+    expect(locks.held()).not.toContain(key)
+    engine.copyAnswer = works
+    await store.openCopy()
+    expect(store.getState().status).toBe('ready')
+    expect(locks.held()).toContain(key)
   })
 })
 

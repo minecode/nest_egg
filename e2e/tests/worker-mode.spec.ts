@@ -995,6 +995,174 @@ test('«Usar a versão do ficheiro» with a full disk: nothing is read over the 
   expect(copies.filter((c) => c.equals(mine)), 'one copy of the app\'s version').toHaveLength(1)
 })
 
+// ---------------------------------------------------------------- «Abrir a cópia mais recente» (FE-2, #322)
+const UNREADABLE = 'Não conseguimos ler o ficheiro de dados desta pasta'
+const OPEN_COPY = { name: 'Abrir a cópia mais recente' }
+
+/** A folder with `n` saves, and so `n` copies, whose data.xlsx another program then damages; the page on its screen. */
+async function damagedFolder(page: Page, folder: MockFolder, xlsx: Buffer, n: number, damaged: Buffer) {
+  page.setDefaultTimeout(20_000)
+  await openFolder(page, folder, xlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  for (let i = 1; i <= n; i++) {
+    await addExpense(page)
+    await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(i)
+  }
+  await expect(page.getByRole('banner').getByRole('button', { name: /^Casa Teste: / })).toHaveAttribute('data-save', 'saved')
+  await folder.writeFile('data.xlsx', damaged)
+}
+
+test('a file that cannot be read: the newest copy that opens takes its place, the damaged files are kept, and Desfazer goes to the copy before (#322)', async ({ page, folder, syntheticXlsx, axeCheck }) => {
+  const damaged = Buffer.from('not a workbook')
+  await damagedFolder(page, folder, syntheticXlsx, 3, damaged)
+  const copies = await xlsxIn(folder, 'backups')
+  const [oldest, middle, newest] = await Promise.all(copies.map((p) => folder.readFile(p)))
+  const cut = newest.subarray(0, newest.length - 400)
+  await folder.writeFile(copies[2], cut)
+  await page.reload()
+
+  const screen = page.getByRole('main')
+  await expect(page.getByRole('heading', { level: 1, name: UNREADABLE })).toBeVisible({ timeout: BOOT_MS })
+  // the time in the copy's name is the person's own: the engine and the page agree on it (a few minutes ago)
+  const [, h, m] = /-(\d\d)(\d\d)\d\d-\d+\.xlsx$/.exec(copies[1])!
+  await expect(screen).toContainText(new RegExp(`Encontrámos 3 cópias de segurança nesta pasta\\. A mais recente que conseguimos abrir é de (hoje|ontem) às ${h}:${m} e pode não ter`))
+  const now = await page.evaluate(() => new Date().getHours() * 60 + new Date().getMinutes())
+  expect((now - (Number(h) * 60 + Number(m)) + 1440) % 1440, 'minutes since the copy').toBeLessThan(10)
+  await axeCheck(page, 'unreadable, with copies')
+  expect((await folder.readFile('data.xlsx')).equals(damaged), 'nothing is replaced before the click').toBe(true)
+
+  await page.getByRole('button', OPEN_COPY).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  await expect(page.getByRole('status').filter({ hasText: /Abrimos a cópia de segurança de (hoje|ontem) às/ })).toBeVisible()
+  const disk = () => folder.readFile('data.xlsx')
+  expect((await disk()).equals(middle), 'the file has the data of the copy').toBe(true)
+  const kept = await Promise.all((await xlsxIn(folder, 'backups/danificados')).map((p) => folder.readFile(p)))
+  expect(kept.map((b) => b.length).sort((a, b) => a - b)).toEqual([damaged.length, cut.length])
+  expect(kept.some((b) => b.equals(damaged)) && kept.some((b) => b.equals(cut)), 'both damaged files are still in the folder').toBe(true)
+  expect(await xlsxIn(folder, 'backups'), 'every copy stays where it was').toEqual(copies)
+  expect((await folder.readFile(copies[2])).equals(cut)).toBe(true)
+
+  // another visit, and Desfazer: the copy before, never the damaged file nor the copy that does not open
+  await page.reload()
+  const undo = page.locator('[data-slot="undo"]')
+  await expect(undo).not.toHaveAttribute('aria-disabled', 'true', { timeout: BOOT_MS })
+  await undo.click()
+  await expect.poll(async () => (await disk()).equals(oldest), { message: 'the copy before the one that was opened' }).toBe(true)
+  await expect(undo).toHaveAttribute('aria-disabled', 'true')
+  expect(await xlsxIn(folder, 'backups/danificados')).toHaveLength(2)
+  await addExpense(page) // and saving works from there
+  await expect.poll(async () => (await disk()).equals(oldest)).toBe(false)
+})
+
+test('a copy that cannot take the place of the damaged file changes nothing: a write refused, a full disk, a file that is whole again or damaged in another way (#322)', async ({ page, folder, syntheticXlsx }) => {
+  const damaged = Buffer.from('not a workbook')
+  await damagedFolder(page, folder, syntheticXlsx, 2, damaged)
+  await page.reload()
+  const heading = page.getByRole('heading', { level: 1, name: UNREADABLE })
+  await expect(heading).toBeVisible({ timeout: BOOT_MS })
+  const files = async () => Object.fromEntries(await Promise.all(['data.xlsx', ...await xlsxIn(folder, 'backups')].map(async (p) => [p, (await folder.readFile(p)).toString('base64')])))
+  const before = await files()
+  const problem = page.getByRole('main').getByRole('alert')
+  const open = page.getByRole('button', OPEN_COPY)
+
+  await failWrites(page, 'all', 'QuotaExceededError')
+  await open.click()
+  await expect(problem).toHaveText('Não foi possível abrir a cópia. O disco está cheio.')
+  expect(await files()).toEqual(before)
+  expect(await xlsxIn(folder, 'backups/danificados'), 'no empty file is left behind').toEqual([])
+
+  await failWrites(page, 'data.xlsx', 'NoModificationAllowedError')
+  await open.click()
+  await expect(problem).toHaveText('Não foi possível abrir a cópia. Fecha o ficheiro no Excel e tenta outra vez.')
+  expect(await files()).toEqual(before)
+  await failWrites(page, 'all', null)
+
+  // the other program was still writing: damaged in another way, then whole
+  await folder.writeFile('data.xlsx', Buffer.from('still not a workbook'))
+  await open.click()
+  await expect(problem).toHaveText('O ficheiro ou as cópias mudaram entretanto. Confirma a data da cópia e tenta outra vez.')
+  expect((await folder.readFile('data.xlsx')).toString()).toBe('still not a workbook')
+  await folder.writeFile('data.xlsx', syntheticXlsx)
+  await open.click()
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx), 'the file that opens is the one that stays').toBe(true)
+  await expect(page.getByText(/Abrimos a cópia/)).toHaveCount(0)
+  expect(await xlsxIn(folder, 'backups')).toEqual(Object.keys(before).slice(1))
+  expect(await xlsxIn(folder, 'backups/danificados'), 'the damaged file, kept once however many tries').toHaveLength(1)
+})
+
+test('a copy never takes the place of the file while another window has the folder; once it is closed, it does (#322)', async ({ page, context, folder, syntheticXlsx }) => {
+  const damaged = Buffer.from('not a workbook')
+  await damagedFolder(page, folder, syntheticXlsx, 1, damaged) // this window has the folder open, and its lock
+  const [copy] = await xlsxIn(folder, 'backups')
+  const whole = await folder.readFile(copy)
+  const b = await context.newPage()
+  await MockFolder.install(b)
+  await b.goto('/#despesas')
+  await expect(b.getByRole('heading', { level: 1, name: UNREADABLE })).toBeVisible({ timeout: BOOT_MS })
+  await expect(b.getByRole('main')).toContainText('Encontrámos 1 cópia de segurança nesta pasta. É de ')
+  await b.getByRole('button', OPEN_COPY).click()
+  await expect(b.getByRole('main').getByRole('alert')).toHaveText('Esta pasta está aberta noutra janela. Só uma janela pode guardar de cada vez.')
+  const other = new MockFolder(b)
+  expect((await other.readFile('data.xlsx')).equals(damaged)).toBe(true)
+
+  await page.close()
+  await b.getByRole('button', OPEN_COPY).click()
+  await expect(b.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  expect((await other.readFile('data.xlsx')).equals(whole)).toBe(true)
+  // the only copy is the one that is open: Desfazer says that there is nothing before it, and changes nothing
+  await b.locator('[data-slot="undo"]').click()
+  await expect(b.getByText('Não há alterações para desfazer').first()).toBeVisible()
+  expect((await other.readFile('data.xlsx')).equals(whole)).toBe(true)
+  expect((await other.readFile(copy)).equals(whole), 'the only copy stays in the folder').toBe(true)
+})
+
+test('while a copy is on its way to the place of the damaged file, another window takes the folder, or another program puts a whole file there: data.xlsx is not replaced (#322)', async ({ page, folder, syntheticXlsx }) => {
+  const damaged = Buffer.from('not a workbook')
+  await damagedFolder(page, folder, syntheticXlsx, 1, damaged)
+  const copies = await xlsxIn(folder, 'backups')
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: UNREADABLE })).toBeVisible({ timeout: BOOT_MS })
+  const open = page.getByRole('button', OPEN_COPY)
+
+  // it waits with the copy ready and data.xlsx about to be replaced
+  const swap = await holdNextWrite(page, 'data.xlsx')
+  await open.click()
+  await swap.reached()
+  await page.evaluate(async () => {
+    const [lock] = (await navigator.locks.query()).held!.filter((l) => l.name!.startsWith('pe-de-meia:pasta:'))
+    await new Promise<void>((taken) => {
+      void navigator.locks.request(lock.name!, { steal: true }, () => new Promise<void>((r) => { (window as unknown as { __giveBack: () => void }).__giveBack = r; taken() }))
+    })
+  })
+  await swap.go()
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('Esta pasta está aberta noutra janela. Só uma janela pode guardar de cada vez.')
+  expect((await folder.readFile('data.xlsx')).equals(damaged), 'nothing replaced once the folder was taken').toBe(true)
+  await page.evaluate(() => (window as unknown as { __giveBack: () => void }).__giveBack())
+
+  const again = await holdNextWrite(page, 'data.xlsx')
+  await open.click()
+  await again.reached()
+  await folder.writeFile('data.xlsx', syntheticXlsx)
+  await again.go()
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  expect((await folder.readFile('data.xlsx')).equals(syntheticXlsx), 'the whole file stays, and is the one that opens').toBe(true)
+  await expect(page.getByText(/Abrimos a cópia/)).toHaveCount(0)
+  expect(await xlsxIn(folder, 'backups')).toEqual(copies)
+  expect(await xlsxIn(folder, 'backups/danificados'), 'kept once').toHaveLength(1)
+})
+
+test('the copy is already in the place of the damaged file, from a try that could not say so: the click says that it was opened (#322)', async ({ page, folder, syntheticXlsx }) => {
+  await damagedFolder(page, folder, syntheticXlsx, 1, Buffer.from('not a workbook'))
+  const [copy] = await xlsxIn(folder, 'backups')
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: UNREADABLE })).toBeVisible({ timeout: BOOT_MS })
+  await folder.writeFile('data.xlsx', await folder.readFile(copy))
+  await page.getByRole('button', OPEN_COPY).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  await expect(page.getByRole('status').filter({ hasText: /Abrimos a cópia de segurança de (hoje|ontem) às/ })).toBeVisible()
+})
+
 test('data.xlsx deleted outside the app while only a copy is left to delete: never «Guardado» without the file (QA-D13, #306)', async ({ page, folder, syntheticXlsx }) => {
   page.setDefaultTimeout(20_000)
   await openFolder(page, folder, syntheticXlsx, '#despesas')

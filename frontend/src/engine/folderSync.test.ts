@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fakeDirectory, fakeMemFS } from '../test/fakeFolder'
-import { changedOutside, classify, copyIn, diff, diskStamp, keepUnsaved, restoreUnsaved, sameStamp, snapshot, writeChanges, writeNewFile } from './folderSync'
+import { changedOutside, classify, copyIn, diff, diskStamp, keepUnsaved, restoreUnsaved, sameStamp, snapshot, writeChanges, writeNewFile, writePutBack } from './folderSync'
 
 const enc = (s: string) => new TextEncoder().encode(s)
 const ROOT = '/pasta'
@@ -421,5 +421,83 @@ describe('a new file from the setup (P0-1)', () => {
     dir.failWrite = { path: 'backups/anteriores/data-1.xlsx', error: new DOMException('io', 'InvalidModificationError') }
     await expect(writeNewFile(dir, fs, ROOT, diff(before, snapshot(fs, ROOT)))).rejects.toMatchObject({ name: 'InvalidModificationError' })
     expect(dir.files()).toEqual({ 'backups/data-1.xlsx': 'b1' })
+  })
+})
+
+describe('a copy in the place of a data file that cannot be read (#322)', () => {
+  const FOLDER = { 'data.xlsx': 'estragado', 'backups/data-1.xlsx': 'b1', 'backups/data-2.xlsx': 'cortada', 'backups/danificados/data-0.xlsx': 'd0', 'notas.txt': 'minhas' }
+
+  /** What the engine leaves in memory: the copy as data.xlsx; the file and the newer copy that does not open, kept. */
+  async function putBack(dir: FileSystemDirectoryHandle) {
+    const fs = fakeMemFS()
+    await copyIn(dir, fs, ROOT)
+    const before = snapshot(fs, ROOT)
+    fs.writeFile(`${ROOT}/backups/danificados/data-3.xlsx`, enc('estragado'))
+    fs.writeFile(`${ROOT}/backups/danificados/data-2.xlsx`, enc('cortada'))
+    fs.writeFile(`${ROOT}/data.xlsx`, enc('b1'))
+    return { fs, changes: diff(before, snapshot(fs, ROOT)) }
+  }
+  const KEPT = { 'backups/danificados/data-2.xlsx': 'cortada', 'backups/danificados/data-3.xlsx': 'estragado' }
+
+  it('the files kept are written first and data.xlsx last, checked before it is touched and before it is replaced; nothing is deleted', async () => {
+    const dir = fakeDirectory('Casa', FOLDER)
+    const { fs, changes } = await putBack(dir)
+    await writePutBack(dir, fs, ROOT, changes, async () => { dir.log.push('check') })
+    expect(dir.log).toEqual(['write backups/danificados/data-2.xlsx', 'write backups/danificados/data-3.xlsx', 'check', 'check', 'write data.xlsx'])
+    expect(dir.files()).toEqual({ ...FOLDER, ...KEPT, 'data.xlsx': 'b1' })
+  })
+
+  it.each([1, 2])('check number %i says no: data.xlsx and the copies stay as they were', async (n) => {
+    const dir = fakeDirectory('Casa', FOLDER)
+    dir.createOnOpen = true
+    const { fs, changes } = await putBack(dir)
+    let checks = 0
+    await expect(writePutBack(dir, fs, ROOT, changes, async () => { if (++checks === n) throw new Error('changed') })).rejects.toThrow('changed')
+    expect(dir.files()).toEqual({ ...FOLDER, ...KEPT })
+  })
+
+  it('data.xlsx deleted meanwhile is not created again, not even empty', async () => {
+    const dir = fakeDirectory('Casa', FOLDER)
+    dir.createOnOpen = true
+    const { fs, changes } = await putBack(dir)
+    const stamp = await diskStamp(dir)
+    await dir.removeEntry('data.xlsx')
+    const check = async () => { if (!sameStamp(await diskStamp(dir), stamp)) throw new Error('changed') }
+    await expect(writePutBack(dir, fs, ROOT, changes, check)).rejects.toThrow('changed')
+    expect(Object.keys(dir.files())).not.toContain('data.xlsx')
+  })
+
+  it('a kept file that cannot be written stops there, and leaves no empty file', async () => {
+    const dir = fakeDirectory('Casa', FOLDER)
+    dir.createOnOpen = true
+    const { fs, changes } = await putBack(dir)
+    dir.failWrite = { path: 'backups/danificados/data-2.xlsx', error: new DOMException('cheio', 'QuotaExceededError') }
+    await expect(writePutBack(dir, fs, ROOT, changes, async () => {})).rejects.toMatchObject({ name: 'QuotaExceededError' })
+    expect(dir.files()).toEqual(FOLDER)
+  })
+
+  it('the files kept there are read with the folder: the engine tells by them which copies do not open', async () => {
+    const dir = fakeDirectory('Casa', FOLDER)
+    const fs = fakeMemFS()
+    await copyIn(dir, fs, ROOT)
+    expect(fs.files()['/pasta/backups/danificados/data-0.xlsx']).toBe('d0')
+    const before = snapshot(fs, ROOT)
+    fs.writeFile(`${ROOT}/data.xlsx`, enc('novo'))
+    expect(diff(before, snapshot(fs, ROOT)), 'and a save does not write them again').toEqual({ write: ['data.xlsx'], remove: [] })
+  })
+
+  it('one of them that cannot be read does not stop the folder from opening, and is never written over; a lost permission does', async () => {
+    const dir = fakeDirectory('Casa', FOLDER)
+    dir.failRead = { path: 'backups/danificados/data-0.xlsx', error: new DOMException('offline', 'NotReadableError') }
+    const fs = fakeMemFS()
+    expect(await copyIn(dir, fs, ROOT)).toMatchObject({ hasData: true })
+    expect(fs.files()).toMatchObject({ '/pasta/data.xlsx': 'estragado', '/pasta/backups/danificados/data-0.xlsx': '' })
+    const before = snapshot(fs, ROOT)
+    expect(diff(before, snapshot(fs, ROOT))).toEqual({ write: [], remove: [] })
+
+    dir.failRead = { ...dir.failRead, error: new DOMException('denied', 'NotAllowedError') }
+    await expect(copyIn(dir, fs, ROOT)).rejects.toMatchObject({ name: 'NotAllowedError' })
+    dir.failRead = { path: 'backups/data-1.xlsx', error: new DOMException('offline', 'NotReadableError') }
+    await expect(copyIn(dir, fs, ROOT), 'a copy that Desfazer needs still does').rejects.toMatchObject({ name: 'NotReadableError' })
   })
 })

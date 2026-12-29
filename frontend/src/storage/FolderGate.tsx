@@ -5,6 +5,7 @@ import { followFolder, hasAnswers } from '../setup/kept'
 import type { SetupSession } from '../setup/session'
 import { Splash } from '../Splash'
 import { useToast } from '../toastContext'
+import { openedText } from './copyText'
 import type { SetupState } from './EntryScreens'
 import { hasData, notDownloaded, type FolderState, type FolderStore } from './folderStore'
 import { FolderContext } from './folderContext'
@@ -27,7 +28,9 @@ export function FolderGate({ store, engine, children }: { store: FolderStore; en
   const toast = useToast()
 
   useEffect(() => {
-    store.setOpenedListener((name) => toast.show({ tone: 'info', message: `Pasta «${name}» pronta. Os teus dados ficam guardados nesta pasta.` }))
+    store.setOpenedListener((name, copyAt) => toast.show({
+      tone: 'info', message: copyAt ? openedText(copyAt, Date.now()) : `Pasta «${name}» pronta. Os teus dados ficam guardados nesta pasta.`,
+    }))
     return () => store.setOpenedListener(undefined)
   }, [store, toast])
 

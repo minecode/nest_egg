@@ -5,6 +5,11 @@
 > Texto: [glossário](../glossario.md), [voz](../voz.md), [mensagens](../mensagens.md), [privacidade](../privacidade.md) (§6 priming e §7 estados, que este documento **substitui na parte visual** e completa). Coerente com [../redesign/direcao-b.html](../redesign/direcao-b.html) e [../redesign/ultimas-alteracoes.md](../redesign/ultimas-alteracoes.md).
 > Critério de sucesso (plano, DW-3): **≥ 4 em 5** pessoas de teste ligam uma pasta sem ajuda **e** sabem dizer onde estão os dados.
 
+> **Decisões do dono (2026-12-28): abrir a cópia mais recente** (#322). Fecham a pergunta 2 da §10 e completam o 3d.
+> - O ficheiro que não se consegue ler vai para `backups/danificados/`, com a data no nome, e a app nunca o apaga.
+> - A cópia que se abre continua em `backups/`. O primeiro «Desfazer» depois disso volta à cópia anterior a essa, nunca ao ficheiro danificado.
+> - Na prática: se as cópias mais recentes também não abrirem, abre-se a seguinte. As que não abrem ficam onde estão e também em `backups/danificados/`, e deixam de contar como cópias, porque o «Desfazer» parava nelas. A app não apaga nada. Com uma alteração que só existe nesta janela (4.4), a ação não aparece: a cópia ocupava o lugar dela.
+
 > **Decisão do dono (2026-12-28): um só ecrã de carregamento** (#351). Prevalece sobre o resto deste documento. Do primeiro instante até à app há sempre o mesmo ecrã: o logótipo, uma barra e «A preparar a app… {n}%», no mesmo sítio e sem voltar atrás. Sai o cartão «A abrir «{pasta}»», também quando se muda de pasta. Os cartões ficam só para quando a app precisa de uma resposta.
 
 > **Decisões do dono (2026-12-28): cópia neste navegador** (#294, [ADR-0011](../../adr/0011-telemoveis.md) decisão 3). Prevalecem sobre o resto deste documento. Textos em [../mensagens.md](../mensagens.md) §5.
@@ -81,7 +86,7 @@ A app lê a pasta (só nomes de ficheiros e, se existir, o `data.xlsx`). Nunca a
 | **3a Pasta vazia** | sem ficheiros (ou só ficheiros ocultos do sistema, ou só `backups/` com cópias de um ficheiro anterior) | **«Pasta pronta para começar»**: «A pasta «Casa Ferreira» ainda não tem um ficheiro de dados. Podes começar do zero, respondendo a umas perguntas, ou abrir um ficheiro de dados que já tenhas.» Nota: «Só criamos o ficheiro de dados no fim. Até lá, não mudamos nada na pasta.» Só com cópias de um ficheiro anterior, aviso: «Esta pasta tem 7 cópias de segurança de um ficheiro anterior. Se começares do zero, ficam guardadas à parte.» (1: «tem 1 cópia … fica guardada à parte»). O nome da casa pergunta-se no assistente (2026-12-24, [../assistente/assistente.md](../assistente/assistente.md) §4.0) | **[Começar do zero]** (assistente) · [Abrir ficheiro de dados] · [Escolher outra pasta] |
 | **3b Tem um ficheiro de dados** | `data.xlsx` legível e reconhecido | **"Encontrámos os teus dados"** — resumo: «Casa Ferreira» · dados de 2024 a 2026 · 2 pessoas · última alteração a 12 dez às 09:05 · 7 cópias de segurança | **[Abrir]** · [Escolher outra pasta] |
 | **3c Tem outros ficheiros** (sem `data.xlsx`) | há ficheiros que não são da app | **"Esta pasta já tem outros ficheiros"** — "Podemos guardar aqui o ficheiro de dados. Não mexemos nos outros ficheiros. Para manter tudo arrumado, sugerimos uma pasta só para o Pé-de-meia." (2026-12-28, #142) | **[Escolher outra pasta]** (abre o seletor; "Dica: na janela do navegador, usa «Nova pasta».") · [Usar esta pasta mesmo assim] |
-| **3d Não se consegue ler** | `data.xlsx` danificado, protegido por palavra-passe, de outra app, ou erro de leitura | **"Não conseguimos ler o ficheiro de dados desta pasta"** — "O ficheiro pode estar danificado ou ter sido criado por outro programa. Não alterámos nada." + se houver cópias: "Encontrámos 7 cópias de segurança nesta pasta." | **[Abrir a cópia mais recente]** (se houver) · [Tentar outra vez] (o ficheiro pode só estar a ser escrito por outro programa, #306) · [Escolher outra pasta] · ligação "O que posso fazer?" |
+| **3d Não se consegue ler** | `data.xlsx` danificado, protegido por palavra-passe, de outra app, ou erro de leitura | **"Não conseguimos ler o ficheiro de dados desta pasta"** — "O ficheiro pode estar danificado ou ter sido criado por outro programa. Não alterámos nada." + se houver cópias (#322): "Encontrámos 7 cópias de segurança nesta pasta. A mais recente é de 12 dez às 09:05 e pode não ter a tua última alteração." e "Se a abrires, o ficheiro que não conseguimos ler fica guardado numa pasta chamada «danificados», dentro da pasta das cópias de segurança." Variantes em [../mensagens.md](../mensagens.md) §3 | **[Abrir a cópia mais recente]** (se houver uma que abra, #322) · [Tentar outra vez] (o ficheiro pode só estar a ser escrito por outro programa, #306) · [Escolher outra pasta] |
 | **3e Ficheiro de versão mais recente** | `data.xlsx` preparado por versão nova da app | Abre em **Só leitura** (§4.6, motivo "ficheiro mais recente") | [Recarregar] |
 
 Depois de 3b (ou de 3a com «Abrir ficheiro de dados»): entra na app com o estado **Guardado agora mesmo** e um toast único: "Pasta «Casa Ferreira» pronta. Os teus dados ficam guardados nesta pasta." (critério de sucesso: a pessoa sabe onde estão os dados). Depois do assistente («Começar do zero») não há toast: o ecrã «Pronto» já o diz (2026-12-24).
@@ -183,9 +188,9 @@ Tarefas: (1) "Começa a usar o Pé-de-meia com os teus dados" (sem ajuda) → me
 
 ## 10. Perguntas abertas
 
-> **Decididas pelo dono do produto (2026-12-15):** 1 — deixar "Usar esta pasta mesmo assim", com a sugestão; 3 — os lembretes aos 3 e 10 min chegam (sem lembrete por N alterações); 4 — "Cópia às…" só no popover. Pergunta 2 fica com o motor.
+> **Decididas pelo dono do produto (2026-12-15):** 1 — deixar "Usar esta pasta mesmo assim", com a sugestão; 3 — os lembretes aos 3 e 10 min chegam (sem lembrete por N alterações); 4 — "Cópia às…" só no popover. A pergunta 2 ficou com o motor e foi decidida a 2026-12-28 (#322).
 
 1. 3c: preferimos **forçar** uma pasta só para o Pé-de-meia ou deixar "Usar esta pasta mesmo assim"? Proposta: deixar, com a sugestão.
-2. 3d: "Abrir a cópia mais recente" repõe a cópia como ficheiro de dados (com cópia prévia do danificado) — confirmar com o motor.
+2. ~~3d: "Abrir a cópia mais recente" repõe a cópia como ficheiro de dados (com cópia prévia do danificado) — confirmar com o motor.~~ **Decidida (dono, 2026-12-28, #322):** sim; ver as decisões no topo.
 3. Modo limitado: lembrete aos 3 e 10 min é suficiente, ou também ao fim de N alterações?
 4. Estado 5 ("Cópia às…") no indicador ou só no popover (pendente desde a proposta).

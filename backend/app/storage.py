@@ -8,6 +8,8 @@ file or the new one, never a half-written workbook.
 Layout next to data.xlsx:
   backups/<stem>-<timestamp>.xlsx        state before each write (newest = what Desfazer restores)
   backups/redo/<stem>-<timestamp>.xlsx   state before each Desfazer (what Refazer restores)
+  backups/anteriores/                    the copies of a file that was here before (set_aside)
+  backups/danificados/                   files that do not open, when a copy took their place (put_back)
 
 <timestamp> is always YYYYMMDD-HHMMSS-ffffff (fixed width, so names sort by time). Any other
 file in these folders is the user's: never rotated, restored or deleted (#163).
@@ -96,6 +98,11 @@ def _stamp(name: str, named: re.Pattern[str]) -> datetime | None:
         return None
 
 
+def made_at(copy: Path) -> datetime:
+    """The local time in the name of one of the app's own snapshots."""
+    return datetime.strptime(copy.stem[-len("YYYYMMDD-HHMMSS-ffffff"):], _STAMP)
+
+
 def _snapshots(folder: Path, path: Path) -> list[Path]:
     """The app's own snapshots, oldest first. Only names the app writes count: a file the user
     put there by hand (data-copia.xlsx, data-1.xlsx) or a temp file is never rotated out,
@@ -174,19 +181,26 @@ def _same_bytes(a: Path, b: Path) -> bool:
         return False
 
 
-def drop_identical(path: Path, snapshots: list[Path]) -> list[Path]:
-    """Delete the newest snapshots that are byte-identical to the live file and return the rest. A save interrupted
-    after its copy and before the file (#164) leaves one: restoring it would be a Desfazer that changes nothing, and
-    left on top it would come back out of order later. Deleting it loses nothing: the file holds the same bytes. A save that wrote the same bytes as the one before it is skipped the
-    same way, so that Desfazer goes back to the last copy that differs: it changes what the user sees."""
-    rest = list(snapshots)
-    while rest and _same_bytes(path, rest[-1]):
-        rest.pop().unlink(missing_ok=True)
-    return rest
+def split_identical(path: Path, snapshots: list[Path]) -> tuple[list[Path], list[Path]]:
+    """(the rest, the newest snapshots that are byte-identical to the live file). A save interrupted after its copy and
+    before the file (#164) leaves one, and so does opening the newest copy (#322): restoring it would be a Desfazer that
+    changes nothing. A save that wrote the same bytes as the one before it is skipped the same way, so that Desfazer
+    goes back to the last copy that differs: it changes what the user sees. Left on top, they would come back out of
+    order later, so whoever goes past them deletes them; that loses nothing, because the live file, which holds the
+    same bytes, is saved first. With nothing to go back to they stay: the only copy is never deleted."""
+    n = len(snapshots)
+    while n and _same_bytes(path, snapshots[n - 1]):
+        n -= 1
+    return snapshots[:n], snapshots[n:]
 
 
-def list_backups(path: Path) -> list[Path]:
-    return _snapshots(backups_dir(path), path)
+def list_backups(path: Path, every: bool = False) -> list[Path]:
+    """The file's own backups, oldest first: what Desfazer goes back to, and how many copies the app says there are.
+    Not one that is also in backups/danificados/, byte for byte: put_back found that it does not open (#322). `every`:
+    those too."""
+    copies, aside = _snapshots(backups_dir(path), path), damaged_dir(path)
+    damaged = [p for p in aside.iterdir() if p.is_file()] if aside.is_dir() and not every else []
+    return [p for p in copies if not any(_same_bytes(p, d) for d in damaged)]
 
 
 def list_redo(path: Path) -> list[Path]:
@@ -202,17 +216,51 @@ def set_aside(path: Path) -> int:
     Returns how many were set aside."""
     target = backups_dir(path) / "anteriores"
     moved = 0
-    for snap in [*list_backups(path), *list_redo(path)]:
+    for snap in [*list_backups(path, every=True), *list_redo(path)]:
         target.mkdir(parents=True, exist_ok=True)
-        dest, n = target / snap.name, 1
-        while dest.exists() and not _same_bytes(snap, dest):
-            dest, n = target / f"{snap.stem}-{n}{snap.suffix}", n + 1
+        dest = _aside(snap, target)
         if dest.exists():
             snap.unlink()  # already there, byte for byte
         else:
             os.replace(snap, dest)
         moved += 1
     return moved
+
+
+def _aside(src: Path, target: Path) -> Path:
+    """Where src goes in a folder of files set aside: under its own name, with a suffix when another file has it. A
+    path that exists already holds the same bytes."""
+    dest, n = target / src.name, 1
+    while dest.exists() and not _same_bytes(src, dest):
+        dest, n = target / f"{src.stem}-{n}{src.suffix}", n + 1
+    return dest
+
+
+def damaged_dir(path: Path) -> Path:
+    return backups_dir(path) / "danificados"
+
+
+def put_back(path: Path, copy: Path) -> Path:
+    """Put `copy`, one of the file's own backups, in the place of a data file that cannot be read (owner decision,
+    2026-12-28, #322). The damaged file is kept first in backups/danificados/, under the time it was set aside, and the
+    app never deletes it nor goes back to it: Desfazer, Refazer, the count of copies and the rotation do not look
+    there. The copies newer than `copy` do not open either, and the first Desfazer would stop at them: each is kept
+    there too, and from then on it is no copy (list_backups). Nothing is moved or deleted, so a try that stops anywhere
+    loses nothing and leaves nothing to finish, and a copy that another program repairs is one again.
+
+    `copy` stays in backups/, where Desfazer skips it while the file is the same (split_identical). Returns the damaged
+    file's new place."""
+    path, target = Path(path), damaged_dir(path)
+    newer = [p for p in list_backups(path) if p.name > copy.name]
+    target.mkdir(parents=True, exist_ok=True)
+    # a try that stopped halfway already kept it
+    kept = next((p for p in sorted(target.iterdir()) if p.suffix == path.suffix and _same_bytes(path, p)), None)
+    if kept is None:
+        kept = atomic_copy(path, _snapshot_name(path, target))
+    for p in newer:
+        atomic_copy(p, _aside(p, target))
+    atomic_copy(copy, path)
+    return kept
 
 
 def clear_redo(path: Path) -> None:

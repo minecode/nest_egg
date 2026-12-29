@@ -11,7 +11,7 @@ beforeAll(loadEntryScreens)
 /** A store and an engine that only answer what the entry screen reads (invented folder name). */
 function renderGate(state: FolderState) {
   const store = {
-    getState: () => state, subscribe: () => () => {}, setOpenedListener: vi.fn(), recheck: vi.fn(), markLeaving: vi.fn(), choose: vi.fn(), reopen: vi.fn(async () => {}), downloadUnsaved: vi.fn(),
+    getState: () => state, subscribe: () => () => {}, setOpenedListener: vi.fn(), openCopy: vi.fn(async () => {}), recheck: vi.fn(), markLeaving: vi.fn(), choose: vi.fn(), reopen: vi.fn(async () => {}), downloadUnsaved: vi.fn(),
   } as unknown as FolderStore
   const load = { state: 'ready' }
   const engine = { subscribeLoad: () => () => {}, getLoad: () => load } as unknown as EngineClient
@@ -53,6 +53,33 @@ describe('FolderGate: a data file of another format (ADR-0007)', () => {
     expect(screen.getByRole('button', { name: 'Tentar outra vez' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Escolher outra pasta' })).toBeNull()
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true })), 'closing the tab asks').toBe(false)
+  })
+
+  const offer = { copies: 7, copy: { name: 'data-x.xlsx', at: '2025-12-12T09:05:41', skipped: 0 }, stamp: { size: 3, lastModified: 1 } }
+
+  it('with copies in the folder: how many, the date of the newest, where the damaged file goes, and the button is the main one (#322)', () => {
+    const store = renderGate({ status: 'unreadable', name: 'Casa Teste', offer })
+    expect(screen.getByText(/^Encontrámos 7 cópias de segurança nesta pasta\. A mais recente é de 12 dez 2025 às 09:05/)).toBeTruthy()
+    expect(screen.getByText(/fica guardado numa pasta chamada «danificados»/)).toBeTruthy()
+    const button = screen.getByRole('button', { name: 'Abrir a cópia mais recente' })
+    expect(screen.getAllByRole('button').filter((b) => b.classList.contains('primary'))).toEqual([button])
+    fireEvent.click(button)
+    expect(store.openCopy).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Tentar outra vez' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Escolher outra pasta' })).toBeTruthy()
+  })
+
+  it('copies that do not open: it says so, and there is no button for them', () => {
+    renderGate({ status: 'unreadable', name: 'Casa Teste', offer: { ...offer, copy: null } })
+    expect(screen.getByText(/mas não conseguimos abrir nenhuma\.$/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Abrir a cópia mais recente' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Tentar outra vez' }).className).toBe('primary')
+  })
+
+  it('a copy that did not open: the reason is announced and the button is still there', () => {
+    renderGate({ status: 'unreadable', name: 'Casa Teste', offer, problem: 'busy' })
+    expect(screen.getByRole('alert').textContent).toBe('Não foi possível abrir a cópia. Fecha o ficheiro no Excel e tenta outra vez.')
+    expect(screen.getByRole('button', { name: 'Abrir a cópia mais recente' })).toBeTruthy()
   })
 
   it('another format is not read by trying again: no such button', () => {

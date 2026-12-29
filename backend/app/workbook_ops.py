@@ -231,11 +231,16 @@ def _commit_structural(path: Path, edit, then=None) -> dict:
         return result | {"recalculated": r["recalculated"], "backup": saved.name}
 
 
-def _restore(path: Path, snapshot: Path, into: Path) -> str:
-    """Swap `snapshot` in as the live file, first saving the current state into `into` (backups/redo/ for undo,
+def _restore(path: Path, snapshots: list[Path], into: Path, nothing: str) -> str:
+    """Swap the newest of `snapshots` that differs from the live file in its place, first saving the current state into `into` (backups/redo/ for undo,
     backups/ for redo) so the step can be reversed. Through storage.backup_then (#160): if the swap fails, that copy
     is deleted while the file is unchanged (it would undo or redo to the state the file is already in) and nothing
-    is rotated out. The snapshot is removed only after the swap succeeded."""
+    is rotated out. The snapshot, and the newer ones that hold what the file
+    held (storage.split_identical), are removed only after the swap succeeded. `nothing`: said when none differs."""
+    rest, same = storage.split_identical(path, snapshots)
+    if not rest:
+        raise OpError(nothing, "nothing_to_undo")
+    snapshot = rest[-1]
     if not storage.is_intact(snapshot):
         raise OpError(f"A cópia {snapshot.name} está danificada; o ficheiro atual não foi alterado", "file_damaged")
     from . import workbook_format as fmt
@@ -245,7 +250,8 @@ def _restore(path: Path, snapshot: Path, into: Path) -> str:
         raise OpError(fmt.RESTORE_TEXTS[kind], fmt.CODES[kind])
     storage.backup_then(path, lambda _saved: storage.atomic_copy(snapshot, path), folder=into)
     forget(path)
-    snapshot.unlink()
+    for done in [*same, snapshot]:
+        done.unlink(missing_ok=True)
     return snapshot.name
 
 
@@ -254,20 +260,44 @@ def undo(path: Path) -> str:
     goes to backups/redo/, so redo() can bring it back."""
     path = Path(path)
     with _lock(path):
-        backups = storage.drop_identical(path, storage.list_backups(path))
-        if not backups:
-            raise OpError("Não há alterações para desfazer", "nothing_to_undo")
-        return _restore(path, backups[-1], storage.redo_dir(path))
+        return _restore(path, storage.list_backups(path), storage.redo_dir(path), "Não há alterações para desfazer")
 
 
 def redo(path: Path) -> str:
     """Reapply the last undone write. Any new write clears the redo history."""
     path = Path(path)
     with _lock(path):
-        redos = storage.drop_identical(path, storage.list_redo(path))
-        if not redos:
-            raise OpError("Não há alterações para refazer", "nothing_to_undo")
-        return _restore(path, redos[-1], storage.backups_dir(path))
+        return _restore(path, storage.list_redo(path), storage.backups_dir(path), "Não há alterações para refazer")
+
+
+def newest_copy(path: Path) -> Path | None:
+    """The newest backup that the app can open: whole, a workbook, of the current format (ADR-0007). None without one.
+    Reads only as many copies as it takes to find it."""
+    from .workspaces import WorkspaceError, validate_template
+
+    for copy in reversed(storage.list_backups(Path(path))):
+        try:
+            validate_template(copy)
+        except WorkspaceError:
+            continue
+        except Exception:  # noqa: BLE001 - whatever stops it from being read, it is not a copy to put in place
+            continue
+        return copy
+    return None
+
+
+def open_copy(path: Path, name: str) -> str:
+    """«Abrir a cópia mais recente» (#322): the newest backup that opens takes the place of a data file that cannot be
+    read, which is kept (storage.put_back). `name`: the copy whose date the person saw; if it is not the one to open any
+    more, nothing changes. The caller has checked that the data file does not open (worker_api.open_copy)."""
+    path = Path(path)
+    with _lock(path):
+        copy = newest_copy(path)
+        if copy is None or copy.name != name:
+            raise OpError(CONFLICT_TEXT, "conflict")
+        storage.put_back(path, copy)
+        forget(path)
+        return copy.name
 
 
 def replace_file(path: Path, source: Path) -> str:

@@ -13,6 +13,15 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 ---
 
 
+> **Decisão do dono do produto (2026-12-29, textos de «Abrir a cópia mais recente», #322)**:
+> - **Ecrã 3d, com cópias:** «Encontrámos {n} cópias de segurança nesta pasta. A mais recente é de {quando} e pode não ter a tua última alteração.» · «Se a abrires, o ficheiro que não conseguimos ler fica guardado numa pasta chamada «danificados», dentro da pasta das cópias de segurança.» · **[Abrir a cópia mais recente]**
+>   - Com uma só cópia: «Encontrámos 1 cópia de segurança nesta pasta. É de {quando} e pode não ter a tua última alteração.»
+>   - Se as mais recentes não abrirem: «… A mais recente que conseguimos abrir é de {quando} e pode não ter as tuas últimas alterações.»
+>   - Se nenhuma abrir: «Encontrámos {n} cópias de segurança nesta pasta, mas não conseguimos abrir nenhuma.» (1: «Encontrámos 1 cópia de segurança nesta pasta, mas não a conseguimos abrir.»), sem o botão.
+>   - `{quando}`: «hoje às 09:12» · «ontem às 18:20» · «12 dez às 09:05» · «12 dez 2025 às 09:05».
+> - **Aviso ao abrir:** «Abrimos a cópia de segurança de {quando}. Confirma se falta a tua última alteração.»
+> - **Se não der:** «Não foi possível abrir a cópia. {Fecha o ficheiro no Excel e tenta outra vez. | O disco está cheio. | Tenta outra vez.}» · «O ficheiro ou as cópias mudaram entretanto. Confirma a data da cópia e tenta outra vez.» · com a pasta noutra janela, o texto de `locked_elsewhere`.
+
 > **Botão «±» dos valores (2026-12-28, #328)**, confirmado pelo dono: o nome para os leitores de ecrã é «Trocar o sinal: {campo}», com o nome do campo ao lado, por exemplo «Trocar o sinal: Valor». Só aparece no toque (telemovel.md §4.3).
 
 > **Decisão do dono do produto (2026-12-28, textos do modo pasta, #142)**:

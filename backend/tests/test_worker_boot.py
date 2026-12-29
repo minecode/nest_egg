@@ -72,7 +72,8 @@ def test_boot_answers_folder_empty_and_file_invalid(isolated):
     assert worker_api.boot(str(isolated / "nao-existe"))["code"] == "folder_empty"
     (folder / "data.xlsx").write_bytes(b"not a zip")
     bad = worker_api.boot(str(folder))
-    assert bad["code"] == "file_invalid" and set(bad) == {"code", "detail"}
+    assert bad["code"] == "file_invalid" and set(bad) == {"code", "detail", "params"}
+    assert bad["params"] == {"copies": 0, "copy": None}  # what there is to go back to (test_open_copy.py)
     # nothing was pinned: the harness store is still in use
     from app import api
     assert api._folder is None

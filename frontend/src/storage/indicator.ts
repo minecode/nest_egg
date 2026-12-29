@@ -16,7 +16,7 @@ export type IndicatorView = {
 }
 
 const two = (n: number) => String(n).padStart(2, '0')
-const hhmm = (d: Date) => `${two(d.getHours())}:${two(d.getMinutes())}`
+export const hhmm = (d: Date) => `${two(d.getHours())}:${two(d.getMinutes())}`
 
 /** "agora mesmo" → "há 3 min" → "às 14:05" (after 1 h) → "ontem às 18:20" → "a 12/12 às 09:05". */
 export function whenLabel(at: number, now: number): string {

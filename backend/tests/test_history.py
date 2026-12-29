@@ -100,12 +100,24 @@ def test_redo_skips_a_copy_identical_to_the_file(book):
 
 
 def test_only_identical_copies_left_means_nothing_to_undo(book):
+    """And the copy stays: it may be the only one in the folder (owner decision, 2026-12-28, #322)."""
     twin = _left_behind(storage.backups_dir(book), book, book.read_bytes())
     data = book.read_bytes()
     with pytest.raises(ops.OpError) as err:
         ops.undo(book)
     assert err.value.code == "nothing_to_undo"
-    assert book.read_bytes() == data and not twin.exists()
+    assert book.read_bytes() == data and twin.read_bytes() == data
+
+
+def test_a_refused_undo_deletes_no_copy(book):
+    """The newest copy holds what the file holds, and the one before it is damaged: the whole one must not go."""
+    ops.set_event(book, year=2026, month=12, text="A")
+    storage.list_backups(book)[-1].write_bytes(b"PK\x03\x04 cut short")
+    twin = _left_behind(storage.backups_dir(book), book, book.read_bytes())
+    before = storage.list_backups(book)
+    with pytest.raises(ops.OpError, match="danificada"):
+        ops.undo(book)
+    assert storage.list_backups(book) == before and twin.read_bytes() == book.read_bytes()
 
 
 def test_new_write_clears_redo(book):

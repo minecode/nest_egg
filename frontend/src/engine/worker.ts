@@ -13,8 +13,8 @@
  *    in Excel) refuses the write with external_change.
  *  - Static assets are fetched from this origin only (public/engine/, built by `npm run engine`). */
 import type { WireFile, WorkerControlMessage, WorkerEventMessage, WorkerRequestMessage, WorkerResponseMessage } from '../transport/worker'
-import { changedOutside, classify, copyIn, DATA_FILE, diff, diskStamp, keepUnsaved, restoreUnsaved, sameStamp, snapshot, writeChanges, writeNewFile, type DiskStamp, type FolderContents, type MemFS, type Snapshot } from './folderSync'
-import { ENGINE_DIR, type BootResult, type BootSource, type ControlMessage, type CreateResult, type CreateTarget, type EngineEvent, type SetupBody } from './protocol'
+import { changedOutside, classify, copyIn, DATA_FILE, diff, diskStamp, keepUnsaved, restoreUnsaved, sameStamp, snapshot, writeChanges, writeNewFile, writePutBack, type DiskStamp, type FolderContents, type MemFS, type Snapshot } from './folderSync'
+import { ENGINE_DIR, type BootResult, type BootSource, type ControlMessage, type CopyOffer, type CopyTarget, type CreateResult, type CreateTarget, type EngineEvent, type OpenCopyResult, type SetupBody } from './protocol'
 import { engineBaseURL } from './paths'
 
 type PyProxy = { toJs(opts?: object): unknown; destroy(): void }
@@ -113,6 +113,13 @@ def _pdm_boot(folder, name):
 def _pdm_create(folder, body, name):
     return worker_api.create(folder, body, name)
 
+def _pdm_open_copy(folder, copy, name):
+    return worker_api.open_copy(folder, copy, name)
+
+def _pdm_is_copy(folder, copy):
+    path = Path(folder, "data.xlsx")
+    return any(c.name == copy and c.read_bytes() == path.read_bytes() for c in storage.list_backups(path))
+
 def _pdm_backup(folder):
     path = Path(folder, "data.xlsx")
     copies = storage.list_backups(path)
@@ -189,14 +196,18 @@ const formatCode = (code: unknown): (typeof FORMAT_CODES)[number] | null =>
   FORMAT_CODES.find((c) => c === code) ?? null
 
 function bootEngine(py: Pyodide, name: string): Omit<WorkerResponseMessage, 'id'> {
-  const r = pyCall(py, '_pdm_boot', ENGINE_DIR, name) as { ws_id?: string; name?: string; code?: string; detail?: string }
+  return bootAnswer(pyCall(py, '_pdm_boot', ENGINE_DIR, name) as EngineBoot, name)
+}
+
+type EngineBoot = { ws_id?: string; name?: string; code?: string; detail?: string; params?: CopyOffer } | null
+function bootAnswer(r: EngineBoot, name: string): Omit<WorkerResponseMessage, 'id'> {
   if (!r?.ws_id) {
     served = null
     const format = formatCode(r?.code)
     if (format) return fail(400, format, r?.detail ?? '')
     return r?.code === 'folder_empty'
       ? fail(409, 'folder_empty', r.detail ?? '', { other_files: false })
-      : fail(400, 'file_invalid', 'Este ficheiro não é um ficheiro de dados do Pé-de-meia nem do Excel.')
+      : fail(400, 'file_invalid', 'Este ficheiro não é um ficheiro de dados do Pé-de-meia nem do Excel.', r?.params)
   }
   return json(200, { ws_id: r.ws_id, name: r.name ?? name } satisfies BootResult)
 }
@@ -204,6 +215,12 @@ function bootEngine(py: Pyodide, name: string): Omit<WorkerResponseMessage, 'id'
 const writeMem = (py: Pyodide, path: string, bytes: ArrayBuffer) => {
   py.FS.mkdirTree(path.slice(0, path.lastIndexOf('/')))
   py.FS.writeFile(path, new Uint8Array(bytes))
+}
+
+/** The folder's data.xlsx cannot be read: the offer to open a copy (CopyOffer) is about this very file. */
+function offerFor(res: Omit<WorkerResponseMessage, 'id'>, stamp: DiskStamp): Omit<WorkerResponseMessage, 'id'> {
+  const body = res.body as { code?: string; params?: CopyOffer } | undefined
+  return body?.code === 'file_invalid' && body.params ? { ...res, body: { ...body, params: { ...body.params, stamp } } } : res
 }
 
 /** copyIn, with an empty data.xlsx (a creation cut short) taken for what it is: no data file, so the setup can
@@ -276,7 +293,8 @@ async function boot(py: Pyodide, source: BootSource): Promise<Omit<WorkerRespons
     return fail(409, 'folder_empty', 'A pasta não tem um ficheiro de dados', { other_files: contents.otherFiles, backups: backupCount(py, '_pdm_previous') })
   }
   const res = bootEngine(py, name)
-  if (res.status !== 200) return res
+  // with a change not saved yet, it is that version that does not open: a copy in its place would lose the change
+  if (res.status !== 200) return restored ? res : offerFor(res, contents.stamp)
   // The stamp of the version read above, never of what is on disk by now: another program may have saved meanwhile,
   // and the next write has to see that as an outside change (QA-D10).
   served = restored
@@ -344,6 +362,47 @@ async function create(py: Pyodide, target: CreateTarget, answers: SetupBody): Pr
   }
   served = { kind: 'folder', handle, name, synced: after, stamp: await diskStamp(handle).catch(() => null) }
   return json(200, { ...made, backups: backupCount(py) } satisfies CreateResult)
+}
+
+// ---------------------------------------------------------------- the newest copy, for a file that cannot be read (#322)
+async function openCopy(py: Pyodide, { handle, name, copy, stamp }: CopyTarget): Promise<Omit<WorkerResponseMessage, 'id'>> {
+  served = null
+  const check = async () => {
+    // written by another program since the person was told: it may be whole by now
+    if (!sameStamp(await diskStamp(handle), stamp)) throw new OutsideChange()
+    if (lockedElsewhere) throw new LockedElsewhere()  // last: nothing is awaited between this and the write
+  }
+  try {
+    await check()
+    const contents = await copyIn(handle, py.FS, ENGINE_DIR)
+    if (!sameStamp(contents.stamp, stamp)) throw new OutsideChange()
+    const before = snapshot(py.FS, ENGINE_DIR)
+    const r = pyCall(py, '_pdm_open_copy', ENGINE_DIR, copy, name) as EngineBoot
+    if (r?.code === 'engine_crash' || r?.code === 'conflict') return fail(500, r.code, r.detail ?? '')
+    const res = bootAnswer(r, name)
+    if (res.status !== 200) return offerFor(res, stamp)
+    const after = snapshot(py.FS, ENGINE_DIR)
+    const changes = diff(before, after)
+    if (!changes.write.includes(DATA_FILE)) throw new OutsideChange()  // it opens after all: nothing was replaced
+    await writePutBack(handle, py.FS, ENGINE_DIR, changes, check)
+    served = { kind: 'folder', handle, name, synced: after, stamp: await diskStamp(handle).catch(() => null) }
+    return json(200, { ...(res.body as BootResult), backups: backupCount(py), copy_opened: true } satisfies OpenCopyResult)
+  } catch (e) {
+    if (e instanceof OutsideChange) return openAsItIs(py, handle, name, copy)
+    if (e instanceof LockedElsewhere) return lockedAnswer()
+    if (!(e instanceof DOMException)) throw e  // not the folder: the engine itself (QA-D16)
+    const { code, reason } = classify(e)
+    return fail(code === 'permission_lost' ? 403 : 500, code, code === 'permission_lost' ? permissionText(name) : writeFailedText(reason), { reason })
+  }
+}
+
+/** The folder, with nothing replaced. When the file is that copy, an earlier try did put it there (the engine died
+ *  before it could say so), and the person is told now. */
+async function openAsItIs(py: Pyodide, handle: FileSystemDirectoryHandle, name: string, copy: string): Promise<Omit<WorkerResponseMessage, 'id'>> {
+  const res = await boot(py, { kind: 'folder', handle, name })
+  if (res.status !== 200) return res
+  const same = pyCall(py, '_pdm_is_copy', ENGINE_DIR, copy) as unknown
+  return same ? { ...res, body: { ...(res.body as BootResult), copy_opened: true } satisfies OpenCopyResult } : res
 }
 
 function clearDir(fs: MemFS, path: string) {
@@ -515,6 +574,7 @@ async function control(py: Pyodide, c: Exclude<ControlMessage, { op: 'lock' }>):
   switch (c.op) {
     case 'boot': return boot(py, c.source)
     case 'create': return create(py, c.target, c.answers)
+    case 'open_copy': return openCopy(py, c.target)
     case 'sync':
       if (served?.kind !== 'folder') return noFolder()
       // «Guardado» is said of the file on disk: with nothing to write, it may still have changed

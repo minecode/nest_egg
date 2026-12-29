@@ -7,7 +7,7 @@
  *  Plain TypeScript (no React) so every state can be reached in unit tests. */
 import { EngineError, isEngineError, type EngineFile } from '../transport'
 import type { EngineClient } from '../engine/client'
-import type { EngineEvent, FolderEmptyBody, SetupBody } from '../engine/protocol'
+import type { CopyOffer, EngineEvent, FolderEmptyBody, SetupBody } from '../engine/protocol'
 import type { HandleStore, SavedFolder } from './handles'
 import { hasUnsaved, onlyInWindow } from './indicator'
 import { RecoveryCopies, type CopyInfo, type RecoveryStore } from './recovery'
@@ -25,6 +25,9 @@ export const COPY_NOT_OPENED = 'Não foi possível abrir. Tenta outra vez.'
 /** What the engine says about the file itself: trying again changes nothing (a crash is not one of them). */
 const BAD_FILE = ['file_invalid', 'file_damaged', 'file_old_format', 'file_newer_format']
 
+/** Why «Abrir a cópia mais recente» did not open it. `changed`: the folder is not what the screen said any more. */
+export type CopyProblem = 'changed' | 'locked' | 'busy' | 'disk_full' | 'failed'
+
 export type FolderState =
   | { status: 'checking' }
   /** No File System Access (Safari, Firefox) or ?storage=limited: limited mode explanation (L0) */
@@ -40,8 +43,9 @@ export type FolderState =
   | { status: 'opening'; name: string; unsaved?: boolean }
   /** the folder has no data.xlsx (§3a empty, §3c other files); `backups`: copies of a previous file in it */
   | { status: 'empty'; name: string; otherFiles: boolean; backups: number; error?: string }
-  /** data.xlsx is not a workbook we can read (§3d); `format`: it is one, of another format (ADR-0007) */
-  | { status: 'unreadable'; name: string; format?: 'old' | 'newer'; unsaved?: boolean }
+  /** data.xlsx is not a workbook we can read (§3d); `format`: it is one, of another format (ADR-0007). `offer`: the
+   *  copies in the folder, and the one that can take its place (#322); `problem`: why that did not work */
+  | { status: 'unreadable'; name: string; format?: 'old' | 'newer'; unsaved?: boolean; offer?: CopyOffer; problem?: CopyProblem }
   | { status: 'ready'; name: string; ws: string; save: SaveState; backups: number }
   /** `unsaved`: a change made here is still only in memory (not when the access was lost with everything saved) */
   | { status: 'lost'; name: string; ws: string; unsaved?: boolean }
@@ -97,8 +101,9 @@ export type FolderDeps = {
   startDemo?: boolean
   /** the data on screen came from another version of the file: drop every cached query */
   onDataReplaced?: () => void
-  /** a folder was opened by the person (not on a reload): "Pasta «X» pronta…" */
-  onOpened?: (name: string) => void
+  /** a folder was opened by the person (not on a reload): "Pasta «X» pronta…"; `copyAt`: with a copy in the place of the
+   *  file that could not be read (#322), the local time that copy was made */
+  onOpened?: (name: string, copyAt?: string) => void
   saveFile?: (f: EngineFile) => void
   now?: () => number
   newId?: () => string
@@ -118,6 +123,14 @@ const backupsIn = (body: unknown) => Number((body as { backups?: unknown } | nul
 /** The engine has no folder open any more: it could not read the file, for «Usar a versão do ficheiro» or after a
  *  restart (QA-D13). */
 const noFolderOpen = (e: EngineError) => !!e.params?.closed
+
+const copyProblem = (e: unknown): CopyProblem => {
+  if (!isEngineError(e)) return 'failed'
+  if (e.code === 'file_invalid' || e.code === 'conflict') return 'changed'  // still not readable, but not as it was
+  if (e.code === 'locked_elsewhere') return 'locked'
+  const reason = e.code === 'write_failed' ? e.params?.reason : null
+  return reason === 'busy' || reason === 'disk_full' ? reason : 'failed'
+}
 
 export class FolderStore {
   private state: FolderState = { status: 'checking' }
@@ -144,7 +157,7 @@ export class FolderStore {
   get limitedOnly(): boolean { return !this.d.pickDirectory || !!this.d.forceLimited }
 
   /** set by the UI: "Pasta «X» pronta…" toast after the person opened a folder */
-  setOpenedListener(fn: ((name: string) => void) | undefined): void { this.d.onOpened = fn }
+  setOpenedListener(fn: FolderDeps['onOpened']): void { this.d.onOpened = fn }
 
   getState = (): FolderState => this.state
   subscribe = (fn: () => void): (() => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn) } }
@@ -298,13 +311,51 @@ export class FolderStore {
     try {
       await this.boot(undefined, byUser)
     } catch (e) {
-      const code = isEngineError(e) ? e.code : 'unknown'
-      if (code === 'permission_lost') return this.set({ status: 'needs-permission', name: saved.name })
-      if (code === 'file_old_format' || code === 'file_newer_format') {
-        return this.set({ status: 'unreadable', name: saved.name, format: code === 'file_old_format' ? 'old' : 'newer' })
-      }
-      this.set({ status: 'unreadable', name: saved.name, ...this.stillHere() })
+      this.notOpened(saved.name, e)
     }
+  }
+
+  /** The folder could not be opened: the screen for what is wrong. */
+  private notOpened(name: string, e: unknown, copy: Pick<Extract<FolderState, { status: 'unreadable' }>, 'offer' | 'problem'> = {}): void {
+    const code = isEngineError(e) ? e.code : 'unknown'
+    if (code === 'permission_lost') return this.set({ status: 'needs-permission', name })
+    if (code === 'file_old_format' || code === 'file_newer_format') {
+      return this.set({ status: 'unreadable', name, format: code === 'file_old_format' ? 'old' : 'newer' })
+    }
+    const left = this.stillHere()
+    // a copy in the place of the file would lose a change that is only in this window (QA-D15): not offered then
+    const now = code === 'file_invalid' && isEngineError(e) ? e.params as CopyOffer | undefined : copy.offer
+    const offer = !left.unsaved && now?.stamp && now.copies > 0 ? now : undefined
+    this.set({ status: 'unreadable', name, ...left, ...(offer ? { offer } : {}), ...(copy.problem ? { problem: copy.problem } : {}) })
+  }
+
+  /** [Abrir a cópia mais recente] (§3d, #322): the newest copy that opens takes the place of the file that cannot be
+   *  read, which stays in the folder (backups/danificados/). Only in the window with the folder's lock. */
+  async openCopy(): Promise<void> {
+    const s = this.state, saved = this.saved
+    if (s.status !== 'unreadable' || !s.offer?.copy || !s.offer.stamp || !saved) return
+    const { copy, stamp } = s.offer
+    // this is the click that the browser wants before it asks; granted already, it does not ask
+    const perm = await (saved.handle as PermissionHandle).requestPermission?.({ mode: 'readwrite' }).catch(() => 'denied' as const) ?? 'granted'
+    if (this.state !== s) return  // a second click: the first one is at it
+    if (perm !== 'granted') return this.set({ status: 'needs-permission', name: saved.name })
+    this.set({ status: 'opening', name: saved.name })
+    if (!(await this.acquireLock(false))) return this.set({ ...s, problem: 'locked' })
+    let r
+    try {
+      r = await this.d.engine.openCopy({ handle: saved.handle, name: saved.name, copy: copy.name, stamp })
+    } catch (e) {
+      this.releaseLock()
+      if (isEngineError(e) && e.code === 'folder_empty') return this.isEmpty(saved.name, e)
+      return this.notOpened(saved.name, e, { offer: s.offer, problem: copyProblem(e) })
+    }
+    this.d.onDataReplaced?.()
+    if (this.opened(r.name, r.ws_id, r.backups)) this.d.onOpened?.(r.name, r.copy_opened ? copy.at : undefined)
+  }
+
+  private isEmpty(name: string, e: EngineError): void {
+    const p = e.params as FolderEmptyBody['params'] | undefined
+    this.set({ status: 'empty', name, otherFiles: !!p?.other_files, backups: Number(p?.backups) || 0 })
   }
 
   /** `unsaved`, when the page has a change that a failed save left out of the folder. */
@@ -320,9 +371,8 @@ export class FolderStore {
       result = await this.d.engine.boot({ kind: 'folder', handle: saved.handle, name: saved.name, ...(seed ? { seed } : {}) })
     } catch (e) {
       if (isEngineError(e) && e.code === 'folder_empty') {
-        const p = e.params as FolderEmptyBody['params'] | undefined
         this.releaseLock()
-        return this.set({ status: 'empty', name: saved.name, otherFiles: !!p?.other_files, backups: Number(p?.backups) || 0 })
+        return this.isEmpty(saved.name, e)
       }
       this.releaseLock()
       throw e

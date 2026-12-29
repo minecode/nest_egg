@@ -22,7 +22,8 @@ def boot(folder: str, name: str | None = None) -> dict:
 
     Returns {"ws_id", "name"}: the existing /api/w/{ws_id}/... routes then work unchanged
     through handle(). On failure returns {"code", "detail"} instead (codes: folder_empty,
-    file_invalid) and the previous state is kept. Writes nothing; may be called again (a new
+    file_invalid) and the previous state is kept; with file_invalid, also "params": what the folder has to go
+    back to (_copies, #322). Writes nothing; may be called again (a new
     folder, or the same one after the worker replaced data.xlsx from outside): cached grids
     of that file are dropped so the next read sees the current bytes."""
     from .folder import FOLDER_ID, FolderError, FolderStore
@@ -32,11 +33,50 @@ def boot(folder: str, name: str | None = None) -> dict:
     try:
         fs.check()
     except FolderError as exc:
-        return {"code": exc.code, "detail": exc.detail}
+        out = {"code": exc.code, "detail": exc.detail}
+        return out | {"params": _copies(fs.path)} if exc.code == "file_invalid" else out
     forget(fs.path)
     api._folder = fs
     api.store.cache_clear()
     return {"ws_id": FOLDER_ID, "name": fs.name}
+
+
+def _copies(path: Path) -> dict:
+    """What the screen says when the data file cannot be read (ligar-pasta.md §3, 3d): {"copies": how many backups the
+    folder has, "copy": the newest one that opens, or None}. In "copy": "name"; "at", the local time it was made, which
+    is before the change it was made for; "skipped", how many newer ones do not open."""
+    from . import storage, workbook_ops
+
+    copies = storage.list_backups(path, every=True)  # the same number after a try that did not go through
+    copy = workbook_ops.newest_copy(path)
+    if copy is None:
+        return {"copies": len(copies), "copy": None}
+    return {"copies": len(copies), "copy": {"name": copy.name, "at": storage.made_at(copy).isoformat(timespec="seconds"),
+                                            "skipped": sum(c.name > copy.name for c in copies)}}
+
+
+def open_copy(folder: str, copy: str, name: str | None = None) -> dict:
+    """«Abrir a cópia mais recente» (#322): put the newest backup that opens in the place of <folder>/data.xlsx, which
+    cannot be read and is kept in backups/danificados/, then serve it like boot().
+
+    Nothing is replaced when the data file is not damaged (it opens now, it is gone, or it is of another format): the
+    answer is then boot()'s. `copy` is the name in boot()'s params; when another one would be opened, the answer is
+    boot()'s error, with what there is now. Any other failure returns {"code", "detail"} and changes no file."""
+    from .folder import DATA_FILE
+    from .workbook_ops import OpError, open_copy as put_in_place
+
+    now = boot(folder, name)
+    if now.get("code") != "file_invalid" or (now["params"]["copy"] or {}).get("name") != copy:
+        return now
+    try:
+        put_in_place(Path(folder) / DATA_FILE, copy)
+    except OpError as exc:
+        return {"code": exc.code, "detail": str(exc)}
+    except Exception as exc:  # noqa: BLE001 - where it failed, never the values: the type and the frames only
+        frames = "".join(traceback.format_list(traceback.extract_tb(exc.__traceback__)))
+        print(f"engine error {type(exc).__name__} on open_copy\n{frames}", file=sys.stderr)
+        return {"code": "engine_crash", "detail": "Não foi possível abrir a cópia de segurança"}
+    return boot(folder, name)
 
 
 def create(folder: str, body: str, name: str | None = None) -> dict:
