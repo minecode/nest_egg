@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { api, fmt, MONTH_SHORT, type Meta, type WriteResult } from './api'
 import { qk } from './queryKeys'
-import { defaultEntryPeriod, entryYearOptions, noYearText } from './period'
+import { defaultEntryPeriod, entryYear, entryYearOptions, lastYearText, noYearText } from './period'
 import { ItemDateInput } from './ItemDateInput'
 import { inMonth } from './itemDates'
 import { StatementImport } from './Statement'
@@ -30,16 +30,20 @@ export function AddEntryDialog({ ws, meta, initialYear, kinds, initialKind, init
   /** «Importar extrato» next to the type choice (every «Adicionar»: on a phone it is the way to the import, D2); it opens the statement page (#extrato) */
   onImportStatement?: () => void
 }) {
-  const [start] = useState(() => defaultEntryPeriod(meta.today, meta.years, { year: initialYear, month: initialMonth }))
+  // the day the form was opened: if it passes midnight, the form stays where it was
+  const [today] = useState(meta.today)
+  const [start] = useState(() => defaultEntryPeriod(today, meta.years, { year: initialYear, month: initialMonth }))
   const [kind, setKind] = useState<Kind>(initialKind && kinds.includes(initialKind) ? initialKind : kinds[0])
-  const [year, setYear] = useState(start.year)
+  const [yearPicked, setYearPicked] = useState<number | null>(initialYear ?? null)
   const [month, setMonth] = useState(start.month)
+  const year = yearPicked ?? entryYear(today, meta.years, month)
+  const lastYear = year < start.year && yearPicked == null
   const [monthPicked, setMonthPicked] = useState(initialMonth != null)
   const yearExists = meta.years.includes(year)
   // from a year without data (a file that starts after today) to one with data: January, never the month of today a
   // year later, unless the month was chosen too
   const pickYear = (y: number) => {
-    setYear(y)
+    setYearPicked(y)
     if (!yearExists && !monthPicked) setMonth(1)
   }
   const qc = useQueryClient()
@@ -82,6 +86,8 @@ export function AddEntryDialog({ ws, meta, initialYear, kinds, initialKind, init
           </select>
         </Field>
       </div>}
+      {/* always there, so that a screen reader says it when it fills in */}
+      <div role="status">{kind !== 'extrato' && lastYear && <p className="add-entry-year">{lastYearText(MONTHS[month - 1], year)}</p>}</div>
       {kind !== 'extrato' && !yearExists && <MissingYear year={year} years={meta.years} onPick={pickYear} />}
       {kind !== 'extrato' && yearExists && <>
       {kind === 'despesa' && <ExpenseForm ws={ws} year={year} month={month} onDone={done} />}

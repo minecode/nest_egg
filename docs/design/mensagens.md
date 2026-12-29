@@ -13,6 +13,11 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 ---
 
 
+> **Decisão do dono do produto (2026-12-29, passagem de ano, #120)**:
+> - **«Adicionar» de janeiro a março:** escolher outubro, novembro ou dezembro sem mexer no ano passa para o ano anterior, com o texto «Fica em {mês} de {ano}. Se queres {mês} de {ano + 1}, muda o ano.» Desaparece quando a pessoa escolhe o ano.
+> - **Sem aviso em dezembro e sem pré-visualização do que transita:** o ano novo aparece sozinho e não há nada a preparar (ADR-0010).
+> - **Quando o dia muda com a app aberta**, os dados são lidos outra vez, sem texto. Um formulário aberto fica no mês em que foi aberto.
+
 > **Decisão do dono do produto (2026-12-29, ficheiros e cópias danificados, #362)**:
 > - **Desfazer salta uma cópia danificada** e volta à anterior: «Uma cópia de segurança está danificada e voltámos à anterior. Podem ter sido desfeitas várias alterações.» Fica no ecrã até a pessoa o fechar.
 > - **Ficheiro danificado escolhido no modo limitado ou para uma pasta vazia** (`file_invalid`, `reason: damaged`): «Este ficheiro está danificado e não o conseguimos abrir. Não o alterámos. Se tiveres outra cópia dele, abre essa.» Um ficheiro que não é do Excel mantém o texto que tinha.

@@ -344,6 +344,46 @@ test('the turn of the year with the browser clock: backups keep their order and 
   expect((await xlsxIn(folder, 'backups')).map((p) => p.split('/').at(-1))).toEqual([names[0]])
 })
 
+test('left open across midnight on 31 December: the app moves to the new year by itself, and so does a new expense (#120)', async ({ page, folder, syntheticXlsx }) => {
+  const setClock = await fixedClock(page, new Date('2026-12-31T23:59:55'))
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const year = page.getByRole('group', { name: 'Ano' })
+  await expect(year.getByText('2026')).toBeVisible()
+
+  // nobody touches the window: no focus, no click, no reload
+  await setClock(new Date('2027-01-01T00:00:05'))
+  await expect(year.getByText('2027')).toBeVisible({ timeout: 15_000 })
+  await page.getByRole('main').getByRole('button', { name: 'Adicionar despesa', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Adicionar' })
+  await expect(dialog.getByRole('combobox', { name: 'Ano', exact: true })).toHaveValue('2027')
+  await expect(dialog.getByRole('combobox', { name: 'Mês', exact: true })).toHaveValue('1')
+})
+
+test('in January, an expense of «dezembro» goes to the December that just went by, and the form says so (#120)', async ({ page, folder, syntheticXlsx }, testInfo) => {
+  await fixedClock(page, new Date('2027-01-02T10:00:00'))
+  await openFolder(page, folder, syntheticXlsx, '#despesas')
+  await expect(page.getByRole('heading', { level: 1, name: /Despesas/ })).toBeVisible({ timeout: BOOT_MS })
+  const old = testInfo.outputPath('before.xlsx')
+  await writeFile(old, await folder.readFile('data.xlsx'))
+
+  await page.getByRole('main').getByRole('button', { name: 'Adicionar despesa', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Adicionar' })
+  await dialog.getByRole('combobox', { name: 'Mês', exact: true }).selectOption('12')
+  await expect(dialog.getByRole('combobox', { name: 'Ano', exact: true })).toHaveValue('2026')
+  await expect(dialog.getByText('Fica em dezembro de 2026. Se queres dezembro de 2027, muda o ano.')).toBeVisible()
+  const category = await dialog.getByRole('combobox', { name: /^Categoria/ }).inputValue()
+  await dialog.getByRole('textbox', { name: /^Valor/ }).fill('12,34')
+  await dialog.getByRole('textbox', { name: /^Valor/ }).press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect.poll(() => xlsxIn(folder, 'backups')).toHaveLength(1)
+
+  const saved = testInfo.outputPath('saved.xlsx')
+  await writeFile(saved, await folder.readFile('data.xlsx'))
+  expect(expenseTotal(saved, 12, category, 2026) - expenseTotal(old, 12, category, 2026)).toBeCloseTo(12.34, 2)
+  expect(expenseTotal(saved, 12, category, 2027)).toBeCloseTo(expenseTotal(old, 12, category, 2027), 2)
+})
+
 test('a new year: the first expense in it creates it, with one backup, and Desfazer takes it back (P0-2, #49)', async ({ page, folder, syntheticXlsx }, testInfo) => {
   await fixedClock(page, new Date('2028-01-05T10:00:00')) // the synthetic workbook ends in 2027
   await openFolder(page, folder, syntheticXlsx, '#despesas')

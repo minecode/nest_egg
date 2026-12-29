@@ -43,6 +43,17 @@ export function defaultEntryPeriod(todayIso: string, years: number[], initial: {
   return { year, month, yearExists: years.includes(year) }
 }
 
+/** The year of a new entry while the person has not chosen one: today's year, except from January to March for October,
+ *  November and December, which are the ones that just went by (#120). In January «dezembro» went to December of the new
+ *  year, eleven months ahead, without a word. The form says it (lastYearText) and the year can be changed. */
+export function entryYear(todayIso: string, years: number[], month: number): number {
+  const today = ymOf(todayIso)
+  return today.month <= 3 && month >= 10 && years.includes(today.year - 1) ? today.year - 1 : today.year
+}
+
+/** «Fica em dezembro de 2026. Se queres dezembro de 2027, muda o ano.» (`month` by name, `year` where it goes) */
+export const lastYearText = (month: string, year: number) => `Fica em ${month} de ${year}. Se queres ${month} de ${year + 1}, muda o ano.`
+
 /** The years to offer in an entry form: the file's years plus `year` when it is missing from them. */
 export function entryYearOptions(years: number[], year: number): number[] {
   return years.includes(year) ? years : [...years, year].sort((a, b) => a - b)
