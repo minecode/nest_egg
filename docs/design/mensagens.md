@@ -13,6 +13,10 @@ Convenção: `{x}` = valor dinâmico. "Avançado" = mover para a área Avançado
 ---
 
 
+> **Decisão do dono do produto (2026-12-29, ficheiros e cópias danificados, #362)**:
+> - **Desfazer salta uma cópia danificada** e volta à anterior: «Uma cópia de segurança está danificada e voltámos à anterior. Podem ter sido desfeitas várias alterações.» Fica no ecrã até a pessoa o fechar.
+> - **Ficheiro danificado escolhido no modo limitado ou para uma pasta vazia** (`file_invalid`, `reason: damaged`): «Este ficheiro está danificado e não o conseguimos abrir. Não o alterámos. Se tiveres outra cópia dele, abre essa.» Um ficheiro que não é do Excel mantém o texto que tinha.
+
 > **Decisão do dono do produto (2026-12-29, textos de «Abrir a cópia mais recente», #322)**:
 > - **Ecrã 3d, com cópias:** «Encontrámos {n} cópias de segurança nesta pasta. A mais recente é de {quando} e pode não ter a tua última alteração.» · «Se a abrires, o ficheiro que não conseguimos ler fica guardado numa pasta chamada «danificados», dentro da pasta das cópias de segurança.» · **[Abrir a cópia mais recente]**
 >   - Com uma só cópia: «Encontrámos 1 cópia de segurança nesta pasta. É de {quando} e pode não ter a tua última alteração.»
@@ -340,7 +344,7 @@ Contrato proposto para FE-1 (`EngineError`): `{ code, params?, field?, detail? }
 | `writes_paused` | Kill switch remoto (P0-8) | **Alterações em pausa.** Estamos a corrigir um problema; os teus dados estão como estavam. Tenta daqui a pouco. ⚖ | — | Banner | — |
 | `write_failed` | Erro ao gravar (`params.reason`: `disk_full`, `busy` (ficheiro bloqueado por outro programa), `io`, `unknown`) | **Não foi possível guardar.** {O disco está cheio. \| Fecha o ficheiro no Excel e tenta outra vez. \| —} As tuas alterações continuam aqui. | **Tentar outra vez** · Descarregar ficheiro | Estado (6) + toast persistente | — |
 | `write_refused` | O motor recusou gravar porque o ficheiro ficaria inválido | **Não guardámos esta alteração.** Podia estragar o ficheiro de dados; nada foi alterado. | Detalhes para o suporte | Toast persistente | — |
-| `file_invalid` | Ficheiro escolhido não é xlsx ou não é do Pé-de-meia (`reason`: `not_xlsx`, `not_template`) | **Este ficheiro não é do Pé-de-meia.** Começa do zero ou abre um ficheiro de dados do Pé-de-meia. | **Começar do zero** | Onboarding / diálogo | — |
+| `file_invalid` | Ficheiro escolhido não é xlsx ou não é do Pé-de-meia (`reason`: `not_xlsx`, `not_template`, `damaged`, #362) | **Este ficheiro não é do Pé-de-meia.** Começa do zero ou abre um ficheiro de dados do Pé-de-meia. | **Começar do zero** | Onboarding / diálogo | — |
 | `file_damaged` | Falta uma parte esperada (separador, linha Total, cabeçalho de meses…) | **Há uma parte do ficheiro que não reconhecemos.** Se o alteraste fora da app, por exemplo no Excel, repõe uma cópia de segurança. | **Ver cópias de segurança** | Banner na página afetada | — |
 | `cell_not_editable` | Valor escrito à mão que a app não consegue dividir em despesas | **Este valor foi escrito à mão no ficheiro.** Abre {categoria} · {mês} em Despesas e usa «Transformar em despesa» para o poderes alterar. Não alterámos nada. | Transformar em despesa (no painel) | Painel do item / toast | Sim |
 | `too_large` | Ficheiro ou PDF acima do limite (`params.limit`) | **Este ficheiro é demasiado grande ({tamanho}).** O máximo é {limite}. | — | Inline | — |

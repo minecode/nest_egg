@@ -299,7 +299,7 @@ describe('a new file from the setup (P0-1)', () => {
     await copyIn(fakeDirectory('Casa', OLD), fs, ROOT)
     expect(Object.keys(fs.files())).not.toContain('/pasta/backups/anteriores/data-x.xlsx')
     const fs2 = fakeMemFS()
-    expect(await copyIn(fakeDirectory('Casa', OLD), fs2, ROOT, { previous: true })).toEqual({ hasData: false, otherFiles: false, stamp: null })
+    expect(await copyIn(fakeDirectory('Casa', OLD), fs2, ROOT, { aside: 'anteriores' })).toEqual({ hasData: false, otherFiles: false, stamp: null })
     expect(fs2.files()['/pasta/backups/anteriores/data-x.xlsx']).toBe('a0')
   })
 
@@ -314,7 +314,7 @@ describe('a new file from the setup (P0-1)', () => {
   ])('a write of %s that fails never removes the one another window wrote meanwhile', async (rel, initial) => {
     const dir = fakeDirectory('Casa', initial)
     const fs = fakeMemFS()
-    await copyIn(dir, fs, ROOT, { previous: true })
+    await copyIn(dir, fs, ROOT, { aside: 'anteriores' })
     const before = snapshot(fs, ROOT)
     fs.mkdirTree(`${ROOT}/backups/anteriores`)
     fs.writeFile(`${ROOT}/${rel}`, enc('meu'))
@@ -327,7 +327,7 @@ describe('a new file from the setup (P0-1)', () => {
   it('a write that fails over an empty data.xlsx removes it', async () => {
     const dir = fakeDirectory('Casa', { 'data.xlsx': '' })
     const fs = fakeMemFS()
-    await copyIn(dir, fs, ROOT, { previous: true })
+    await copyIn(dir, fs, ROOT, { aside: 'anteriores' })
     const before = snapshot(fs, ROOT)
     fs.writeFile(`${ROOT}/data.xlsx`, enc('novo'))
     dir.failWrite = { path: 'data.xlsx', error: new DOMException('cheio', 'QuotaExceededError') }
@@ -338,7 +338,7 @@ describe('a new file from the setup (P0-1)', () => {
   it('writes the moved copies first, then removes the old ones, then data.xlsx last', async () => {
     const dir = fakeDirectory('Casa', OLD)
     const fs = fakeMemFS()
-    await copyIn(dir, fs, ROOT, { previous: true })
+    await copyIn(dir, fs, ROOT, { aside: 'anteriores' })
     const before = snapshot(fs, ROOT)
     // what create does: move the copies of the previous file, the undone ones too, to anteriores; write data.xlsx
     fs.mkdirTree(`${ROOT}/backups/anteriores`)
@@ -366,7 +366,7 @@ describe('a new file from the setup (P0-1)', () => {
   it('a check that fails before publishing leaves data.xlsx unwritten and no copy lost', async () => {
     const dir = fakeDirectory('Casa', { 'backups/data-1.xlsx': 'b1' })
     const fs = fakeMemFS()
-    await copyIn(dir, fs, ROOT, { previous: true })
+    await copyIn(dir, fs, ROOT, { aside: 'anteriores' })
     const before = snapshot(fs, ROOT)
     fs.mkdirTree(`${ROOT}/backups/anteriores`)
     fs.writeFile(`${ROOT}/backups/anteriores/data-1.xlsx`, enc('b1'))
@@ -380,7 +380,7 @@ describe('a new file from the setup (P0-1)', () => {
   it('a failed copy stops before any removal', async () => {
     const dir = fakeDirectory('Casa', { 'backups/data-1.xlsx': 'b1' })
     const fs = fakeMemFS()
-    await copyIn(dir, fs, ROOT, { previous: true })
+    await copyIn(dir, fs, ROOT, { aside: 'anteriores' })
     const before = snapshot(fs, ROOT)
     fs.mkdirTree(`${ROOT}/backups/anteriores`)
     fs.writeFile(`${ROOT}/backups/anteriores/data-1.xlsx`, enc('b1'))
@@ -396,7 +396,7 @@ describe('a new file from the setup (P0-1)', () => {
     const dir = fakeDirectory('Casa', { 'backups/data-1.xlsx': 'b1', 'notas.txt': 'minhas' })
     dir.createOnOpen = true
     const fs = fakeMemFS()
-    await copyIn(dir, fs, ROOT, { previous: true })
+    await copyIn(dir, fs, ROOT, { aside: 'anteriores' })
     const before = snapshot(fs, ROOT)
     fs.mkdirTree(`${ROOT}/backups/anteriores`)
     fs.writeFile(`${ROOT}/backups/anteriores/data-1.xlsx`, enc('b1'))
@@ -412,7 +412,7 @@ describe('a new file from the setup (P0-1)', () => {
     const dir = fakeDirectory('Casa', { 'backups/data-1.xlsx': 'b1' })
     dir.createOnOpen = true
     const fs = fakeMemFS()
-    await copyIn(dir, fs, ROOT, { previous: true })
+    await copyIn(dir, fs, ROOT, { aside: 'anteriores' })
     const before = snapshot(fs, ROOT)
     fs.mkdirTree(`${ROOT}/backups/anteriores`)
     fs.writeFile(`${ROOT}/backups/anteriores/data-1.xlsx`, enc('b1'))
@@ -427,23 +427,23 @@ describe('a new file from the setup (P0-1)', () => {
 describe('a copy in the place of a data file that cannot be read (#322)', () => {
   const FOLDER = { 'data.xlsx': 'estragado', 'backups/data-1.xlsx': 'b1', 'backups/data-2.xlsx': 'cortada', 'backups/danificados/data-0.xlsx': 'd0', 'notas.txt': 'minhas' }
 
-  /** What the engine leaves in memory: the copy as data.xlsx; the file and the newer copy that does not open, kept. */
+  /** What the engine leaves in memory: the copy as data.xlsx, and the file that cannot be read, kept. */
   async function putBack(dir: FileSystemDirectoryHandle) {
     const fs = fakeMemFS()
-    await copyIn(dir, fs, ROOT)
+    await copyIn(dir, fs, ROOT, { aside: 'danificados' })
+    expect(fs.files()['/pasta/backups/danificados/data-0.xlsx'], 'the names already taken are known').toBe('d0')
     const before = snapshot(fs, ROOT)
     fs.writeFile(`${ROOT}/backups/danificados/data-3.xlsx`, enc('estragado'))
-    fs.writeFile(`${ROOT}/backups/danificados/data-2.xlsx`, enc('cortada'))
     fs.writeFile(`${ROOT}/data.xlsx`, enc('b1'))
     return { fs, changes: diff(before, snapshot(fs, ROOT)) }
   }
-  const KEPT = { 'backups/danificados/data-2.xlsx': 'cortada', 'backups/danificados/data-3.xlsx': 'estragado' }
+  const KEPT = { 'backups/danificados/data-3.xlsx': 'estragado' }
 
-  it('the files kept are written first and data.xlsx last, checked before it is touched and before it is replaced; nothing is deleted', async () => {
+  it('the damaged file is kept first and data.xlsx is written last, checked before it is touched and before it is replaced', async () => {
     const dir = fakeDirectory('Casa', FOLDER)
     const { fs, changes } = await putBack(dir)
     await writePutBack(dir, fs, ROOT, changes, async () => { dir.log.push('check') })
-    expect(dir.log).toEqual(['write backups/danificados/data-2.xlsx', 'write backups/danificados/data-3.xlsx', 'check', 'check', 'write data.xlsx'])
+    expect(dir.log).toEqual(['write backups/danificados/data-3.xlsx', 'check', 'check', 'write data.xlsx'])
     expect(dir.files()).toEqual({ ...FOLDER, ...KEPT, 'data.xlsx': 'b1' })
   })
 
@@ -467,36 +467,36 @@ describe('a copy in the place of a data file that cannot be read (#322)', () => 
     expect(Object.keys(dir.files())).not.toContain('data.xlsx')
   })
 
-  it('a kept file that cannot be written stops there, and leaves no empty file', async () => {
+  it('a damaged file that cannot be kept stops there, and leaves no empty file', async () => {
     const dir = fakeDirectory('Casa', FOLDER)
     dir.createOnOpen = true
     const { fs, changes } = await putBack(dir)
-    dir.failWrite = { path: 'backups/danificados/data-2.xlsx', error: new DOMException('cheio', 'QuotaExceededError') }
+    dir.failWrite = { path: 'backups/danificados/data-3.xlsx', error: new DOMException('cheio', 'QuotaExceededError') }
     await expect(writePutBack(dir, fs, ROOT, changes, async () => {})).rejects.toMatchObject({ name: 'QuotaExceededError' })
     expect(dir.files()).toEqual(FOLDER)
   })
 
-  it('the files kept there are read with the folder: the engine tells by them which copies do not open', async () => {
-    const dir = fakeDirectory('Casa', FOLDER)
-    const fs = fakeMemFS()
-    await copyIn(dir, fs, ROOT)
-    expect(fs.files()['/pasta/backups/danificados/data-0.xlsx']).toBe('d0')
-    const before = snapshot(fs, ROOT)
-    fs.writeFile(`${ROOT}/data.xlsx`, enc('novo'))
-    expect(diff(before, snapshot(fs, ROOT)), 'and a save does not write them again').toEqual({ write: ['data.xlsx'], remove: [] })
-  })
-
-  it('one of them that cannot be read does not stop the folder from opening, and is never written over; a lost permission does', async () => {
+  it('the damaged files are not read, nor taken for a change, in any other visit', async () => {
     const dir = fakeDirectory('Casa', FOLDER)
     dir.failRead = { path: 'backups/danificados/data-0.xlsx', error: new DOMException('offline', 'NotReadableError') }
     const fs = fakeMemFS()
     expect(await copyIn(dir, fs, ROOT)).toMatchObject({ hasData: true })
-    expect(fs.files()).toMatchObject({ '/pasta/data.xlsx': 'estragado', '/pasta/backups/danificados/data-0.xlsx': '' })
+    expect(Object.keys(fs.files()).filter((p) => p.includes('danificados'))).toEqual([])
     const before = snapshot(fs, ROOT)
-    expect(diff(before, snapshot(fs, ROOT))).toEqual({ write: [], remove: [] })
+    fs.writeFile(`${ROOT}/data.xlsx`, enc('novo'))
+    expect(diff(before, snapshot(fs, ROOT))).toEqual({ write: ['data.xlsx'], remove: [] })
+  })
+
+  it('one that cannot be read does not stop a copy from being opened, and is never written over; a lost permission does', async () => {
+    const dir = fakeDirectory('Casa', FOLDER)
+    dir.failRead = { path: 'backups/danificados/data-0.xlsx', error: new DOMException('offline', 'NotReadableError') }
+    const fs = fakeMemFS()
+    await copyIn(dir, fs, ROOT, { aside: 'danificados' })
+    expect(fs.files()).toMatchObject({ '/pasta/data.xlsx': 'estragado', '/pasta/backups/danificados/data-0.xlsx': '' })
+    expect(diff(snapshot(fs, ROOT), snapshot(fs, ROOT))).toEqual({ write: [], remove: [] })
 
     dir.failRead = { ...dir.failRead, error: new DOMException('denied', 'NotAllowedError') }
-    await expect(copyIn(dir, fs, ROOT)).rejects.toMatchObject({ name: 'NotAllowedError' })
+    await expect(copyIn(dir, fs, ROOT, { aside: 'danificados' })).rejects.toMatchObject({ name: 'NotAllowedError' })
     dir.failRead = { path: 'backups/data-1.xlsx', error: new DOMException('offline', 'NotReadableError') }
     await expect(copyIn(dir, fs, ROOT), 'a copy that Desfazer needs still does').rejects.toMatchObject({ name: 'NotReadableError' })
   })

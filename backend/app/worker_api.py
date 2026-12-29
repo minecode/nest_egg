@@ -22,8 +22,8 @@ def boot(folder: str, name: str | None = None) -> dict:
 
     Returns {"ws_id", "name"}: the existing /api/w/{ws_id}/... routes then work unchanged
     through handle(). On failure returns {"code", "detail"} instead (codes: folder_empty,
-    file_invalid) and the previous state is kept; with file_invalid, also "params": what the folder has to go
-    back to (_copies, #322). Writes nothing; may be called again (a new
+    file_invalid) and the previous state is kept; with file_invalid, also "reason" ("damaged", a file that does not
+    read back whole, #362, or "not_xlsx") and "params": what the folder has to go back to (_copies, #322). Writes nothing; may be called again (a new
     folder, or the same one after the worker replaced data.xlsx from outside): cached grids
     of that file are dropped so the next read sees the current bytes."""
     from .folder import FOLDER_ID, FolderError, FolderStore
@@ -34,7 +34,7 @@ def boot(folder: str, name: str | None = None) -> dict:
         fs.check()
     except FolderError as exc:
         out = {"code": exc.code, "detail": exc.detail}
-        return out | {"params": _copies(fs.path)} if exc.code == "file_invalid" else out
+        return out | {"reason": exc.reason, "params": _copies(fs.path)} if exc.code == "file_invalid" else out
     forget(fs.path)
     api._folder = fs
     api.store.cache_clear()
@@ -47,7 +47,7 @@ def _copies(path: Path) -> dict:
     is before the change it was made for; "skipped", how many newer ones do not open."""
     from . import storage, workbook_ops
 
-    copies = storage.list_backups(path, every=True)  # the same number after a try that did not go through
+    copies = storage.list_backups(path)
     copy = workbook_ops.newest_copy(path)
     if copy is None:
         return {"copies": len(copies), "copy": None}

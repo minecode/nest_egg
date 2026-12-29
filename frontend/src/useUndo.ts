@@ -6,6 +6,9 @@ import { useFolder } from './storage/folderContext'
 import { hasUnsaved } from './storage/indicator'
 import { useToast } from './toastContext'
 
+/** Desfazer passed a copy that cannot be read (#362): the person has to know that it may have gone further back. */
+export const UNDONE_PAST_DAMAGED = 'Uma cópia de segurança está danificada e voltámos à anterior. Podem ter sido desfeitas várias alterações.'
+
 /** Undo (restore the file as it was before the last change) and the toast that follows a write.
  *  The workspace is captured when the toast is shown, so "Desfazer" can't hit another workspace
  *  the user switched to in the meantime. Undo is still "last backup", not the action shown (FE-7). */
@@ -15,9 +18,10 @@ export function useUndo(ws: string | null) {
   const store = useFolder()?.store
   const undo = useMutation({
     mutationFn: (id: string) => api.undo(id),
-    onSuccess: async (_r, id) => {
+    onSuccess: async (r, id) => {
       await qc.invalidateQueries({ queryKey: qk.ws(id) })
-      toast.show({ message: 'Última alteração desfeita.', tone: 'info' })
+      // the first stays until it is closed: there may be changes to make again
+      toast.show(r.skipped ? { message: UNDONE_PAST_DAMAGED, tone: 'error' } : { message: 'Última alteração desfeita.', tone: 'info' })
     },
     onError: (e) => toast.show({ message: e instanceof Error ? e.message : String(e), tone: 'error' }),
   })

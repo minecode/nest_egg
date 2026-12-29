@@ -358,8 +358,8 @@ class Workbook:
     # ------------------------------------------------------------ history
 
     def undo(self) -> dict:
-        return {"restored": ops.undo(self.path)}
+        return ops.undo(self.path)
 
     def redo(self) -> dict:
-        return {"restored": ops.redo(self.path)}
+        return ops.redo(self.path)
 

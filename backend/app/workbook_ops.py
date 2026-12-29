@@ -231,39 +231,81 @@ def _commit_structural(path: Path, edit, then=None) -> dict:
         return result | {"recalculated": r["recalculated"], "backup": saved.name}
 
 
-def _restore(path: Path, snapshots: list[Path], into: Path, nothing: str) -> str:
-    """Swap the newest of `snapshots` that differs from the live file in its place, first saving the current state into `into` (backups/redo/ for undo,
-    backups/ for redo) so the step can be reversed. Through storage.backup_then (#160): if the swap fails, that copy
-    is deleted while the file is unchanged (it would undo or redo to the state the file is already in) and nothing
-    is rotated out. The snapshot, and the newer ones that hold what the file
-    held (storage.split_identical), are removed only after the swap succeeded. `nothing`: said when none differs."""
-    rest, same = storage.split_identical(path, snapshots)
-    if not rest:
-        raise OpError(nothing, "nothing_to_undo")
-    snapshot = rest[-1]
-    if not storage.is_intact(snapshot):
-        raise OpError(f"A cópia {snapshot.name} está danificada; o ficheiro atual não foi alterado", "file_damaged")
+def _kind(snapshot: Path) -> str | None:
+    """The format of a snapshot (workbook_format), or None when it is damaged: a part does not read back, or it is not a
+    workbook at all."""
     from . import workbook_format as fmt
 
-    kind = fmt.file_status(snapshot)  # never swap in a file the app would then refuse to open (ADR-0007)
-    if kind != fmt.CURRENT:
-        raise OpError(fmt.RESTORE_TEXTS[kind], fmt.CODES[kind])
+    try:
+        return fmt.file_status(snapshot) if storage.is_intact(snapshot) else None
+    except Exception:  # noqa: BLE001 - whatever stops it from being read, it cannot take the file's place
+        return None
+
+
+def _way_back(path: Path, snapshots: list[Path], nothing: str) -> tuple[Path, list[Path], int]:
+    """(the newest snapshot that can take the live file's place, the ones passed that hold what the file holds, how
+    many damaged ones were passed). Refuses when there is none; `nothing`: said when none differs from the file.
+
+    Byte-identical to the live file: a save interrupted after its copy and before the file (#164) leaves one, a save
+    that wrote the same bytes makes one, and so does opening the newest copy (#322). Restoring it would be a Desfazer
+    that changes nothing.
+    Damaged: passed too (#362). In another format: refused, never passed (ADR-0007), or the app could not open its own
+    file. But whatever is newer than a snapshot identical to the file was made after the state the file is in: it is no
+    step back from here, so it neither counts nor stops anything."""
+    from . import workbook_format as fmt
+
+    same: list[Path] = []
+    damaged: list[Path] = []
+    refused: str | None = None  # the format of the newest one that cannot be passed
+    for snap in reversed(snapshots):
+        if storage.same_bytes(path, snap):
+            same.append(snap)
+            damaged, refused = [], None
+        elif refused is None:
+            kind = _kind(snap)
+            if kind == fmt.CURRENT:
+                return snap, same, len(damaged)
+            if kind is None:
+                damaged.append(snap)
+            else:
+                refused = kind
+    if refused is not None:
+        raise OpError(fmt.RESTORE_TEXTS[refused], fmt.CODES[refused])
+    if damaged:
+        raise OpError(f"A cópia {damaged[0].name} está danificada; o ficheiro atual não foi alterado", "file_damaged")
+    raise OpError(nothing, "nothing_to_undo")
+
+
+def _restore(path: Path, snapshots: list[Path], into: Path, nothing: str) -> dict:
+    """Swap the snapshot that _way_back chooses in as the live file, first saving the current state into `into`
+    (backups/redo/ for undo, backups/ for redo) so the step can be reversed. Through storage.backup_then (#160): if the
+    swap fails, that copy is deleted while the file is unchanged (it would undo or redo to the state the file is already
+    in) and nothing is rotated out.
+
+    Only after the swap, the snapshot and the passed ones that held what the file held are deleted, or they would come
+    back out of order later; nothing is lost, because their bytes are in the file and in `into`. A damaged one is never
+    deleted. While one that was passed is still there, the snapshot stays too: identical to the file, it marks that the
+    newer ones are no step back from here (_way_back).
+
+    Returns {"restored": its name, "skipped": how many damaged ones were passed, so more than one change may be undone}."""
+    snapshot, same, skipped = _way_back(path, snapshots, nothing)
     storage.backup_then(path, lambda _saved: storage.atomic_copy(snapshot, path), folder=into)
     forget(path)
-    for done in [*same, snapshot]:
+    newer_left = any(p.name > snapshot.name and p not in same for p in snapshots)
+    for done in same if newer_left else [*same, snapshot]:
         done.unlink(missing_ok=True)
-    return snapshot.name
+    return {"restored": snapshot.name, "skipped": skipped}
 
 
-def undo(path: Path) -> str:
-    """Restore the most recent backup (the state before the last write). The current state
+def undo(path: Path) -> dict:
+    """Restore the most recent backup that is whole (the state before the last write). See _restore for the answer. The current state
     goes to backups/redo/, so redo() can bring it back."""
     path = Path(path)
     with _lock(path):
         return _restore(path, storage.list_backups(path), storage.redo_dir(path), "Não há alterações para desfazer")
 
 
-def redo(path: Path) -> str:
+def redo(path: Path) -> dict:
     """Reapply the last undone write. Any new write clears the redo history."""
     path = Path(path)
     with _lock(path):
