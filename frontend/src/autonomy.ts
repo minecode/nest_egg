@@ -37,11 +37,14 @@ const FORECAST_AHEAD = 12
  * - the current month's value, while it is still a forecast (nothing registered, or a value of its own that is not
  *   the registered total);
  * - otherwise the first month after it (up to 12 ahead) that the Sumário still forecasts;
- * - null when there is none (a file that ends this month, 1 January before the new year is in the file). Only
- *   months the file really has: never the app's projection after the end of the Sumário (`extrapolated`).
+ * - otherwise, no month left in the file to forecast: the month after its last one, by the same rule (the mean of
+ *   the 12 months before it, afterTheFile): the new year is only written with its first entry (ADR-0010) and the app
+ *   never says it is missing (owner, 2026-12-29, #366);
+ * - null when there is none (no spending, or a file that ended before last year). Only months the file really has:
+ *   never the app's projection after the end of the Sumário (`extrapolated`).
  */
 export function forecastExpense(rows: TimelineRow[], todayIso: string): number | null {
-  return forecastRow(rows, todayIso)?.expenses_forecast ?? null
+  return expenseBasis(rows, todayIso)?.value ?? null
 }
 
 function forecastRow(rows: TimelineRow[], todayIso: string): TimelineRow | null {
@@ -60,9 +63,30 @@ function forecastRow(rows: TimelineRow[], todayIso: string): TimelineRow | null 
   return null
 }
 
+/** The forecast of the month after the file's last one (up to 12 ahead too), by the Sumário's rule: the mean of the 12
+ *  months before, months of 0 and extraordinary spending included. From the first expense of December until the first
+ *  entry of the new year no month of the file has a forecast. The months before the file's first expense do not
+ *  count: a book started in December has January to November at 0, and its forecast would be a twelfth of the spending. */
+function afterTheFile(rows: TimelineRow[], todayIso: string): ExpenseBasis | null {
+  const { year, month } = ymOf(todayIso)
+  const now = ix(year, month)
+  const real = rows.filter((r) => !r.extrapolated)
+  const spent = real.filter((r) => Math.abs(r.expenses ?? 0) > 0.004)
+  // a month from now on without spending is one the Sumário should forecast: when it does not, there is no forecast
+  if (!spent.length || real.some((r) => ix(r.year, r.month) >= now && !spent.includes(r))) return null
+  const last = Math.max(...real.map((r) => ix(r.year, r.month)))
+  const next = { year: Math.floor((last + 1) / 12), month: ((last + 1) % 12) + 1 }
+  if (last >= now + FORECAST_AHEAD || next.year < year) return null
+  const since = Math.max(last - 11, Math.min(...spent.map((r) => ix(r.year, r.month))))
+  const window = real.filter((r) => ix(r.year, r.month) >= since)
+  const value = Math.round(window.reduce((s, r) => s + (r.expenses ?? 0), 0) / window.length * 100) / 100
+  return value > 0.004 ? { value, ...next, since } : null
+}
+
 /** The monthly expense the months are counted with: the Sumário's forecast, and the month it is the forecast of (the
- *  categories' forecasts use that month's window, so they add up to it: categoryForecast). */
-export type ExpenseBasis = { value: number; year: number; month: number }
+ *  categories' forecasts use that month's window, so they add up to it: categoryForecast). `since`: the first month
+ *  counted (year × 12 + month − 1), only when the app worked it out (afterTheFile). */
+export type ExpenseBasis = { value: number; year: number; month: number; since?: number }
 
 /**
  * The one monthly expense of every count of months (ADR-0006, owner decision 13, 2026-12-18): the Sumário's forecast
@@ -71,8 +95,9 @@ export type ExpenseBasis = { value: number; year: number; month: number }
  * places say «Sem previsão» (NO_FORECAST) and count no months.
  */
 export function expenseBasis(rows: TimelineRow[] | null | undefined, todayIso: string): ExpenseBasis | null {
-  const r = rows ? forecastRow(rows, todayIso) : null
-  return r ? { value: r.expenses_forecast!, year: r.year, month: r.month } : null
+  if (!rows) return null
+  const r = forecastRow(rows, todayIso)
+  return r ? { value: r.expenses_forecast!, year: r.year, month: r.month } : afterTheFile(rows, todayIso)
 }
 
 /**
@@ -81,9 +106,9 @@ export function expenseBasis(rows: TimelineRow[] | null | undefined, todayIso: s
  * the extraordinary categories included. The Sumário's forecast of that month is the mean of the same months' total
  * spending, so the categories add up to it (up to the cents of rounding). `months` is how many months the window has.
  */
-export function categoryForecast(months: AnalyticsMonth[], basis: Pick<ExpenseBasis, 'year' | 'month'>): { months: number; byCategory: Record<string, number> } {
+export function categoryForecast(months: AnalyticsMonth[], basis: Pick<ExpenseBasis, 'year' | 'month' | 'since'>): { months: number; byCategory: Record<string, number> } {
   const at = ix(basis.year, basis.month)
-  const window = months.filter((m) => { const i = ix(m.year, m.month); return i < at && i >= at - 12 })
+  const window = months.filter((m) => { const i = ix(m.year, m.month); return i < at && i >= Math.max(at - 12, basis.since ?? 0) })
   const byCategory: Record<string, number> = {}
   for (const m of window) for (const [k, v] of Object.entries(m.by_category)) byCategory[k] = (byCategory[k] ?? 0) + v
   for (const k of Object.keys(byCategory)) byCategory[k] /= window.length

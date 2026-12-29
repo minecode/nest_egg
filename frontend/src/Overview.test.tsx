@@ -206,8 +206,10 @@ describe('Visão geral › Geral (#197)', () => {
 
   it('no forecast in the file (ADR-0006, owner decision 13): «Sem previsão» on the Disponível, the month and Autonomia, no other estimate', async () => {
     const user = userEvent.setup()
-    // twelve months of history, but no month the Sumário still forecasts
-    vi.spyOn(api, 'timeline').mockResolvedValue(tl(null))
+    // twelve months of history, but a Sumário without the months' total spending
+    const t = tl(null)
+    const rows = t.rows.map((r): TimelineRow => ({ ...r, expenses: null }))
+    vi.spyOn(api, 'timeline').mockResolvedValue({ ...t, rows })
     renderPage()
     const disp = await screen.findByRole('region', { name: 'Disponível agora' })
     const end = await within(disp).findByRole('group', { name: 'Disponível previsto no final de dezembro: sem previsão' })
@@ -387,7 +389,7 @@ describe('Visão geral › Geral (#197)', () => {
     expect(within(cat).getByText(sp(`Últimos 12 meses · previsto 61,67${NB}€ por mês`))).toBeTruthy()
   })
 
-  it('1 January with a file that does not have the year, with the app\'s projection in January: real months only; Autonomia without a forecast', async () => {
+  it('1 January with a file that does not have the year, with the app\'s projection in January: real months only; Autonomia with the forecast of January (#366)', async () => {
     const t = tl()
     t.today = '2027-01-01'
     // the projection after the end of the file (projection.extend): never a figure of the overview
@@ -401,14 +403,13 @@ describe('Visão geral › Geral (#197)', () => {
     expect((await within(disp).findAllByText(sp(`4${NB}300,00${NB}€`))).length).toBeGreaterThan(0)
     expect(within(disp).getByText('Valor de dezembro de 2026.')).toBeTruthy()
     expect(screen.queryByText(/999/)).toBeNull()
-    // no January in the file: the month card says so; no forecast of January, so Autonomia has none (never the mean of
-    // 2026 instead: ADR-0006 decision 13)
+    // no January in the file: the month card says so; Autonomia counts with the mean of 2026 (2 000 €), which is what
+    // the Sumário forecasts for January once the year is there (ADR-0006 decision 14)
     const month = screen.getByRole('region', { name: 'Despesas mensais' })
     expect(within(month).getByText('Ainda não há despesas registadas em janeiro.')).toBeTruthy()
     const auto = screen.getByRole('region', { name: 'Autonomia' })
-    expect(within(auto).getByText('Sem previsão')).toBeTruthy()
-    expect(within(auto).queryByText('18 meses')).toBeNull()
-    expect(within(auto).queryByText(/^Sem receitas/)).toBeNull()
+    expect(await within(auto).findByText('5 meses')).toBeTruthy() // (4 300 + 5 000 + 1 000) ÷ 2 000
+    expect(within(auto).queryByText('Sem previsão')).toBeNull()
   })
 
   it('a failed answer: a short message and «Tentar novamente», never the error text', async () => {

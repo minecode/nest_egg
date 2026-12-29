@@ -50,27 +50,55 @@ describe('expenseBasis: the Sumário\'s forecast and nothing else (ADR-0006, own
     // a month with a forecast of its own (not the registered total) is a forecast
     const own = rows.map((r) => (r.year === 2026 && r.month === 6 ? { ...r, expenses: 300, expenses_forecast: 812.4 } : r))
     expect(forecastExpense(own, '2026-06-15')).toBe(812.4)
-    // the app's projection after the end of the Sumário never counts
-    const ext = sumario([2026, 1], 6, [2026, 6]).concat([{ ...row(2026, 7, { expenses_forecast: 999 }), extrapolated: true }])
-    expect(forecastExpense(ext, '2026-06-15')).toBeNull()
-    expect(expenseBasis(ext, '2026-06-15')).toBeNull()
+  })
+  it('the file ends this month (#366): the month after it, by the same rule; never the app\'s projection', () => {
+    const rows = sumario([2025, 7], 12, [2026, 6]).map((r, k): TimelineRow => ({ ...r, expenses: 100 * (k + 1), expenses_forecast: 100 * (k + 1) })) // 100 … 1200, mean 650
+    expect(forecastExpense(rows, '2026-06-15')).toBe(650)
+    expect(expenseBasis(rows, '2026-06-15')).toMatchObject({ value: 650, year: 2026, month: 7 })
+    // only the 12 months before count
+    expect(forecastExpense([row(2025, 6, { expenses: 9999 }), ...rows], '2026-06-15')).toBe(650)
+    // the projection after the end of the Sumário never does
+    const ext = rows.concat([{ ...row(2026, 7, { expenses: 999, expenses_forecast: 999 }), extrapolated: true }])
+    expect(expenseBasis(ext, '2026-06-15')).toEqual(expenseBasis(rows, '2026-06-15'))
+  })
+  it('the months left in the file already have expenses: the month after them, up to 12 ahead (#366)', () => {
+    const rows = sumario([2026, 1], 12, [2026, 12])
+    expect(expenseBasis(rows, '2026-11-20')).toMatchObject({ value: 575.1, year: 2027, month: 1 }) // December registered early
+    expect(expenseBasis(rows, '2026-01-20')).toMatchObject({ value: 575.1, year: 2027, month: 1 })
+    expect(expenseBasis(rows, '2025-12-20')).toBeNull()
+    // a month left without spending that the Sumário does not forecast: no forecast, never the mean instead
+    expect(expenseBasis(sumario([2026, 1], 13, [2026, 12], 0), '2026-12-20')).toBeNull()
+  })
+  it('the months before the first expense do not count: a book started in December has the rest of its year at 0 (#366)', () => {
+    const started = (month: number, spent: number) => Array.from({ length: 12 }, (_, k) => {
+      const v = k + 1 >= month ? spent : 0
+      return row(2026, k + 1, { expenses: v, expenses_forecast: v })
+    })
+    expect(forecastExpense(started(12, 1000), '2026-12-20')).toBe(1000)
+    expect(forecastExpense(started(10, 1000), '2026-12-20')).toBe(1000)
+    // a month without spending after the first expense counts as 0
+    const gap = started(9, 900).map((r) => (r.month === 11 ? { ...r, expenses: 0, expenses_forecast: 900 } : r))
+    expect(forecastExpense(gap, '2027-01-01')).toBe(675)
   })
   it('no forecast: null, never another estimate (no usual month, however much history)', () => {
-    const rows = sumario([2026, 1], 6, [2026, 6]) // the file ends this month, every month registered
-    expect(forecastExpense(rows, '2026-06-15')).toBeNull()
-    expect(expenseBasis(rows, '2026-06-15')).toBeNull()
+    // a Sumário without the month's total spending, and one without any spending
+    expect(expenseBasis(sumario([2026, 1], 6, [2026, 6]).map((r) => ({ ...r, expenses: null, expenses_forecast: null })), '2026-06-15')).toBeNull()
+    expect(expenseBasis(sumario([2026, 1], 6, [2026, 6], 0, 0), '2026-06-15')).toBeNull()
     expect(expenseBasis(null, '2026-06-15')).toBeNull()
     expect(expenseBasis([], '2026-06-15')).toBeNull()
     // a forecast of 0 is none
     expect(expenseBasis(sumario([2026, 1], 24, [2026, 6], 0, 0), '2026-06-15')).toBeNull()
   })
-  it('31 December: January\'s forecast when the new year is in the file, else none', () => {
+  it('31 December: January\'s forecast, with the new year in the file or not (#366)', () => {
     expect(expenseBasis(sumario([2026, 1], 24, [2026, 12]), '2026-12-31')).toEqual({ value: 780.55, year: 2027, month: 1 })
-    expect(expenseBasis(sumario([2026, 1], 12, [2026, 12]), '2026-12-31')).toBeNull()
+    expect(expenseBasis(sumario([2026, 1], 12, [2026, 12]), '2026-12-31')).toMatchObject({ value: 575.1, year: 2027, month: 1 })
   })
-  it('1 January: January still forecast; without the new year in the file, none', () => {
+  it('1 January: January still forecast, with the new year in the file or not; a file that ended a year earlier has none (#366)', () => {
     expect(expenseBasis(sumario([2026, 1], 24, [2026, 12]), '2027-01-01')).toEqual({ value: 780.55, year: 2027, month: 1 })
-    expect(expenseBasis(sumario([2026, 1], 12, [2026, 12]), '2027-01-01')).toBeNull()
+    const short = sumario([2026, 1], 12, [2026, 12])
+    expect(expenseBasis(short, '2027-01-01')).toEqual(expenseBasis(short, '2026-12-31'))
+    expect(expenseBasis(short, '2027-12-31')).toMatchObject({ value: 575.1, year: 2027, month: 1 })
+    expect(expenseBasis(short, '2028-01-01')).toBeNull()
   })
   it('says where it comes from: «despesa prevista»; the state against «o previsto»', () => {
     expect(basisLine({ value: 780.55, year: 2026, month: 7 })).toBe(`Ao ritmo de 780,55${NB}€ por mês (despesa prevista)`)
@@ -159,10 +187,23 @@ describe('each category\'s forecast: the Sumário\'s rule, so they add up to the
     expect(sum(pJan)).toBeCloseTo(jan.value, 2)
     expect(pJan.categories.map((c) => [c.key, c.forecast]).sort()).toEqual(pDec.categories.map((c) => [c.key, c.forecast]).sort())
     expect(pJan.state).toBe('abaixo')
-    // without 2027 in the file: no forecast on either day
+    // without 2027 in the file (#366): the same number the Sumário gives once the year is there, and the same categories
     const short = file(ix(2025, 1), ix(2026, 12), ix(2026, 12))
-    expect(expenseBasis(short.rows, '2026-12-31')).toBeNull()
-    expect(expenseBasis(short.rows, '2027-01-01')).toBeNull()
+    for (const today of ['2026-12-31', '2027-01-01']) {
+      const b = expenseBasis(short.rows, today)!
+      expect(b).toMatchObject({ value: dec.value, year: 2027, month: 1 })
+      expect(categoryForecast(short.months, b)).toEqual(categoryForecast(f.months, dec))
+    }
+  })
+  it('a book started in October that ends in December: the categories still add up to the forecast (#366)', () => {
+    const f = file(ix(2026, 10), ix(2026, 12), ix(2026, 12))
+    // the months of the year before the start, at 0, as the start wizard writes them
+    const before = file(ix(2026, 1), ix(2025, 12), ix(2026, 9))
+    const months = [...before.months, ...f.months], rows = [...before.rows, ...f.rows]
+    const b = expenseBasis(rows, '2026-12-20')!
+    const c = categoryForecast(months, b)
+    expect(c.months).toBe(3)
+    expect(Object.values(c.byCategory).reduce((t, v) => t + v, 0)).toBeCloseTo(b.value, 2)
   })
 })
 
