@@ -168,17 +168,20 @@ def _has_volatile(formulas) -> bool:
 def _refresh(entry: _Entry) -> None:
     """Bring entry.values up to today when the day changed since they were computed: the app
     reads cached values, and a formula with TODAY() (the Receitas total with a salary "n")
-    changes with the date even when nothing is written. In memory only: no save, no backup, no
-    Desfazer. Books without TODAY()/NOW() are not recalculated. Cells the calculator cannot
-    evaluate keep their cached value, as in a save."""
+    changes with the date even when nothing is written. So does the Sumário's forecast expense, which
+    depends on the current month (forecast.py): a book without TODAY()/NOW() only has its Sumário
+    recalculated, and without a forecast nothing. In memory only: no save, no backup, no Desfazer.
+    Cells the calculator cannot evaluate keep their cached value, as in a save."""
     day = _today()
     if entry.day == day:
         return
     try:
-        if _has_volatile(entry.formulas):
-            from .workbook_calc import WorkbookCalc
+        from .workbook_calc import AppCalc, forecast_columns
 
-            changes = WorkbookCalc(entry.values, entry.formulas).recalc(list(entry.formulas.keys()))
+        forecast = forecast_columns(entry.values)
+        sheets = list(entry.formulas.keys()) if _has_volatile(entry.formulas) else [forecast[0]] if forecast else []
+        if sheets:
+            changes = AppCalc(entry.values, entry.formulas).recalc(sheets)
             if changes:
                 fresh = Overlay(entry.values)
                 for (sheet, r, c), v in changes.items():

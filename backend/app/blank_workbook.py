@@ -344,7 +344,7 @@ def _skeleton(path: Path, p: dict) -> None:
 
 
 def _summary(ws, p: dict, D: str, R: str, exp: dict, inc: dict) -> None:
-    year = p["start_year"]
+    year, start = p["start_year"], p["start_month"]
     head = []
     for person in (x["name"] for x in p["people"]):
         head += [f"Idade ({person})", f"Salário base ({person})"]
@@ -384,7 +384,9 @@ def _summary(ws, p: dict, D: str, R: str, exp: dict, inc: dict) -> None:
         put(r, "Mês", datetime(year, m, 1))
         put(r, "Eventos", "-")
         put(r, "Receita (mensal)", f"={_q(R)}!{_L(inc['col'][m])}{inc['total']}")
-        put(r, "Despesa total (prevista mensal)", f"={K}{r}" if m == 1 else f"=IF({K}{r}>0,{K}{r},AVERAGE({K}3:{K}{b}))")
+        # the mean of the months before it, from the person's first month on (#368); the app works out the current
+        # month and the ones to come by its own rule (forecast.py). A new year copies December's (years.py)
+        put(r, "Despesa total (prevista mensal)", f"={K}{r}" if m == 1 else f"=IF({K}{r}>0,{K}{r},AVERAGE({K}{min(start + 2, b)}:{K}{b}))")
         put(r, "Despesa (mensal)", f"={_q(D)}!{c}{exp['total']}")
         put(r, "Despesa temporária (mensal)",
             f"=SUM({_q(D)}!{c}{exp['temp_first']}:{c}{exp['temp_first'] + TEMP_ROWS - 1})")

@@ -255,10 +255,15 @@ export type AnalyticsMonth = {
   expenses_forecast_avg: number | null; by_category: Record<string, number>
   net_worth: number | null; savings: number | null; investments: number | null; available: number | null; event: string | null
 }
+/** The forecast expense of a month (backend/app/forecast.py, ADR-0006 decision 15): its categories add up to `total`,
+ *  extraordinary included; `months` is how many months it averages (up to 12). */
+export type MonthForecast = { year: number; month: number; months: number; total: number; by_category: Record<string, number> }
 export type Analytics = {
   today: string; people: string[]; other_categories: string[]
   categories: { key: string; section: 'regular' | 'temporaria'; group: string | null; category: string }[]
   months: AnalyticsMonth[]
+  /** Every month with a forecast, in order, up to 12 after the last month of the file (or after today). */
+  forecast: MonthForecast[]
 }
 export type Categories = {
   managed: boolean

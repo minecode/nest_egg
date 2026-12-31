@@ -15,7 +15,9 @@ A new year is a copy of the file's last year:
   receitas» 0, the Total formula as it was, and the gross and IRS rows of an older workbook left empty
   (ADR-0009);
 - twelve Sumário rows after the last one, each a copy of December's: references to the same sheet move
-  down, references to the last year's tabs point to the new year's tabs, in the same month's column.
+  down, references to the last year's tabs point to the new year's tabs, in the same month's column. The
+  forecast expense averages the 12 months before each month, from the first one with expenses on, not as
+  many as December's did (#367).
 
 Never before the file's first year, nor between two years of the file (rows would have to move: the
 Sumário's balance rows chain month to month), nor after the horizon: those stay `year_missing`.
@@ -279,6 +281,25 @@ def _summary_formula(formula: str, drow: int, tabs: dict[str, tuple[str, dict[in
     return "=" + "".join(out)
 
 
+_AVERAGE = re.compile(r"AVERAGE\(([A-Z]+)(\d+):\1(\d+)\)")
+
+
+def _forecast_window(ctx, sheet: str, src: int):
+    """(column of the forecast expense, first row its mean may count), when December's formula is the mean of the
+    months before it; None for any other formula, which is copied as it is."""
+    from .workbook_calc import forecast_columns
+
+    found = forecast_columns(ctx.values)
+    if not found:
+        return None
+    _, _, spent, col = found
+    m = _AVERAGE.search(str(ctx.cell(sheet, src, col, formulas=True) or ""))
+    if not m or _col(m.group(1)) != spent or int(m.group(3)) != src - 1:
+        return None
+    rows = range(int(m.group(2)), src + 1)
+    return col, next((r for r in rows if abs(parse_number(ctx.cell(sheet, r, spent)) or 0) > 0.004), rows[0])
+
+
 def _summary(doc, ctx, year: int, old: dict[str, str], new: dict[str, str]) -> None:
     from .structure import clone_row
 
@@ -306,6 +327,7 @@ def _summary(doc, ctx, year: int, old: dict[str, str], new: dict[str, str]) -> N
     for prefix in _PREFIXES:
         if prefix in old:
             tabs[normalize(old[prefix])] = (new[prefix], _full_header(ctx, old[prefix])[1], _full_header(ctx, new[prefix])[1])
+    forecast_col, forecast_from = _forecast_window(ctx, sheet, src) or (None, 0)
     for m in range(1, 13):
         dst = src + m
         per_month = {}
@@ -321,7 +343,10 @@ def _summary(doc, ctx, year: int, old: dict[str, str], new: dict[str, str]) -> N
                 return ("value", "-")
             f = ctx.cell(sheet, src, c, formulas=True)
             if isinstance(f, str) and f.startswith("="):
-                return ("formula", _summary_formula(f, dst - src, per_month))
+                f = _summary_formula(f, dst - src, per_month)
+                if c == forecast_col:
+                    f = _AVERAGE.sub(lambda x: f"AVERAGE({x[1]}{max(forecast_from, dst - 12)}:{x[1]}{dst - 1})", f)
+                return ("formula", f)
             return None
         clone_row(doc, sheet, src, dst, cell)
     # the rows just written, for the lookups that follow in this commit

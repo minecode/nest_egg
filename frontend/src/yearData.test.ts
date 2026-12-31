@@ -29,7 +29,7 @@ const CATS: Analytics['categories'] = [
   { key: 'regular|Ginásio', section: 'regular', group: 'Saúde', category: 'Ginásio' },
   { key: 'temporaria|Obras', section: 'temporaria', group: null, category: 'Obras' },
 ]
-const an = (months: AnalyticsMonth[], today = '2026-12-31'): Analytics => ({ today, people: [], other_categories: [], categories: CATS, months })
+const an = (months: AnalyticsMonth[], today = '2026-12-31'): Analytics => ({ today, people: [], other_categories: [], categories: CATS, months, forecast: [] })
 /** A whole closed year: 12 months of 1 000 € income and 600 € expenses. */
 const closedYear = (year: number, o: Opts = {}) => Array.from({ length: 12 }, (_, i) => am(year, i + 1, o))
 

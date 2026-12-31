@@ -25,14 +25,13 @@ import { noExtraordinary } from './yearData'
  */
 export function ExpenseCategoriesPage({ d, ws, todayIso, go }: { d: ExpensesDetail; ws: string; todayIso: string; go: Go }) {
   const analytics = useQuery({ queryKey: qk.analytics(ws), queryFn: () => api.analytics(ws) })
-  const timeline = useQuery({ queryKey: qk.timeline(ws), queryFn: () => api.timeline(ws) })
   const modes = moveModes(d.year, todayIso)
   const [mode, setMode] = useState<MoveMode>(modes[0])
   const [panel, setPanel] = useState<Move | null>(null)
   const a = analytics.data
   const now = dayOf(todayIso)
   const shownMode = modes.includes(mode) ? mode : modes[0]
-  const f = a && shownMode === 'mes' ? monthForecast(a, timeline.data?.rows, todayIso, now.year, now.month) : null
+  const f = a && shownMode === 'mes' ? monthForecast(a, todayIso, now.year, now.month) : null
   const moves = a ? categoryMoves(a, f, d.year, todayIso, shownMode) : null
   const reg = regularYear(d, todayIso)
   const extra = extraordinaryYear(d)

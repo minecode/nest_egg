@@ -247,7 +247,8 @@ def test_migration_at_the_turn_of_the_year(old_book, today, last_kept):
     cut = (today.year, today.month)
     assert {k: x for k, x in after.items() if k < cut} == {k: x for k, x in before.items() if k < cut}
     forget(book)
-    check = migration.check({"Sumário": sumario}, workbook_grids(book)[0], cut, *plan)
+    with today_is(today):  # the same day as `sumario`: the forecast of the months to come depends on it (#371)
+        check = migration.check({"Sumário": sumario}, workbook_grids(book)[0], cut, *plan)
     assert check["ok"] and check["totals_equal"] == check["flows_equal"] == check["balances_equal"] == len(before)
     assert all("TODAY" not in (x or "").upper() and "$B$5" not in (x or "") for x in formulas)
     kept = [m for m in accounts.read_accounts(workbook_grids(book)[0])["movements"] if m["note"] == savings_rule.NOTE]
@@ -451,15 +452,23 @@ def test_the_next_write_saves_the_values_recalculated_for_today(pending_january,
     assert _disk_matches_today(book, JAN_01_2027)
 
 
-def test_a_book_without_today_is_not_recalculated_on_read(book, monkeypatch):
+def test_a_book_without_today_only_recalculates_the_sumario_on_read(book, monkeypatch):
+    """The forecast expense depends on the current month (#371), so the Sumário is worked out again when the day changes;
+    the other sheets are not, and a book without a forecast is not recalculated at all."""
     from app import workbook_calc
 
     calls = []
     real = workbook_calc.WorkbookCalc.recalc
-    monkeypatch.setattr(workbook_calc.WorkbookCalc, "recalc", lambda self, sheets: calls.append(1) or real(self, sheets))
+    monkeypatch.setattr(workbook_calc.WorkbookCalc, "recalc", lambda self, sheets: calls.append(sheets) or real(self, sheets))
     for day in (DEC_31_2026, JAN_01_2027):
         with today_is(day):
             repo(book, day).income(2026)
+    assert calls == [["Sumário"], ["Sumário"]]
+
+    calls.clear()
+    monkeypatch.setattr(workbook_calc, "forecast_columns", lambda values: None)
+    with today_is(DEC_31_2026):
+        repo(book, DEC_31_2026).income(2026)
     assert calls == []
 
 

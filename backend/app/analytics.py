@@ -7,12 +7,16 @@ Each month carries what was registered and, for future months, what is expected:
   (its "Despesa total (mensal)", which uses the forecast when nothing is registered)
 - by category (expenses) and by source (people, other-income categories)
 - net worth columns from the Sumário
+
+`forecast` is the forecast expense of each month and its categories, by the app's rule (forecast.py): every month of
+the file with one, and the 12 after it (or after today), which the file may not have yet (ADR-0010).
 """
 
 from __future__ import annotations
 
 from datetime import date
 
+from .forecast import WINDOW, forecasts, month_index
 from .parsing import split_income_note
 from .repository import (
     S_AVAILABLE, S_EXPENSE_TOTAL, S_FORECAST, S_INVEST, S_SAVINGS, S_TOTAL, LegacyRepository, _num, _r, build_summary,
@@ -27,6 +31,7 @@ def analytics(repo: LegacyRepository, today: date) -> dict:
     categories: dict[str, dict] = {}
     other_cats: list[str] = []
     months: list[dict] = []
+    spent: dict[int, dict[str, float]] = {}  # {month: registered by category}, of the months below
     for year in repo.years():
         income, expenses = repo.income(year), repo.expenses(year)
         s = build_summary(year, income, expenses, sheet, today)
@@ -62,6 +67,7 @@ def analytics(repo: LegacyRepository, today: date) -> dict:
                 projected = max(registered, sheet_total)
             if (srows and not sv) or not (registered or m["income_expected"] or sv):
                 continue  # before the Sumário starts (e.g. only subscriptions in Despesas 22)
+            spent[month_index(year, mo)] = by_cat[mo]
             months.append({
                 "year": year, "month": mo,
                 "is_future": m["is_future"],
@@ -91,4 +97,19 @@ def analytics(repo: LegacyRepository, today: date) -> dict:
         "categories": list(categories.values()),
         "other_categories": other_cats,
         "months": months,
+        "forecast": _forecast(spent, today),
     }
+
+
+def _forecast(spent: dict[int, dict[str, float]], today: date) -> list[dict]:
+    if not spent:
+        return []
+    first, now = min(spent), month_index(today.year, today.month)
+    run = range(first, max(max(spent), now) + WINDOW + 1)
+    out = []
+    for i, f in zip(run, forecasts([spent.get(i, {}) for i in run], now - first)):
+        total = sum(f["by"].values()) if f else 0.0
+        if total > 0.004:  # no spending to forecast from: no forecast
+            out.append({"year": i // 12, "month": i % 12 + 1, "months": f["months"], "total": _r(total),
+                        "by_category": {k: _r(v) for k, v in f["by"].items() if abs(v) > 0.004}})
+    return out

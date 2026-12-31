@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { Accounts, AnalyticsMonth, EmergencyFund, Timeline, TimelineRow } from './api'
+import type { Accounts, AnalyticsMonth, EmergencyFund, MonthForecast, Timeline, TimelineRow } from './api'
 import {
-  basisLine, categoryForecast, expenseBasis, forecastExpense, fundBasis, fundProgress, fundSourceKey, fundWhere, monthsDecimal, reserveParts, runsOutAt, runwayBySource, runwayHistory, runwayParts, runwayRange, untilShort, untilText, NO_FORECAST, NO_FORECAST_MONTHS,
+  basisLine, categoryForecast, expenseBasis, fundBasis, fundProgress, fundSourceKey, fundWhere, monthsDecimal, reserveParts, runsOutAt, runwayBySource, runwayHistory, runwayParts, runwayRange, untilShort, untilText, NO_FORECAST, NO_FORECAST_MONTHS,
 } from './autonomy'
 import { explanation, monthEndForecast, monthPace, paceText, paceWord } from './overviewData'
+import { withForecast } from './test/forecast'
 
 // invented numbers only
 const NB = ' '
@@ -14,15 +15,6 @@ const row = (year: number, month: number, v: Partial<TimelineRow> = {}): Timelin
   year, month, is_future: false, event: null, income: null, expenses: null, expenses_forecast: null, balance: null, savings: null,
   investments: null, available: null, other_accounts: null, total: null, total_forecast: null, ...v,
 })
-/** Sumário rows from `from` (count months), like the template: a month with registered expenses shows them as its
- *  forecast; a month without shows `ahead` (the mean of the year before). */
-function sumario(from: [number, number], count: number, registeredUntil: [number, number], ahead = 780.55, spent = 575.1): TimelineRow[] {
-  return Array.from({ length: count }, (_, k) => {
-    const { year, month } = ym(ix(...from) + k)
-    const reg = ix(year, month) <= ix(...registeredUntil)
-    return row(year, month, { expenses: reg ? spent : 0, expenses_forecast: reg ? spent : ahead, available: 1000, savings: 2000, investments: 600 })
-  })
-}
 const am = (year: number, month: number, regular: number, temporary = 0, extra: Partial<AnalyticsMonth> = {}): AnalyticsMonth => ({
   year, month, is_future: false, is_current: false, income: 0, income_forecast: 0, income_expected: 0, pending: 0, by_person: {}, other_income: 0,
   other_by_category: {}, expenses: regular + temporary, expenses_regular: regular, expenses_temporary: temporary, expenses_projected: regular + temporary,
@@ -37,68 +29,28 @@ function history(today: string, current: { regular: number; temporary?: number }
   return out
 }
 
-describe('expenseBasis: the Sumário\'s forecast and nothing else (ADR-0006, owner decisions 5, 8 and 13)', () => {
-  it('the current month still forecast (nothing registered): its forecast, and the month it is of', () => {
-    const rows = sumario([2026, 1], 24, [2026, 5])
-    expect(forecastExpense(rows, '2026-06-01')).toBe(780.55)
-    expect(expenseBasis(rows, '2026-06-01')).toEqual({ value: 780.55, year: 2026, month: 6 })
+const fcast = (year: number, month: number, total: number, by_category: Record<string, number> = { 'regular|Casa': total }, months = 12): MonthForecast =>
+  ({ year, month, months, total, by_category })
+
+describe('expenseBasis: the engine\'s forecast and nothing else (ADR-0006, owner decisions 5, 13 and 15)', () => {
+  const year = Array.from({ length: 12 }, (_, k) => fcast(2026, k + 1, 700 + k))
+  it('the current month\'s forecast, with or without expenses registered in it', () => {
+    expect(expenseBasis(year, '2026-06-01')).toEqual({ value: 705, year: 2026, month: 6 })
+    expect(expenseBasis(year, '2026-06-30')).toEqual({ value: 705, year: 2026, month: 6 })
   })
-  it('the current month already shows its registered expenses: the next month the Sumário still forecasts', () => {
-    const rows = sumario([2026, 1], 24, [2026, 6])
-    expect(forecastExpense(rows, '2026-06-15')).toBe(780.55)
-    expect(expenseBasis(rows, '2026-06-15')).toEqual({ value: 780.55, year: 2026, month: 7 })
-    // a month with a forecast of its own (not the registered total) is a forecast
-    const own = rows.map((r) => (r.year === 2026 && r.month === 6 ? { ...r, expenses: 300, expenses_forecast: 812.4 } : r))
-    expect(forecastExpense(own, '2026-06-15')).toBe(812.4)
+  it('the first month of use has no month before to forecast from: the first month after it with a forecast', () => {
+    expect(expenseBasis([fcast(2026, 7, 320, undefined, 1), fcast(2026, 8, 320, undefined, 2)], '2026-06-15')).toEqual({ value: 320, year: 2026, month: 7 })
   })
-  it('the file ends this month (#366): the month after it, by the same rule; never the app\'s projection', () => {
-    const rows = sumario([2025, 7], 12, [2026, 6]).map((r, k): TimelineRow => ({ ...r, expenses: 100 * (k + 1), expenses_forecast: 100 * (k + 1) })) // 100 … 1200, mean 650
-    expect(forecastExpense(rows, '2026-06-15')).toBe(650)
-    expect(expenseBasis(rows, '2026-06-15')).toMatchObject({ value: 650, year: 2026, month: 7 })
-    // only the 12 months before count
-    expect(forecastExpense([row(2025, 6, { expenses: 9999 }), ...rows], '2026-06-15')).toBe(650)
-    // the projection after the end of the Sumário never does
-    const ext = rows.concat([{ ...row(2026, 7, { expenses: 999, expenses_forecast: 999 }), extrapolated: true }])
-    expect(expenseBasis(ext, '2026-06-15')).toEqual(expenseBasis(rows, '2026-06-15'))
-  })
-  it('the months left in the file already have expenses: the month after them, up to 12 ahead (#366)', () => {
-    const rows = sumario([2026, 1], 12, [2026, 12])
-    expect(expenseBasis(rows, '2026-11-20')).toMatchObject({ value: 575.1, year: 2027, month: 1 }) // December registered early
-    expect(expenseBasis(rows, '2026-01-20')).toMatchObject({ value: 575.1, year: 2027, month: 1 })
-    expect(expenseBasis(rows, '2025-12-20')).toBeNull()
-    // a month left without spending that the Sumário does not forecast: no forecast, never the mean instead
-    expect(expenseBasis(sumario([2026, 1], 13, [2026, 12], 0), '2026-12-20')).toBeNull()
-  })
-  it('the months before the first expense do not count: a book started in December has the rest of its year at 0 (#366)', () => {
-    const started = (month: number, spent: number) => Array.from({ length: 12 }, (_, k) => {
-      const v = k + 1 >= month ? spent : 0
-      return row(2026, k + 1, { expenses: v, expenses_forecast: v })
-    })
-    expect(forecastExpense(started(12, 1000), '2026-12-20')).toBe(1000)
-    expect(forecastExpense(started(10, 1000), '2026-12-20')).toBe(1000)
-    // a month without spending after the first expense counts as 0
-    const gap = started(9, 900).map((r) => (r.month === 11 ? { ...r, expenses: 0, expenses_forecast: 900 } : r))
-    expect(forecastExpense(gap, '2027-01-01')).toBe(675)
-  })
-  it('no forecast: null, never another estimate (no usual month, however much history)', () => {
-    // a Sumário without the month's total spending, and one without any spending
-    expect(expenseBasis(sumario([2026, 1], 6, [2026, 6]).map((r) => ({ ...r, expenses: null, expenses_forecast: null })), '2026-06-15')).toBeNull()
-    expect(expenseBasis(sumario([2026, 1], 6, [2026, 6], 0, 0), '2026-06-15')).toBeNull()
-    expect(expenseBasis(null, '2026-06-15')).toBeNull()
+  it('no forecast from this month on: null, never the one of a month gone by', () => {
+    expect(expenseBasis(year, '2027-01-01')).toBeNull()
     expect(expenseBasis([], '2026-06-15')).toBeNull()
-    // a forecast of 0 is none
-    expect(expenseBasis(sumario([2026, 1], 24, [2026, 6], 0, 0), '2026-06-15')).toBeNull()
+    expect(expenseBasis(null, '2026-06-15')).toBeNull()
+    expect(expenseBasis(undefined, '2026-06-15')).toBeNull()
   })
-  it('31 December: January\'s forecast, with the new year in the file or not (#366)', () => {
-    expect(expenseBasis(sumario([2026, 1], 24, [2026, 12]), '2026-12-31')).toEqual({ value: 780.55, year: 2027, month: 1 })
-    expect(expenseBasis(sumario([2026, 1], 12, [2026, 12]), '2026-12-31')).toMatchObject({ value: 575.1, year: 2027, month: 1 })
-  })
-  it('1 January: January still forecast, with the new year in the file or not; a file that ended a year earlier has none (#366)', () => {
-    expect(expenseBasis(sumario([2026, 1], 24, [2026, 12]), '2027-01-01')).toEqual({ value: 780.55, year: 2027, month: 1 })
-    const short = sumario([2026, 1], 12, [2026, 12])
-    expect(expenseBasis(short, '2027-01-01')).toEqual(expenseBasis(short, '2026-12-31'))
-    expect(expenseBasis(short, '2027-12-31')).toMatchObject({ value: 575.1, year: 2027, month: 1 })
-    expect(expenseBasis(short, '2028-01-01')).toBeNull()
+  it('31 December: December\'s; 1 January: January\'s, with the new year in the file or not', () => {
+    const f = [...year, fcast(2027, 1, 712)] // the engine forecasts the months after the end of the file too
+    expect(expenseBasis(f, '2026-12-31')).toEqual({ value: 711, year: 2026, month: 12 })
+    expect(expenseBasis(f, '2027-01-01')).toEqual({ value: 712, year: 2027, month: 1 })
   })
   it('says where it comes from: «despesa prevista»; the state against «o previsto»', () => {
     expect(basisLine({ value: 780.55, year: 2026, month: 7 })).toBe(`Ao ritmo de 780,55${NB}€ por mês (despesa prevista)`)
@@ -111,106 +63,52 @@ describe('expenseBasis: the Sumário\'s forecast and nothing else (ADR-0006, own
   })
 })
 
-/** Analytics months with several categories, months without spending and extraordinary spending; and the Sumário's
- *  forecast of each month computed as the template does (=IF(K>0,K,AVERAGE(K of the 12 rows before))). */
-const CATS = [
-  { key: 'regular|Casa', section: 'regular' as const, group: 'Casa', category: 'Casa' },
-  { key: 'regular|Mercado', section: 'regular' as const, group: null, category: 'Mercado' },
-  { key: 'regular|Ginásio', section: 'regular' as const, group: null, category: 'Ginásio' },
-  { key: 'temporaria|Obras', section: 'temporaria' as const, group: null, category: 'Obras' },
-]
-function file(firstIx: number, lastRegistered: number, lastIx: number) {
-  const months: AnalyticsMonth[] = []
-  for (let i = firstIx; i <= lastIx; i++) {
-    const { year, month } = ym(i)
-    const reg = i <= lastRegistered
-    const by: Record<string, number> = reg ? {
-      'regular|Casa': 500, 'regular|Mercado': 200 + (i % 5) * 17.35,
-      ...(i % 3 === 0 ? { 'regular|Ginásio': 35 } : {}), ...(i % 7 === 0 ? { 'temporaria|Obras': 1234.56 } : {}),
-    } : {}
-    const regular = Object.entries(by).filter(([k]) => k.startsWith('regular|')).reduce((t, [, v]) => t + v, 0)
-    const temporary = by['temporaria|Obras'] ?? 0
-    months.push({ ...am(year, month, regular, temporary), by_category: by, is_future: !reg })
-  }
-  const K = (i: number) => { const m = months.find((x) => ix(x.year, x.month) === i); return m ? m.expenses_regular + m.expenses_temporary : 0 }
-  const rows = months.map((m) => {
-    const i = ix(m.year, m.month)
-    const window = Array.from({ length: 12 }, (_, k) => i - 12 + k).filter((j) => j >= firstIx)
-    const f = K(i) > 0 ? K(i) : window.length ? window.reduce((t, j) => t + K(j), 0) / window.length : 0
-    return row(m.year, m.month, { expenses: K(i), expenses_forecast: Math.round(f * 100) / 100, available: 1000 })
-  })
-  return { months, rows, analytics: (today: string) => ({ today, people: [], other_categories: [], categories: CATS, months }) }
-}
-
-describe('each category\'s forecast: the Sumário\'s rule, so they add up to the total forecast (owner decision 13)', () => {
+describe('each category\'s forecast: they add up to the total one (owner decisions 13 and 15)', () => {
+  const CATS = [
+    { key: 'regular|Casa', section: 'regular' as const, group: 'Casa', category: 'Casa' },
+    { key: 'regular|Ginásio', section: 'regular' as const, group: null, category: 'Ginásio' },
+    { key: 'temporaria|Obras', section: 'temporaria' as const, group: null, category: 'Obras' },
+  ]
+  const forecast = [
+    fcast(2026, 11, 510, { 'regular|Casa': 500, 'regular|Ginásio': 10 }, 10),
+    fcast(2026, 12, 620.5, { 'regular|Casa': 500, 'regular|Ginásio': 17.5, 'temporaria|Obras': 103 }, 11),
+    fcast(2027, 1, 640, { 'regular|Casa': 520, 'regular|Ginásio': 20, 'temporaria|Obras': 100 }),
+  ]
+  const answer = (today: string, months: AnalyticsMonth[]) => ({ today, people: [], other_categories: [], categories: CATS, months, forecast })
+  const paceOf = (today: string, months: AnalyticsMonth[]) => monthPace(answer(today, months), today, expenseBasis(forecast, today))!
   const sum = (p: { categories: { forecast: number }[] }) => p.categories.reduce((t, c) => t + c.forecast, 0)
-  it('mid-month: the window of the next month (the current month in it), zeros and extraordinary included', () => {
-    const f = file(ix(2025, 3), ix(2026, 6), ix(2027, 12))
-    const basis = expenseBasis(f.rows, '2026-06-15')!
-    expect(basis).toMatchObject({ year: 2026, month: 7 })
-    const p = monthPace(f.analytics('2026-06-15'), '2026-06-15', basis)!
-    expect(p.months).toBe(12)
-    expect(sum(p)).toBeCloseTo(basis.value, 2)
-    expect(p.forecast).toBeCloseTo(basis.value, 2)
-    // a category with spending in some months only: its mean over all 12 (the months without count as 0)
-    const window = f.months.filter((m) => ix(m.year, m.month) >= ix(2025, 7) && ix(m.year, m.month) <= ix(2026, 6))
-    expect(p.categories.find((c) => c.key === 'regular|Ginásio')!.forecast).toBeCloseTo(window.filter((m) => m.by_category['regular|Ginásio']).length * 35 / 12)
+
+  it('the ones of that month, and how many months they average; a month without a forecast has none', () => {
+    expect(categoryForecast(forecast, { year: 2026, month: 12 })).toEqual({ months: 11, total: 620.5, byCategory: forecast[1].by_category })
+    expect(categoryForecast(forecast, { year: 2026, month: 10 })).toEqual({ months: 0, total: null, byCategory: {} })
+    expect(categoryForecast(forecast, { year: 2027, month: 12 })).toEqual({ months: 0, total: null, byCategory: {} })
+  })
+  it('31 December: December\'s forecasts, a category without spending this month and the extraordinary one included', () => {
+    const p = paceOf('2026-12-31', [am(2026, 12, 610, 0, { is_current: true })])
+    expect(p).toMatchObject({ months: 11, basis: { value: 620.5, year: 2026, month: 12 }, state: 'dentro' })
+    expect(sum(p)).toBeCloseTo(620.5, 2)
+    expect(p.forecast).toBeCloseTo(620.5, 2)
+    expect(p.categories.find((c) => c.key === 'regular|Ginásio')).toMatchObject({ spent: 0, forecast: 17.5 })
     // the extraordinary category is in, listed apart
-    const obras = p.categories.find((c) => c.key === 'temporaria|Obras')!
-    expect(obras).toMatchObject({ extraordinary: true })
-    expect(obras.forecast).toBeGreaterThan(0)
-    expect(p.extraordinary.map((c) => c.key)).toEqual(['temporaria|Obras'])
+    expect(p.extraordinary).toMatchObject([{ key: 'temporaria|Obras', extraordinary: true, forecast: 103 }])
   })
-  it('a month further ahead: months of 0 in the window, still the Sumário\'s number', () => {
-    const f = file(ix(2025, 3), ix(2026, 6), ix(2027, 12))
-    const at = categoryForecast(f.months, { year: 2026, month: 10 })
-    const total = Object.values(at.byCategory).reduce((t, v) => t + v, 0)
-    expect(total).toBeCloseTo(f.rows.find((r) => r.year === 2026 && r.month === 10)!.expenses_forecast!, 2)
+  it('1 January: January\'s, and with nothing registered yet the month is below them', () => {
+    const p = paceOf('2027-01-01', [am(2026, 12, 610), am(2027, 1, 0, 0, { is_current: true, by_category: {} })])
+    expect(p).toMatchObject({ months: 12, basis: { value: 640, year: 2027, month: 1 }, compared: 0, state: 'abaixo' })
+    expect(sum(p)).toBeCloseTo(640, 2)
   })
-  it('a younger file: fewer months in the window, like the Sumário', () => {
-    const f = file(ix(2026, 1), ix(2026, 4), ix(2026, 12))
-    const basis = expenseBasis(f.rows, '2026-04-20')!
-    const p = monthPace(f.analytics('2026-04-20'), '2026-04-20', basis)!
-    expect(p.months).toBe(4)
-    expect(sum(p)).toBeCloseTo(basis.value, 2)
-  })
-  it('31 December and 1 January: both use January\'s window (the 12 months of the year before)', () => {
-    const f = file(ix(2025, 1), ix(2026, 12), ix(2027, 12))
-    const dec = expenseBasis(f.rows, '2026-12-31')!
-    const jan = expenseBasis(f.rows, '2027-01-01')!
-    expect(dec).toEqual(jan)
-    expect(jan).toMatchObject({ year: 2027, month: 1 })
-    const pDec = monthPace(f.analytics('2026-12-31'), '2026-12-31', dec)!
-    expect(sum(pDec)).toBeCloseTo(dec.value, 2)
-    // 1 January: nothing registered yet in January; the same forecasts, and the month is all below them
-    const pJan = monthPace(f.analytics('2027-01-01'), '2027-01-01', jan)!
-    expect(sum(pJan)).toBeCloseTo(jan.value, 2)
-    expect(pJan.categories.map((c) => [c.key, c.forecast]).sort()).toEqual(pDec.categories.map((c) => [c.key, c.forecast]).sort())
-    expect(pJan.state).toBe('abaixo')
-    // without 2027 in the file (#366): the same number the Sumário gives once the year is there, and the same categories
-    const short = file(ix(2025, 1), ix(2026, 12), ix(2026, 12))
-    for (const today of ['2026-12-31', '2027-01-01']) {
-      const b = expenseBasis(short.rows, today)!
-      expect(b).toMatchObject({ value: dec.value, year: 2027, month: 1 })
-      expect(categoryForecast(short.months, b)).toEqual(categoryForecast(f.months, dec))
-    }
-  })
-  it('a book started in October that ends in December: the categories still add up to the forecast (#366)', () => {
-    const f = file(ix(2026, 10), ix(2026, 12), ix(2026, 12))
-    // the months of the year before the start, at 0, as the start wizard writes them
-    const before = file(ix(2026, 1), ix(2025, 12), ix(2026, 9))
-    const months = [...before.months, ...f.months], rows = [...before.rows, ...f.rows]
-    const b = expenseBasis(rows, '2026-12-20')!
-    const c = categoryForecast(months, b)
-    expect(c.months).toBe(3)
-    expect(Object.values(c.byCategory).reduce((t, v) => t + v, 0)).toBeCloseTo(b.value, 2)
+  it('the first month of use: the categories are the ones of the forecast the month is compared with', () => {
+    const today = '2026-10-15' // nothing before October: the first forecast is November's
+    const p = paceOf(today, [am(2026, 10, 510, 0, { is_current: true })])
+    expect(p).toMatchObject({ basis: { value: 510, year: 2026, month: 11 }, months: 10, forecast: 510, state: 'dentro' })
+    expect(sum(p)).toBeCloseTo(510, 2)
   })
 })
 
 describe('the month card and the Disponível at the end of the month on the forecast', () => {
   const cats = [{ key: 'regular|Casa', section: 'regular' as const, group: null, category: 'Casa' }, { key: 'temporaria|Obras', section: 'temporaria' as const, group: null, category: 'Obras' }]
-  const a = (today: string, current: { regular: number; temporary?: number } | null) => ({ today, people: [], other_categories: [], categories: cats, months: history(today, current) })
-  const B = { value: 780.55, year: 2026, month: 6 } // its window: the 12 months of 600 € before June
+  const a = (today: string, current: { regular: number; temporary?: number } | null) => withForecast({ today, people: [], other_categories: [], categories: cats, months: history(today, current) })
+  const B = { value: 780.55, year: 2026, month: 6 } // the categories' forecasts of June add up to 600 €
   const disp = { value: 2000, delta: 0, year: 2026, month: 6, current: true, savings: 0, investments: 0 }
   it('the month\'s TOTAL is compared (the forecast includes the extraordinary spending)', () => {
     const p = monthPace(a('2026-06-15', { regular: 400, temporary: 510 }), '2026-06-15', B)!
@@ -248,7 +146,7 @@ describe('the month card and the Disponível at the end of the month on the fore
     expect(monthEndForecast(disp, 500, p)).toBeNull()
   })
   it('a forecast but no earlier month: a state, but no category to explain it', () => {
-    const fresh = { today: '2026-06-15', people: [], other_categories: [], categories: cats, months: [am(2026, 6, 900, 0, { is_current: true })] }
+    const fresh = { today: '2026-06-15', people: [], other_categories: [], categories: cats, months: [am(2026, 6, 900, 0, { is_current: true })], forecast: [] }
     const p = monthPace(fresh, '2026-06-15', B)!
     expect(p.forecast).toBeNull()
     expect(p.state).toBe('acima')

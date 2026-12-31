@@ -62,8 +62,8 @@ export function AutonomyPage({ ws, meta, go, notify }: { ws: string; meta: Meta;
   const retry = () => { timeline.refetch(); analytics.refetch(); accounts.refetch(); fund.refetch() }
 
   const today = meta.today
-  // the forecast monthly expense only (ADR-0006, owner decision 13): without it, «Sem previsão» and no months
-  const basis = ready ? expenseBasis(t.rows, today) : null
+  // the forecast monthly expense only (ADR-0006, owner decisions 13 and 15): without it, «Sem previsão» and no months
+  const basis = ready ? expenseBasis(a.forecast, today) : null
   const disp = t ? availableNow(t) : null
   const acc = accounts.data
   const sources = ready && disp ? runwayBySource(disp, acc, basis?.value ?? null, today) : null

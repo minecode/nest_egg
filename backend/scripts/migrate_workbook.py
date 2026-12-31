@@ -157,7 +157,9 @@ def main(argv: list[str] | None = None) -> int:
                 return _refuse("o ficheiro é de uma versão mais recente da app.")
             # computed now, cell by cell (a copy: the grids are patched in place by the next commit)
             before = migration.computed_summary(values, formulas, google_plain=True) if acc.SUMMARY in values else {}
-            ctx = ops.Context(values, formulas)
+            # the plan by the same numbers as `before` and `after`, the formulas alone: the app's own forecast of the months
+            # to come (workbook_calc.AppCalc, #371) can make the Disponível cross the limit in another month
+            ctx = ops.Context({n: values[n] for n in values.keys()} | before, formulas)
             migration.summary_columns(values)  # refuses a Sumário without a column the check needs, by its name
             plan = migration.report(ctx)
             google_columns = migration.google_by_column(ctx)

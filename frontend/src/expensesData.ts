@@ -3,14 +3,14 @@
  * categoria», from the year's sheet (`/expenses/{ano}`: every cell and its items) and the engine's `/analytics` (every
  * month of every year, by category). Pure, so the tests can fix «today» (31 Dec / 1 Jan included).
  *
- * The reference is the forecast expense, never «o habitual» (decision 43; ADR-0006 decision 13):
- * - each category's forecast for a month is the Sumário's rule, the mean of the 12 months before it (categoryForecast);
- * - in the current month the reference is the one of Visão geral (expenseBasis, the Sumário's own forecast), so both
- *   pages show the same figures; the whole month counts, never a part of it in proportion to the days gone;
+ * The reference is the forecast expense, never «o habitual» (decision 43; ADR-0006 decisions 13 and 15):
+ * - each category's forecast for a month is the engine's (ADR-0006 decision 15, categoryForecast);
+ * - in the current month the reference is the one of Visão geral (expenseBasis), so both pages show the same figures;
+ *   the whole month counts, never a part of it in proportion to the days gone;
  * - «Ano até hoje» compares the closed months with the same months of the year before (closedMonths, as Visão geral ›
  *   Ano does).
  */
-import { fmt, type Analytics, type ExpenseItem, type ExpensesDetail, type TimelineRow } from './api'
+import { fmt, type Analytics, type ExpenseItem, type ExpensesDetail } from './api'
 import { categoryForecast, expenseBasis } from './autonomy'
 import { isUncategorised } from './incomplete'
 import { dayOf, MONTHS_LONG, PACE_TOLERANCE, type PaceState } from './overviewData'
@@ -54,18 +54,13 @@ export const unnamedOf = (items: ExpenseItem[] | null | undefined) => (items ?? 
 
 /** Each category's forecast for a month and their total (decision 43). `total` null: no forecast («Sem previsão»). */
 export type Forecast = { byCategory: Record<string, number>; total: number | null }
-export function monthForecast(a: Analytics, rows: TimelineRow[] | undefined, todayIso: string, year: number, month: number): Forecast {
+export function monthForecast(a: Analytics, todayIso: string, year: number, month: number): Forecast {
   const t = dayOf(todayIso)
-  if (year === t.year && month === t.month) {
-    // the current month: Visão geral's reference (the Sumário's forecast, or the first month it still forecasts)
-    const basis = expenseBasis(rows, todayIso)
-    if (!basis || !(basis.value > 0)) return { byCategory: {}, total: null }
-    return { byCategory: categoryForecast(a.months, basis).byCategory, total: basis.value }
-  }
-  const cf = categoryForecast(a.months, { year, month })
-  if (!cf.months) return { byCategory: {}, total: null }
-  const total = Object.values(cf.byCategory).reduce((s, v) => s + v, 0)
-  return { byCategory: cf.byCategory, total: total > 0.004 ? total : null }
+  // the current month: Visão geral's reference (in the first month of use, the first month with a forecast)
+  const at = year === t.year && month === t.month ? expenseBasis(a.forecast, todayIso) : { year, month }
+  if (!at) return { byCategory: {}, total: null }
+  const { byCategory, total } = categoryForecast(a.forecast, at)
+  return { byCategory, total }
 }
 
 /** A row of the month's table: a group's name, or a category with its value, its forecast and the difference. */

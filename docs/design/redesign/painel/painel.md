@@ -14,7 +14,7 @@
 > 46. **A tabela de Vencimentos mostra só o essencial:** mês, bruto, IRS descontado, Segurança Social, líquido e estado. O resto passa para o painel lateral do mês: a situação de IRS, as taxas, os outros valores do recibo e os duodécimos. O acerto do recibo («diferença para a tabela») também se faz nesse painel.
 
 > **Decisões do dono (2026-12-19, Despesas, #221)**: prevalecem sobre a §4.3 e sobre a decisão 6 onde houver conflito.
-> 43. **Despesas compara com a despesa prevista, não com «o habitual».** Em «Um mês» e em «Este mês», cada categoria compara-se com a sua despesa prevista no mês, pela regra do Sumário (ADR-0006, decisão 13; o mês habitual saiu na #211). Em «Ano até hoje», compara-se com o mesmo período do ano anterior.
+> 43. **Despesas compara com a despesa prevista, não com «o habitual».** Em «Um mês» e em «Este mês», cada categoria compara-se com a sua despesa prevista no mês, pela regra do total do mês (ADR-0006, decisões 13 e 15; o mês habitual saiu na #211). Em «Ano até hoje», compara-se com o mesmo período do ano anterior.
 > 44. **Sem botão «Importar extrato» no cabeçalho de Despesas.** O «Importar extrato» está na barra de topo (decisão 27), em todas as páginas.
 
 > **Decisão do dono (2026-12-18, painel lateral, #206)**: substitui a decisão 36 e prevalece sobre o resto do documento.

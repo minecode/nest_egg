@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, type Analytics, type ExpensesDetail, type Timeline } from './api'
+import { api, type Analytics, type ExpensesDetail } from './api'
 import { ExpensesMonthPage } from './Expenses'
 import { ConfirmProvider } from './primitives/Confirm'
 
@@ -14,13 +14,11 @@ const detail = { year: 2026, tab: 'Despesas 26', sheet_totals: {}, rows: [
   ] } } },
 ] } as unknown as ExpensesDetail
 
-const analytics = { today: '2026-12-17', people: [], other_categories: [], categories: [], months: [] } as Analytics
-const timeline = { today: '2026-12-17', rows: [] } as unknown as Timeline
+const analytics = { today: '2026-12-17', people: [], other_categories: [], categories: [], months: [], forecast: [] } as Analytics
 
 /** The page on December (the current month), with the cell «Super · dezembro» open in its side panel. */
 function renderMatrix() {
   vi.spyOn(api, 'analytics').mockResolvedValue(analytics)
-  vi.spyOn(api, 'timeline').mockResolvedValue(timeline)
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(<QueryClientProvider client={qc}><ExpensesMonthPage d={detail} ws="w1" todayIso="2026-12-17" onDone={() => {}} /></QueryClientProvider>)
   fireEvent.click(screen.getByRole('button', { name: /^Super, dezembro: 60,00/ }))
@@ -80,8 +78,7 @@ describe('Despesas › Mês a mês on the grid (#221)', () => {
 
   it('«Um mês»: the current month by default, ‹ › change the month, and «Ano inteiro» shows the grid', () => {
     vi.spyOn(api, 'analytics').mockResolvedValue(analytics)
-    vi.spyOn(api, 'timeline').mockResolvedValue(timeline)
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={qc}><ExpensesMonthPage d={detail} ws="w1" todayIso="2026-12-17" onDone={() => {}} /></QueryClientProvider>)
     expect(screen.getByRole('heading', { name: 'Despesas de dezembro' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Total de dezembro' })).toBeTruthy()
@@ -107,8 +104,7 @@ describe('Despesas: a value written by hand (#229, S4 of ADR-0008)', () => {
 
   it('offers «Transformar em despesa», asks first, and sends the amount shown', async () => {
     vi.spyOn(api, 'analytics').mockResolvedValue(analytics)
-    vi.spyOn(api, 'timeline').mockResolvedValue(timeline)
-    const replace = vi.spyOn(api, 'replaceExpenseCellWithValue').mockResolvedValue({ recalculated: 1, backup: 'b' })
+      const replace = vi.spyOn(api, 'replaceExpenseCellWithValue').mockResolvedValue({ recalculated: 1, backup: 'b' })
     const hand = { ...detail, rows: [{ ...detail.rows[0], total: 91.5, months: { 12: { amount: 91.5, items: null } } }] } as unknown as ExpensesDetail
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={qc}><ConfirmProvider>

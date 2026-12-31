@@ -68,10 +68,10 @@ export function OverviewGeneral({ ws, meta, go }: { ws: string; meta: Meta; go: 
   const limit = rule.data?.limit ?? null
   const over = overLimit(disp, limit)
   const nw = t ? netWorth(t) : null
-  // the monthly expense of every count of months (ADR-0006, owner decision 13): the Sumário's forecast only; the
-  // month card needs the analytics too, so the cards that use the basis wait for both
+  // the monthly expense of every count of months (ADR-0006, owner decisions 13 and 15): the engine's forecast only;
+  // the cards that use it also need the Disponível, so they wait for both
   const basisReady = !!t && !!analytics.data
-  const basis = basisReady ? expenseBasis(t.rows, meta.today) : null
+  const basis = basisReady ? expenseBasis(analytics.data!.forecast, meta.today) : null
   const pace = basisReady ? monthPace(analytics.data!, meta.today, basis) : null
   const income = summary.data ? monthIncome(summary.data, today.month) : null
   const goalList = goals.data && t ? goalRows(goals.data.goals, t.rows, meta.today) : null
@@ -313,7 +313,7 @@ function RangeLine({ range, runway }: { range: { lo: number; hi: number } | null
  * - left, the sum: «Despesas regulares» and its number, «+ X € de despesas extraordinárias» (with 0,00 € when there are
  *   none), a rule, then «Total» and its number, the same size (the two count-ups of the card);
  * - right, a sunken box named after the comparison (ADR-0006 decisions 9 and 13): «Total face ao previsto de X», the
- *   month's total against the Sumário's forecast; the state (word + icon), the bar against it, and one explanation
+ *   month's total against the forecast expense; the state (word + icon), the bar against it, and one explanation
  *   place (the categories against their own forecast), always the same height. Without a forecast, «Sem previsão», an
  *   empty bar and why: no other estimate.
  * Nothing moves across states: the places are the same with and without extraordinary spending or a forecast.
@@ -536,7 +536,7 @@ function CategoryPanel({ pace, catKey, months, onClose }: { pace: MonthPace; cat
   // the 12 months before this one and this month, newest first
   const rows = months.filter((m) => { const i = m.year * 12 + m.month - 1; return i <= now && i >= now - 12 }).reverse()
   const top = Math.max(c.forecast * 2, ...rows.map((m) => m.by_category[catKey] ?? 0))
-  // the category's forecast (ADR-0006 decision 13: the Sumário's rule); without a forecast, no other estimate
+  // the category's forecast (ADR-0006 decisions 13 and 15); without a forecast, no other estimate
   const description = pace.basis ? `Últimos 12 meses · previsto ${fmt.eur(c.forecast)} por mês` : 'Últimos 12 meses · sem previsão'
   return (
     <SidePanel title={c.category} description={description} onClose={onClose}>
