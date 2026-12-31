@@ -139,7 +139,7 @@ def _save(path: Path, values, formulas, doc: XlsxDoc, make_backup: bool) -> dict
     """Recalculate after doc.edits, write the cached values, save atomically, refresh the cache.
     `values` are the cached values as they are in the file (not the ones refreshed in memory for
     today), so a value that went stale since the last save (TODAY()) is among the changes written."""
-    from .workbook_calc import WorkbookCalc
+    from .workbook_calc import AppCalc
     from .xlsx_writer import split_cell
 
     day = _today()  # the day the values below are computed for (store_grids)
@@ -155,7 +155,7 @@ def _save(path: Path, values, formulas, doc: XlsxDoc, make_backup: bool) -> dict
         row, col = split_cell(ref)
         new_formulas.patch(sheet, row, col, payload)
         new_values.patch(sheet, row, col, None if kind == "formula" else payload)
-    calc = WorkbookCalc(new_values, new_formulas)
+    calc = AppCalc(new_values, new_formulas)
     changes = calc.recalc(list(new_formulas.keys()))
     for (sheet, r, c), v in changes.items():
         doc.set_cached(sheet, cell_ref(r, c), v)

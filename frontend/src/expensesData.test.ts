@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { Analytics, AnalyticsMonth, ExpensesDetail, TimelineRow } from './api'
+import type { Analytics, AnalyticsMonth, ExpensesDetail } from './api'
+import { expenseBasis } from './autonomy'
 import {
   categoryLines, categoryMoves, defaultMonth, extraordinaryYear, largest, monthForecast, monthRowGroups, monthRows, monthTotal,
   monthWindow, moveModes, moveName, movesScope, regularFoot, regularYear, rowName, uncategorisedCell,
 } from './expensesData'
 import { paginate } from './paging'
+import { withForecast } from './test/forecast'
 
 // invented data only
 const sp = (t: string) => t.replace(/\u00a0/g, ' ')
@@ -43,16 +45,12 @@ const CATS: Analytics['categories'] = [
   { key: 'temporaria|Obras', section: 'temporaria', group: null, category: 'Obras' },
 ]
 /** 2025: Renda 480 and Super 120 a month. 2026: Renda 500 and Super 100 a month. */
-function an(today = '2026-12-31'): Analytics {
+function an(today = '2026-12-31', forecast?: number | null): Analytics {
   const months: AnalyticsMonth[] = []
   for (let m = 1; m <= 12; m++) months.push(am(2025, m, { 'regular|Renda': 480, 'regular|Super': 120 }))
   for (let m = 1; m <= 12; m++) months.push(am(2026, m, { 'regular|Renda': 500, 'regular|Super': 100 }))
-  return { today, people: [], other_categories: [], categories: CATS, months }
+  return withForecast({ today, people: [], other_categories: [], categories: CATS, months }, forecast)
 }
-const row = (year: number, month: number, o: Partial<TimelineRow>): TimelineRow => ({
-  year, month, is_future: false, event: null, income: null, expenses: null, expenses_forecast: null, balance: null, savings: null,
-  investments: null, available: null, other_accounts: null, total: null, ...o,
-}) as TimelineRow
 
 describe('the month shown by default (#221)', () => {
   it('the current month; December of a past year; January of a year to come (31 Dec and 1 Jan)', () => {
@@ -70,28 +68,35 @@ describe('the month shown by default (#221)', () => {
 })
 
 describe('monthForecast: the forecast expense, never «o habitual» (decision 43)', () => {
-  it('a month that is not the current one: the mean of the 12 months before it, by category', () => {
-    const f = monthForecast(an(), [], '2026-12-31', 2026, 3)
+  it('a month that is not the current one: its own forecast, by category', () => {
+    const f = monthForecast(an(), '2026-12-31', 2026, 3)
     // the window is Mar 2025 – Feb 2026: 10 months of 2025 and 2 of 2026
     expect(f.byCategory['regular|Renda']).toBeCloseTo((480 * 10 + 500 * 2) / 12)
     expect(f.total).toBeCloseTo((600 * 12) / 12)
   })
 
-  it('the current month: Visão geral\'s reference (the Sumário\'s forecast), so both pages agree', () => {
-    const rows = [row(2026, 12, { expenses: 610, expenses_forecast: 650 })]
-    const f = monthForecast(an(), rows, '2026-12-31', 2026, 12)
+  it('the current month: Visão geral\'s reference (expenseBasis), so both pages agree', () => {
+    const a = an('2026-12-31', 650)
+    const f = monthForecast(a, '2026-12-31', 2026, 12)
     expect(f.total).toBe(650)
+    expect(f.total).toBe(expenseBasis(a.forecast, '2026-12-31')!.value)
     expect(f.byCategory['regular|Renda']).toBeCloseTo((480 + 500 * 11) / 12)
   })
 
-  it('without the Sumário\'s forecast or any month before: «Sem previsão»', () => {
-    expect(monthForecast(an(), [], '2026-12-31', 2026, 12).total).toBeNull()
-    expect(monthForecast(an(), [], '2026-12-31', 2025, 1).total).toBeNull()
+  it('the first month of use: the first month with a forecast, only while it is the current one', () => {
+    const a: Analytics = { ...an(), forecast: [{ year: 2027, month: 1, months: 1, total: 600, by_category: { 'regular|Renda': 500, 'regular|Super': 100 } }] }
+    expect(monthForecast(a, '2026-12-31', 2026, 12)).toEqual({ total: 600, byCategory: a.forecast[0].by_category })
+    expect(monthForecast(a, '2027-01-01', 2026, 12)).toEqual({ total: null, byCategory: {} })
+  })
+
+  it('without a forecast: «Sem previsão»', () => {
+    expect(monthForecast(an('2026-12-31', null), '2026-12-31', 2026, 12)).toEqual({ total: null, byCategory: {} })
+    expect(monthForecast(an(), '2026-12-31', 2025, 1)).toEqual({ total: null, byCategory: {} })
   })
 })
 
 describe('the month\'s table, total and largest expenses (#221)', () => {
-  const f = monthForecast(an(), [], '2026-12-31', 2026, 3)
+  const f = monthForecast(an(), '2026-12-31', 2026, 3)
 
   it('every category by group, the extraordinary ones last; value, forecast and difference', () => {
     const rows = monthRows(detail(), 3, f)

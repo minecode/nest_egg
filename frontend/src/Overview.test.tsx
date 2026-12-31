@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type Analytics, type AnalyticsMonth, type ExpensesDetail, type Goal, type Meta, type SavingsRule, type Summary, type Timeline, type TimelineRow } from './api'
 import { setMotionPref } from './motion'
 import { NetWorthDetail, OverviewGeneral } from './Overview'
+import { withForecast } from './test/forecast'
 
 // invented data only
 const NB = '\u00a0'
@@ -14,14 +15,12 @@ const TODAY = '2026-12-17'
 const ws = { id: 'w1', name: 'Casa', created_at: '', updated_at: '', original_filename: null, settings: {} }
 const meta = { workspace: ws, years: [2025, 2026], year_horizon: 10, hidden_years: [], tabs: [], people: ['Ana', 'Bruno'], today: TODAY } as Meta
 
-/** 24 months of 2025–2026. December has a forecast of its own (`forecast`, not the registered 2 000 €): 561,67 €, the
- *  Sumário's rule over Dec 2025..Nov 2026 of an() (Renda 500 + Cafés 740 / 12), so its categories add up to it; null:
- *  no forecast in the file. */
-function tl(forecast: number | null = 561.67): Timeline {
+/** 24 months of 2025–2026. */
+function tl(): Timeline {
   const rows: TimelineRow[] = []
   for (let i = 0; i < 24; i++) {
     const y = 2025 + Math.floor(i / 12), m = (i % 12) + 1
-    rows.push({ year: y, month: m, is_future: false, event: null, income: 3000, expenses: 2000, expenses_forecast: i === 23 ? forecast : null, balance: null,
+    rows.push({ year: y, month: m, is_future: false, event: null, income: 3000, expenses: 2000, expenses_forecast: null, balance: null,
       savings: 5000, investments: 1000, available: 2000 + 100 * i, other_accounts: null, total: 40000 + 1000 * i, total_forecast: null })
   }
   return { today: TODAY, rows, sheet_end: { year: 2026, month: 12 }, projection: { until: null, income_growth: 0, expense_growth: 0, return_savings: 0, return_investments: 0 } }
@@ -32,13 +31,14 @@ const am = (year: number, month: number, byCat: Record<string, number>): Analyti
     by_person: {}, other_income: 0, other_by_category: {}, expenses: reg, expenses_regular: reg, expenses_temporary: 0, expenses_projected: reg,
     expenses_forecast_avg: null, by_category: byCat, net_worth: null, savings: null, investments: null, available: null, event: null }
 }
-function an(): Analytics {
+/** December's forecast is 561,67 € (Dec 2025..Nov 2026: Renda 500 + Cafés 740 / 12), or another total; null: none. */
+function an(forecast?: number | null): Analytics {
   const months: AnalyticsMonth[] = []
   for (let m = 1; m <= 11; m++) months.push(am(2026, m, { 'regular|Renda': 500, 'regular|Cafés': 40 + (m % 2) * 40 }))
   months.unshift(am(2025, 12, { 'regular|Renda': 500, 'regular|Cafés': 60 }))
   months.push(am(2026, 12, { 'regular|Renda': 500, 'regular|Cafés': 150 }))
-  return { today: TODAY, people: ['Ana', 'Bruno'], other_categories: [], months,
-    categories: [{ key: 'regular|Renda', section: 'regular', group: 'Casa', category: 'Renda' }, { key: 'regular|Cafés', section: 'regular', group: 'Lazer', category: 'Cafés' }] }
+  return withForecast({ today: TODAY, people: ['Ana', 'Bruno'], other_categories: [], months,
+    categories: [{ key: 'regular|Renda', section: 'regular', group: 'Casa', category: 'Renda' }, { key: 'regular|Cafés', section: 'regular', group: 'Lazer', category: 'Cafés' }] }, forecast)
 }
 const summary = {
   year: 2026, people: ['Ana', 'Bruno'], months: [{ month: 12, income_by_person: { Ana: 1800, Bruno: 0 }, income_by_person_expected: { Ana: 1800, Bruno: 1400 },
@@ -164,10 +164,7 @@ describe('Visão geral › Geral (#197)', () => {
 
   it('another forecast (ADR-0006, owner decisions 5 and 9): the month\'s total against it, the Disponível and Autonomia on it', async () => {
     const user = userEvent.setup()
-    const t = tl()
-    // December forecasts 900 € (a value of its own, not the registered 2 000 €)
-    t.rows = t.rows.map((r) => (r.year === 2026 && r.month === 12 ? { ...r, expenses_forecast: 900 } : r))
-    vi.spyOn(api, 'timeline').mockResolvedValue(t)
+    vi.spyOn(api, 'analytics').mockResolvedValue(an(900))
     renderPage()
     const month = await screen.findByRole('region', { name: 'Despesas mensais' })
     // 650 € in total against 900 €: the total is compared, and the box says so
@@ -204,12 +201,10 @@ describe('Visão geral › Geral (#197)', () => {
     expect(within(panel).getByText(/^Previsão no final do mês: o Disponível de hoje, mais as receitas por receber, menos o que falta do total das despesas do mês para chegar à despesa prevista\. A despesa prevista inclui as despesas extraordinárias\.$/)).toBeTruthy()
   })
 
-  it('no forecast in the file (ADR-0006, owner decision 13): «Sem previsão» on the Disponível, the month and Autonomia, no other estimate', async () => {
+  it('no forecast (ADR-0006, owner decision 13): «Sem previsão» on the Disponível, the month and Autonomia, no other estimate', async () => {
     const user = userEvent.setup()
-    // twelve months of history, but a Sumário without the months' total spending
-    const t = tl(null)
-    const rows = t.rows.map((r): TimelineRow => ({ ...r, expenses: null }))
-    vi.spyOn(api, 'timeline').mockResolvedValue({ ...t, rows })
+    // twelve months of history, but no forecast from the engine
+    vi.spyOn(api, 'analytics').mockResolvedValue(an(null))
     renderPage()
     const disp = await screen.findByRole('region', { name: 'Disponível agora' })
     const end = await within(disp).findByRole('group', { name: 'Disponível previsto no final de dezembro: sem previsão' })
@@ -395,7 +390,7 @@ describe('Visão geral › Geral (#197)', () => {
     // the projection after the end of the file (projection.extend): never a figure of the overview
     t.rows.push({ ...t.rows.at(-1)!, year: 2027, month: 1, is_future: true, extrapolated: true, available: 999999, total: 999999, savings: 999999 })
     vi.spyOn(api, 'timeline').mockResolvedValue(t)
-    vi.spyOn(api, 'analytics').mockResolvedValue({ ...an(), today: '2027-01-01' })
+    vi.spyOn(api, 'analytics').mockResolvedValue({ ...an(), today: '2027-01-01' }) // the engine forecasts January too
     renderPage(<OverviewGeneral ws="w1" meta={{ ...meta, today: '2027-01-01', years: [2025, 2026] }} go={vi.fn()} />)
     expect(await screen.findByText('O ficheiro não tem o ano 2027.')).toBeTruthy()
     expect(api.summary).not.toHaveBeenCalled()
@@ -403,12 +398,12 @@ describe('Visão geral › Geral (#197)', () => {
     expect((await within(disp).findAllByText(sp(`4${NB}300,00${NB}€`))).length).toBeGreaterThan(0)
     expect(within(disp).getByText('Valor de dezembro de 2026.')).toBeTruthy()
     expect(screen.queryByText(/999/)).toBeNull()
-    // no January in the file: the month card says so; Autonomia counts with the mean of 2026 (2 000 €), which is what
-    // the Sumário forecasts for January once the year is there (ADR-0006 decision 14)
+    // no January in the file: the month card says so; Autonomia counts with January's forecast, the mean of 2026
+    // (569,17 €), as once the year is there (ADR-0006 decisions 14 and 15)
     const month = screen.getByRole('region', { name: 'Despesas mensais' })
     expect(within(month).getByText('Ainda não há despesas registadas em janeiro.')).toBeTruthy()
     const auto = screen.getByRole('region', { name: 'Autonomia' })
-    expect(await within(auto).findByText('5 meses')).toBeTruthy() // (4 300 + 5 000 + 1 000) ÷ 2 000
+    expect(await within(auto).findByText('18 meses')).toBeTruthy() // (4 300 + 5 000 + 1 000) ÷ 569,17
     expect(within(auto).queryByText('Sem previsão')).toBeNull()
   })
 

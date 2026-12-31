@@ -4,8 +4,8 @@
  *
  * Three questions, always against the year before:
  * 1. How is the year going? Receitas, Despesas and the Saldo of the whole year. The months still to come count the
- *    forecast: the expected income (the payslips, already in `income` for a future month) and the Sumário's forecast
- *    expense (ADR-0006 decisions 9 and 13: `despesa_total_prevista_mensal`, extraordinary included, so the card
+ *    forecast: the expected income (the payslips, already in `income` for a future month) and the forecast
+ *    expense (ADR-0006 decisions 9, 13 and 15: `despesa_total_prevista_mensal`, extraordinary included, so the card
  *    shows the TOTAL of the expenses and the Saldo adds up). The current month counts at least its forecast and the
  *    income it still expects. Without the forecast of a month still to come there is no other estimate: «Sem
  *    previsão».
@@ -30,7 +30,7 @@ export type YearMonth = {
   temporary: number
   /** counted with the forecast: the current month and the months to come */
   projected: boolean
-  /** a month to come (or the current one) without the Sumário's forecast: its expense is only what is registered */
+  /** a month to come (or the current one) without a forecast: its expense is only what is registered */
   noForecast: boolean
 }
 
@@ -63,8 +63,7 @@ function monthValue(m: AnalyticsMonth | undefined, month: number): YearMonth {
   if (!m.is_future && !m.is_current) {
     return { month, present: true, income, expenses: m.expenses, temporary: m.expenses_temporary, projected: false, noForecast: false }
   }
-  // the current month and the months to come: at least the Sumário's forecast expense (it repeats the registered
-  // total once there is one)
+  // the current month and the months to come: at least the forecast expense (ADR-0006, decision 15)
   return {
     month, present: true, income, expenses: f != null ? Math.max(m.expenses, f) : m.expenses,
     temporary: m.expenses_temporary, projected: true, noForecast: f == null,

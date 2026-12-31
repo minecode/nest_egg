@@ -23,6 +23,19 @@
 >
 > **Decisão do dono (2026-12-29, #366)**:
 > 14. **A despesa prevista não acaba com o ficheiro.** O ano novo só é escrito no primeiro registo e a app nunca diz que falta (ADR-0010). Por isso, quando já não há no ficheiro um mês por prever, usa-se a previsão do mês a seguir ao último do ficheiro, com a regra do Sumário: a média dos 12 meses anteriores, zeros e extraordinárias incluídos. Os meses antes da primeira despesa do ficheiro não contam, porque um livro começado em dezembro tem os outros meses do ano a 0. Continua «Sem previsão» quando não há despesas ou o ficheiro acabou antes do ano passado. Altera o «sem outra estimativa» da decisão 13 (`autonomy.ts` `afterTheFile`).
+>
+> **Decisão do dono (2026-12-29, #371; fecha também a #367 e a #368)**:
+> 15. **Uma só regra para a despesa prevista, calculada no motor** (`backend/app/forecast.py`). A previsão de um mês continua a ser a média dos 12 meses anteriores, com as extraordinárias, mas um mês que ainda não aconteceu deixa de contar como um mês sem despesas. Antes, num livro com 1 000 € certos por mês, o ano novo era previsto a cerca de 60 % no início de janeiro.
+>     - Um mês fechado conta com o que foi registado, ou com a sua própria previsão se não tiver nada registado.
+>     - O mês atual e os que faltam contam pelo menos com a sua previsão, também depois das primeiras despesas.
+>     - Os meses antes da primeira despesa do ficheiro não contam. Sem despesas não há previsão.
+>     - **Quem usa:** o Sumário que a app mostra e grava (`workbook_calc.AppCalc`), só do mês atual para a frente, e `/analytics`, campo `forecast` (total e categorias de cada mês, até 12 meses depois do fim do ficheiro). As páginas leem o `forecast`; a Visão geral › Ano lê a coluna do Sumário, com a mesma regra. «Comparar períodos» só a usa no mês atual: nos meses que faltam continua a contar o que está registado.
+>     - **Saldos dos meses que faltam:** contam pelo menos com a previsão, também num mês futuro que já tem uma despesa registada (a fórmula contava só essa despesa). O Disponível, o Património e os objetivos seguem estes saldos.
+>     - **O que não mexe:** os meses fechados e o Disponível de hoje são os das fórmulas, para não alterar um saldo já conferido com o banco. Uma previsão escrita à mão no Sumário fica como está: conta no saldo desse mês e na Visão geral › Ano, mas não na média nem nas outras páginas.
+>     - **Limite conhecido (já era assim):** o Disponível de um mês sem despesas desconta a sua previsão, e a partir da primeira despesa desconta só o que está registado. Por isso, depois dela, o que falta gastar no mês atual não é descontado nos saldos dos meses seguintes, tal como as receitas do mês por receber não são somadas.
+>     - **Os ficheiros não são convertidos.** As fórmulas da despesa prevista e do balanço ficam nas células, e a app grava ao lado os valores da sua regra; o Excel, se recalcular, pode mostrar outros números (ADR-0008).
+>     - **Fórmulas dos livros e anos novos:** um ano novo faz a média dos 12 meses anteriores, e não dos 11 que dezembro do primeiro ano tinha (#367); num livro começado a meio do ano, a média começa no mês do início (#368).
+>     - Altera a decisão 8 (a base é sempre a previsão do mês atual, com ou sem despesas registadas; só no primeiro mês de uso é a do mês seguinte), a regra das categorias da decisão 13 («zeros incluídos») e a forma da 14 (`afterTheFile` saiu: o motor já prevê os meses a seguir ao ficheiro).
 
 ## Contexto
 - Uma despesa é um termo da fórmula da célula do mês: `=SUM(12,30+N("nota"))` (`workbook_ops._item`, `_write_items`, `parsing.formula_items`). Não tem identificador estável: é identificada por (folha, categoria, mês, índice) e protegida pelo `expected` (valor atual).

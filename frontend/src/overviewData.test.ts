@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { fmt, type Accounts, type Analytics, type AnalyticsMonth, type Goal, type Summary, type Timeline, type TimelineRow } from './api'
-import { categoryForecast, rangeText, RANGE_FEW, RANGE_FLAT, runwayMonths, runwayParts, runwayRange, type ExpenseBasis } from './autonomy'
+import { expenseBasis, rangeText, RANGE_FEW, RANGE_FLAT, runwayMonths, runwayParts, runwayRange } from './autonomy'
 import { goalPlan } from './goalPlan'
 import { goalState } from './goalText'
 import {
   availableNow, availableOf, dayOf, goalRows, in12Months, incomeTitle, monthIncome, monthPace, monthTitle,
   compareTitle, explanation, extraLine, MOVERS, MONTH_END_HOW, MONTH_END_HOW_NONE, MONTH_END_NEGATIVE, MONTH_END_NO_FORECAST, MOVERS_LABEL, monthEndChange, monthEndForecast, monthEndLine, monthEndReading, monthTotal, overLimit, overLimitText, reserveParts, netWorth, partShares, NO_FORECAST_COMPARE, paceReading, paceText, receivedOf, riseThreshold, sinceMonthStart, untilDay,
 } from './overviewData'
+import { withForecast } from './test/forecast'
 
 // invented numbers only
 const NB = '\u00a0'
@@ -54,16 +55,14 @@ function analytics(today: string, current: Record<string, number>): Analytics {
   }
   const temporary = Object.entries(current).filter(([k]) => k.startsWith('temporaria|')).reduce((t, [, v]) => t + v, 0)
   months.push(month(year, m, current, { is_current: true, expenses_temporary: temporary }))
-  return { today, people: [], other_categories: [], categories: CATS, months }
+  return { today, people: [], other_categories: [], categories: CATS, months, forecast: [] }
 }
-/** The Sumário's forecast of today's month when nothing is registered in it yet: the mean of the 12 months before (the
- *  same window as the categories, so the basis is their sum); with `value`, another forecast of the same month. */
-function fc(a: Analytics, today: string, value?: number): ExpenseBasis {
-  const { year, month: m } = dayOf(today)
-  const c = categoryForecast(a.months, { year, month: m })
-  return { value: value ?? Object.values(c.byCategory).reduce((t, v) => t + v, 0), year, month: m }
+/** The forecast of today's month, worked out from `months` as they are now (a test may have changed them); with
+ *  `value`, another total. */
+function pace(answer: Analytics, today: string, value?: number) {
+  const a = withForecast(answer, value)
+  return monthPace(a, today, expenseBasis(a.forecast, today))
 }
-const pace = (a: Analytics, today: string, value?: number) => monthPace(a, today, fc(a, today, value))
 
 describe('dayOf', () => {
   it('reads the engine date as a calendar date (no UTC shift), with the days of the month', () => {
@@ -180,7 +179,7 @@ describe('{Mês} até agora: the month against the forecast (the whole month, ow
     const big = (market: number) => pace(analytics('2026-06-15', { 'regular|Renda': 500, 'regular|Mercado': market, 'regular|Restaurantes': 100 }), '2026-06-15')!
     expect(big(344.99).rise).toBeNull()
     expect(big(345).rise).toMatchObject({ category: 'Mercado' })
-    // the threshold is 5 % of the forecast the month is compared with (the Sumário's), not of the categories' sum
+    // the threshold is 5 % of the forecast the month is compared with (its total), not of the categories' sum
     const a = analytics('2026-06-15', { 'regular|Renda': 500, 'regular|Mercado': 345, 'regular|Restaurantes': 100 })
     expect(pace(a, '2026-06-15', 1000)!.rise).toBeNull() // 5 % of 1 000 € = 50 €
     // «abaixo» shows it too (owner, 2026-12-18), next to the furthest below
@@ -209,7 +208,7 @@ describe('{Mês} até agora: the month against the forecast (the whole month, ow
   it('the texts of the card: the extraordinary line, the box name, the bar name', () => {
     expect(extraLine(0)).toBe(`+ 0,00${NB}€ de despesas extraordinárias`)
     expect(extraLine(410)).toBe(`+ 410,00${NB}€ de despesas extraordinárias`)
-    // ADR-0006 decisions 9 and 13: the total against the Sumário's forecast, always
+    // ADR-0006 decisions 9 and 13: the total against the forecast, always
     const b = { value: 780.55, year: 2027, month: 1 }
     expect(compareTitle(b)).toBe(`Total face ao previsto de 780,55${NB}€`)
     expect(compareTitle(null)).toBe('Total face ao previsto')
@@ -257,7 +256,7 @@ describe('{Mês} até agora: the month against the forecast (the whole month, ow
     expect(monthTotal(without)).toBe(500)
     const noForecast = monthPace(analytics('2026-06-15', { 'regular|Renda': 500 }), '2026-06-15', null)!
     expect(noForecast).toMatchObject({ forecast: null, basis: null, state: null, rise: null, rises: [], falls: [] })
-    const fresh: Analytics = { today: '2026-06-15', people: [], other_categories: [], categories: CATS, months: [month(2026, 6, { 'regular|Renda': 500 })] }
+    const fresh: Analytics = { today: '2026-06-15', people: [], other_categories: [], categories: CATS, months: [month(2026, 6, { 'regular|Renda': 500 })], forecast: [] }
     expect(monthPace({ ...fresh, months: [] }, '2026-06-15', null)).toBeNull()
   })
 })
@@ -485,7 +484,7 @@ describe('the month card lists the 3 categories furthest above and the 3 furthes
     const months: AnalyticsMonth[] = []
     for (let m = 1; m <= 5; m++) months.push(month(2026, m, past))
     months.push(month(2026, 6, now, { is_current: true }))
-    const a: Analytics = { today: '2026-06-15', people: [], other_categories: [], categories: cats, months }
+    const a: Analytics = { today: '2026-06-15', people: [], other_categories: [], categories: cats, months, forecast: [] }
     const p = pace(a, '2026-06-15')!
     expect(p.months).toBe(5) // a younger file: the forecast's window has 5 months
     expect(MOVERS).toBe(3)

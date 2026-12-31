@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, type Analytics, type AnalyticsMonth, type ExpensesDetail, type Timeline } from './api'
+import { api, type Analytics, type AnalyticsMonth, type ExpensesDetail } from './api'
 import { AllCategoriesPage, ExpenseCategoriesPage } from './ExpenseCategories'
 
 // invented data only
@@ -25,7 +25,7 @@ function an(): Analytics {
   for (let m = 1; m <= 12; m++) months.push(am(2025, m, { 'regular|Renda': 500, 'regular|Cafés': 60 }))
   for (let m = 1; m <= 12; m++) months.push(am(2026, m, { 'regular|Renda': 500, 'regular|Cafés': 100, ...(m === 3 ? { 'temporaria|Obras': 900 } : {}) }))
   return {
-    today: '2026-12-31', people: [], other_categories: [], months,
+    today: '2026-12-31', people: [], other_categories: [], months, forecast: [],
     categories: [
       { key: 'regular|Renda', section: 'regular', group: 'Casa', category: 'Renda' },
       { key: 'regular|Cafés', section: 'regular', group: 'Lazer', category: 'Cafés' },
@@ -35,7 +35,6 @@ function an(): Analytics {
 }
 function renderWith(node: React.ReactNode) {
   vi.spyOn(api, 'analytics').mockResolvedValue(an())
-  vi.spyOn(api, 'timeline').mockResolvedValue({ today: '2026-12-31', rows: [] } as unknown as Timeline)
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(<QueryClientProvider client={qc}>{node}</QueryClientProvider>)
 }

@@ -104,6 +104,28 @@ def test_the_script_at_the_turn_of_the_year(old, tmp_path, capsys, today, kept, 
     assert f"iguais nos {past} antes do mês atual" in text and "certos em 37/37 meses" in text
 
 
+@pytest.mark.parametrize("today", [date(2026, 12, 3), date(2027, 1, 5)], ids=["dec", "jan"])
+def test_a_limit_the_old_forecast_crosses_and_the_new_one_does_not(old, tmp_path, capsys, today):
+    """The check compares the formulas of the file with the formulas of the result, so the transfers that stop are the
+    ones those formulas make: the forecast the app shows is another (#371), and with this limit it makes none."""
+    def limit(value):
+        with today_is(today):
+            ops._commit(old, lambda doc, ctx: doc.set_value("Configurações", "A5", value), make_backup=False)
+
+    limit(10 ** 9)  # no transfer: the Disponível of each month, as the app shows it and by the formulas alone
+    with today_is(today):
+        values, formulas = _grids(old)
+        by_formula = migration.computed_summary(values, formulas)
+        month = sorted(_summary_by_month(values))[-2]
+        shown, plain = (_summary_by_month(v)[month]["Disponível"] for v in (values, by_formula))
+        highest = max(r["Disponível"] for k, r in _summary_by_month(values).items() if k <= month)
+    assert plain > highest == shown
+    limit(round((plain + shown) / 2))
+    code, text, err = _run([old, "--dry-run"], capsys, today)
+    assert code == 0, err
+    assert "Resultado: tudo certo" in text and "totais iguais em 37/37 meses" in text
+
+
 def _counts(path, today) -> set[int]:
     """Every count the report may print, computed on a copy with the engine directly."""
     work = path.parent / "contagem" / "data.xlsx"

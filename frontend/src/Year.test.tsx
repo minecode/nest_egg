@@ -27,7 +27,7 @@ function an(withPrevious = true): Analytics {
       m === 12 ? { is_current: true, expenses_forecast_avg: 650 } : {}))
   }
   return {
-    today: TODAY, people: [], other_categories: [], months,
+    today: TODAY, people: [], other_categories: [], months, forecast: [],
     categories: [
       { key: 'regular|Renda', section: 'regular', group: 'Casa', category: 'Renda' },
       { key: 'regular|Cafés', section: 'regular', group: 'Lazer', category: 'Cafés' },

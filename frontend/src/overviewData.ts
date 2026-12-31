@@ -132,7 +132,7 @@ export const paceText = (state: PaceState, diff: number | null) =>
 /** ±5 % of the reference (owner decision 14). */
 export const PACE_TOLERANCE = 0.05
 
-/** One category of the month against its own forecast (categoryForecast: the Sumário's rule). */
+/** One category of the month against its own forecast (categoryForecast). */
 export type CategoryPace = {
   key: string; category: string; group: string | null
   /** an extraordinary category («Extraordinária»): in the forecast, listed apart in the month panel, never among the movers */
@@ -153,7 +153,7 @@ export type MonthPace = {
   /** the sum of the categories' forecasts (the basis, up to the cents of rounding); null without a forecast or
    *  without any month in its window */
   forecast: number | null
-  /** the month's reference (expenseBasis): the Sumário's forecast; null without one («Sem previsão») */
+  /** the month's reference (expenseBasis): the forecast expense; null without one («Sem previsão») */
   basis: ExpenseBasis | null
   /** the month's TOTAL (regular + extraordinary), compared with the basis, which includes the extraordinary spending */
   compared: number
@@ -183,10 +183,10 @@ export const MOVERS = 3
 /**
  * The month so far against the forecast (painel.md §4.1, §7.3, decisions 11, 14 and 20; ADR-0006 decisions 5, 9 and
  * 13).
- * - The month as a whole: its TOTAL against `basis` (expenseBasis, the Sumário's forecast, extraordinary included).
+ * - The month as a whole: its TOTAL against `basis` (expenseBasis, the forecast expense, extraordinary included).
  *   Without a forecast there is no state, no comparison and no movers («Sem previsão»).
- * - Each category against its own forecast, by the Sumário's rule (categoryForecast: the mean of the 12 months before
- *   the basis's month, zeros and extraordinary categories included), so the categories add up to the basis.
+ * - Each category against its own forecast, of the same month (categoryForecast, extraordinary categories
+ *   included), so the categories add up to the basis.
  * - Owner decision 2026-12-18 (painel.md §7.3): the reference is the **whole** month; no category is counted in
  *   proportion to the days gone. A month still running therefore tends to sit below it; the month panel says the
  *   month may not be fully recorded (MONTH_INCOMPLETE).
@@ -197,7 +197,7 @@ export function monthPace(a: Analytics, todayIso: string, basis: ExpenseBasis | 
   const cur = a.months.find((m) => m.year === year && m.month === month)
   if (!cur) return null
   const ok = basis != null && basis.value > 0
-  const cf = ok ? categoryForecast(a.months, basis) : { months: 0, byCategory: {} as Record<string, number> }
+  const cf = ok ? categoryForecast(a.forecast, basis) : { months: 0, byCategory: {} as Record<string, number> }
   // the file's categories, then any key the list does not know yet (it keeps its key's name)
   const known = new Map(a.categories.map((c) => [c.key, c]))
   const keys = new Set([...known.keys(), ...Object.keys(cf.byCategory), ...Object.keys(cur.by_category)])

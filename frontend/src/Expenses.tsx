@@ -55,13 +55,12 @@ export function ExpensesMonthPage({ d, ws, todayIso, onDone, missing = null, mis
   missingMonth?: number | null
 }) {
   const analytics = useQuery({ queryKey: qk.analytics(ws), queryFn: () => api.analytics(ws) })
-  const timeline = useQuery({ queryKey: qk.timeline(ws), queryFn: () => api.timeline(ws) })
   const [view, setView] = useState<View>('mes')
   const [sel, setSel] = useState<Sel | null>(() => (missing === 'categoria' ? uncategorisedCell(d, todayIso, missingMonth) : null))
   const [month, setMonth] = useState(() => sel?.month ?? defaultMonth(d, todayIso, missing === 'nota'))
   const open = (next: Sel) => setSel((cur) => (cur && cur.cat === next.cat && cur.section === next.section && cur.month === next.month ? null : next))
   const a = analytics.data
-  const f: Forecast = a ? monthForecast(a, timeline.data?.rows, todayIso, d.year, month) : { byCategory: {}, total: null }
+  const f: Forecast = a ? monthForecast(a, todayIso, d.year, month) : { byCategory: {}, total: null }
   const viewSwitch = (
     <Segmented value={view} onChange={setView} label="Vista" className="dash-desp__view"
       options={[['mes', 'Um mês'], ['ano', 'Ano inteiro']]} />
